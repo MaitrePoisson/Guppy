@@ -5,7 +5,7 @@ const { guardTab } = require('./security');
 
 const UI_HEIGHT = 80; // barre d'onglets 36 + barre de navigation 44 (DESIGN.md §Interface)
 
-function createTabManager(win, { settings, bookmarks, session, onUpdate }) {
+function createTabManager(win, { settings, bookmarks, history, session, onUpdate }) {
   const tabs = new Map(); // id → { id, view, favicon }
   let nextId = 1;
   let activeId = null;
@@ -58,7 +58,8 @@ function createTabManager(win, { settings, bookmarks, session, onUpdate }) {
     const t = { id: nextId++, view, favicon: null };
     tabs.set(t.id, t);
     const wc = view.webContents;
-    wc.on('page-title-updated', emit);
+    wc.on('page-title-updated', (_e, title) => { history.setTitle(wc.getURL(), title); emit(); });
+    wc.on('did-finish-load', () => history.add(wc.getURL(), wc.getTitle())); // cadre principal ; guppy:// et erreurs ignorés
     wc.on('page-favicon-updated', (_e, favicons) => { t.favicon = favicons[0] || null; emit(); });
     wc.on('did-start-navigation', (_e, _url, inPlace, isMain) => { if (isMain && !inPlace) { t.favicon = null; emit(); } });
     for (const ev of ['did-start-loading', 'did-stop-loading', 'did-navigate', 'did-navigate-in-page']) wc.on(ev, emit);

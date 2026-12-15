@@ -28,3 +28,9 @@ a { color: var(--accent); }
 .bm .open span, .bm .open small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bm .del { flex: none; width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: var(--text-2); font-size: 18px; line-height: 1; cursor: pointer; }
 .bm .del:hover { background: rgba(255, 255, 255, 0.1); color: var(--text); }
+.hist-bar { display: flex; gap: 10px; margin-bottom: 8px; }
+.hist-bar input { flex: 1; height: 38px; padding: 0 14px; border-radius: 19px; border: 1px solid #2f343d; background: var(--surface); color: var(--text); font-size: 14px; outline: none; transition: border-color 120ms; }
+.hist-bar input:focus { border-color: var(--accent); }
+.hist-bar button { flex: none; padding: 0 16px; border-radius: 19px; border: 1px solid #2f343d; background: transparent; color: var(--text); font-size: 13px; cursor: pointer; transition: background 120ms; }
+.hist-bar button:hover { background: var(--surface); }
+.day { font-size: 13px; font-weight: 600; color: var(--text-2); text-transform: capitalize; margin: 22px 0 8px; }

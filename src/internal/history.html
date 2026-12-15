@@ -7,6 +7,15 @@
   <link rel="stylesheet" href="internal.css">
 </head>
 <body>
-  <main><h1>Historique</h1><p class="muted">Cette page arrive bientôt.</p></main>
+  <main>
+    <h1>Historique</h1>
+    <div class="hist-bar">
+      <input id="filter" type="search" placeholder="Filtrer par titre ou adresse" aria-label="Filtrer l'historique" autocomplete="off">
+      <button id="clear" type="button">Vider l'historique</button>
+    </div>
+    <div id="groups"></div>
+    <p class="empty muted" id="empty" hidden>Aucune page visitée.</p>
+  </main>
+  <script src="history.js"></script>
 </body>
 </html>

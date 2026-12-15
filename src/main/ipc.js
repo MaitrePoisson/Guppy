@@ -5,7 +5,7 @@ const { isInternalSender } = require('./protocol');
 const isId = (v) => Number.isInteger(v);
 const isOptString = (v) => v === undefined || v === null || typeof v === 'string';
 
-function registerIpc(ipcMain, { settings, tabs, bookmarks }) {
+function registerIpc(ipcMain, { settings, tabs, bookmarks, history }) {
   ipcMain.handle('settings:get', () => settings.get());
   ipcMain.handle('settings:set', (_e, patch) => settings.set(patch));
 
@@ -22,6 +22,19 @@ function registerIpc(ipcMain, { settings, tabs, bookmarks }) {
     const done = bookmarks.remove(id);
     tabs.refresh(); // l'étoile de l'onglet actif suit
     return done;
+  }));
+  ipcMain.handle('internal:history:list', internal((_e, q) => history.list(q)));
+  ipcMain.handle('internal:history:remove', internal((_e, id) => {
+    if (typeof id !== 'string') throw new Error('id invalide');
+    return history.remove(id);
+  }));
+  ipcMain.handle('internal:history:clear', internal(() => history.clear()));
+  // Ouvre une entrée par son id : l'URL vient de l'historique côté main (file: permis ici, pas via openUrl).
+  ipcMain.handle('internal:history:open', internal((e, id) => {
+    const entry = typeof id === 'string' ? history.get(id) : undefined;
+    const tab = tabs.idOf(e.sender);
+    if (!entry || tab === undefined) throw new Error('entrée ou onglet inconnu');
+    tabs.navigate(tab, entry.url);
   }));
   ipcMain.handle('internal:openUrl', internal((e, input) => {
     const url = typeof input === 'string' && input.length <= 2048 ? resolveInput(input, settings.get().searchEngine) : null;

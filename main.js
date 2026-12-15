@@ -3,6 +3,7 @@ const path = require('path');
 const { JsonStore } = require('./src/main/store');
 const { createSettings } = require('./src/main/settings');
 const { createBookmarks } = require('./src/main/bookmarks');
+const { createHistory } = require('./src/main/history');
 const { registerIpc } = require('./src/main/ipc');
 const { createTabManager } = require('./src/main/tabs');
 const { registerSchemes, createTabSession } = require('./src/main/protocol');
@@ -34,12 +35,13 @@ function createWindow() {
 app.whenReady().then(() => {
   const settings = createSettings(new JsonStore(path.join(app.getPath('userData'), 'settings.json'), {}));
   const bookmarks = createBookmarks(new JsonStore(path.join(app.getPath('userData'), 'bookmarks.json'), []));
+  const history = createHistory(new JsonStore(path.join(app.getPath('userData'), 'history.json'), []));
   const win = createWindow();
   const tabSession = createTabSession();
   denyPermissions(tabSession);
   denyPermissions(session.defaultSession);
-  const tabs = createTabManager(win, { settings, bookmarks, session: tabSession, onUpdate: (list) => win.webContents.send('tabs:update', list) });
-  registerIpc(ipcMain, { settings, tabs, bookmarks });
+  const tabs = createTabManager(win, { settings, bookmarks, history, session: tabSession, onUpdate: (list) => win.webContents.send('tabs:update', list) });
+  registerIpc(ipcMain, { settings, tabs, bookmarks, history });
   // Premier onglet une fois le renderer chargé (il reçoit ainsi l'événement d'état).
   win.webContents.once('did-finish-load', () => tabs.create());
   app.on('activate', () => {
