@@ -1,5 +1,8 @@
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
+const { JsonStore } = require('./src/main/store');
+const { createSettings } = require('./src/main/settings');
+const { registerIpc } = require('./src/main/ipc');
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -22,6 +25,8 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  const settings = createSettings(new JsonStore(path.join(app.getPath('userData'), 'settings.json'), {}));
+  registerIpc(ipcMain, { settings });
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

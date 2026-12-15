@@ -22,6 +22,12 @@ test('smoke : la fenêtre s\'ouvre, sécurisée, sans erreur console', { timeout
     assert.strictEqual(await win.evaluate(() => typeof require), 'undefined');
     assert.strictEqual(await win.evaluate(() => typeof window.guppy), 'object');
 
+    // M3 : API settings exposée par le preload, validée côté main
+    assert.strictEqual(await win.evaluate(() => typeof window.guppy.settings.get), 'function');
+    assert.deepStrictEqual(await win.evaluate(() => window.guppy.settings.get()), { searchEngine: 'duckduckgo', homepage: 'guppy://home' });
+    assert.strictEqual(await win.evaluate(() => window.guppy.settings.set({ searchEngine: 'bing' }).then(() => 'ok', () => 'refusé')), 'refusé');
+    assert.strictEqual((await win.evaluate(() => window.guppy.settings.set({ searchEngine: 'google' }))).searchEngine, 'google');
+
     await capture(g, 'm1-smoke');
 
     assert.deepStrictEqual(errors, []);

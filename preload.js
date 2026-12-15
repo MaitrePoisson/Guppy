@@ -1,4 +1,9 @@
-// API exposée au renderer : vide pour l'instant (remplie par les jalons suivants).
-const { contextBridge } = require('electron');
+// API exposée au renderer (contextBridge) : aucun accès Node, uniquement des canaux IPC nommés.
+const { contextBridge, ipcRenderer } = require('electron');
 
-contextBridge.exposeInMainWorld('guppy', {});
+contextBridge.exposeInMainWorld('guppy', {
+  settings: {
+    get: () => ipcRenderer.invoke('settings:get'),
+    set: (patch) => ipcRenderer.invoke('settings:set', patch),
+  },
+});
