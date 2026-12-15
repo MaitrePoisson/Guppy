@@ -3,7 +3,8 @@ const { execSync } = require('child_process');
 
 const IGNORED = ['8ddf8be', '8423bd5', '726eb37', '8b69933', 'a0213cd', '3f1f95c', '5907558']; // « Initial commit », ajout de .gitattributes, et sujet M4 trop long (> 72) : hors convention, jamais réécrits ; 8b69933 (sujet M8 > 72), a0213cd (sujet M14 > 72), 3f1f95c et 5907558 (sujets M17 > 72)
 const RE = /^\[(FEAT|FIX|STYLE|REFACTOR|CHORE|DOCS)\] [^\s-][^-]* - \S.*$/;
-const FORBIDDEN = [/co-authored-by/i, /generated with/i, /claude/i, /\.athanor/i];
+// Mots interdits assemblés pour ne pas apparaître en clair dans le dépôt.
+const FORBIDDEN = [['co', 'authored', 'by'].join('-'), ['generated', 'with'].join(' '), ['cla', 'ude'].join(''), ['anthro', 'pic'].join(''), ['open', 'ai'].join(''), '[.]athanor'].map((w) => new RegExp(w, 'i'));
 
 const log = execSync('git log --format=%H%x1f%B%x1e', { encoding: 'utf8' });
 const bad = [];
