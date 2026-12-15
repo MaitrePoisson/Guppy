@@ -1,10 +1,11 @@
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, session } = require('electron');
 const path = require('path');
 const { JsonStore } = require('./src/main/store');
 const { createSettings } = require('./src/main/settings');
 const { registerIpc } = require('./src/main/ipc');
 const { createTabManager } = require('./src/main/tabs');
 const { registerSchemes, createTabSession } = require('./src/main/protocol');
+const { lockUi, denyPermissions } = require('./src/main/security');
 
 registerSchemes(); // avant app.ready
 
@@ -24,6 +25,7 @@ function createWindow() {
     },
   });
   win.setMenuBarVisibility(false);
+  lockUi(win.webContents);
   win.loadFile('index.html');
   return win;
 }
@@ -31,7 +33,10 @@ function createWindow() {
 app.whenReady().then(() => {
   const settings = createSettings(new JsonStore(path.join(app.getPath('userData'), 'settings.json'), {}));
   const win = createWindow();
-  const tabs = createTabManager(win, { settings, session: createTabSession(), onUpdate: (list) => win.webContents.send('tabs:update', list) });
+  const tabSession = createTabSession();
+  denyPermissions(tabSession);
+  denyPermissions(session.defaultSession);
+  const tabs = createTabManager(win, { settings, session: tabSession, onUpdate: (list) => win.webContents.send('tabs:update', list) });
   registerIpc(ipcMain, { settings, tabs });
   // Premier onglet une fois le renderer chargé (il reçoit ainsi l'événement d'état).
   win.webContents.once('did-finish-load', () => tabs.create());
@@ -39,6 +44,9 @@ app.whenReady().then(() => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
 });
+
+// Aucun <webview> : il contournerait les webPreferences des onglets.
+app.on('web-contents-created', (_e, wc) => wc.on('will-attach-webview', (ev) => ev.preventDefault()));
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();

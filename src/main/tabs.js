@@ -1,6 +1,7 @@
 // Gestion des onglets côté main : un WebContentsView par onglet, seul l'actif est attaché à la fenêtre.
 const { WebContentsView } = require('electron');
 const { resolveInput } = require('./url');
+const { guardTab } = require('./security');
 
 const UI_HEIGHT = 80; // barre d'onglets 36 + barre de navigation 44 (DESIGN.md §Interface)
 
@@ -60,10 +61,7 @@ function createTabManager(win, { settings, session, onUpdate }) {
     wc.on('page-favicon-updated', (_e, favicons) => { t.favicon = favicons[0] || null; emit(); });
     wc.on('did-start-navigation', (_e, _url, inPlace, isMain) => { if (isMain && !inPlace) { t.favicon = null; emit(); } });
     for (const ev of ['did-start-loading', 'did-stop-loading', 'did-navigate', 'did-navigate-in-page']) wc.on(ev, emit);
-    wc.setWindowOpenHandler(({ url }) => {
-      if (/^https?:/i.test(url)) create(url);
-      return { action: 'deny' };
-    });
+    guardTab(wc, { openTab: create });
     load(t, input || settings.get().homepage);
     activate(t.id);
     return t.id;
