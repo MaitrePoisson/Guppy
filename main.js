@@ -4,6 +4,9 @@ const { JsonStore } = require('./src/main/store');
 const { createSettings } = require('./src/main/settings');
 const { registerIpc } = require('./src/main/ipc');
 const { createTabManager } = require('./src/main/tabs');
+const { registerSchemes, createTabSession } = require('./src/main/protocol');
+
+registerSchemes(); // avant app.ready
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -28,7 +31,7 @@ function createWindow() {
 app.whenReady().then(() => {
   const settings = createSettings(new JsonStore(path.join(app.getPath('userData'), 'settings.json'), {}));
   const win = createWindow();
-  const tabs = createTabManager(win, { settings, onUpdate: (list) => win.webContents.send('tabs:update', list) });
+  const tabs = createTabManager(win, { settings, session: createTabSession(), onUpdate: (list) => win.webContents.send('tabs:update', list) });
   registerIpc(ipcMain, { settings, tabs });
   // Premier onglet une fois le renderer chargé (il reçoit ainsi l'événement d'état).
   win.webContents.once('did-finish-load', () => tabs.create());

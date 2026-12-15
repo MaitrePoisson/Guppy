@@ -4,7 +4,7 @@ const { resolveInput } = require('./url');
 
 const UI_HEIGHT = 80; // barre d'onglets 36 + barre de navigation 44 (DESIGN.md §Interface)
 
-function createTabManager(win, { settings, onUpdate }) {
+function createTabManager(win, { settings, session, onUpdate }) {
   const tabs = new Map(); // id → { id, view, favicon }
   let nextId = 1;
   let activeId = null;
@@ -15,7 +15,7 @@ function createTabManager(win, { settings, onUpdate }) {
     return {
       id: t.id,
       title: wc.getTitle() || url || 'Nouvel onglet',
-      url,
+      url: url.replace(/^(guppy:\/\/[a-z]+)\/$/, '$1'), // guppy://home/ → guppy://home
       favicon: t.favicon,
       loading: wc.isLoading(),
       canGoBack: wc.navigationHistory.canGoBack(),
@@ -35,7 +35,7 @@ function createTabManager(win, { settings, onUpdate }) {
 
   function load(t, input) {
     const url = resolveInput(input, settings.get().searchEngine) || settings.get().homepage;
-    // guppy:// n'est pas encore servi (jalon pages internes) : l'échec de chargement ne doit pas faire planter.
+    // Un chargement interrompu (nouvelle navigation, stop) rejette la promesse : sans effet ici.
     t.view.webContents.loadURL(url).catch(() => {});
   }
 
@@ -52,7 +52,7 @@ function createTabManager(win, { settings, onUpdate }) {
   }
 
   function create(input) {
-    const view = new WebContentsView({ webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
+    const view = new WebContentsView({ webPreferences: { session, contextIsolation: true, nodeIntegration: false, sandbox: true } });
     const t = { id: nextId++, view, favicon: null };
     tabs.set(t.id, t);
     const wc = view.webContents;
@@ -105,7 +105,9 @@ function createTabManager(win, { settings, onUpdate }) {
 
   for (const ev of ['resize', 'maximize', 'unmaximize', 'restore', 'enter-full-screen', 'leave-full-screen']) win.on(ev, layout);
 
-  return { create, close, activate, navigate, action, list };
+  const idOf = (wc) => [...tabs.values()].find((t) => t.view.webContents === wc)?.id;
+
+  return { create, close, activate, navigate, action, list, idOf };
 }
 
 module.exports = { createTabManager, UI_HEIGHT };
