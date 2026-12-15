@@ -40,7 +40,6 @@ Les pages internes sont `guppy://home`, `guppy://bookmarks`, `guppy://history` e
 ```
 npm test            # tests unitaires (node:test)
 npm run test:e2e    # tests de bout en bout (Playwright pilotant Electron)
-bash .athanor/check.sh   # contrôle complet : syntaxe, unitaires, empaquetage, e2e, convention de commits
 ```
 
 ## Empaquetage

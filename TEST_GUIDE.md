@@ -3,7 +3,7 @@
 ## Lancer
 - **Livraison Windows** : dézipper `deliverable/Guppy-win-x64.zip`, lancer `Guppy.exe` (aucune installation).
 - **Depuis les sources** : `npm install` puis `npm start`.
-- **Tests automatiques** : `bash .athanor/check.sh` (unitaires, empaquetage, e2e, convention de commits) ou `npm test` / `npm run test:e2e`.
+- **Tests automatiques** : `npm test` (unitaires) et `npm run test:e2e` (bout en bout, Electron).
 
 ## Raccourcis
 | Action | Raccourci |

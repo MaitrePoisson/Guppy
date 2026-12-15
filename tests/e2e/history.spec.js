@@ -4,7 +4,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { launchApp, ROOT } = require('../helpers/launch');
+const { launchApp, ROOT, SHOTS_DIR } = require('../helpers/launch');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fn, label, ms = 10000) {
@@ -59,8 +59,8 @@ test('Historique : enregistrement, page guppy://history, suppression, vidage, pe
     assert.deepStrictEqual(await inTab('guppy://history', '[...document.querySelectorAll(".day")].map(e => e.textContent)'), ["Aujourd'hui"]);
     assert.strictEqual(await inTab('guppy://history', 'document.getElementById("empty").hidden'), true);
     const b64 = await g.app.evaluate(async ({ webContents }) => (await webContents.getAllWebContents().find((w) => w.getURL().startsWith('guppy://history')).capturePage()).toPNG().toString('base64'));
-    fs.mkdirSync(path.join(ROOT, '.athanor', 'screenshots'), { recursive: true });
-    fs.writeFileSync(path.join(ROOT, '.athanor', 'screenshots', 'm10-history-page.png'), Buffer.from(b64, 'base64'));
+    fs.mkdirSync(SHOTS_DIR, { recursive: true });
+    fs.writeFileSync(path.join(SHOTS_DIR, 'm10-history-page.png'), Buffer.from(b64, 'base64'));
     const typeFilter = (v) => inTab('guppy://history', `(() => { const f = document.getElementById("filter"); f.value = ${JSON.stringify(v)}; f.dispatchEvent(new Event("input")); })()`);
     await typeFilter('TITRE final');
     await count(1, 'filtre par titre');

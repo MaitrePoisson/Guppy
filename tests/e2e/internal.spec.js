@@ -3,7 +3,7 @@ const assert = require('node:assert');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { launchApp, capture, ROOT } = require('../helpers/launch');
+const { launchApp, capture, ROOT, SHOTS_DIR } = require('../helpers/launch');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fn, label, ms = 10000) {
@@ -44,7 +44,8 @@ test('Pages internes guppy:// : accueil, preload limité, openUrl validé', { ti
       const wc = webContents.getAllWebContents().find((w) => w.getURL().startsWith('guppy://home'));
       return (await wc.capturePage()).toPNG().toString('base64');
     });
-    fs.writeFileSync(path.join(ROOT, '.athanor', 'screenshots', 'm7-home-page.png'), Buffer.from(b64, 'base64'));
+    fs.mkdirSync(SHOTS_DIR, { recursive: true });
+    fs.writeFileSync(path.join(SHOTS_DIR, 'm7-home-page.png'), Buffer.from(b64, 'base64'));
 
     // Les 4 pages sont servies ; une page inconnue ou un fichier hors liste est refusé
     for (const [name, title] of [['history', 'Historique'], ['bookmarks', 'Favoris'], ['settings', 'Réglages']]) {

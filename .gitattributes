@@ -1,4 +1,4 @@
-# Line endings: LF in the repository and in the folder, whatever tool wrote the file (Athanor)
+# Line endings: LF in the repository and in the folder, whatever tool wrote the file
 * text=auto eol=lf
 *.bat text eol=crlf
 *.cmd text eol=crlf

@@ -3,7 +3,7 @@ const assert = require('node:assert');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { launchApp, capture, ROOT } = require('../helpers/launch');
+const { launchApp, capture, ROOT, SHOTS_DIR } = require('../helpers/launch');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fn, label, ms = 10000) {
@@ -83,8 +83,8 @@ test('Favoris : étoile, synchronisation, pages guppy://, persistance sur deux l
     const fs_ = (u) => inTab('guppy://bookmarks', u);
     assert.strictEqual(await fs_('document.getElementById("empty").hidden'), true);
     const b64 = await g.app.evaluate(async ({ webContents }) => (await webContents.getAllWebContents().find((w) => w.getURL().startsWith('guppy://bookmarks')).capturePage()).toPNG().toString('base64'));
-    fs.mkdirSync(path.join(ROOT, '.athanor', 'screenshots'), { recursive: true });
-    fs.writeFileSync(path.join(ROOT, '.athanor', 'screenshots', 'm9-bookmarks-page.png'), Buffer.from(b64, 'base64'));
+    fs.mkdirSync(SHOTS_DIR, { recursive: true });
+    fs.writeFileSync(path.join(SHOTS_DIR, 'm9-bookmarks-page.png'), Buffer.from(b64, 'base64'));
     await fs_('document.querySelectorAll(".bm .open")[1].click()');
     await until(async () => (await act()).url === `${base}/a`, 'clic liste → page a');
     await go('guppy://bookmarks', 'Favoris');

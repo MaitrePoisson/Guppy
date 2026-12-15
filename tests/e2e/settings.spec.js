@@ -3,7 +3,7 @@ const assert = require('node:assert');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { launchApp, ROOT } = require('../helpers/launch');
+const { launchApp, ROOT, SHOTS_DIR } = require('../helpers/launch');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fn, label, ms = 10000) {
@@ -50,8 +50,8 @@ test('Réglages : moteur et accueil, effet immédiat, persistance', { timeout: 1
     await inTab('guppy://settings', 'document.querySelector("input[name=engine][value=google]").click()');
     await until(() => inTab('guppy://settings', 'document.getElementById("status").textContent === "Enregistré."'), 'moteur enregistré');
     const b64 = await g.app.evaluate(async ({ webContents }) => (await webContents.getAllWebContents().find((w) => w.getURL().startsWith('guppy://settings')).capturePage()).toPNG().toString('base64'));
-    fs.mkdirSync(path.join(ROOT, '.athanor', 'screenshots'), { recursive: true });
-    fs.writeFileSync(path.join(ROOT, '.athanor', 'screenshots', 'm12-settings-page.png'), Buffer.from(b64, 'base64'));
+    fs.mkdirSync(SHOTS_DIR, { recursive: true });
+    fs.writeFileSync(path.join(SHOTS_DIR, 'm12-settings-page.png'), Buffer.from(b64, 'base64'));
 
     // Effet immédiat sur l'omnibox (sans redémarrer)
     await win.evaluate(() => window.guppy.tabs.create('guppy://home'));
