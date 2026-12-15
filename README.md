@@ -2,6 +2,10 @@
 
 Petit navigateur web minimaliste basé sur Electron : onglets, barre d'adresse intelligente (URL ou recherche), favoris, historique et sécurité de base. Le tout en JavaScript vanilla, sans étape de build.
 
+## Dépôt
+
+Code source et suivi des problèmes : https://github.com/MaitrePoisson/Guppy
+
 ## Installation et lancement
 
 Prérequis : Node.js 20+ et npm.

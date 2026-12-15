@@ -21,5 +21,13 @@
     "electron-builder": "^26.18.0",
     "playwright-core": "^1.66.0"
   },
-  "author": "Guppy"
+  "author": "Guppy",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MaitrePoisson/Guppy.git"
+  },
+  "homepage": "https://github.com/MaitrePoisson/Guppy#readme",
+  "bugs": {
+    "url": "https://github.com/MaitrePoisson/Guppy/issues"
+  }
 }
