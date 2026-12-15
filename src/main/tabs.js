@@ -1,0 +1,96 @@
+// Gestion des onglets côté main : un WebContentsView par onglet, seul l'actif est attaché à la fenêtre.
+const { WebContentsView } = require('electron');
+const { resolveInput } = require('./url');
+
+const UI_HEIGHT = 80; // barre d'onglets 36 + barre de navigation 44 (DESIGN.md §Interface)
+
+function createTabManager(win, { settings, onUpdate }) {
+  const tabs = new Map(); // id → { id, view, favicon }
+  let nextId = 1;
+  let activeId = null;
+
+  const state = (t) => {
+    const wc = t.view.webContents;
+    const url = wc.getURL();
+    return {
+      id: t.id,
+      title: wc.getTitle() || url || 'Nouvel onglet',
+      url,
+      favicon: t.favicon,
+      loading: wc.isLoading(),
+      canGoBack: wc.navigationHistory.canGoBack(),
+      canGoForward: wc.navigationHistory.canGoForward(),
+      active: t.id === activeId,
+    };
+  };
+  const list = () => [...tabs.values()].map(state);
+  const emit = () => { if (!win.isDestroyed()) onUpdate(list()); };
+
+  function layout() {
+    const t = tabs.get(activeId);
+    if (!t || win.isDestroyed()) return;
+    const [width, height] = win.getContentSize();
+    t.view.setBounds({ x: 0, y: UI_HEIGHT, width, height: Math.max(0, height - UI_HEIGHT) });
+  }
+
+  function load(t, input) {
+    const url = resolveInput(input, settings.get().searchEngine) || settings.get().homepage;
+    // guppy:// n'est pas encore servi (jalon pages internes) : l'échec de chargement ne doit pas faire planter.
+    t.view.webContents.loadURL(url).catch(() => {});
+  }
+
+  function activate(id) {
+    const t = tabs.get(id);
+    if (!t) throw new Error(`Onglet inconnu : ${id}`);
+    const prev = tabs.get(activeId);
+    if (prev && prev !== t) win.contentView.removeChildView(prev.view);
+    activeId = id;
+    win.contentView.addChildView(t.view); // idempotent : remet la vue au premier plan
+    layout();
+    t.view.webContents.focus();
+    emit();
+  }
+
+  function create(input) {
+    const view = new WebContentsView({ webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
+    const t = { id: nextId++, view, favicon: null };
+    tabs.set(t.id, t);
+    const wc = view.webContents;
+    wc.on('page-title-updated', emit);
+    wc.on('page-favicon-updated', (_e, favicons) => { t.favicon = favicons[0] || null; emit(); });
+    wc.on('did-start-navigation', (_e, _url, inPlace, isMain) => { if (isMain && !inPlace) { t.favicon = null; emit(); } });
+    for (const ev of ['did-start-loading', 'did-stop-loading', 'did-navigate', 'did-navigate-in-page']) wc.on(ev, emit);
+    wc.setWindowOpenHandler(({ url }) => {
+      if (/^https?:/i.test(url)) create(url);
+      return { action: 'deny' };
+    });
+    load(t, input || settings.get().homepage);
+    activate(t.id);
+    return t.id;
+  }
+
+  function close(id) {
+    const t = tabs.get(id);
+    if (!t) throw new Error(`Onglet inconnu : ${id}`);
+    const ids = [...tabs.keys()];
+    const neighbour = ids[ids.indexOf(id) + 1] ?? ids[ids.indexOf(id) - 1];
+    tabs.delete(id);
+    if (!win.isDestroyed()) win.contentView.removeChildView(t.view);
+    t.view.webContents.close(); // détruit le webContents (pas de fuite)
+    if (tabs.size === 0) create(); // jamais zéro onglet : un nouvel onglet d'accueil
+    else if (id === activeId) activate(neighbour);
+    else emit();
+  }
+
+  function navigate(id, input) {
+    const t = tabs.get(id);
+    if (!t) throw new Error(`Onglet inconnu : ${id}`);
+    load(t, input);
+  }
+
+  for (const ev of ['resize', 'maximize', 'unmaximize', 'restore', 'enter-full-screen', 'leave-full-screen']) win.on(ev, layout);
+
+  return { create, close, activate, navigate, list };
+}
+
+module.exports = { createTabManager, UI_HEIGHT };

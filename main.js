@@ -3,6 +3,7 @@ const path = require('path');
 const { JsonStore } = require('./src/main/store');
 const { createSettings } = require('./src/main/settings');
 const { registerIpc } = require('./src/main/ipc');
+const { createTabManager } = require('./src/main/tabs');
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -26,8 +27,11 @@ function createWindow() {
 
 app.whenReady().then(() => {
   const settings = createSettings(new JsonStore(path.join(app.getPath('userData'), 'settings.json'), {}));
-  registerIpc(ipcMain, { settings });
-  createWindow();
+  const win = createWindow();
+  const tabs = createTabManager(win, { settings, onUpdate: (list) => win.webContents.send('tabs:update', list) });
+  registerIpc(ipcMain, { settings, tabs });
+  // Premier onglet une fois le renderer chargé (il reçoit ainsi l'événement d'état).
+  win.webContents.once('did-finish-load', () => tabs.create());
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
