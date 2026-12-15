@@ -1,0 +1,31 @@
+appId: org.guppy.browser
+productName: Guppy
+copyright: MIT
+directories:
+  output: dist
+  buildResources: build
+files:
+  - main.js
+  - preload.js
+  - index.html
+  - renderer.js
+  - styles.css
+  - src/**/*
+  - build/icon.png
+  - package.json
+# Pas de signature ni d'édition de l'exe par rcedit : évite winCodeSign (liens symboliques sous Windows).
+win:
+  signAndEditExecutable: false
+  icon: build/icon.ico
+  target:
+    - nsis
+    - portable
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+mac:
+  category: public.app-category.productivity
+  target: dmg
+linux:
+  category: Network
+  target: AppImage
