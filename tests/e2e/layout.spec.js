@@ -10,25 +10,25 @@ async function until(fn, label, ms = 10000) {
   const end = Date.now() + ms;
   let v;
   while (Date.now() < end) { v = await fn(); if (v) return v; await sleep(100); }
-  throw new Error('délai dépassé : ' + label);
+  throw new Error('timed out: ' + label);
 }
 
-test('Mise en page à 600×400 : barre d\'outils sans débordement, omnibox visible, onglets sans chevauchement', { timeout: 90000 }, async () => {
+test('Layout at 600x400: toolbar without overflow, omnibox visible, tabs without overlap', { timeout: 90000 }, async () => {
   const g = await launchApp();
   try {
     const win = await g.app.firstWindow();
     await win.waitForLoadState('load');
     const tab = win.locator('#tabs .tab');
-    await until(async () => (await tab.count()) === 1, 'onglet initial');
+    await until(async () => (await tab.count()) === 1, 'initial tab');
     const [t0] = await win.evaluate(() => window.guppy.tabs.list());
     await win.evaluate(([id, u]) => window.guppy.tabs.navigate(id, u), [t0.id, fx('page-a.html')]);
-    await until(async () => (await tab.locator('.title').first().textContent()) === 'Page A', 'titre Page A');
+    await until(async () => (await tab.locator('.title').first().textContent()) === 'Page A', 'title Page A');
     await capture(g, 'm14-one-tab');
 
     await g.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(600, 400));
     for (let i = 0; i < 9; i++) await win.evaluate((u) => window.guppy.tabs.create(u), fx(i % 2 ? 'page-b.html' : 'page-a.html'));
-    await until(async () => (await tab.count()) === 10, '10 onglets');
-    await until(async () => (await win.evaluate(() => innerWidth)) === 600, 'fenêtre 600 px');
+    await until(async () => (await tab.count()) === 10, '10 tabs');
+    await until(async () => (await win.evaluate(() => innerWidth)) === 600, 'window 600 px');
     await sleep(300);
 
     const m = await win.evaluate(() => {
@@ -44,12 +44,12 @@ test('Mise en page à 600×400 : barre d\'outils sans débordement, omnibox visi
         newtab: { l: nt.left, r: nt.right }, width: innerWidth,
       };
     });
-    assert.ok(m.toolbar[0] <= m.toolbar[1], 'barre d\'outils : ' + m.toolbar);
-    assert.ok(m.tabbar[0] <= m.tabbar[1], 'barre d\'onglets : ' + m.tabbar);
+    assert.ok(m.toolbar[0] <= m.toolbar[1], 'toolbar: ' + m.toolbar);
+    assert.ok(m.tabbar[0] <= m.tabbar[1], 'tab bar: ' + m.tabbar);
     assert.ok(m.omni.w >= 150 && m.omni.left >= 0 && m.omni.right <= m.width, 'omnibox visible : ' + JSON.stringify(m.omni));
-    for (let i = 1; i < m.tabs.length; i++) assert.ok(m.tabs[i].l >= m.tabs[i - 1].r - 0.5, `onglets ${i - 1}/${i} se chevauchent`);
-    assert.ok(m.tabs.every((t) => t.w >= 48 && t.w < 220), 'onglets rétrécis : ' + m.tabs.map((t) => Math.round(t.w)));
-    assert.ok(m.tabs[m.tabs.length - 1].r <= m.newtab.l + 0.5 && m.newtab.r <= m.width, '« + » visible, après les onglets');
+    for (let i = 1; i < m.tabs.length; i++) assert.ok(m.tabs[i].l >= m.tabs[i - 1].r - 0.5, `tabs ${i - 1}/${i} overlap`);
+    assert.ok(m.tabs.every((t) => t.w >= 48 && t.w < 220), 'shrunk tabs: ' + m.tabs.map((t) => Math.round(t.w)));
+    assert.ok(m.tabs[m.tabs.length - 1].r <= m.newtab.l + 0.5 && m.newtab.r <= m.width, '"+" visible, after the tabs');
     await capture(g, 'm14-many-tabs');
   } finally {
     await g.close();

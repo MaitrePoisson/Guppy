@@ -1,21 +1,21 @@
-// Menu contextuel (clic droit) : liens, édition, navigation. Sans `openTab` (fenêtre d'interface) : édition seule.
+// Context menu (right click): links, editing, navigation. Without `openTab` (UI window): editing only.
 const { Menu, clipboard } = require('electron');
 
 function attachContextMenu(wc, win, { openTab, reload } = {}) {
   wc.on('context-menu', (_e, p) => {
     const link = openTab && /^https?:\/\//i.test(p.linkURL);
     const edit = p.isEditable
-      ? [{ role: 'cut', label: 'Couper' }, { role: 'copy', label: 'Copier' }, { role: 'paste', label: 'Coller' }, { role: 'selectAll', label: 'Tout sélectionner' }]
-      : p.selectionText ? [{ role: 'copy', label: 'Copier' }] : [];
+      ? [{ role: 'cut', label: 'Cut' }, { role: 'copy', label: 'Copy' }, { role: 'paste', label: 'Paste' }, { role: 'selectAll', label: 'Select All' }]
+      : p.selectionText ? [{ role: 'copy', label: 'Copy' }] : [];
     const nav = openTab ? [
-      { label: 'Précédent', enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() },
-      { label: 'Suivant', enabled: wc.navigationHistory.canGoForward(), click: () => wc.navigationHistory.goForward() },
-      { label: 'Actualiser', click: reload },
+      { label: 'Back', enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() },
+      { label: 'Forward', enabled: wc.navigationHistory.canGoForward(), click: () => wc.navigationHistory.goForward() },
+      { label: 'Reload', click: reload },
       { type: 'separator' },
-      { label: 'Inspecter', click: () => wc.inspectElement(p.x, p.y) },
+      { label: 'Inspect', click: () => wc.inspectElement(p.x, p.y) },
     ] : [];
     const groups = [
-      link ? [{ label: 'Ouvrir le lien dans un nouvel onglet', click: () => openTab(p.linkURL) }, { label: "Copier l'adresse du lien", click: () => clipboard.writeText(p.linkURL) }] : [],
+      link ? [{ label: 'Open Link in New Tab', click: () => openTab(p.linkURL) }, { label: 'Copy Link Address', click: () => clipboard.writeText(p.linkURL) }] : [],
       edit,
       nav,
     ].filter((g) => g.length);

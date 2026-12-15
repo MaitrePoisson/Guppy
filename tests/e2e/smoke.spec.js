@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { launchApp, capture } = require('../helpers/launch');
 
-test('smoke : la fenêtre s\'ouvre, sécurisée, sans erreur console', { timeout: 60000 }, async () => {
+test('smoke: the window opens, secured, no console error', { timeout: 60000 }, async () => {
   const g = await launchApp();
   try {
     const errors = [];
@@ -22,10 +22,10 @@ test('smoke : la fenêtre s\'ouvre, sécurisée, sans erreur console', { timeout
     assert.strictEqual(await win.evaluate(() => typeof require), 'undefined');
     assert.strictEqual(await win.evaluate(() => typeof window.guppy), 'object');
 
-    // M3 : API settings exposée par le preload, validée côté main
+    // M3: settings API exposed by the preload, validated on the main side
     assert.strictEqual(await win.evaluate(() => typeof window.guppy.settings.get), 'function');
     assert.deepStrictEqual(await win.evaluate(() => window.guppy.settings.get()), { searchEngine: 'duckduckgo', homepage: 'guppy://home', restoreTabs: true });
-    assert.strictEqual(await win.evaluate(() => window.guppy.settings.set({ searchEngine: 'bing' }).then(() => 'ok', () => 'refusé')), 'refusé');
+    assert.strictEqual(await win.evaluate(() => window.guppy.settings.set({ searchEngine: 'bing' }).then(() => 'ok', () => 'rejected')), 'rejected');
     assert.strictEqual((await win.evaluate(() => window.guppy.settings.set({ searchEngine: 'google' }))).searchEngine, 'google');
 
     await capture(g, 'm1-smoke');

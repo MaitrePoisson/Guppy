@@ -5,10 +5,10 @@ const path = require('path');
 const { execSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..', '..');
-// Dossier des captures d'écran des tests (SHOTS_DIR pour le changer).
+// Folder for the tests' screenshots (set SHOTS_DIR to change it).
 const SHOTS_DIR = process.env.SHOTS_DIR || path.join(os.tmpdir(), 'guppy-shots');
 
-// Lance Guppy avec un profil temporaire ; close() tue l'arbre de processus si l'arrêt propre échoue.
+// Launches Guppy with a temporary profile; close() kills the process tree if the clean shutdown fails.
 async function launchApp({ userDataDir } = {}) {
   const dir = userDataDir || fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-'));
   const env = { ...process.env };
@@ -28,7 +28,7 @@ async function launchApp({ userDataDir } = {}) {
   };
 }
 
-// Capture la fenêtre (show+focus puis capturePage, réessayé : échoue avant le premier rendu) → SHOTS_DIR/<name>.png
+// Captures the window (show+focus then capturePage, retried: fails before the first render) → SHOTS_DIR/<name>.png
 async function capture(g, name) {
   let err;
   for (let i = 0; i < 20; i++) {

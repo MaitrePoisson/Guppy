@@ -1,23 +1,23 @@
-// Interface : barre d'onglets (M5) et barre de navigation avec omnibox (M6).
+// Interface: tab bar and navigation bar with omnibox.
 const tabbar = document.getElementById('tabbar');
 const tabsEl = Object.assign(document.createElement('div'), { id: 'tabs' });
-const newBtn = Object.assign(document.createElement('button'), { id: 'newtab', title: 'Nouvel onglet', ariaLabel: 'Nouvel onglet' });
+const newBtn = Object.assign(document.createElement('button'), { id: 'newtab', title: 'New tab', ariaLabel: 'New tab' });
 newBtn.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
 newBtn.onclick = () => window.guppy.tabs.create();
 tabbar.append(tabsEl, newBtn);
 
 const CLOSE_SVG = '<svg viewBox="0 0 16 16" width="10" height="10"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
-const els = new Map(); // id → élément d'onglet (réutilisé d'une mise à jour à l'autre)
+const els = new Map(); // id → tab element (reused from one update to the next)
 
 function makeTab(id) {
   const el = document.createElement('div');
   el.className = 'tab';
   el.dataset.id = id;
-  el.innerHTML = '<span class="spinner"></span><img class="favicon" alt=""><span class="title"></span><button class="close" title="Fermer l\'onglet" aria-label="Fermer l\'onglet"></button>';
+  el.innerHTML = '<span class="spinner"></span><img class="favicon" alt=""><span class="title"></span><button class="close" title="Close tab" aria-label="Close tab"></button>';
   el.querySelector('.close').innerHTML = CLOSE_SVG;
   el.querySelector('.favicon').onerror = (e) => { e.target.hidden = true; };
   el.addEventListener('click', () => window.guppy.tabs.activate(id));
-  el.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); }); // pas d'autoscroll
+  el.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); }); // no autoscroll
   el.addEventListener('auxclick', (e) => { if (e.button === 1) window.guppy.tabs.close(id); });
   el.querySelector('.close').addEventListener('click', (e) => { e.stopPropagation(); window.guppy.tabs.close(id); });
   return el;
@@ -31,7 +31,7 @@ function render(list) {
     if (!el) { el = makeTab(t.id); els.set(t.id, el); }
     if (tabsEl.children[i] !== el) tabsEl.insertBefore(el, tabsEl.children[i] || null);
     el.classList.toggle('active', t.active);
-    if (t.active) el.scrollIntoView({ inline: 'nearest' }); // la barre déborde au-delà de ~20 onglets
+    if (t.active) el.scrollIntoView({ inline: 'nearest' }); // the bar overflows beyond ~20 tabs
     el.classList.toggle('loading', t.loading);
     el.title = t.title;
     el.querySelector('.title').textContent = t.title;
@@ -40,13 +40,13 @@ function render(list) {
   });
 }
 
-// Barre de navigation : l'état vient toujours du main (onglet actif), le renderer n'en garde rien d'autre.
+// Navigation bar: state always comes from main (active tab); the renderer keeps nothing else.
 const RELOAD_SVG = '<svg viewBox="0 0 16 16" width="16" height="16"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.5v3h-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const STOP_SVG = CLOSE_SVG.replace('width="10" height="10"', 'width="16" height="16"');
 const $ = (id) => document.getElementById(id);
 const omnibox = $('omnibox');
-let active = null; // état de l'onglet actif
-let editing = false; // l'utilisateur a modifié le texte de l'omnibox
+let active = null; // state of the active tab
+let editing = false; // the user edited the omnibox text
 
 function syncToolbar() {
   $('back').disabled = !active?.canGoBack;
@@ -56,7 +56,7 @@ function syncToolbar() {
   if (reload.dataset.mode !== mode) {
     reload.dataset.mode = mode;
     reload.innerHTML = mode === 'stop' ? STOP_SVG : RELOAD_SVG;
-    reload.title = reload.ariaLabel = mode === 'stop' ? 'Arrêter' : 'Actualiser';
+    reload.title = reload.ariaLabel = mode === 'stop' ? 'Stop' : 'Reload';
   }
 }
 
@@ -65,7 +65,7 @@ function syncStar() {
   star.disabled = !/^https?:/i.test(active?.url || '');
   star.classList.toggle('on', on);
   star.ariaPressed = String(on);
-  star.title = star.ariaLabel = on ? 'Retirer des favoris' : 'Ajouter aux favoris';
+  star.title = star.ariaLabel = on ? 'Remove from bookmarks' : 'Add to bookmarks';
 }
 
 function restoreOmnibox() { omnibox.value = active?.url || ''; editing = false; }
@@ -74,7 +74,7 @@ const onTabs = (list) => {
   const prev = active;
   render(list);
   active = list.find((t) => t.active) || null;
-  if (active?.id !== prev?.id) editing = false; // changement d'onglet : on abandonne la saisie
+  if (active?.id !== prev?.id) editing = false; // tab switch: drop the pending input
   if (!editing) omnibox.value = active?.url || '';
   syncToolbar();
   syncStar();

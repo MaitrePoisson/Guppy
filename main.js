@@ -11,7 +11,7 @@ const { registerSchemes, createTabSession } = require('./src/main/protocol');
 const { lockUi, denyPermissions } = require('./src/main/security');
 const { attachContextMenu } = require('./src/main/context-menu');
 
-registerSchemes(); // avant app.ready
+registerSchemes(); // before app.ready
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -48,16 +48,16 @@ app.whenReady().then(() => {
   const tabs = createTabManager(win, { settings, bookmarks, history, session: tabSession, onUpdate: (list) => win.webContents.send('tabs:update', list) });
   const shortcuts = createShortcuts(win, { tabs });
   registerIpc(ipcMain, { settings, tabs, bookmarks, history, shortcuts });
-  // Premier onglet une fois le renderer chargé (il reçoit ainsi l'événement d'état).
+  // First tab once the renderer has loaded (so it receives the state event).
   win.webContents.once('did-finish-load', () => {
     if (!(settings.get().restoreTabs && tabs.restore(sessionStore.read()))) tabs.create();
   });
-  // Les vues sont encore vivantes à 'close' : on garde les onglets pour le prochain lancement (ou rien si l'option est coupée).
+  // Views are still alive at 'close': keep the tabs for the next launch (or nothing if the option is off).
   win.on('close', () => sessionStore.write(settings.get().restoreTabs ? tabs.snapshot() : {}));
 });
 
-// Aucun <webview> : il contournerait les webPreferences des onglets.
+// No <webview>: it would bypass the tabs' webPreferences.
 app.on('web-contents-created', (_e, wc) => wc.on('will-attach-webview', (ev) => ev.preventDefault()));
 
-// Aussi sur macOS : la fenêtre porte tout l'état (onglets, IPC), on ne la recrée pas à l'activation.
+// Also on macOS: the window holds all the state (tabs, IPC), so it is not recreated on activation.
 app.on('window-all-closed', () => app.quit());

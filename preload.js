@@ -1,4 +1,4 @@
-// API exposée au renderer (contextBridge) : aucun accès Node, uniquement des canaux IPC nommés.
+// API exposed to the renderer (contextBridge): no Node access, only named IPC channels.
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('guppy', {
@@ -8,10 +8,10 @@ contextBridge.exposeInMainWorld('guppy', {
   },
   bookmarks: {
     list: () => ipcRenderer.invoke('bookmarks:list'),
-    toggle: () => ipcRenderer.invoke('bookmarks:toggle'), // page de l'onglet actif
+    toggle: () => ipcRenderer.invoke('bookmarks:toggle'), // page of the active tab
   },
   ui: {
-    popupMenu: (x, y) => ipcRenderer.invoke('menu:popup', x, y), // menu ⋮ natif
+    popupMenu: (x, y) => ipcRenderer.invoke('menu:popup', x, y), // native three-dot menu
     onFocusOmnibox: (cb) => ipcRenderer.on('ui:focus-omnibox', () => cb()),
   },
   tabs: {
@@ -21,7 +21,7 @@ contextBridge.exposeInMainWorld('guppy', {
     activate: (id) => ipcRenderer.invoke('tabs:activate', id),
     navigate: (id, input) => ipcRenderer.invoke('tabs:navigate', id, input),
     action: (id, name) => ipcRenderer.invoke('tabs:action', id, name), // back | forward | reload | stop | home
-    // Reçoit la liste complète des états d'onglets à chaque changement ; renvoie une fonction de désabonnement.
+    // Receives the full list of tab states on every change; returns an unsubscribe function.
     onUpdate: (cb) => {
       const h = (_e, tabs) => cb(tabs);
       ipcRenderer.on('tabs:update', h);

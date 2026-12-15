@@ -1,22 +1,22 @@
-// Gestion des onglets côté main : un WebContentsView par onglet, seul l'actif est attaché à la fenêtre.
+// Tab management on the main side: one WebContentsView per tab, only the active one is attached to the window.
 const { WebContentsView } = require('electron');
 const { resolveInput } = require('./url');
 const { guardTab } = require('./security');
 const { attachContextMenu } = require('./context-menu');
 
-const UI_HEIGHT = 80; // barre d'onglets 36 + barre de navigation 44 (DESIGN.md §Interface)
+const UI_HEIGHT = 80; // tab bar 36 + navigation bar 44 (DESIGN.md Interface section)
 
 function createTabManager(win, { settings, bookmarks, history, session, onUpdate }) {
   const tabs = new Map(); // id → { id, view, favicon }
   let nextId = 1;
   let activeId = null;
-  const closed = []; // URLs des onglets fermés (Ctrl+Maj+T), les plus récents à la fin
+  const closed = []; // URLs of closed tabs (Ctrl+Shift+T), most recent last
 
-  // Page d'erreur guppy://error?u=<adresse en échec> : on affiche (et recharge) l'adresse d'origine.
+  // Error page guppy://error?u=<failed address>: show (and reload) the original address.
   const shownUrl = (wc) => {
     const url = wc.getURL();
     const u = url.startsWith('guppy://error') ? new URL(url).searchParams.get('u') : null;
-    return /^(https?|file):/i.test(u) ? u : url; // jamais javascript:/data: saisi à la main dans guppy://error?u=
+    return /^(https?|file):/i.test(u) ? u : url; // never javascript:/data: typed by hand into guppy://error?u=
   };
 
   const state = (t) => {
@@ -24,7 +24,7 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
     const url = shownUrl(wc);
     return {
       id: t.id,
-      title: (url === wc.getURL() && wc.getTitle()) || url || 'Nouvel onglet', // page d'erreur : l'adresse en échec
+      title: (url === wc.getURL() && wc.getTitle()) || url || 'New tab', // error page: the failed address
       url: url.replace(/^(guppy:\/\/[a-z]+)\/$/, '$1'), // guppy://home/ → guppy://home
       favicon: t.favicon,
       loading: wc.isLoading(),
@@ -46,17 +46,17 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
 
   function load(t, input) {
     const url = resolveInput(input, settings.get().searchEngine) || settings.get().homepage;
-    // Un chargement interrompu (nouvelle navigation, stop) rejette la promesse : sans effet ici.
+    // An interrupted load (new navigation, stop) rejects the promise: no effect here.
     t.view.webContents.loadURL(url).catch(() => {});
   }
 
   function activate(id) {
     const t = tabs.get(id);
-    if (!t) throw new Error(`Onglet inconnu : ${id}`);
+    if (!t) throw new Error(`Unknown tab: ${id}`);
     const prev = tabs.get(activeId);
     if (prev && prev !== t) win.contentView.removeChildView(prev.view);
     activeId = id;
-    win.contentView.addChildView(t.view); // idempotent : remet la vue au premier plan
+    win.contentView.addChildView(t.view); // idempotent: brings the view to the front
     layout();
     t.view.webContents.focus();
     emit();
@@ -70,25 +70,25 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
     wc.on('page-title-updated', (_e, title) => { history.setTitle(wc.getURL(), title); emit(); });
     wc.on('did-finish-load', () => {
       if (wc.getURL().startsWith('guppy://error')) {
-        // Les entrées de l'adresse en échec (et d'une erreur précédente pour elle) précèdent celle-ci : on les retire pour que « précédent » revienne à la page d'avant.
+        // Entries of the failed address (and of a previous error for it) precede this one: remove them so "back" returns to the earlier page.
         const nav = wc.navigationHistory;
         const shown = shownUrl(wc);
         for (let i = nav.getActiveIndex() - 1; i >= 0; i--) {
           const e = nav.getEntryAtIndex(i).url;
           if (e === shown || (e.startsWith('guppy://error') && new URL(e).searchParams.get('u') === shown)) nav.removeEntryAtIndex(i); else break;
         }
-      } else if (!t.failed) history.add(wc.getURL(), wc.getTitle()); // cadre principal ; guppy:// et erreurs ignorés
+      } else if (!t.failed) history.add(wc.getURL(), wc.getTitle()); // main frame; guppy:// and errors ignored
     });
     wc.on('did-navigate-in-page', (_e, url, isMain) => { if (isMain) history.add(url, wc.getTitle()); });
-    // Échec de chargement (hors annulation -3) : page d'erreur interne, jamais d'historique.
+    // Load failure (except cancellation -3): internal error page, never history.
     wc.on('did-fail-load', (_e, code, desc, url, isMain) => {
-      // -3 = annulé ; une page déjà plus récente (autre navigation lancée entre-temps) ne doit pas être écrasée.
+      // -3 = cancelled; a page that is already newer (another navigation started meanwhile) must not be overwritten.
       if (!isMain || code === -3 || url.startsWith('guppy:') || t.navUrl !== url) return;
       t.failed = true;
       wc.loadURL('guppy://error?' + new URLSearchParams({ u: url, d: desc })).catch(() => {});
     });
     wc.on('page-favicon-updated', (_e, favicons) => { t.favicon = favicons[0] || null; emit(); });
-    wc.on('did-redirect-navigation', (_e, redirected, _inPlace, isMain) => { if (isMain) t.navUrl = redirected; }); // l'échec peut concerner la cible d'une redirection
+    wc.on('did-redirect-navigation', (_e, redirected, _inPlace, isMain) => { if (isMain) t.navUrl = redirected; }); // the failure may concern a redirect target
     wc.on('did-start-navigation', (_e, navUrl, inPlace, isMain) => { if (isMain && !inPlace) { t.favicon = null; t.navUrl = navUrl; if (!navUrl.startsWith('guppy://error')) t.failed = false; emit(); } });
     for (const ev of ['did-start-loading', 'did-stop-loading', 'did-navigate', 'did-navigate-in-page']) wc.on(ev, emit);
     guardTab(wc, { openTab: create });
@@ -100,7 +100,7 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
 
   function close(id) {
     const t = tabs.get(id);
-    if (!t) throw new Error(`Onglet inconnu : ${id}`);
+    if (!t) throw new Error(`Unknown tab: ${id}`);
     const ids = [...tabs.keys()];
     const neighbour = ids[ids.indexOf(id) + 1] ?? ids[ids.indexOf(id) - 1];
     const url = state(t).url;
@@ -108,17 +108,17 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
     if (closed.length > 20) closed.shift();
     tabs.delete(id);
     if (!win.isDestroyed()) win.contentView.removeChildView(t.view);
-    t.view.webContents.close(); // détruit le webContents (pas de fuite)
-    if (tabs.size === 0) create(); // jamais zéro onglet : un nouvel onglet d'accueil
+    t.view.webContents.close(); // destroys the webContents (no leak)
+    if (tabs.size === 0) create(); // never zero tabs: a new home tab
     else if (id === activeId) activate(neighbour);
     else emit();
   }
 
   function navigate(id, input) {
     const t = tabs.get(id);
-    if (!t) throw new Error(`Onglet inconnu : ${id}`);
+    if (!t) throw new Error(`Unknown tab: ${id}`);
     load(t, input);
-    if (id === activeId) t.view.webContents.focus(); // le clavier retourne à la page après Entrée dans l'omnibox
+    if (id === activeId) t.view.webContents.focus(); // keyboard focus returns to the page after Enter in the omnibox
   }
 
   const ACTIONS = {
@@ -131,20 +131,20 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
   };
   function action(id, name) {
     const t = tabs.get(id);
-    if (!t) throw new Error(`Onglet inconnu : ${id}`);
+    if (!t) throw new Error(`Unknown tab: ${id}`);
     if (name === 'home') load(t, settings.get().homepage);
     else if (ACTIONS[name]) { ACTIONS[name](t.view.webContents); emit(); }
-    else throw new Error(`Action inconnue : ${name}`);
+    else throw new Error(`Unknown action: ${name}`);
   }
 
-  // Onglet déjà ouvert sur cette page guppy:// → on l'active, sinon on en ouvre un.
+  // Tab already open on this guppy:// page → activate it, otherwise open one.
   function openInternal(name) {
     const url = `guppy://${name}`;
     const found = list().find((t) => t.url === url);
     if (found) activate(found.id); else create(url);
   }
 
-  // Rouvre le dernier onglet fermé ; Ctrl+1..8 = n-ième onglet, Ctrl+9 = le dernier.
+  // Reopens the last closed tab; Ctrl+1..8 = n-th tab, Ctrl+9 = the last one.
   function reopen() { const url = closed.pop(); if (url) create(url); }
   function nth(n) { const ids = [...tabs.keys()]; activate(n === 9 ? ids[ids.length - 1] : ids[n - 1] ?? activeId); }
 
@@ -153,20 +153,20 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
     activate(ids[(ids.indexOf(activeId) + delta + ids.length) % ids.length]);
   }
 
-  // Zoom de la vue active, borné 0.5–3 ; 0 = taille réelle.
+  // Zoom of the active view, bounded 0.5-3; 0 = actual size.
   function zoom(dir) {
     const wc = tabs.get(activeId)?.view.webContents;
     if (!wc) return;
     wc.setZoomFactor(dir === 0 ? 1 : Math.min(3, Math.max(0.5, Math.round((wc.getZoomFactor() + dir * 0.1) * 10) / 10)));
   }
 
-  // Onglets à rouvrir au prochain lancement : tout sauf l'accueil et les onglets vides ; `active` = rang parmi les gardés.
+  // Tabs to reopen at next launch: everything except home and empty tabs; `active` = rank among the kept ones.
   function snapshot() {
     const kept = list().filter((t) => t.url && t.url !== 'guppy://home');
     return { urls: kept.map((t) => t.url), active: kept.findIndex((t) => t.active) };
   }
 
-  // Rouvre une session sauvegardée (fichier non fiable : types, schémas et nombre revérifiés). false si rien à rouvrir.
+  // Reopens a saved session (untrusted file: types, schemes and count rechecked). false if nothing to reopen.
   function restore(saved) {
     const urls = (Array.isArray(saved?.urls) ? saved.urls : []).filter((u) => typeof u === 'string' && u.length <= 2048 && /^(https?|file|guppy):/i.test(u)).slice(0, 50);
     const ids = urls.map((u) => create(u));
@@ -174,10 +174,10 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
     return ids.length > 0;
   }
 
-  // Favori de la page de l'onglet actif : titre et URL pris ici, jamais fournis par le renderer.
+  // Bookmark of the active tab's page: title and URL taken here, never supplied by the renderer.
   function toggleBookmark() {
     const t = list().find((x) => x.active);
-    if (!t) throw new Error('aucun onglet actif');
+    if (!t) throw new Error('no active tab');
     const on = bookmarks.toggle(t.url, t.title);
     emit();
     return on;
