@@ -1,7 +1,7 @@
 {
   "name": "guppy",
   "version": "0.1.0",
-  "description": "Guppy — un petit navigateur web minimaliste basé sur Electron",
+  "description": "Guppy - a small, minimalist desktop web browser built on Electron",
   "main": "main.js",
   "private": true,
   "scripts": {
@@ -21,7 +21,8 @@
     "electron-builder": "^26.18.0",
     "playwright-core": "^1.66.0"
   },
-  "author": "Guppy",
+  "author": "Kyllian",
+  "keywords": ["browser", "web-browser", "electron", "desktop", "tabs", "bookmarks"],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/MaitrePoisson/Guppy.git"

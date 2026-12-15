@@ -1,6 +1,6 @@
 appId: org.guppy.browser
 productName: Guppy
-copyright: MIT
+copyright: Copyright © 2026 Kyllian
 directories:
   output: dist
   buildResources: build

@@ -75,6 +75,6 @@ tests/       unit/ · e2e/ · fixtures/
 - **Sécurité :** `contextIsolation`, `sandbox`, pas de `nodeIntegration` ; un preload minimal expose une API IPC dont tous les arguments sont validés côté main ; les fenêtres et navigations (`target=_blank`, schémas dangereux) et les permissions sont filtrées.
 - **Données :** favoris, historique, réglages et session sont stockés en JSON dans le dossier utilisateur de l'application (`userData`).
 
-## Licence
+## License
 
-MIT
+Released under the [MIT License](LICENSE). Copyright (c) 2026 Kyllian. The copyright notice must be kept in all copies and derivative works.
