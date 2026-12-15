@@ -7,6 +7,25 @@
   <link rel="stylesheet" href="internal.css">
 </head>
 <body>
-  <main><h1>Réglages</h1><p class="muted">Cette page arrive bientôt.</p></main>
+  <main>
+    <h1>Réglages</h1>
+    <section class="card">
+      <h2>Moteur de recherche</h2>
+      <p class="muted">Utilisé par la barre d'adresse et par la page d'accueil.</p>
+      <label class="opt"><input type="radio" name="engine" value="duckduckgo"> DuckDuckGo</label>
+      <label class="opt"><input type="radio" name="engine" value="google"> Google</label>
+    </section>
+    <section class="card">
+      <h2>Page d'accueil</h2>
+      <p class="muted">Ouverte par le bouton ⌂ et dans chaque nouvel onglet. « guppy://home » ou une adresse http(s).</p>
+      <form class="row" id="home-form">
+        <input id="homepage" type="text" autocomplete="off" spellcheck="false" aria-label="Page d'accueil">
+        <button type="submit">Enregistrer</button>
+        <button type="button" id="home-reset">Par défaut</button>
+      </form>
+    </section>
+    <p id="status" class="status muted" role="status"></p>
+  </main>
+  <script src="settings.js"></script>
 </body>
 </html>
