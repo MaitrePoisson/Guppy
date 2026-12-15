@@ -19,6 +19,38 @@ html, body {
 }
 body { display: flex; flex-direction: column; }
 .row { background: var(--surface); flex: none; }
-#tabbar { height: 36px; }
+#tabbar { height: 36px; display: flex; align-items: flex-end; padding: 4px 6px 0; gap: 2px; }
+#tabs { display: flex; gap: 2px; min-width: 0; flex: 0 1 auto; align-items: flex-end; height: 100%; }
+.tab {
+  display: flex; align-items: center; gap: 6px; height: 100%;
+  flex: 0 1 220px; min-width: 120px; padding: 0 8px;
+  border-radius: var(--radius) var(--radius) 0 0;
+  color: var(--text-2); font-size: 12px; cursor: default; user-select: none;
+  transition: background 120ms, color 120ms;
+}
+.tab:hover { background: rgba(255, 255, 255, 0.05); color: var(--text); }
+.tab.active { background: var(--tab-active); color: var(--text); box-shadow: inset 0 2px 0 var(--accent); }
+.tab .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab .favicon { width: 16px; height: 16px; flex: none; }
+.tab .favicon[hidden], .tab .spinner { display: none; }
+.tab.loading .spinner { display: block; }
+.tab.loading .favicon { display: none; }
+.spinner {
+  width: 14px; height: 14px; flex: none; border-radius: 50%;
+  border: 2px solid var(--text-2); border-top-color: var(--accent);
+  animation: spin 800ms linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.tab .close {
+  width: 18px; height: 18px; flex: none; display: grid; place-items: center; padding: 0;
+  border: 0; border-radius: 50%; background: transparent; color: inherit; visibility: hidden;
+}
+.tab:hover .close, .tab.active .close { visibility: visible; }
+.tab .close:hover { background: rgba(255, 255, 255, 0.14); }
+#newtab {
+  width: 26px; height: 26px; margin-bottom: 3px; flex: none; display: grid; place-items: center; padding: 0;
+  border: 0; border-radius: 50%; background: transparent; color: var(--text-2); transition: background 120ms, color 120ms;
+}
+#newtab:hover { background: rgba(255, 255, 255, 0.1); color: var(--accent); }
 #toolbar { height: 44px; border-bottom: 1px solid #000; }
 #content { flex: 1; background: var(--bg); }
