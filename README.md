@@ -18,13 +18,18 @@ npm start
 | Nouvel onglet / fermer l'onglet | `Ctrl+T` / `Ctrl+W` |
 | Onglet suivant / précédent | `Ctrl+Tab` / `Ctrl+Maj+Tab` |
 | Barre d'adresse | `Ctrl+L` |
-| Actualiser | `Ctrl+R` |
+| Rouvrir l'onglet fermé | `Ctrl+Maj+T` |
+| Aller à l'onglet n° 1–8 / au dernier | `Ctrl+1`…`Ctrl+8` / `Ctrl+9` |
+| Actualiser / sans le cache | `Ctrl+R` ou `F5` / `Ctrl+Maj+R` |
+| Outils de développement | `F12` ou `Ctrl+Maj+I` |
 | Page précédente / suivante | `Alt+←` / `Alt+→` |
 | Zoom avant / arrière / taille réelle | `Ctrl+=` ou `Ctrl++` / `Ctrl+-` / `Ctrl+0` |
 | Ajouter/retirer des favoris | `Ctrl+D` |
-| Historique | `Ctrl+H` |
+| Historique / favoris | `Ctrl+H` / `Ctrl+Maj+O` |
 
-Les pages internes sont `guppy://home`, `guppy://bookmarks`, `guppy://history` et `guppy://settings` (moteur de recherche, page d'accueil, restauration des onglets).
+Livraison Windows : `npm run deliver` zippe `dist/win-unpacked` dans `deliverable/Guppy-win-x64.zip`.
+
+Les pages internes sont `guppy://home`, `guppy://bookmarks`, `guppy://history` et `guppy://settings` (moteur de recherche, page d'accueil, restauration des onglets). Une adresse injoignable (DNS, connexion refusée, certificat) affiche `guppy://error` avec un bouton « Réessayer » ; un clic droit ouvre le menu contextuel (liens, copier/coller, précédent/actualiser, inspecter).
 
 ## Tests
 
