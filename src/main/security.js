@@ -19,10 +19,16 @@ const openExternal = (url) => { shell.openExternal(url).catch(() => {}); };
 
 // Garde d'un onglet : liens, window.open, redirections. `openTab(url)` ouvre un onglet interne.
 function guardTab(wc, { openTab }) {
+  let opened = [];
   wc.setWindowOpenHandler(({ url }) => {
     const verdict = pageNavigation(url, wc.getURL());
     if (verdict === 'external') openExternal(url);
-    else if (verdict === 'allow') openTab(url);
+    else if (verdict === 'allow') {
+      // Anti-bombardement : au plus 5 onglets ouverts par une page en 5 s.
+      const now = Date.now();
+      opened = opened.filter((t) => now - t < 5000);
+      if (opened.length < 5) { opened.push(now); openTab(url); }
+    }
     return { action: 'deny' };
   });
   wc.on('will-navigate', (e, url) => {
@@ -41,10 +47,11 @@ function lockUi(wc) {
   wc.setWindowOpenHandler(() => ({ action: 'deny' }));
 }
 
-// Toutes les permissions web (caméra, micro, géolocalisation, notifications…) sont refusées.
+// Permissions web refusées (caméra, micro, géolocalisation, notifications…), sauf plein écran et copie dans le presse-papiers (geste utilisateur requis).
+const ALLOWED = new Set(['fullscreen', 'clipboard-sanitized-write']);
 function denyPermissions(ses) {
-  ses.setPermissionRequestHandler((_wc, _permission, cb) => cb(false));
-  ses.setPermissionCheckHandler(() => false);
+  ses.setPermissionRequestHandler((_wc, permission, cb) => cb(ALLOWED.has(permission)));
+  ses.setPermissionCheckHandler((_wc, permission) => ALLOWED.has(permission));
 }
 
 module.exports = { pageNavigation, guardTab, lockUi, denyPermissions };

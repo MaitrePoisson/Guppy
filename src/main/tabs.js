@@ -132,7 +132,7 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
   function restore(saved) {
     const urls = (Array.isArray(saved?.urls) ? saved.urls : []).filter((u) => typeof u === 'string' && u.length <= 2048 && /^(https?|file|guppy):/i.test(u)).slice(0, 50);
     const ids = urls.map((u) => create(u));
-    if (ids[saved.active] !== undefined) activate(ids[saved.active]);
+    if (ids[saved?.active] !== undefined) activate(ids[saved.active]);
     return ids.length > 0;
   }
 

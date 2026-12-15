@@ -31,6 +31,7 @@ function render(list) {
     if (!el) { el = makeTab(t.id); els.set(t.id, el); }
     if (tabsEl.children[i] !== el) tabsEl.insertBefore(el, tabsEl.children[i] || null);
     el.classList.toggle('active', t.active);
+    if (t.active) el.scrollIntoView({ inline: 'nearest' }); // la barre déborde au-delà de ~20 onglets
     el.classList.toggle('loading', t.loading);
     el.title = t.title;
     el.querySelector('.title').textContent = t.title;
