@@ -5,7 +5,7 @@ const { isInternalSender } = require('./protocol');
 const isId = (v) => Number.isInteger(v);
 const isOptString = (v) => v === undefined || v === null || typeof v === 'string';
 
-function registerIpc(ipcMain, { settings, tabs, bookmarks, history }) {
+function registerIpc(ipcMain, { settings, tabs, bookmarks, history, shortcuts }) {
   ipcMain.handle('settings:get', () => settings.get());
   ipcMain.handle('settings:set', (_e, patch) => settings.set(patch));
 
@@ -45,13 +45,12 @@ function registerIpc(ipcMain, { settings, tabs, bookmarks, history }) {
   }));
 
   ipcMain.handle('bookmarks:list', () => bookmarks.list());
-  // Bascule le favori de la page de l'onglet actif (titre et URL pris côté main, jamais fournis par le renderer).
-  ipcMain.handle('bookmarks:toggle', () => {
-    const t = tabs.list().find((x) => x.active);
-    if (!t) throw new Error('aucun onglet actif');
-    const on = bookmarks.toggle(t.url, t.title);
-    tabs.refresh();
-    return on;
+  ipcMain.handle('bookmarks:toggle', () => tabs.toggleBookmark());
+
+  const isCoord = (v) => Number.isInteger(v) && v >= 0 && v < 10000;
+  ipcMain.handle('menu:popup', (_e, x, y) => {
+    if (!isCoord(x) || !isCoord(y)) throw new Error('coordonnées invalides');
+    shortcuts.popup(x, y);
   });
 
   ipcMain.handle('tabs:list', () => tabs.list());

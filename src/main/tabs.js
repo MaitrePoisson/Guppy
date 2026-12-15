@@ -103,11 +103,39 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
     else throw new Error(`Action inconnue : ${name}`);
   }
 
+  // Onglet déjà ouvert sur cette page guppy:// → on l'active, sinon on en ouvre un.
+  function openInternal(name) {
+    const url = `guppy://${name}`;
+    const found = list().find((t) => t.url === url);
+    if (found) activate(found.id); else create(url);
+  }
+
+  function cycle(delta) {
+    const ids = [...tabs.keys()];
+    activate(ids[(ids.indexOf(activeId) + delta + ids.length) % ids.length]);
+  }
+
+  // Zoom de la vue active, borné 0.5–3 ; 0 = taille réelle.
+  function zoom(dir) {
+    const wc = tabs.get(activeId)?.view.webContents;
+    if (!wc) return;
+    wc.setZoomFactor(dir === 0 ? 1 : Math.min(3, Math.max(0.5, Math.round((wc.getZoomFactor() + dir * 0.1) * 10) / 10)));
+  }
+
+  // Favori de la page de l'onglet actif : titre et URL pris ici, jamais fournis par le renderer.
+  function toggleBookmark() {
+    const t = list().find((x) => x.active);
+    if (!t) throw new Error('aucun onglet actif');
+    const on = bookmarks.toggle(t.url, t.title);
+    emit();
+    return on;
+  }
+
   for (const ev of ['resize', 'maximize', 'unmaximize', 'restore', 'enter-full-screen', 'leave-full-screen']) win.on(ev, layout);
 
   const idOf = (wc) => [...tabs.values()].find((t) => t.view.webContents === wc)?.id;
 
-  return { create, close, activate, navigate, action, list, idOf, refresh: emit };
+  return { create, close, activate, navigate, action, list, idOf, refresh: emit, openInternal, cycle, zoom, toggleBookmark };
 }
 
 module.exports = { createTabManager, UI_HEIGHT };

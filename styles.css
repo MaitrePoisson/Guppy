@@ -68,5 +68,6 @@ body { display: flex; flex-direction: column; }
 #omnibox::placeholder { color: var(--text-2); }
 #content { flex: 1; background: var(--bg); }
 #star { margin-left: 4px; }
+#menu { margin-left: 2px; }
 #star.on { color: var(--accent); }
 #star.on path { fill: currentColor; }

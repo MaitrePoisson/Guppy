@@ -10,6 +10,10 @@ contextBridge.exposeInMainWorld('guppy', {
     list: () => ipcRenderer.invoke('bookmarks:list'),
     toggle: () => ipcRenderer.invoke('bookmarks:toggle'), // page de l'onglet actif
   },
+  ui: {
+    popupMenu: (x, y) => ipcRenderer.invoke('menu:popup', x, y), // menu ⋮ natif
+    onFocusOmnibox: (cb) => ipcRenderer.on('ui:focus-omnibox', () => cb()),
+  },
   tabs: {
     list: () => ipcRenderer.invoke('tabs:list'),
     create: (url) => ipcRenderer.invoke('tabs:create', url),

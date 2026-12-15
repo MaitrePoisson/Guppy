@@ -4,6 +4,7 @@ const { JsonStore } = require('./src/main/store');
 const { createSettings } = require('./src/main/settings');
 const { createBookmarks } = require('./src/main/bookmarks');
 const { createHistory } = require('./src/main/history');
+const { createShortcuts } = require('./src/main/shortcuts');
 const { registerIpc } = require('./src/main/ipc');
 const { createTabManager } = require('./src/main/tabs');
 const { registerSchemes, createTabSession } = require('./src/main/protocol');
@@ -41,7 +42,8 @@ app.whenReady().then(() => {
   denyPermissions(tabSession);
   denyPermissions(session.defaultSession);
   const tabs = createTabManager(win, { settings, bookmarks, history, session: tabSession, onUpdate: (list) => win.webContents.send('tabs:update', list) });
-  registerIpc(ipcMain, { settings, tabs, bookmarks, history });
+  const shortcuts = createShortcuts(win, { tabs });
+  registerIpc(ipcMain, { settings, tabs, bookmarks, history, shortcuts });
   // Premier onglet une fois le renderer chargé (il reçoit ainsi l'événement d'état).
   win.webContents.once('did-finish-load', () => tabs.create());
   app.on('activate', () => {

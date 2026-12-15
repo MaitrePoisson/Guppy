@@ -82,6 +82,11 @@ const onTabs = (list) => {
 for (const name of ['back', 'forward', 'home']) $(name).onclick = () => active && window.guppy.tabs.action(active.id, name);
 $('star').onclick = () => active && window.guppy.bookmarks.toggle();
 $('reload').onclick = () => active && window.guppy.tabs.action(active.id, active.loading ? 'stop' : 'reload');
+$('menu').onclick = () => {
+  const r = $('menu').getBoundingClientRect();
+  window.guppy.ui.popupMenu(Math.round(r.left), Math.round(r.bottom));
+};
+window.guppy.ui.onFocusOmnibox(() => { omnibox.focus(); omnibox.select(); });
 omnibox.addEventListener('focus', () => omnibox.select());
 omnibox.addEventListener('input', () => { editing = true; });
 omnibox.addEventListener('blur', () => { if (editing) restoreOmnibox(); });
