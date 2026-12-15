@@ -86,11 +86,26 @@ function createTabManager(win, { settings, onUpdate }) {
     const t = tabs.get(id);
     if (!t) throw new Error(`Onglet inconnu : ${id}`);
     load(t, input);
+    if (id === activeId) t.view.webContents.focus(); // le clavier retourne à la page après Entrée dans l'omnibox
+  }
+
+  const ACTIONS = {
+    back: (wc) => wc.navigationHistory.canGoBack() && wc.navigationHistory.goBack(),
+    forward: (wc) => wc.navigationHistory.canGoForward() && wc.navigationHistory.goForward(),
+    reload: (wc) => wc.reload(),
+    stop: (wc) => wc.stop(),
+  };
+  function action(id, name) {
+    const t = tabs.get(id);
+    if (!t) throw new Error(`Onglet inconnu : ${id}`);
+    if (name === 'home') load(t, settings.get().homepage);
+    else if (ACTIONS[name]) { ACTIONS[name](t.view.webContents); emit(); }
+    else throw new Error(`Action inconnue : ${name}`);
   }
 
   for (const ev of ['resize', 'maximize', 'unmaximize', 'restore', 'enter-full-screen', 'leave-full-screen']) win.on(ev, layout);
 
-  return { create, close, activate, navigate, list };
+  return { create, close, activate, navigate, action, list };
 }
 
 module.exports = { createTabManager, UI_HEIGHT };

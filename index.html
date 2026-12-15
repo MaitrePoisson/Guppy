@@ -8,7 +8,13 @@
 </head>
 <body>
   <div id="tabbar" class="row"></div>
-  <div id="toolbar" class="row"></div>
+  <div id="toolbar" class="row">
+    <button id="back" class="nav" title="Précédent" aria-label="Précédent"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button id="forward" class="nav" title="Suivant" aria-label="Suivant"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button id="reload" class="nav" title="Actualiser" aria-label="Actualiser"></button>
+    <button id="home" class="nav" title="Accueil" aria-label="Accueil"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M2.5 8L8 3l5.5 5M4 7v6h8V7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <input id="omnibox" type="text" spellcheck="false" autocomplete="off" placeholder="Rechercher ou saisir une adresse" aria-label="Barre d'adresse">
+  </div>
   <div id="content"></div>
   <script src="renderer.js"></script>
 </body>

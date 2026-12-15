@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('guppy', {
     close: (id) => ipcRenderer.invoke('tabs:close', id),
     activate: (id) => ipcRenderer.invoke('tabs:activate', id),
     navigate: (id, input) => ipcRenderer.invoke('tabs:navigate', id, input),
+    action: (id, name) => ipcRenderer.invoke('tabs:action', id, name), // back | forward | reload | stop | home
     // Reçoit la liste complète des états d'onglets à chaque changement ; renvoie une fonction de désabonnement.
     onUpdate: (cb) => {
       const h = (_e, tabs) => cb(tabs);

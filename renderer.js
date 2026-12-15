@@ -1,4 +1,4 @@
-// Interface : barre d'onglets (M5) ; la barre de navigation est remplie au jalon M6.
+// Interface : barre d'onglets (M5) et barre de navigation avec omnibox (M6).
 const tabbar = document.getElementById('tabbar');
 const tabsEl = Object.assign(document.createElement('div'), { id: 'tabs' });
 const newBtn = Object.assign(document.createElement('button'), { id: 'newtab', title: 'Nouvel onglet', ariaLabel: 'Nouvel onglet' });
@@ -39,6 +39,53 @@ function render(list) {
   });
 }
 
-window.guppy.tabs.onUpdate(render);
-window.guppy.tabs.list().then(render);
+// Barre de navigation : l'état vient toujours du main (onglet actif), le renderer n'en garde rien d'autre.
+const RELOAD_SVG = '<svg viewBox="0 0 16 16" width="16" height="16"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.5v3h-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const STOP_SVG = CLOSE_SVG.replace('width="10" height="10"', 'width="16" height="16"');
+const $ = (id) => document.getElementById(id);
+const omnibox = $('omnibox');
+let active = null; // état de l'onglet actif
+let editing = false; // l'utilisateur a modifié le texte de l'omnibox
+
+function syncToolbar() {
+  $('back').disabled = !active?.canGoBack;
+  $('forward').disabled = !active?.canGoForward;
+  const reload = $('reload');
+  const mode = active?.loading ? 'stop' : 'reload';
+  if (reload.dataset.mode !== mode) {
+    reload.dataset.mode = mode;
+    reload.innerHTML = mode === 'stop' ? STOP_SVG : RELOAD_SVG;
+    reload.title = reload.ariaLabel = mode === 'stop' ? 'Arrêter' : 'Actualiser';
+  }
+}
+
+function restoreOmnibox() { omnibox.value = active?.url || ''; editing = false; }
+
+const onTabs = (list) => {
+  const prev = active;
+  render(list);
+  active = list.find((t) => t.active) || null;
+  if (active?.id !== prev?.id) editing = false; // changement d'onglet : on abandonne la saisie
+  if (!editing) omnibox.value = active?.url || '';
+  syncToolbar();
+};
+
+for (const name of ['back', 'forward', 'home']) $(name).onclick = () => active && window.guppy.tabs.action(active.id, name);
+$('reload').onclick = () => active && window.guppy.tabs.action(active.id, active.loading ? 'stop' : 'reload');
+omnibox.addEventListener('focus', () => omnibox.select());
+omnibox.addEventListener('input', () => { editing = true; });
+omnibox.addEventListener('blur', () => { if (editing) restoreOmnibox(); });
+omnibox.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { restoreOmnibox(); omnibox.select(); }
+  else if (e.key === 'Enter') {
+    const text = omnibox.value.trim();
+    if (!text || !active) { restoreOmnibox(); return; }
+    editing = false;
+    window.guppy.tabs.navigate(active.id, text);
+    omnibox.blur();
+  }
+});
+
+window.guppy.tabs.onUpdate(onTabs);
+window.guppy.tabs.list().then(onTabs);
 document.documentElement.dataset.ready = 'true';

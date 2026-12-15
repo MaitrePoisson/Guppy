@@ -17,6 +17,10 @@ function registerIpc(ipcMain, { settings, tabs }) {
     if (!isId(id) || typeof input !== 'string') throw new Error('arguments invalides');
     tabs.navigate(id, input);
   });
+  ipcMain.handle('tabs:action', (_e, id, name) => {
+    if (!isId(id) || typeof name !== 'string') throw new Error('arguments invalides');
+    tabs.action(id, name);
+  });
 }
 
 module.exports = { registerIpc };

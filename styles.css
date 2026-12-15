@@ -52,5 +52,18 @@ body { display: flex; flex-direction: column; }
   border: 0; border-radius: 50%; background: transparent; color: var(--text-2); transition: background 120ms, color 120ms;
 }
 #newtab:hover { background: rgba(255, 255, 255, 0.1); color: var(--accent); }
-#toolbar { height: 44px; border-bottom: 1px solid #000; }
+#toolbar { height: 44px; border-bottom: 1px solid #000; display: flex; align-items: center; gap: 4px; padding: 0 8px; }
+.nav {
+  width: 30px; height: 30px; flex: none; display: grid; place-items: center; padding: 0;
+  border: 0; border-radius: 50%; background: transparent; color: var(--text); transition: background 120ms, color 120ms;
+}
+.nav:hover:not(:disabled) { background: rgba(255, 255, 255, 0.1); color: var(--accent); }
+.nav:disabled { color: var(--text-2); opacity: 0.4; }
+#omnibox {
+  flex: 1; min-width: 0; height: 30px; margin-left: 4px; padding: 0 14px; border: 1px solid transparent;
+  border-radius: 15px; background: var(--bg); color: var(--text); font: 13px system-ui, sans-serif; outline: none;
+  transition: border-color 120ms, box-shadow 120ms;
+}
+#omnibox:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(45, 212, 191, 0.2); }
+#omnibox::placeholder { color: var(--text-2); }
 #content { flex: 1; background: var(--bg); }
