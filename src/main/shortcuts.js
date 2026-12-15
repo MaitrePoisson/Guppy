@@ -12,6 +12,12 @@ function createShortcuts(win, { tabs }) {
     nextTab: { label: 'Onglet suivant', accelerator: 'Ctrl+Tab', click: () => tabs.cycle(1) },
     prevTab: { label: 'Onglet précédent', accelerator: 'Ctrl+Shift+Tab', click: () => tabs.cycle(-1) },
     omnibox: { label: "Barre d'adresse", accelerator: 'CmdOrCtrl+L', click: () => { win.webContents.focus(); win.webContents.send('ui:focus-omnibox'); } },
+    reopen: { label: "Rouvrir l'onglet fermé", accelerator: 'CmdOrCtrl+Shift+T', click: () => tabs.reopen() },
+    reloadF5: { label: 'Actualiser (F5)', accelerator: 'F5', visible: false, click: onActive('reload') },
+    reloadHard: { label: 'Actualiser sans le cache', accelerator: 'CmdOrCtrl+Shift+R', click: onActive('reloadHard') },
+    devtools: { label: 'Outils de développement', accelerator: 'F12', click: onActive('devtools') },
+    devtoolsAlt: { label: 'Outils de développement (alt.)', accelerator: 'CmdOrCtrl+Shift+I', visible: false, click: onActive('devtools') },
+    bookmarksKey: { label: 'Favoris (raccourci)', accelerator: 'CmdOrCtrl+Shift+O', visible: false, click: open('bookmarks') },
     reload: { label: 'Actualiser', accelerator: 'CmdOrCtrl+R', click: onActive('reload') },
     back: { label: 'Précédent', accelerator: 'Alt+Left', click: onActive('back') },
     forward: { label: 'Suivant', accelerator: 'Alt+Right', click: onActive('forward') },
@@ -26,13 +32,13 @@ function createShortcuts(win, { tabs }) {
   };
 
   function applicationMenu() {
-    const { newTab, closeTab, nextTab, prevTab, omnibox, reload, back, forward, bookmark, bookmarks, history, zoomIn, zoomInPlus, zoomOut, zoomReset } = items;
+    const { newTab, closeTab, nextTab, prevTab, reopen, reloadF5, reloadHard, devtools, devtoolsAlt, bookmarksKey, omnibox, reload, back, forward, bookmark, bookmarks, history, zoomIn, zoomInPlus, zoomOut, zoomReset } = items;
     return Menu.buildFromTemplate([
       ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
-      { label: 'Onglets', submenu: [newTab, closeTab, nextTab, prevTab] },
-      { label: 'Navigation', submenu: [omnibox, reload, back, forward] },
-      { label: 'Favoris', submenu: [bookmark, bookmarks, history] },
-      { label: 'Affichage', submenu: [zoomIn, zoomInPlus, zoomOut, zoomReset] },
+      { label: 'Onglets', submenu: [newTab, closeTab, reopen, nextTab, prevTab, ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({ label: `Onglet ${n === 9 ? 'final' : n}`, accelerator: `CmdOrCtrl+${n}`, visible: false, click: () => tabs.nth(n) }))] },
+      { label: 'Navigation', submenu: [omnibox, reload, reloadF5, reloadHard, back, forward] },
+      { label: 'Favoris', submenu: [bookmark, bookmarks, bookmarksKey, history] },
+      { label: 'Affichage', submenu: [zoomIn, zoomInPlus, zoomOut, zoomReset, devtools, devtoolsAlt] },
       { role: 'editMenu' },
     ]);
   }

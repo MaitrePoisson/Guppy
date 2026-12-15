@@ -9,6 +9,7 @@ const { registerIpc } = require('./src/main/ipc');
 const { createTabManager } = require('./src/main/tabs');
 const { registerSchemes, createTabSession } = require('./src/main/protocol');
 const { lockUi, denyPermissions } = require('./src/main/security');
+const { attachContextMenu } = require('./src/main/context-menu');
 
 registerSchemes(); // avant app.ready
 
@@ -30,6 +31,7 @@ function createWindow() {
   });
   win.setMenuBarVisibility(false);
   lockUi(win.webContents);
+  attachContextMenu(win.webContents, win); // omnibox : couper/copier/coller
   win.loadFile('index.html');
   return win;
 }
@@ -52,14 +54,10 @@ app.whenReady().then(() => {
   });
   // Les vues sont encore vivantes à 'close' : on garde les onglets pour le prochain lancement (ou rien si l'option est coupée).
   win.on('close', () => sessionStore.write(settings.get().restoreTabs ? tabs.snapshot() : {}));
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
-  });
 });
 
 // Aucun <webview> : il contournerait les webPreferences des onglets.
 app.on('web-contents-created', (_e, wc) => wc.on('will-attach-webview', (ev) => ev.preventDefault()));
 
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
-});
+// Aussi sur macOS : la fenêtre porte tout l'état (onglets, IPC), on ne la recrée pas à l'activation.
+app.on('window-all-closed', () => app.quit());

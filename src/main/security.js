@@ -37,6 +37,8 @@ function guardTab(wc, { openTab }) {
     e.preventDefault();
     if (verdict === 'external') openExternal(url);
   });
+  // Aucune page guppy:// dans un sous-cadre (clic-jacking des réglages par une page web).
+  wc.on('will-frame-navigate', (e) => { if (!e.isMainFrame && /^guppy:/i.test(e.url)) e.preventDefault(); });
   // Une redirection serveur ne mène jamais qu'à du http(s) : jamais vers file:, guppy:, data:…
   wc.on('will-redirect', (e, url) => { if (!/^https?:/i.test(url)) e.preventDefault(); });
 }

@@ -2,6 +2,7 @@
 const { WebContentsView } = require('electron');
 const { resolveInput } = require('./url');
 const { guardTab } = require('./security');
+const { attachContextMenu } = require('./context-menu');
 
 const UI_HEIGHT = 80; // barre d'onglets 36 + barre de navigation 44 (DESIGN.md §Interface)
 
@@ -9,13 +10,21 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
   const tabs = new Map(); // id → { id, view, favicon }
   let nextId = 1;
   let activeId = null;
+  const closed = []; // URLs des onglets fermés (Ctrl+Maj+T), les plus récents à la fin
+
+  // Page d'erreur guppy://error?u=<adresse en échec> : on affiche (et recharge) l'adresse d'origine.
+  const shownUrl = (wc) => {
+    const url = wc.getURL();
+    const u = url.startsWith('guppy://error') ? new URL(url).searchParams.get('u') : null;
+    return /^(https?|file):/i.test(u) ? u : url; // jamais javascript:/data: saisi à la main dans guppy://error?u=
+  };
 
   const state = (t) => {
     const wc = t.view.webContents;
-    const url = wc.getURL();
+    const url = shownUrl(wc);
     return {
       id: t.id,
-      title: wc.getTitle() || url || 'Nouvel onglet',
+      title: (url === wc.getURL() && wc.getTitle()) || url || 'Nouvel onglet', // page d'erreur : l'adresse en échec
       url: url.replace(/^(guppy:\/\/[a-z]+)\/$/, '$1'), // guppy://home/ → guppy://home
       favicon: t.favicon,
       loading: wc.isLoading(),
@@ -59,11 +68,31 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
     tabs.set(t.id, t);
     const wc = view.webContents;
     wc.on('page-title-updated', (_e, title) => { history.setTitle(wc.getURL(), title); emit(); });
-    wc.on('did-finish-load', () => history.add(wc.getURL(), wc.getTitle())); // cadre principal ; guppy:// et erreurs ignorés
+    wc.on('did-finish-load', () => {
+      if (wc.getURL().startsWith('guppy://error')) {
+        // Les entrées de l'adresse en échec (et d'une erreur précédente pour elle) précèdent celle-ci : on les retire pour que « précédent » revienne à la page d'avant.
+        const nav = wc.navigationHistory;
+        const shown = shownUrl(wc);
+        for (let i = nav.getActiveIndex() - 1; i >= 0; i--) {
+          const e = nav.getEntryAtIndex(i).url;
+          if (e === shown || (e.startsWith('guppy://error') && new URL(e).searchParams.get('u') === shown)) nav.removeEntryAtIndex(i); else break;
+        }
+      } else if (!t.failed) history.add(wc.getURL(), wc.getTitle()); // cadre principal ; guppy:// et erreurs ignorés
+    });
+    wc.on('did-navigate-in-page', (_e, url, isMain) => { if (isMain) history.add(url, wc.getTitle()); });
+    // Échec de chargement (hors annulation -3) : page d'erreur interne, jamais d'historique.
+    wc.on('did-fail-load', (_e, code, desc, url, isMain) => {
+      // -3 = annulé ; une page déjà plus récente (autre navigation lancée entre-temps) ne doit pas être écrasée.
+      if (!isMain || code === -3 || url.startsWith('guppy:') || t.navUrl !== url) return;
+      t.failed = true;
+      wc.loadURL('guppy://error?' + new URLSearchParams({ u: url, d: desc })).catch(() => {});
+    });
     wc.on('page-favicon-updated', (_e, favicons) => { t.favicon = favicons[0] || null; emit(); });
-    wc.on('did-start-navigation', (_e, _url, inPlace, isMain) => { if (isMain && !inPlace) { t.favicon = null; emit(); } });
+    wc.on('did-redirect-navigation', (_e, redirected, _inPlace, isMain) => { if (isMain) t.navUrl = redirected; }); // l'échec peut concerner la cible d'une redirection
+    wc.on('did-start-navigation', (_e, navUrl, inPlace, isMain) => { if (isMain && !inPlace) { t.favicon = null; t.navUrl = navUrl; if (!navUrl.startsWith('guppy://error')) t.failed = false; emit(); } });
     for (const ev of ['did-start-loading', 'did-stop-loading', 'did-navigate', 'did-navigate-in-page']) wc.on(ev, emit);
     guardTab(wc, { openTab: create });
+    attachContextMenu(wc, win, { openTab: create, reload: () => ACTIONS.reload(wc) });
     load(t, input || settings.get().homepage);
     activate(t.id);
     return t.id;
@@ -74,6 +103,9 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
     if (!t) throw new Error(`Onglet inconnu : ${id}`);
     const ids = [...tabs.keys()];
     const neighbour = ids[ids.indexOf(id) + 1] ?? ids[ids.indexOf(id) - 1];
+    const url = state(t).url;
+    if (url) closed.push(url);
+    if (closed.length > 20) closed.shift();
     tabs.delete(id);
     if (!win.isDestroyed()) win.contentView.removeChildView(t.view);
     t.view.webContents.close(); // détruit le webContents (pas de fuite)
@@ -92,7 +124,9 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
   const ACTIONS = {
     back: (wc) => wc.navigationHistory.canGoBack() && wc.navigationHistory.goBack(),
     forward: (wc) => wc.navigationHistory.canGoForward() && wc.navigationHistory.goForward(),
-    reload: (wc) => wc.reload(),
+    reload: (wc) => (shownUrl(wc) === wc.getURL() ? wc.reload() : wc.loadURL(shownUrl(wc)).catch(() => {})),
+    reloadHard: (wc) => (shownUrl(wc) === wc.getURL() ? wc.reloadIgnoringCache() : wc.loadURL(shownUrl(wc)).catch(() => {})),
+    devtools: (wc) => wc.toggleDevTools(),
     stop: (wc) => wc.stop(),
   };
   function action(id, name) {
@@ -109,6 +143,10 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
     const found = list().find((t) => t.url === url);
     if (found) activate(found.id); else create(url);
   }
+
+  // Rouvre le dernier onglet fermé ; Ctrl+1..8 = n-ième onglet, Ctrl+9 = le dernier.
+  function reopen() { const url = closed.pop(); if (url) create(url); }
+  function nth(n) { const ids = [...tabs.keys()]; activate(n === 9 ? ids[ids.length - 1] : ids[n - 1] ?? activeId); }
 
   function cycle(delta) {
     const ids = [...tabs.keys()];
@@ -149,7 +187,7 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
 
   const idOf = (wc) => [...tabs.values()].find((t) => t.view.webContents === wc)?.id;
 
-  return { create, close, activate, navigate, action, list, idOf, refresh: emit, openInternal, cycle, zoom, toggleBookmark, snapshot, restore };
+  return { create, close, activate, navigate, action, list, idOf, refresh: emit, openInternal, cycle, reopen, nth, zoom, toggleBookmark, snapshot, restore };
 }
 
 module.exports = { createTabManager, UI_HEIGHT };

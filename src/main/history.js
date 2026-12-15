@@ -8,7 +8,7 @@ const clean = (title, url) => (typeof title === 'string' && title.trim() ? title
 function createHistory(store) {
   const all = () => {
     const raw = store.read();
-    return Array.isArray(raw) ? raw.filter((h) => h && typeof h.id === 'string' && isRecordable(h.url) && Number.isFinite(h.visitedAt)) : [];
+    return Array.isArray(raw) ? raw.filter((h) => h && typeof h.id === 'string' && isRecordable(h.url) && Number.isFinite(h.visitedAt)).map((h) => (typeof h.title === 'string' ? h : { ...h, title: h.url })) : [];
   };
   // Filtre insensible à la casse sur le titre et l'URL (sous-chaîne).
   const list = (query) => {

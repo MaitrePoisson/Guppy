@@ -12,7 +12,8 @@
     "dist:dir": "electron-builder --dir --win",
     "dist:win": "electron-builder --win",
     "dist:mac": "electron-builder --mac",
-    "dist:linux": "electron-builder --linux"
+    "dist:linux": "electron-builder --linux",
+    "deliver": "npm run dist:dir && node tools/make-deliverable.js"
   },
   "license": "MIT",
   "devDependencies": {

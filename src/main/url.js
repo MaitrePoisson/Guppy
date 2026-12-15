@@ -6,7 +6,7 @@ const SEARCH = {
   google: 'https://www.google.com/search?q=',
 };
 const OPEN_SCHEMES = new Set(['http', 'https', 'file', 'guppy']);
-const HOST_PORT = /^(?:\[[0-9a-f:.]+\]|localhost|(?:\d{1,3}\.){3}\d{1,3}|(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,})(?::\d{1,5})?$/i;
+const HOST_PORT = /^(?:\[[0-9a-f:.]+\]|localhost|(?:\d{1,3}\.){3}\d{1,3}|(?:[\p{L}0-9](?:[\p{L}0-9-]*[\p{L}0-9])?\.)+\p{L}{2,})(?::\d{1,5})?$/iu;
 const LOCAL_HOST = /^(?:\[|localhost|\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})/i;
 
 function searchUrl(text, engine) {
@@ -23,7 +23,7 @@ function resolveInput(input, engine) {
   const scheme = /^([a-z][a-z0-9+.-]*):(?!\d+(?:[/?#]|$))/i.exec(text);
   if (scheme) {
     // javascript:, data:, mailto:… jamais exécutés : traités comme une recherche.
-    return OPEN_SCHEMES.has(scheme[1].toLowerCase()) ? text : searchUrl(text, engine);
+    return OPEN_SCHEMES.has(scheme[1].toLowerCase()) && URL.canParse(text) ? text : searchUrl(text, engine);
   }
 
   const host = text.split(/[/?#]/, 1)[0];

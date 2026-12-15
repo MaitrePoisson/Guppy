@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 
 const INTERNAL_DIR = path.join(__dirname, '..', 'internal');
-const PAGES = ['home', 'history', 'bookmarks', 'settings'];
+const PAGES = ['home', 'history', 'bookmarks', 'settings', 'error'];
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
 const ASSET = /^[\w-]+\.(js|css|svg|png)$/; // nom plat : aucun « / » ni « .. » possible
 
@@ -33,6 +33,7 @@ function createTabSession() {
       return new Response(await fs.promises.readFile(file), { headers: { 'content-type': MIME[path.extname(file)] || 'application/octet-stream' } });
     } catch { return new Response('Introuvable', { status: 404 }); }
   });
+  ses.setUserAgent(ses.getUserAgent().replace(/\s(?:Electron|guppy)\/\S+/gi, '')); // sans jetons « Electron » : certains sites refusent la connexion
   ses.registerPreloadScript({ type: 'frame', filePath: path.join(INTERNAL_DIR, 'internal-preload.js') });
   return ses;
 }

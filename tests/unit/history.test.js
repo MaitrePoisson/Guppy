@@ -80,3 +80,10 @@ test('historique : fichier corrompu ou entrées invalides ignorés', () => {
   fs.writeFileSync(file, '{pas du json');
   assert.deepStrictEqual(h.list(), []);
 });
+
+test('historique : une entrée sans titre est lisible et filtrable', () => {
+  const { h, file } = make();
+  fs.writeFileSync(file, JSON.stringify([{ id: 'a', url: 'https://a.test/', visitedAt: 1 }]));
+  assert.strictEqual(h.list('a.test').length, 1);
+  assert.strictEqual(h.list()[0].title, 'https://a.test/');
+});

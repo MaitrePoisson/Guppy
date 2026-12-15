@@ -44,3 +44,8 @@ for (const [input, engine, expected] of cases) {
 test('saisie vide ou non textuelle → null', () => {
   for (const v of ['', '   ', '\t\n', null, undefined]) assert.equal(resolveInput(v, 'google'), null);
 });
+
+test("saisie : schéma sans hôte → recherche ; domaine IDN → adresse https", () => {
+  assert.match(resolveInput('http://', 'duckduckgo'), /^https:\/\/duckduckgo\.com\/\?q=/);
+  assert.strictEqual(resolveInput('café.fr', 'duckduckgo'), 'https://café.fr');
+});
