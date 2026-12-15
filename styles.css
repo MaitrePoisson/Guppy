@@ -1,0 +1,24 @@
+:root {
+  --bg: #14161a;
+  --surface: #1d2026;
+  --tab-active: #2a2e36;
+  --text: #e6e8ec;
+  --text-2: #9aa0ab;
+  --accent: #2dd4bf;
+  --danger: #f87171;
+  --radius: 8px;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, sans-serif;
+  overflow: hidden;
+}
+body { display: flex; flex-direction: column; }
+.row { background: var(--surface); flex: none; }
+#tabbar { height: 36px; }
+#toolbar { height: 44px; border-bottom: 1px solid #000; }
+#content { flex: 1; background: var(--bg); }

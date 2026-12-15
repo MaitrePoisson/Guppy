@@ -1,0 +1,19 @@
+// Vérifie la convention de commit : `[TYPE] Scope - Description` (TYPE ∈ FEAT|FIX|STYLE|REFACTOR|CHORE|DOCS).
+const { execSync } = require('child_process');
+
+const IGNORED = ['8ddf8be']; // « Initial commit » préexistant, jamais réécrit
+const RE = /^\[(FEAT|FIX|STYLE|REFACTOR|CHORE|DOCS)\] [^\s-][^-]* - \S.*$/;
+const FORBIDDEN = [/co-authored-by/i, /generated with/i, /claude/i, /\.athanor/i];
+
+const log = execSync('git log --format=%H%x1f%B%x1e', { encoding: 'utf8' });
+const bad = [];
+for (const raw of log.split('\x1e')) {
+  if (!raw.trim()) continue;
+  const [hash, body] = raw.trim().split('\x1f');
+  if (IGNORED.some((p) => hash.startsWith(p))) continue;
+  const subject = body.split('\n')[0];
+  if (subject.length > 72 || !RE.test(subject)) bad.push(`${hash.slice(0, 7)} sujet non conforme : ${subject}`);
+  if (FORBIDDEN.some((r) => r.test(body))) bad.push(`${hash.slice(0, 7)} mention interdite dans le message`);
+}
+if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
+console.log('commits : convention respectée');

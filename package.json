@@ -1,0 +1,17 @@
+{
+  "name": "guppy",
+  "version": "0.1.0",
+  "description": "Guppy — un petit navigateur web minimaliste basé sur Electron",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/unit",
+    "test:e2e": "node --test --test-concurrency=1 tests/e2e"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "playwright-core": "^1.66.0"
+  }
+}
