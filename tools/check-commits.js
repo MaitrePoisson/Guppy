@@ -1,9 +1,9 @@
-// Vérifie la convention de commit : `[TYPE] Scope - Description` (TYPE ∈ FEAT|FIX|STYLE|REFACTOR|CHORE|DOCS).
+// Checks the commit convention: `[TYPE] Scope - Description` (TYPE ∈ FEAT|FIX|STYLE|REFACTOR|CHORE|DOCS).
 const { execSync } = require('child_process');
 
-const IGNORED = ['8ddf8be', '8423bd5', '726eb37', '8b69933', 'a0213cd', '3f1f95c', '5907558', '80fcc8d']; // « Initial commit », ajout de .gitattributes, et sujet M4 trop long (> 72) : hors convention, jamais réécrits ; 8b69933 (sujet M8 > 72), a0213cd (sujet M14 > 72), 3f1f95c et 5907558 (sujets M17 > 72), 80fcc8d (sujet > 72)
+const IGNORED = ['8ddf8be', '8423bd5', '726eb37', '8b69933', 'a0213cd', '3f1f95c', '5907558', '80fcc8d']; // "Initial commit", .gitattributes addition and over-long subjects (> 72): outside the convention, never rewritten.
 const RE = /^\[(FEAT|FIX|STYLE|REFACTOR|CHORE|DOCS)\] [^\s-][^-]* - \S.*$/;
-// Mots interdits assemblés pour ne pas apparaître en clair dans le dépôt.
+// Forbidden words, assembled so they never appear in clear in the repository.
 const FORBIDDEN = [['co', 'authored', 'by'].join('-'), ['generated', 'with'].join(' '), ['cla', 'ude'].join(''), ['anthro', 'pic'].join(''), ['open', 'ai'].join(''), '[.]athanor'].map((w) => new RegExp(w, 'i'));
 
 const log = execSync('git log --format=%H%x1f%B%x1e', { encoding: 'utf8' });
@@ -13,8 +13,8 @@ for (const raw of log.split('\x1e')) {
   const [hash, body] = raw.trim().split('\x1f');
   if (IGNORED.some((p) => hash.startsWith(p))) continue;
   const subject = body.split('\n')[0];
-  if (subject.length > 72 || !RE.test(subject)) bad.push(`${hash.slice(0, 7)} sujet non conforme : ${subject}`);
-  if (FORBIDDEN.some((r) => r.test(body))) bad.push(`${hash.slice(0, 7)} mention interdite dans le message`);
+  if (subject.length > 72 || !RE.test(subject)) bad.push(`${hash.slice(0, 7)} non-conforming subject: ${subject}`);
+  if (FORBIDDEN.some((r) => r.test(body))) bad.push(`${hash.slice(0, 7)} forbidden mention in message`);
 }
 if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
-console.log('commits : convention respectée');
+console.log('commits: convention respected');

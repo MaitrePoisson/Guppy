@@ -13,7 +13,7 @@ files:
   - src/**/*
   - build/icon.png
   - package.json
-# Pas de signature ni d'édition de l'exe par rcedit : évite winCodeSign (liens symboliques sous Windows).
+# No signing or exe editing through rcedit: avoids winCodeSign (symbolic links on Windows).
 win:
   signAndEditExecutable: false
   icon: build/icon.ico
