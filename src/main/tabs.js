@@ -5,7 +5,7 @@ const { guardTab } = require('./security');
 
 const UI_HEIGHT = 80; // barre d'onglets 36 + barre de navigation 44 (DESIGN.md §Interface)
 
-function createTabManager(win, { settings, session, onUpdate }) {
+function createTabManager(win, { settings, bookmarks, session, onUpdate }) {
   const tabs = new Map(); // id → { id, view, favicon }
   let nextId = 1;
   let activeId = null;
@@ -22,6 +22,7 @@ function createTabManager(win, { settings, session, onUpdate }) {
       canGoBack: wc.navigationHistory.canGoBack(),
       canGoForward: wc.navigationHistory.canGoForward(),
       active: t.id === activeId,
+      bookmarked: bookmarks.has(url),
     };
   };
   const list = () => [...tabs.values()].map(state);
@@ -105,7 +106,7 @@ function createTabManager(win, { settings, session, onUpdate }) {
 
   const idOf = (wc) => [...tabs.values()].find((t) => t.view.webContents === wc)?.id;
 
-  return { create, close, activate, navigate, action, list, idOf };
+  return { create, close, activate, navigate, action, list, idOf, refresh: emit };
 }
 
 module.exports = { createTabManager, UI_HEIGHT };

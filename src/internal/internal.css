@@ -20,3 +20,11 @@ a { color: var(--accent); }
 .fav:hover { background: #2a2e36; }
 .fav .ico { width: 36px; height: 36px; border-radius: 50%; background: #2a2e36; display: grid; place-items: center; color: var(--accent); font-weight: 600; font-size: 16px; }
 .fav .t { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bm-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.bm { display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 14px; border-radius: var(--radius); background: var(--surface); }
+.bm:hover { background: #2a2e36; }
+.bm .open { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 6px 0; color: var(--text); text-decoration: none; font-size: 14px; }
+.bm .open small { color: var(--text-2); font-size: 12px; }
+.bm .open span, .bm .open small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bm .del { flex: none; width: 28px; height: 28px; border: 0; border-radius: 50%; background: transparent; color: var(--text-2); font-size: 18px; line-height: 1; cursor: pointer; }
+.bm .del:hover { background: rgba(255, 255, 255, 0.1); color: var(--text); }

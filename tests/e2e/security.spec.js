@@ -109,7 +109,7 @@ test('Sécurité : liens externes, navigations bloquées, permissions, isolation
     await goto('guppy://home');
     await at('guppy://home');
     const home = 'guppy://home/';
-    assert.strictEqual(await inPage(home, `[typeof require, typeof process, typeof window.guppy, Object.keys(window.guppyInternal).sort().join('+')].join()`), 'undefined,undefined,undefined,openUrl+settings');
+    assert.strictEqual(await inPage(home, `[typeof require, typeof process, typeof window.guppy, Object.keys(window.guppyInternal).sort().join('+')].join()`), 'undefined,undefined,undefined,bookmarks+openUrl+settings');
 
     // webPreferences de tous les contenus (interface et onglets)
     const prefs = await g.app.evaluate(({ webContents }) => webContents.getAllWebContents().filter((w) => w.getType() !== 'backgroundPage').map((w) => {

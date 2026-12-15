@@ -67,3 +67,6 @@ body { display: flex; flex-direction: column; }
 #omnibox:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(45, 212, 191, 0.2); }
 #omnibox::placeholder { color: var(--text-2); }
 #content { flex: 1; background: var(--bg); }
+#star { margin-left: 4px; }
+#star.on { color: var(--accent); }
+#star.on path { fill: currentColor; }

@@ -5,7 +5,7 @@ const { isInternalSender } = require('./protocol');
 const isId = (v) => Number.isInteger(v);
 const isOptString = (v) => v === undefined || v === null || typeof v === 'string';
 
-function registerIpc(ipcMain, { settings, tabs }) {
+function registerIpc(ipcMain, { settings, tabs, bookmarks }) {
   ipcMain.handle('settings:get', () => settings.get());
   ipcMain.handle('settings:set', (_e, patch) => settings.set(patch));
 
@@ -16,6 +16,13 @@ function registerIpc(ipcMain, { settings, tabs }) {
   };
   ipcMain.handle('internal:settings:get', internal(() => settings.get()));
   ipcMain.handle('internal:settings:set', internal((_e, patch) => settings.set(patch)));
+  ipcMain.handle('internal:bookmarks:list', internal(() => bookmarks.list()));
+  ipcMain.handle('internal:bookmarks:remove', internal((_e, id) => {
+    if (typeof id !== 'string') throw new Error('id invalide');
+    const done = bookmarks.remove(id);
+    tabs.refresh(); // l'étoile de l'onglet actif suit
+    return done;
+  }));
   ipcMain.handle('internal:openUrl', internal((e, input) => {
     const url = typeof input === 'string' && input.length <= 2048 ? resolveInput(input, settings.get().searchEngine) : null;
     if (!url || !/^(https?|guppy):/i.test(url)) throw new Error('url invalide');
@@ -23,6 +30,16 @@ function registerIpc(ipcMain, { settings, tabs }) {
     if (id === undefined) throw new Error('onglet inconnu');
     tabs.navigate(id, url);
   }));
+
+  ipcMain.handle('bookmarks:list', () => bookmarks.list());
+  // Bascule le favori de la page de l'onglet actif (titre et URL pris côté main, jamais fournis par le renderer).
+  ipcMain.handle('bookmarks:toggle', () => {
+    const t = tabs.list().find((x) => x.active);
+    if (!t) throw new Error('aucun onglet actif');
+    const on = bookmarks.toggle(t.url, t.title);
+    tabs.refresh();
+    return on;
+  });
 
   ipcMain.handle('tabs:list', () => tabs.list());
   ipcMain.handle('tabs:create', (_e, url) => {

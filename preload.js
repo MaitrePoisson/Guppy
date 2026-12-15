@@ -6,6 +6,10 @@ contextBridge.exposeInMainWorld('guppy', {
     get: () => ipcRenderer.invoke('settings:get'),
     set: (patch) => ipcRenderer.invoke('settings:set', patch),
   },
+  bookmarks: {
+    list: () => ipcRenderer.invoke('bookmarks:list'),
+    toggle: () => ipcRenderer.invoke('bookmarks:toggle'), // page de l'onglet actif
+  },
   tabs: {
     list: () => ipcRenderer.invoke('tabs:list'),
     create: (url) => ipcRenderer.invoke('tabs:create', url),

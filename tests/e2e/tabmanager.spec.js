@@ -62,7 +62,7 @@ test('TabManager : create/close/activate/navigate via IPC, vues calées sous la 
     assert.strictEqual(nb.url, fx('page-b.html'));
     assert.strictEqual(nb.canGoBack, true);
     assert.strictEqual(nb.canGoForward, false);
-    assert.deepStrictEqual(Object.keys(nb).sort(), ['active', 'canGoBack', 'canGoForward', 'favicon', 'id', 'loading', 'title', 'url']);
+    assert.deepStrictEqual(Object.keys(nb).sort(), ['active', 'bookmarked', 'canGoBack', 'canGoForward', 'favicon', 'id', 'loading', 'title', 'url']);
     // Événements d'état poussés au renderer
     const ups = await tabs(() => window.__ups);
     assert.ok(ups.length > 5);

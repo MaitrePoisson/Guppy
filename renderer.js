@@ -59,6 +59,14 @@ function syncToolbar() {
   }
 }
 
+function syncStar() {
+  const star = $('star'), on = !!active?.bookmarked;
+  star.disabled = !/^https?:/i.test(active?.url || '');
+  star.classList.toggle('on', on);
+  star.ariaPressed = String(on);
+  star.title = star.ariaLabel = on ? 'Retirer des favoris' : 'Ajouter aux favoris';
+}
+
 function restoreOmnibox() { omnibox.value = active?.url || ''; editing = false; }
 
 const onTabs = (list) => {
@@ -68,9 +76,11 @@ const onTabs = (list) => {
   if (active?.id !== prev?.id) editing = false; // changement d'onglet : on abandonne la saisie
   if (!editing) omnibox.value = active?.url || '';
   syncToolbar();
+  syncStar();
 };
 
 for (const name of ['back', 'forward', 'home']) $(name).onclick = () => active && window.guppy.tabs.action(active.id, name);
+$('star').onclick = () => active && window.guppy.bookmarks.toggle();
 $('reload').onclick = () => active && window.guppy.tabs.action(active.id, active.loading ? 'stop' : 'reload');
 omnibox.addEventListener('focus', () => omnibox.select());
 omnibox.addEventListener('input', () => { editing = true; });
