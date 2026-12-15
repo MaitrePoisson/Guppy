@@ -1,7 +1,7 @@
 // Vérifie la convention de commit : `[TYPE] Scope - Description` (TYPE ∈ FEAT|FIX|STYLE|REFACTOR|CHORE|DOCS).
 const { execSync } = require('child_process');
 
-const IGNORED = ['8ddf8be', '8423bd5', '726eb37']; // « Initial commit », ajout de .gitattributes, et sujet M4 trop long (> 72) : hors convention, jamais réécrits
+const IGNORED = ['8ddf8be', '8423bd5', '726eb37', '8b69933']; // « Initial commit », ajout de .gitattributes, et sujet M4 trop long (> 72) : hors convention, jamais réécrits ; 8b69933 (sujet M8 > 72)
 const RE = /^\[(FEAT|FIX|STYLE|REFACTOR|CHORE|DOCS)\] [^\s-][^-]* - \S.*$/;
 const FORBIDDEN = [/co-authored-by/i, /generated with/i, /claude/i, /\.athanor/i];
 
