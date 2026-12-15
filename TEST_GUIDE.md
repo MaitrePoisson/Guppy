@@ -1,33 +1,35 @@
-# Guide de test — Guppy
+# Guppy — test guide
 
-## Lancer
-- **Livraison Windows** : dézipper `deliverable/Guppy-win-x64.zip`, lancer `Guppy.exe` (aucune installation).
-- **Depuis les sources** : `npm install` puis `npm start`.
-- **Tests automatiques** : `npm test` (unitaires) et `npm run test:e2e` (bout en bout, Electron).
+## Running
+- **Windows delivery**: unzip `deliverable/Guppy-win-x64.zip` and run `Guppy.exe` (no installation needed).
+- **From source**: `npm install`, then `npm start`.
+- **Automated tests**: `npm test` (unit) and `npm run test:e2e` (end to end, drives Electron).
 
-## Raccourcis
-| Action | Raccourci |
+## Shortcuts
+`Ctrl` becomes `Cmd` on macOS.
+
+| Action | Shortcut |
 |---|---|
-| Nouvel onglet / fermer / rouvrir le dernier fermé | `Ctrl+T` / `Ctrl+W` / `Ctrl+Maj+T` |
-| Onglet suivant / précédent / n° 1–8 / dernier | `Ctrl+Tab` / `Ctrl+Maj+Tab` / `Ctrl+1`…`8` / `Ctrl+9` |
-| Barre d'adresse | `Ctrl+L` |
-| Actualiser / sans cache | `Ctrl+R` ou `F5` / `Ctrl+Maj+R` |
-| Précédent / suivant | `Alt+←` / `Alt+→` |
-| Zoom + / − / taille réelle | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` |
-| Favori / favoris / historique | `Ctrl+D` / `Ctrl+Maj+O` / `Ctrl+H` |
-| Outils de développement | `F12` |
+| New tab / close / reopen the last closed | `Ctrl+T` / `Ctrl+W` / `Ctrl+Shift+T` |
+| Next / previous / tab 1–8 / last tab | `Ctrl+Tab` / `Ctrl+Shift+Tab` / `Ctrl+1`…`8` / `Ctrl+9` |
+| Address bar | `Ctrl+L` |
+| Reload / without cache | `Ctrl+R` or `F5` / `Ctrl+Shift+R` |
+| Back / forward | `Alt+←` / `Alt+→` |
+| Zoom in / out / actual size | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` |
+| Bookmark / bookmarks / history | `Ctrl+D` / `Ctrl+Shift+O` / `Ctrl+H` |
+| Developer tools | `F12` |
 
-## À tester à la main
-1. Au lancement : une fenêtre sombre avec un onglet sur `guppy://home` (champ de recherche, favoris).
-2. Saisir `exemple.fr` → ouvre `https://exemple.fr` ; saisir `poisson rouge` → recherche DuckDuckGo ; `localhost:3000` → http.
-3. Ouvrir 3 onglets, passer de l'un à l'autre à la souris et avec `Ctrl+Tab` ; fermer le dernier → un nouvel onglet apparaît.
-4. ◀ ▶ ⟳ : naviguer sur deux pages, revenir, avancer, recharger.
-5. Étoile (ou `Ctrl+D`) : ajouter un favori, le retrouver dans `guppy://bookmarks` et sur l'accueil ; le retirer.
-6. `Ctrl+H` : historique groupé par jour, filtre, suppression d'une entrée, « Tout effacer ».
-7. Réglages (menu ⋮) : changer le moteur de recherche, la page d'accueil, désactiver la restauration des onglets.
-8. Fermer puis relancer : favoris, historique, réglages et onglets ouverts sont restaurés.
-9. Saisir une adresse injoignable (`http://localhost:9`, `domaine-inexistant.invalid`) → page « Impossible d'afficher cette page » avec « Réessayer » ; Précédent revient à la page d'avant ; rien dans l'historique.
-10. Clic droit : sur un lien (nouvel onglet, copier l'adresse), sur un texte (copier), dans l'omnibox (couper/coller), sur la page (précédent, actualiser, inspecter).
-11. Un lien `target="_blank"` s'ouvre dans un nouvel onglet ; `Ctrl+Maj+T` rouvre un onglet fermé ; `Ctrl+=` zoome.
-12. Redimensionner à 600×400 : barre d'outils sans débordement, omnibox visible, onglets rétrécis.
-13. Sécurité : une page web ne peut pas ouvrir `file:`, `javascript:` ni `guppy://` ; caméra/micro/géolocalisation sont refusés.
+## Manual checks
+1. At launch: a dark window with one tab on `guppy://home` (search field, bookmarks).
+2. Type `example.com` → opens `https://example.com`; type `goldfish` → web search on DuckDuckGo; `localhost:3000` → `http`.
+3. Open 3 tabs and switch between them with the mouse and with `Ctrl+Tab`; close the last one → a new tab appears.
+4. ◀ ▶ ⟳: browse two pages, go back, forward, reload.
+5. Star (or `Ctrl+D`): add a bookmark, find it on `guppy://bookmarks` and on the home page; remove it.
+6. `Ctrl+H`: history grouped by day, filter, delete one entry, "clear all".
+7. Settings (⋮ menu): change the search engine and the home page, turn off tab restoration.
+8. Quit and relaunch: bookmarks, history, settings and open tabs are restored.
+9. Enter an unreachable address (`http://localhost:9`, `no-such-domain.invalid`) → an error page with a retry button; Back returns to the previous page; nothing is added to history.
+10. Right-click: on a link (open in new tab, copy address), on text (copy), in the address bar (cut/paste), on the page (back, reload, inspect).
+11. A `target="_blank"` link opens in a new tab; `Ctrl+Shift+T` reopens a closed tab; `Ctrl+=` zooms in.
+12. Resize to 600×400: the toolbar does not overflow, the address bar stays visible, tabs shrink.
+13. Security: a web page cannot open `file:`, `javascript:` or `guppy://` URLs; camera, microphone and geolocation are denied.

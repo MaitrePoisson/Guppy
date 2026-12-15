@@ -1,9 +1,0 @@
-Guppy 0.1.0 — navigateur web minimaliste (Electron)
-
-Windows (64 bits)
-  1. Dézippez Guppy-win-x64.zip dans un dossier de votre choix.
-  2. Lancez Guppy.exe (aucune installation, aucun droit administrateur).
-  Windows SmartScreen peut avertir : l'application n'est pas signée numériquement ("Informations complémentaires" > "Exécuter quand même").
-
-Données : %APPDATA%\Guppy (favoris, historique, réglages, onglets). Supprimez ce dossier pour repartir de zéro.
-Raccourcis et liste de tests : TEST_GUIDE.md à la racine du projet. macOS et Linux : voir README.md (npm run dist:mac / dist:linux).
