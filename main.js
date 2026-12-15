@@ -37,6 +37,7 @@ app.whenReady().then(() => {
   const settings = createSettings(new JsonStore(path.join(app.getPath('userData'), 'settings.json'), {}));
   const bookmarks = createBookmarks(new JsonStore(path.join(app.getPath('userData'), 'bookmarks.json'), []));
   const history = createHistory(new JsonStore(path.join(app.getPath('userData'), 'history.json'), []));
+  const sessionStore = new JsonStore(path.join(app.getPath('userData'), 'session.json'), {});
   const win = createWindow();
   const tabSession = createTabSession();
   denyPermissions(tabSession);
@@ -45,7 +46,11 @@ app.whenReady().then(() => {
   const shortcuts = createShortcuts(win, { tabs });
   registerIpc(ipcMain, { settings, tabs, bookmarks, history, shortcuts });
   // Premier onglet une fois le renderer chargé (il reçoit ainsi l'événement d'état).
-  win.webContents.once('did-finish-load', () => tabs.create());
+  win.webContents.once('did-finish-load', () => {
+    if (!(settings.get().restoreTabs && tabs.restore(sessionStore.read()))) tabs.create();
+  });
+  // Les vues sont encore vivantes à 'close' : on garde les onglets pour le prochain lancement (ou rien si l'option est coupée).
+  win.on('close', () => sessionStore.write(settings.get().restoreTabs ? tabs.snapshot() : {}));
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });

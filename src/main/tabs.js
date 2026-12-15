@@ -122,6 +122,20 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
     wc.setZoomFactor(dir === 0 ? 1 : Math.min(3, Math.max(0.5, Math.round((wc.getZoomFactor() + dir * 0.1) * 10) / 10)));
   }
 
+  // Onglets à rouvrir au prochain lancement : tout sauf l'accueil et les onglets vides ; `active` = rang parmi les gardés.
+  function snapshot() {
+    const kept = list().filter((t) => t.url && t.url !== 'guppy://home');
+    return { urls: kept.map((t) => t.url), active: kept.findIndex((t) => t.active) };
+  }
+
+  // Rouvre une session sauvegardée (fichier non fiable : types, schémas et nombre revérifiés). false si rien à rouvrir.
+  function restore(saved) {
+    const urls = (Array.isArray(saved?.urls) ? saved.urls : []).filter((u) => typeof u === 'string' && u.length <= 2048 && /^(https?|file|guppy):/i.test(u)).slice(0, 50);
+    const ids = urls.map((u) => create(u));
+    if (ids[saved.active] !== undefined) activate(ids[saved.active]);
+    return ids.length > 0;
+  }
+
   // Favori de la page de l'onglet actif : titre et URL pris ici, jamais fournis par le renderer.
   function toggleBookmark() {
     const t = list().find((x) => x.active);
@@ -135,7 +149,7 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
 
   const idOf = (wc) => [...tabs.values()].find((t) => t.view.webContents === wc)?.id;
 
-  return { create, close, activate, navigate, action, list, idOf, refresh: emit, openInternal, cycle, zoom, toggleBookmark };
+  return { create, close, activate, navigate, action, list, idOf, refresh: emit, openInternal, cycle, zoom, toggleBookmark, snapshot, restore };
 }
 
 module.exports = { createTabManager, UI_HEIGHT };

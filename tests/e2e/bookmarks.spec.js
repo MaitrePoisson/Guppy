@@ -99,6 +99,7 @@ test('Favoris : étoile, synchronisation, pages guppy://, persistance sur deux l
     assert.strictEqual(await starOn(), true);
 
     // Persistance : deuxième lancement avec le même profil
+    await win.evaluate(() => window.guppy.settings.set({ restoreTabs: false })); // ce test attend l'accueil au relancement
     await g.close();
     g = await launchApp({ userDataDir: dir });
     win = await g.app.firstWindow();

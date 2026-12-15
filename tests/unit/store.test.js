@@ -39,14 +39,14 @@ test('settings : défauts, set valide et persiste', () => {
   st.set({ searchEngine: 'google' });
   st.set({ homepage: 'https://example.com/' });
   const again = createSettings(new JsonStore(f, {})).get();
-  assert.deepStrictEqual(again, { searchEngine: 'google', homepage: 'https://example.com/' });
+  assert.deepStrictEqual(again, { searchEngine: 'google', homepage: 'https://example.com/', restoreTabs: true });
 });
 
 test('settings : valeurs et clés invalides refusées, rien d\'écrit', () => {
   const f = path.join(tmp(), 's.json');
   const st = createSettings(new JsonStore(f, {}));
   for (const bad of [{ searchEngine: 'bing' }, { homepage: 'javascript:alert(1)' }, { homepage: 'file:///c:/' },
-    { homepage: 'abc' }, { homepage: 42 }, { inconnu: 1 }, null, 'x', [], { searchEngine: 'google', homepage: 'ftp://x' }]) {
+    { homepage: 'abc' }, { homepage: 42 }, { inconnu: 1 }, { restoreTabs: 'oui' }, null, 'x', [], { searchEngine: 'google', homepage: 'ftp://x' }]) {
     assert.throws(() => st.set(bad), undefined, JSON.stringify(bad));
   }
   assert.strictEqual(fs.existsSync(f), false);
@@ -55,5 +55,5 @@ test('settings : valeurs et clés invalides refusées, rien d\'écrit', () => {
 test('settings : valeur stockée invalide ignorée au profit du défaut', () => {
   const f = path.join(tmp(), 's.json');
   fs.writeFileSync(f, JSON.stringify({ searchEngine: 'bing', homepage: 'https://a.b' }));
-  assert.deepStrictEqual(createSettings(new JsonStore(f, {})).get(), { searchEngine: 'duckduckgo', homepage: 'https://a.b' });
+  assert.deepStrictEqual(createSettings(new JsonStore(f, {})).get(), { searchEngine: 'duckduckgo', homepage: 'https://a.b', restoreTabs: true });
 });

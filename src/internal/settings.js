@@ -1,5 +1,6 @@
 const api = window.guppyInternal.settings;
 const home = document.getElementById('homepage');
+const restore = document.getElementById('restore');
 const status = document.getElementById('status');
 
 function show(msg, bad) {
@@ -21,11 +22,13 @@ async function save(patch) {
 function render(s) {
   for (const r of document.querySelectorAll('input[name=engine]')) r.checked = r.value === s.searchEngine;
   home.value = s.homepage;
+  restore.checked = s.restoreTabs;
 }
 
 for (const r of document.querySelectorAll('input[name=engine]')) {
   r.addEventListener('change', () => save({ searchEngine: r.value }));
 }
+restore.addEventListener('change', () => save({ restoreTabs: restore.checked }));
 document.getElementById('home-form').addEventListener('submit', (e) => {
   e.preventDefault();
   save({ homepage: home.value.trim() });

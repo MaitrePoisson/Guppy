@@ -24,7 +24,7 @@ test('smoke : la fenêtre s\'ouvre, sécurisée, sans erreur console', { timeout
 
     // M3 : API settings exposée par le preload, validée côté main
     assert.strictEqual(await win.evaluate(() => typeof window.guppy.settings.get), 'function');
-    assert.deepStrictEqual(await win.evaluate(() => window.guppy.settings.get()), { searchEngine: 'duckduckgo', homepage: 'guppy://home' });
+    assert.deepStrictEqual(await win.evaluate(() => window.guppy.settings.get()), { searchEngine: 'duckduckgo', homepage: 'guppy://home', restoreTabs: true });
     assert.strictEqual(await win.evaluate(() => window.guppy.settings.set({ searchEngine: 'bing' }).then(() => 'ok', () => 'refusé')), 'refusé');
     assert.strictEqual((await win.evaluate(() => window.guppy.settings.set({ searchEngine: 'google' }))).searchEngine, 'google');
 

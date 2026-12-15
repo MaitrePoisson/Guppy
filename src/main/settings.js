@@ -1,5 +1,5 @@
 const ENGINES = ['duckduckgo', 'google'];
-const DEFAULTS = { searchEngine: 'duckduckgo', homepage: 'guppy://home' };
+const DEFAULTS = { searchEngine: 'duckduckgo', homepage: 'guppy://home', restoreTabs: true };
 
 function isValidHomepage(v) {
   if (v === 'guppy://home') return true;
@@ -13,6 +13,7 @@ function isValidHomepage(v) {
 const VALIDATORS = {
   searchEngine: (v) => ENGINES.includes(v),
   homepage: isValidHomepage,
+  restoreTabs: (v) => typeof v === 'boolean',
 };
 
 // Réglages au-dessus d'un JsonStore (défauts : DEFAULTS). set(patch) valide tout avant d'écrire.

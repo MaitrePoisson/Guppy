@@ -15,6 +15,10 @@ function createShortcuts(win, { tabs }) {
     reload: { label: 'Actualiser', accelerator: 'CmdOrCtrl+R', click: onActive('reload') },
     back: { label: 'Précédent', accelerator: 'Alt+Left', click: onActive('back') },
     forward: { label: 'Suivant', accelerator: 'Alt+Right', click: onActive('forward') },
+    zoomIn: { label: 'Zoom avant', accelerator: 'CmdOrCtrl+=', click: () => tabs.zoom(1) },
+    zoomInPlus: { label: 'Zoom avant (+)', accelerator: 'CmdOrCtrl+Plus', visible: false, click: () => tabs.zoom(1) }, // même action, touche + du clavier AZERTY
+    zoomOut: { label: 'Zoom arrière', accelerator: 'CmdOrCtrl+-', click: () => tabs.zoom(-1) },
+    zoomReset: { label: 'Taille réelle', accelerator: 'CmdOrCtrl+0', click: () => tabs.zoom(0) },
     bookmark: { label: 'Ajouter/retirer des favoris', accelerator: 'CmdOrCtrl+D', click: () => tabs.toggleBookmark() },
     bookmarks: { label: 'Favoris', click: open('bookmarks') },
     history: { label: 'Historique', accelerator: 'CmdOrCtrl+H', click: open('history') },
@@ -22,12 +26,13 @@ function createShortcuts(win, { tabs }) {
   };
 
   function applicationMenu() {
-    const { newTab, closeTab, nextTab, prevTab, omnibox, reload, back, forward, bookmark, bookmarks, history } = items;
+    const { newTab, closeTab, nextTab, prevTab, omnibox, reload, back, forward, bookmark, bookmarks, history, zoomIn, zoomInPlus, zoomOut, zoomReset } = items;
     return Menu.buildFromTemplate([
       ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
       { label: 'Onglets', submenu: [newTab, closeTab, nextTab, prevTab] },
       { label: 'Navigation', submenu: [omnibox, reload, back, forward] },
       { label: 'Favoris', submenu: [bookmark, bookmarks, history] },
+      { label: 'Affichage', submenu: [zoomIn, zoomInPlus, zoomOut, zoomReset] },
       { role: 'editMenu' },
     ]);
   }
@@ -39,9 +44,9 @@ function createShortcuts(win, { tabs }) {
       shown('newTab'), { type: 'separator' },
       shown('bookmarks'), shown('history'), shown('settings'), { type: 'separator' },
       { label: 'Zoom', submenu: [
-        { label: 'Agrandir', click: () => tabs.zoom(1) },
-        { label: 'Réduire', click: () => tabs.zoom(-1) },
-        { label: 'Taille réelle', click: () => tabs.zoom(0) },
+        { ...items.zoomIn, label: 'Agrandir', registerAccelerator: false },
+        { ...items.zoomOut, label: 'Réduire', registerAccelerator: false },
+        { ...items.zoomReset, registerAccelerator: false },
       ] },
     ]);
   }

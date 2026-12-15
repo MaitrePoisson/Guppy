@@ -85,7 +85,7 @@ test('Réglages : moteur et accueil, effet immédiat, persistance', { timeout: 1
     await win.waitForLoadState('load');
     const act = async () => (await win.evaluate(() => window.guppy.tabs.list())).find((t) => t.active);
     await until(async () => (await act())?.title === 'Mon accueil', 'accueil persistant au démarrage');
-    assert.deepStrictEqual(await win.evaluate(() => window.guppy.settings.get()), { searchEngine: 'google', homepage: site });
+    assert.deepStrictEqual(await win.evaluate(() => window.guppy.settings.get()), { searchEngine: 'google', homepage: site, restoreTabs: true });
     await spyEngines(g);
     await until(async () => (await win.locator('#omnibox').inputValue()) === site, 'omnibox synchronisée');
     await win.locator('#omnibox').fill('poisson rouge');
