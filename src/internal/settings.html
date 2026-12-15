@@ -1,32 +1,32 @@
 <!doctype html>
-<html lang="fr">
+<html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Réglages</title>
+  <title>Settings</title>
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:">
   <link rel="stylesheet" href="internal.css">
 </head>
 <body>
   <main>
-    <h1>Réglages</h1>
+    <h1>Settings</h1>
     <section class="card">
-      <h2>Moteur de recherche</h2>
-      <p class="muted">Utilisé par la barre d'adresse et par la page d'accueil.</p>
+      <h2>Search engine</h2>
+      <p class="muted">Used by the address bar and the home page.</p>
       <label class="opt"><input type="radio" name="engine" value="duckduckgo"> DuckDuckGo</label>
       <label class="opt"><input type="radio" name="engine" value="google"> Google</label>
     </section>
     <section class="card">
-      <h2>Page d'accueil</h2>
-      <p class="muted">Ouverte par le bouton ⌂ et dans chaque nouvel onglet. « guppy://home » ou une adresse http(s).</p>
+      <h2>Home page</h2>
+      <p class="muted">Opened by the ⌂ button and in every new tab. "guppy://home" or an http(s) address.</p>
       <form class="row" id="home-form">
-        <input id="homepage" type="text" autocomplete="off" spellcheck="false" aria-label="Page d'accueil">
-        <button type="submit">Enregistrer</button>
-        <button type="button" id="home-reset">Par défaut</button>
+        <input id="homepage" type="text" autocomplete="off" spellcheck="false" aria-label="Home page">
+        <button type="submit">Save</button>
+        <button type="button" id="home-reset">Default</button>
       </form>
     </section>
     <section class="card">
-      <h2>Au démarrage</h2>
-      <label class="opt"><input type="checkbox" id="restore"> Rouvrir les onglets de la dernière session</label>
+      <h2>On startup</h2>
+      <label class="opt"><input type="checkbox" id="restore"> Reopen the tabs from the last session</label>
     </section>
     <p id="status" class="status muted" role="status"></p>
   </main>

@@ -10,10 +10,10 @@ async function until(fn, label, ms = 10000) {
   const end = Date.now() + ms;
   let v;
   while (Date.now() < end) { v = await fn(); if (v) return v; await sleep(100); }
-  throw new Error('délai dépassé : ' + label);
+  throw new Error('timeout: ' + label);
 }
 
-test('Favoris : étoile, synchronisation, pages guppy://, persistance sur deux lancements', { timeout: 180000 }, async () => {
+test('Bookmarks: star, sync, guppy:// pages, persistence across two launches', { timeout: 180000 }, async () => {
   const srv = http.createServer((q, res) => { res.setHeader('content-type', 'text/html'); res.end(`<title>Page ${q.url.slice(1)}</title>${q.url}`); });
   await new Promise((r) => srv.listen(0, r));
   const base = `http://localhost:${srv.address().port}`;
@@ -35,82 +35,82 @@ test('Favoris : étoile, synchronisation, pages guppy://, persistance sur deux l
       return wc.executeJavaScript(c);
     }, [url, code]);
 
-    // Page guppy:// : étoile désactivée, aucune bascule possible
-    await until(async () => (await act())?.title === 'Accueil', 'accueil');
+    // guppy:// page: star disabled, no toggle possible
+    await until(async () => (await act())?.title === 'Home', 'home');
     assert.strictEqual(await star().isDisabled(), true);
     assert.strictEqual((await act()).bookmarked, false);
 
-    // Bascule : ajoute, l'état suit, retire, réajoute (unicité)
+    // Toggle: adds, state follows, removes, re-adds (uniqueness)
     await go(`${base}/a`, 'Page a');
     assert.strictEqual(await star().isEnabled(), true);
     assert.strictEqual(await starOn(), false);
     await star().click();
-    await until(starOn, 'étoile allumée');
+    await until(starOn, 'star on');
     await star().click();
-    await until(async () => !(await starOn()), 'étoile éteinte');
+    await until(async () => !(await starOn()), 'star off');
     await star().click();
-    await until(starOn, 'étoile rallumée');
+    await until(starOn, 'star back on');
     assert.strictEqual((await win.evaluate(() => window.guppy.bookmarks.list())).length, 1);
 
-    // Synchronisation : autre page → éteinte ; retour → allumée ; autre onglet → éteinte, retour → allumée
+    // Sync: other page -> off; back -> on; other tab -> off, back -> on
     await go(`${base}/b`, 'Page b');
     assert.strictEqual(await starOn(), false);
     await star().click();
-    await until(starOn, 'favori b');
+    await until(starOn, 'bookmark b');
     await win.locator('#back').click();
-    await until(async () => (await act()).url === `${base}/a` && (await starOn()), 'retour sur a : étoile allumée');
+    await until(async () => (await act()).url === `${base}/a` && (await starOn()), 'back on a: star on');
     const first = (await act()).id;
     await win.evaluate(() => window.guppy.tabs.create());
-    await until(async () => (await act()).id !== first && (await act()).title === 'Accueil', 'nouvel onglet');
+    await until(async () => (await act()).id !== first && (await act()).title === 'Home', 'new tab');
     assert.strictEqual(await starOn(), false);
     assert.strictEqual(await star().isDisabled(), true);
     const second = (await act()).id;
     await win.evaluate((id) => window.guppy.tabs.activate(id), first);
-    await until(async () => (await act()).id === first && (await starOn()), 'retour sur le 1er onglet');
-    await win.evaluate((id) => window.guppy.tabs.close(id), second); // un seul onglet guppy://home ensuite
+    await until(async () => (await act()).id === first && (await starOn()), 'back on the 1st tab');
+    await win.evaluate((id) => window.guppy.tabs.close(id), second); // a single guppy://home tab afterwards
 
-    // Accueil : grille cliquable
+    // Home: clickable grid
     await win.locator('#home').click();
-    await until(async () => (await act()).title === 'Accueil', 'accueil');
-    await until(() => inTab('guppy://home', 'document.querySelectorAll("#favorites .fav").length === 2'), 'grille de 2 favoris');
+    await until(async () => (await act()).title === 'Home', 'home');
+    await until(() => inTab('guppy://home', 'document.querySelectorAll("#favorites .fav").length === 2'), 'grid of 2 bookmarks');
     assert.deepStrictEqual(await inTab('guppy://home', '[...document.querySelectorAll("#favorites .fav .t")].map(e => e.textContent)'), ['Page b', 'Page a']);
     await inTab('guppy://home', 'document.querySelectorAll("#favorites .fav")[1].click()');
-    await until(async () => (await act()).url === `${base}/a` && (await starOn()), 'clic accueil → page a');
+    await until(async () => (await act()).url === `${base}/a` && (await starOn()), 'home click -> page a');
 
-    // guppy://bookmarks : liste, clic, suppression synchronisée avec l'étoile
-    await go('guppy://bookmarks', 'Favoris');
-    await until(() => inTab('guppy://bookmarks', 'document.querySelectorAll(".bm").length === 2'), 'liste de 2 favoris');
+    // guppy://bookmarks: list, click, removal synced with the star
+    await go('guppy://bookmarks', 'Bookmarks');
+    await until(() => inTab('guppy://bookmarks', 'document.querySelectorAll(".bm").length === 2'), 'list of 2 bookmarks');
     const fs_ = (u) => inTab('guppy://bookmarks', u);
     assert.strictEqual(await fs_('document.getElementById("empty").hidden'), true);
     const b64 = await g.app.evaluate(async ({ webContents }) => (await webContents.getAllWebContents().find((w) => w.getURL().startsWith('guppy://bookmarks')).capturePage()).toPNG().toString('base64'));
     fs.mkdirSync(SHOTS_DIR, { recursive: true });
     fs.writeFileSync(path.join(SHOTS_DIR, 'm9-bookmarks-page.png'), Buffer.from(b64, 'base64'));
     await fs_('document.querySelectorAll(".bm .open")[1].click()');
-    await until(async () => (await act()).url === `${base}/a`, 'clic liste → page a');
-    await go('guppy://bookmarks', 'Favoris');
-    await until(() => inTab('guppy://bookmarks', 'document.querySelectorAll(".bm").length === 2'), 'liste (2)');
-    await fs_('document.querySelectorAll(".bm .del")[0].click()'); // supprime b (le plus récent)
-    await until(() => inTab('guppy://bookmarks', 'document.querySelectorAll(".bm").length === 1'), 'suppression');
+    await until(async () => (await act()).url === `${base}/a`, 'list click -> page a');
+    await go('guppy://bookmarks', 'Bookmarks');
+    await until(() => inTab('guppy://bookmarks', 'document.querySelectorAll(".bm").length === 2'), 'list (2)');
+    await fs_('document.querySelectorAll(".bm .del")[0].click()'); // deletes b (the newest)
+    await until(() => inTab('guppy://bookmarks', 'document.querySelectorAll(".bm").length === 1'), 'removal');
     assert.deepStrictEqual((await win.evaluate(() => window.guppy.bookmarks.list())).map((b) => b.url), [`${base}/a`]);
     await go(`${base}/b`, 'Page b');
-    assert.strictEqual(await starOn(), false); // b n'est plus en favori
+    assert.strictEqual(await starOn(), false); // b is no longer bookmarked
     await go(`${base}/a`, 'Page a');
     await capture(g, 'm9-star');
     assert.strictEqual(await starOn(), true);
 
-    // Persistance : deuxième lancement avec le même profil
-    await win.evaluate(() => window.guppy.settings.set({ restoreTabs: false })); // ce test attend l'accueil au relancement
+    // Persistence: second launch with the same profile
+    await win.evaluate(() => window.guppy.settings.set({ restoreTabs: false })); // this test expects the home page on relaunch
     await g.close();
     g = await launchApp({ userDataDir: dir });
     win = await g.app.firstWindow();
     await win.waitForLoadState('load');
     assert.deepStrictEqual((await win.evaluate(() => window.guppy.bookmarks.list())).map((b) => [b.title, b.url]), [['Page a', `${base}/a`]]);
-    await until(async () => (await act())?.title === 'Accueil', 'accueil (2e lancement)');
-    await until(() => inTab('guppy://home', 'document.querySelectorAll("#favorites .fav").length === 1'), 'grille persistée');
+    await until(async () => (await act())?.title === 'Home', 'home (2nd launch)');
+    await until(() => inTab('guppy://home', 'document.querySelectorAll("#favorites .fav").length === 1'), 'persisted grid');
     await go(`${base}/a`, 'Page a');
-    await until(starOn, 'étoile allumée après relance');
-    await star().click(); // le retrait persiste aussi
-    await until(async () => !(await starOn()), 'retrait');
+    await until(starOn, 'star on after relaunch');
+    await star().click(); // the removal persists too
+    await until(async () => !(await starOn()), 'removal (2)');
     await g.close();
     g = await launchApp({ userDataDir: dir });
     win = await g.app.firstWindow();

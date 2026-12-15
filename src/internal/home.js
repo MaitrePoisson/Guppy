@@ -4,7 +4,7 @@ document.getElementById('search').addEventListener('submit', (e) => {
   if (q) window.guppyInternal.openUrl(q);
 });
 
-// Grille des favoris (textContent uniquement : titres et URL viennent du web).
+// Bookmarks grid (textContent only: titles and URLs come from the web).
 const favs = document.getElementById('favorites');
 window.guppyInternal.bookmarks.list().then((items) => {
   if (!items.length) return;
@@ -15,7 +15,7 @@ window.guppyInternal.bookmarks.list().then((items) => {
     a.title = b.url;
     const ico = document.createElement('div');
     ico.className = 'ico';
-    ico.textContent = ((b.title || "").match(/[\p{L}\p{N}]/u) || ['★'])[0].toUpperCase();
+    ico.textContent = ((b.title || '').match(/[\p{L}\p{N}]/u) || ['★'])[0].toUpperCase();
     const t = document.createElement('div');
     t.className = 't';
     t.textContent = b.title;

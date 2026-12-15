@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 
-// Favoris au-dessus d'un JsonStore : [{id,title,url,addedAt}], unicité par URL, plus récent en premier.
+// Bookmarks on top of a JsonStore: [{id,title,url,addedAt}], unique by URL, newest first.
 const MAX = 1000;
 const isBookmarkable = (url) => typeof url === 'string' && url.length <= 2048 && /^https?:\/\//i.test(url);
 
@@ -10,9 +10,9 @@ function createBookmarks(store) {
     return Array.isArray(raw) ? raw.filter((b) => b && typeof b.id === 'string' && isBookmarkable(b.url)) : [];
   };
   const has = (url) => list().some((b) => b.url === url);
-  // Bascule l'URL : retire si présente, sinon ajoute. Renvoie true si elle est maintenant en favori.
+  // Toggles the URL: removes it if present, otherwise adds it. Returns true if it is now bookmarked.
   const toggle = (url, title) => {
-    if (!isBookmarkable(url)) throw new Error('url non favorisable');
+    if (!isBookmarkable(url)) throw new Error('url not bookmarkable');
     const all = list();
     if (all.some((b) => b.url === url)) {
       store.write(all.filter((b) => b.url !== url));

@@ -1,5 +1,5 @@
 'use strict';
-// Résolution de la saisie de l'omnibox : fonction pure, sans accès à Electron.
+// Omnibox input resolution: pure function, no Electron access.
 
 const SEARCH = {
   duckduckgo: 'https://duckduckgo.com/?q=',
@@ -13,16 +13,16 @@ function searchUrl(text, engine) {
   return (SEARCH[engine] || SEARCH.duckduckgo) + encodeURIComponent(text);
 }
 
-// Renvoie l'URL à charger, ou null si la saisie est vide.
+// Returns the URL to load, or null if the input is empty.
 function resolveInput(input, engine) {
   const text = String(input ?? '').trim();
   if (!text) return null;
   if (/\s/.test(text)) return searchUrl(text, engine);
 
-  // « localhost:3000 » ressemble à un schéma : le port (chiffres) le distingue.
+  // "localhost:3000" looks like a scheme: the port (digits) tells them apart.
   const scheme = /^([a-z][a-z0-9+.-]*):(?!\d+(?:[/?#]|$))/i.exec(text);
   if (scheme) {
-    // javascript:, data:, mailto:… jamais exécutés : traités comme une recherche.
+    // javascript:, data:, mailto:... are never executed: treated as a search.
     return OPEN_SCHEMES.has(scheme[1].toLowerCase()) && URL.canParse(text) ? text : searchUrl(text, engine);
   }
 

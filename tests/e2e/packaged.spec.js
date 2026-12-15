@@ -8,8 +8,8 @@ const { ROOT } = require('../helpers/launch');
 
 const EXE = path.join(ROOT, 'dist', 'win-unpacked', 'Guppy.exe');
 
-// Prérequis : `npm run dist:dir` (lancé par check.sh en mode complet avant les e2e).
-test('binaire empaqueté : Guppy.exe se lance et reste vivant, profil isolé', { timeout: 60000, skip: !fs.existsSync(EXE) && 'dist/win-unpacked absent (npm run dist:dir)' }, async () => {
+// Prerequisite: `npm run dist:dir` (run by check.sh in full mode before the e2e tests).
+test('packaged binary: Guppy.exe launches and stays alive, isolated profile', { timeout: 60000, skip: !fs.existsSync(EXE) && 'dist/win-unpacked missing (npm run dist:dir)' }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-pkg-'));
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
@@ -17,13 +17,13 @@ test('binaire empaqueté : Guppy.exe se lance et reste vivant, profil isolé', {
   let exited = null;
   child.on('exit', (c) => { exited = c; });
   try {
-    // Un binaire cassé quitte en quelques centaines de ms ; on attend l'écriture du profil par le process.
+    // A broken binary exits within a few hundred ms; we wait for the process to write the profile.
     const t0 = Date.now();
     while (Date.now() - t0 < 6000 && !fs.existsSync(path.join(dir, 'Network'))) await new Promise((r) => setTimeout(r, 200));
-    await new Promise((r) => setTimeout(r, 2500)); // laisse le temps à un crash de démarrage de se produire
-    assert.strictEqual(exited, null, 'Guppy.exe a quitté prématurément (code ' + exited + ')');
-    assert.ok(fs.existsSync(path.join(dir, 'Network')), 'le profil n\'a pas été initialisé');
-    assert.ok(fs.existsSync(path.join(ROOT, 'dist', 'win-unpacked', 'resources', 'app.asar')), 'app.asar manquant');
+    await new Promise((r) => setTimeout(r, 2500)); // leaves time for a startup crash to happen
+    assert.strictEqual(exited, null, 'Guppy.exe exited prematurely (code ' + exited + ')');
+    assert.ok(fs.existsSync(path.join(dir, 'Network')), 'the profile was not initialized');
+    assert.ok(fs.existsSync(path.join(ROOT, 'dist', 'win-unpacked', 'resources', 'app.asar')), 'app.asar missing');
   } finally {
     try { execSync(`taskkill /PID ${child.pid} /T /F`, { stdio: 'ignore' }); } catch {}
   }

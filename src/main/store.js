@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 
-// Stockage JSON : écriture atomique (tmp + rename), tolère fichier absent ou corrompu.
+// JSON storage: atomic write (tmp + rename), tolerates a missing or corrupted file.
 class JsonStore {
   constructor(file, defaults) {
     this.file = file;
@@ -13,12 +13,12 @@ class JsonStore {
     try {
       raw = fs.readFileSync(this.file, 'utf8');
     } catch {
-      return structuredClone(this.defaults); // absent ou illisible
+      return structuredClone(this.defaults); // missing or unreadable
     }
     try {
       return JSON.parse(raw);
     } catch {
-      try { fs.copyFileSync(this.file, this.file + '.bak'); } catch {} // garde le fichier corrompu
+      try { fs.copyFileSync(this.file, this.file + '.bak'); } catch {} // keeps the corrupted file
       return structuredClone(this.defaults);
     }
   }

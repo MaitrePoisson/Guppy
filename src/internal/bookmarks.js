@@ -16,8 +16,8 @@ function row(b) {
   a.addEventListener('click', (e) => { e.preventDefault(); window.guppyInternal.openUrl(b.url); });
   const del = document.createElement('button');
   del.className = 'del';
-  del.textContent = '×';
-  del.title = del.ariaLabel = 'Supprimer ce favori';
+  del.textContent = '\u00d7';
+  del.title = del.ariaLabel = 'Remove this bookmark';
   del.addEventListener('click', async () => { await window.guppyInternal.bookmarks.remove(b.id); load(); });
   li.append(a, del);
   return li;

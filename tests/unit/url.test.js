@@ -22,10 +22,10 @@ const cases = [
   ['guppy://history', 'duckduckgo', 'guppy://history'],
   ['file:///C:/test/page.html', 'duckduckgo', 'file:///C:/test/page.html'],
   ['HTTP://Example.com', 'duckduckgo', 'HTTP://Example.com'],
-  ['chat perdu', 'duckduckgo', DDG + 'chat%20perdu'],
-  ['chat perdu', 'google', GGL + 'chat%20perdu'],
-  ['chat perdu', 'inconnu', DDG + 'chat%20perdu'],
-  ['chat', 'duckduckgo', DDG + 'chat'],
+  ['lost cat', 'duckduckgo', DDG + 'lost%20cat'],
+  ['lost cat', 'google', GGL + 'lost%20cat'],
+  ['lost cat', 'unknown', DDG + 'lost%20cat'],
+  ['cat', 'duckduckgo', DDG + 'cat'],
   ['a&b=c d', 'duckduckgo', DDG + 'a%26b%3Dc%20d'],
   ['example.com is down', 'duckduckgo', DDG + 'example.com%20is%20down'],
   ['e.g.', 'duckduckgo', DDG + 'e.g.'],
@@ -33,7 +33,7 @@ const cases = [
   ['JavaScript:alert(1)', 'google', GGL + 'JavaScript%3Aalert(1)'],
   ['data:text/html,<h1>x</h1>', 'duckduckgo', DDG + 'data%3Atext%2Fhtml%2C%3Ch1%3Ex%3C%2Fh1%3E'],
   ['mailto:a@b.fr', 'duckduckgo', DDG + 'mailto%3Aa%40b.fr'],
-  ['café', 'duckduckgo', DDG + 'caf%C3%A9'],
+  ['caf\u00e9', 'duckduckgo', DDG + 'caf%C3%A9'],
 ];
 for (const [input, engine, expected] of cases) {
   test(`resolveInput(${JSON.stringify(input)}, ${engine})`, () => {
@@ -41,11 +41,11 @@ for (const [input, engine, expected] of cases) {
   });
 }
 
-test('saisie vide ou non textuelle → null', () => {
+test('empty or non-text input -> null', () => {
   for (const v of ['', '   ', '\t\n', null, undefined]) assert.equal(resolveInput(v, 'google'), null);
 });
 
-test("saisie : schéma sans hôte → recherche ; domaine IDN → adresse https", () => {
+test('input: scheme without host -> search; IDN domain -> https address', () => {
   assert.match(resolveInput('http://', 'duckduckgo'), /^https:\/\/duckduckgo\.com\/\?q=/);
-  assert.strictEqual(resolveInput('café.fr', 'duckduckgo'), 'https://café.fr');
+  assert.strictEqual(resolveInput('caf\u00e9.fr', 'duckduckgo'), 'https://caf\u00e9.fr');
 });

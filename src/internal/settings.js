@@ -8,14 +8,14 @@ function show(msg, bad) {
   status.classList.toggle('bad', !!bad);
 }
 
-// Le main valide ; en cas de refus on remet l'affichage sur la valeur réellement enregistrée.
+// Main validates; on refusal the display is reset to the value actually stored.
 async function save(patch) {
   try {
     render(await api.set(patch));
-    show('Enregistré.');
+    show('Saved.');
   } catch {
     render(await api.get());
-    show('Valeur refusée : saisissez guppy://home ou une adresse http(s) complète.', true);
+    show('Value rejected: enter guppy://home or a full http(s) address.', true);
   }
 }
 

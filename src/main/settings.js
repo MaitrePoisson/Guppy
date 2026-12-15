@@ -16,7 +16,7 @@ const VALIDATORS = {
   restoreTabs: (v) => typeof v === 'boolean',
 };
 
-// Réglages au-dessus d'un JsonStore (défauts : DEFAULTS). set(patch) valide tout avant d'écrire.
+// Settings on top of a JsonStore (defaults: DEFAULTS). set(patch) validates everything before writing.
 function createSettings(store) {
   const get = () => {
     const stored = store.read();
@@ -25,10 +25,10 @@ function createSettings(store) {
     return out;
   };
   const set = (patch) => {
-    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('réglages invalides');
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('invalid settings');
     for (const [k, v] of Object.entries(patch)) {
-      if (!VALIDATORS[k]) throw new Error(`réglage inconnu : ${k}`);
-      if (!VALIDATORS[k](v)) throw new Error(`valeur invalide pour ${k}`);
+      if (!VALIDATORS[k]) throw new Error(`unknown setting: ${k}`);
+      if (!VALIDATORS[k](v)) throw new Error(`invalid value for ${k}`);
     }
     const next = { ...get(), ...patch };
     store.write(next);

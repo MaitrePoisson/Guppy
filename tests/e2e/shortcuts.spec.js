@@ -37,7 +37,7 @@ test('Shortcuts: application menu, focus in the web view, omnibox, three-dot men
     });
     const urls = async () => (await tabs()).map((t) => t.url);
 
-    await until(async () => (await act())?.title === 'Accueil', 'home');
+    await until(async () => (await act())?.title === 'Home', 'home');
     await go(`${base}/a`, 'Page a');
     await clickInPage();
     assert.strictEqual(await g.app.evaluate(({ webContents }) => webContents.getFocusedWebContents().getURL()), `${base}/a`, 'focus is in the web view');
@@ -45,11 +45,11 @@ test('Shortcuts: application menu, focus in the web view, omnibox, three-dot men
     // Ctrl+T: new tab; Ctrl+Tab / Ctrl+Shift+Tab: cycle; Ctrl+W: close
     await press('T', ['control']);
     await until(async () => (await tabs()).length === 2, 'Ctrl+T');
-    await until(async () => (await act()).title === 'Accueil', 'home of the new tab');
+    await until(async () => (await act()).title === 'Home', 'home of the new tab');
     await press('Tab', ['control']);
     await until(async () => (await act()).url === `${base}/a`, 'Ctrl+Tab');
     await press('Tab', ['control', 'shift']);
-    await until(async () => (await act()).title === 'Accueil', 'Ctrl+Shift+Tab');
+    await until(async () => (await act()).title === 'Home', 'Ctrl+Shift+Tab');
     await press('W', ['control']);
     await until(async () => (await tabs()).length === 1 && (await act()).url === `${base}/a`, 'Ctrl+W');
 

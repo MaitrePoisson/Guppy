@@ -1,4 +1,4 @@
-// Preload des pages guppy:// : n'expose rien ailleurs (la session des onglets l'enregistre pour toutes les pages).
+// Preload for guppy:// pages: exposes nothing elsewhere (the tab session registers it for every page).
 const { contextBridge, ipcRenderer } = require('electron');
 
 if (location.protocol === 'guppy:') {
@@ -17,7 +17,7 @@ if (location.protocol === 'guppy:') {
       clear: () => ipcRenderer.invoke('internal:history:clear'),
       open: (id) => ipcRenderer.invoke('internal:history:open', id),
     },
-    // Navigue dans l'onglet courant ; la saisie est résolue et validée côté main (même règle que l'omnibox).
+    // Navigates the current tab; the input is resolved and validated in main (same rule as the omnibox).
     openUrl: (url) => ipcRenderer.invoke('internal:openUrl', url),
   });
 }

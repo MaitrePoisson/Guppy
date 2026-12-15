@@ -6,9 +6,9 @@ const clearBtn = document.getElementById('clear');
 const dayKey = (t) => { const d = new Date(t); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
 function dayLabel(t) {
   const now = Date.now();
-  if (dayKey(t) === dayKey(now)) return "Aujourd'hui";
-  if (dayKey(t) === dayKey(now - 86400000)) return 'Hier'; // shortcut: heure d'été = jour de 23/25 h, écart d'un jour négligé
-  return new Date(t).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  if (dayKey(t) === dayKey(now)) return 'Today';
+  if (dayKey(t) === dayKey(now - 86400000)) return 'Yesterday'; // shortcut: DST makes a day 23/25 h long, the one-day offset is ignored
+  return new Date(t).toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 }
 
 function row(h) {
@@ -21,13 +21,13 @@ function row(h) {
   const t = document.createElement('span');
   t.textContent = h.title;
   const u = document.createElement('small');
-  u.textContent = `${new Date(h.visitedAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} · ${h.url}`;
+  u.textContent = `${new Date(h.visitedAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })} · ${h.url}`;
   a.append(t, u);
   a.addEventListener('click', (e) => { e.preventDefault(); window.guppyInternal.history.open(h.id); });
   const del = document.createElement('button');
   del.className = 'del';
-  del.textContent = '×';
-  del.title = del.ariaLabel = 'Supprimer cette entrée';
+  del.textContent = '\u00d7';
+  del.title = del.ariaLabel = 'Remove this entry';
   del.addEventListener('click', async () => { await window.guppyInternal.history.remove(h.id); load(); });
   li.append(a, del);
   return li;
@@ -37,7 +37,7 @@ async function load() {
   const items = await window.guppyInternal.history.list(filter.value);
   const sections = [];
   let last;
-  for (const h of items) { // déjà du plus récent au plus ancien
+  for (const h of items) { // already newest to oldest
     const label = dayLabel(h.visitedAt);
     if (label !== last) {
       const sec = document.createElement('section');
@@ -53,22 +53,22 @@ async function load() {
     sections.at(-1).querySelector('ul').append(row(h));
   }
   groups.replaceChildren(...sections);
-  empty.textContent = filter.value.trim() ? 'Aucun résultat.' : 'Aucune page visitée.';
+  empty.textContent = filter.value.trim() ? 'No results.' : 'No pages visited.';
   empty.hidden = items.length > 0;
 }
 
 filter.addEventListener('input', load);
-// Deux clics (le second confirme) : pas de dialogue natif dans une page isolée.
+// Two clicks (the second confirms): no native dialog in an isolated page.
 let armed;
 clearBtn.addEventListener('click', async () => {
   if (!armed) {
-    clearBtn.textContent = 'Confirmer : tout effacer ?';
-    armed = setTimeout(() => { armed = null; clearBtn.textContent = "Vider l'historique"; }, 4000);
+    clearBtn.textContent = 'Confirm: clear everything?';
+    armed = setTimeout(() => { armed = null; clearBtn.textContent = 'Clear history'; }, 4000);
     return;
   }
   clearTimeout(armed);
   armed = null;
-  clearBtn.textContent = "Vider l'historique";
+  clearBtn.textContent = 'Clear history';
   await window.guppyInternal.history.clear();
   load();
 });
