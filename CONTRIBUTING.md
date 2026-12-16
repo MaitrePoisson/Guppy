@@ -45,6 +45,12 @@ Every text shown to the user lives in `src/i18n/locales/<code>.json`: flat dicti
 4. The repository is English-only: `node tools/check-english.js` (part of the full check) rejects French text everywhere except `src/i18n/locales/`, so your file is exempt automatically; no other file may hold translated text.
 5. Run `npm run test:e2e` and look at the welcome page and the settings page in your language (long texts at 600×400 must not overflow).
 
+### Texts of the newer surfaces
+
+Every text of the bookmarks bar and manager, the downloads page, the HTTP sign-in dialog, the tab context menu and the update button is a key of `src/i18n/locales/*.json` with a prefix per surface: `bookmarksBar.*`, `bookmarks.*`, `downloads.*`, `auth.*`, `update.*`, `settings.update.*`, `menu.*`. Never write a user-visible string in the code, and never build a sentence by gluing keys: use one key with `{name}` parameters, since word order differs between languages. Texts that can appear in a tooltip (`title`) or a live region (`aria-live`) must follow the language even while their element is hidden. `tests/e2e/i18n-leaks.spec.js` visits each of these surfaces in every state (progress, error, confirmation dialog…) in both languages and fails on a text of the wrong language: when you add a state, add it to that visit.
+
+Release documentation lives in `docs/SIGNING.md` and `docs/UPDATES.md`; update them with any change to the build variables (`CSC_LINK`, `CSC_KEY_PASSWORD`, `GUPPY_PUBLISHER_NAME`, `GUPPY_UPDATE_URL`). Never commit a certificate, a password or a token: the pull request must not contain any `.pfx` / `.p12` / `.pem` / `.key` file.
+
 ## Pull requests
 
 1. Fork the repository and create a branch from `main`.
