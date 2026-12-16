@@ -69,5 +69,18 @@
   "history.yesterday": "Hier",
   "history.noResults": "Aucun résultat.",
   "history.empty": "Aucune page visitée.",
-  "history.remove": "Supprimer cette entrée"
+  "history.remove": "Supprimer cette entrée",
+  "page.settings.title": "Paramètres",
+  "settings.engine.title": "Moteur de recherche",
+  "settings.engine.hint": "Utilisé par la barre d'adresse et la page d'accueil.",
+  "settings.home.title": "Page d'accueil",
+  "settings.home.hint": "Ouverte par le bouton ⌂ et dans chaque nouvel onglet. « guppy://home » ou une adresse http(s).",
+  "settings.save": "Enregistrer",
+  "settings.default": "Par défaut",
+  "settings.startup.title": "Au démarrage",
+  "settings.restore": "Rouvrir les onglets de la dernière session",
+  "settings.language.title": "Langue",
+  "settings.language.hint": "S'applique aussitôt à la fenêtre, aux menus et à toutes les pages guppy://.",
+  "settings.saved": "Enregistré.",
+  "settings.rejected": "Valeur refusée : saisissez guppy://home ou une adresse http(s) complète."
 }

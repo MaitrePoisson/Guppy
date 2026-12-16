@@ -69,5 +69,18 @@
   "history.yesterday": "Yesterday",
   "history.noResults": "No results.",
   "history.empty": "No pages visited.",
-  "history.remove": "Remove this entry"
+  "history.remove": "Remove this entry",
+  "page.settings.title": "Settings",
+  "settings.engine.title": "Search engine",
+  "settings.engine.hint": "Used by the address bar and the home page.",
+  "settings.home.title": "Home page",
+  "settings.home.hint": "Opened by the ⌂ button and in every new tab. \"guppy://home\" or an http(s) address.",
+  "settings.save": "Save",
+  "settings.default": "Default",
+  "settings.startup.title": "On startup",
+  "settings.restore": "Reopen the tabs from the last session",
+  "settings.language.title": "Language",
+  "settings.language.hint": "Applies at once to the window, the menus and every guppy:// page.",
+  "settings.saved": "Saved.",
+  "settings.rejected": "Value rejected: enter guppy://home or a full http(s) address."
 }

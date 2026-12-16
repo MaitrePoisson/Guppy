@@ -344,3 +344,102 @@ test('I18n: bookmarks and history pages translated live', { timeout: 120000 }, a
     await g.close();
   }
 });
+
+test('I18n: settings page translated, Language card (keyboard), applies everywhere, kept after restart', { timeout: 150000 }, async () => {
+  const fs = require('fs');
+  const path = require('path');
+  const { SHOTS_DIR } = require('../helpers/launch');
+  let g = await launchApp({ language: 'en' });
+  const dir = g.dir;
+  try {
+    const win = await g.app.firstWindow();
+    await win.waitForLoadState('load');
+    const inPage = (prefix, code) => g.app.evaluate(({ webContents }, [p, c]) => {
+      const wc = webContents.getAllWebContents().find((w) => w.getURL().startsWith(p));
+      return wc ? wc.executeJavaScript(c) : null;
+    }, [prefix, code]);
+    const tab = async () => (await win.evaluate(() => window.guppy.tabs.list())).find((x) => x.active);
+    const goto = async (url) => {
+      const t = await until(tab, 'active tab');
+      await win.evaluate(([id, u]) => window.guppy.tabs.navigate(id, u), [t.id, url]);
+      await until(() => inPage(url, '1'), url);
+    };
+    const snap = () => inPage('guppy://settings', `({ lang: document.documentElement.lang, title: document.title, pending: document.documentElement.classList.contains('i18n-pending'),
+      text: document.body.innerText, attrs: [...document.querySelectorAll('[aria-label]')].map((e) => e.getAttribute('aria-label')).join('|'),
+      opts: [...document.querySelectorAll('#language option')].map((o) => o.textContent), value: document.getElementById('language').value,
+      status: document.getElementById('status').textContent, bad: document.getElementById('status').classList.contains('bad'), engine: document.querySelector('input[name=engine]:checked')?.value })`);
+    const keys = ['page.settings.title', 'settings.engine.title', 'settings.engine.hint', 'settings.home.title', 'settings.home.hint', 'settings.save', 'settings.default', 'settings.startup.title', 'settings.restore', 'settings.language.title', 'settings.language.hint'];
+    const checkLang = async (lang, label) => {
+      const [d, o] = lang === 'fr' ? [fr, en] : [en, fr];
+      const s = await until(async () => { const x = await snap(); return x?.lang === lang && x.title === d['page.settings.title'] && x; }, `${label} in ${lang}`);
+      assert.strictEqual(s.pending, false);
+      const all = s.text + '|' + s.attrs;
+      for (const k of keys.slice(1)) {
+        assert.ok(all.includes(d[k]), `${label} ${lang}: ${k}`);
+        if (lang === 'fr') assert.ok(!all.includes(o[k]), `${label}: no English text for ${k}`);
+      }
+      assert.strictEqual(s.value, lang);
+      return s;
+    };
+
+    await goto('guppy://settings');
+    let s = await checkLang('en', 'settings');
+    assert.deepStrictEqual(s.opts, ['English', 'Fran\u00e7ais'], 'native names');
+    await inPage('guppy://settings', 'window.__same = true');
+
+    // Keyboard: focus the select, Arrow Down changes the value
+    assert.strictEqual(await inPage('guppy://settings', `(() => { const l = document.getElementById('language'); l.focus(); return document.activeElement === l; })()`), true, 'select focusable');
+    await g.app.evaluate(({ webContents }) => {
+      const wc = webContents.getAllWebContents().find((w) => w.getURL().startsWith('guppy://settings'));
+      wc.focus();
+      for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode: 'Down' });
+    });
+    await until(async () => (await win.evaluate(() => window.guppy.settings.get())).language === 'fr', 'language saved by keyboard');
+    s = await checkLang('fr', 'settings');
+    await until(async () => (await snap()).status === fr['settings.saved'], 'saved in French');
+    assert.strictEqual(await inPage('guppy://settings', 'window.__same'), true, 'settings not reloaded');
+    let b64;
+    await until(async () => {
+      try { b64 = await g.app.evaluate(async ({ webContents }) => (await webContents.getAllWebContents().find((w) => w.getURL().startsWith('guppy://settings')).capturePage()).toPNG().toString('base64')); return b64.length > 30000; } catch { return false; } // a blank capture is tiny: retry until painted
+    }, 'settings capture');
+    fs.mkdirSync(SHOTS_DIR, { recursive: true });
+    fs.writeFileSync(path.join(SHOTS_DIR, 'i18n-settings-fr.png'), Buffer.from(b64, 'base64'));
+
+    // Window, menu and other pages follow
+    assert.strictEqual(await win.locator('#omnibox').getAttribute('placeholder'), fr['omnibox.placeholder']);
+    const menu = () => g.app.evaluate(({ Menu }) => Menu.getApplicationMenu().items.map((i) => i.label));
+    await until(async () => (await menu()).includes(fr['menu.tabs']), 'menu in French');
+    await goto('guppy://bookmarks');
+    await until(async () => (await inPage('guppy://bookmarks', 'document.title')) === fr['page.bookmarks.title'], 'bookmarks in French');
+
+    // Rejected value: message translated too, then back to English by mouse-less script change
+    await goto('guppy://settings');
+    await inPage('guppy://settings', `(() => { const h = document.getElementById('homepage'); h.value = 'javascript:alert(1)'; document.getElementById('home-form').requestSubmit(); })()`);
+    await until(async () => { const x = await snap(); return x.bad && x.status === fr['settings.rejected']; }, 'rejection in French');
+    await inPage('guppy://settings', `(() => { const l = document.getElementById('language'); l.value = 'en'; l.dispatchEvent(new Event('change')); })()`);
+    s = await checkLang('en', 'settings');
+    await until(async () => (await snap()).status === en['settings.saved'], 'saved in English');
+    assert.strictEqual(await win.locator('#omnibox').getAttribute('placeholder'), en['omnibox.placeholder']);
+    await until(async () => (await menu()).includes(en['menu.tabs']), 'menu in English');
+
+    // Choose French again, relaunch on the same profile
+    await inPage('guppy://settings', `(() => { const l = document.getElementById('language'); l.value = 'fr'; l.dispatchEvent(new Event('change')); })()`);
+    await until(async () => (await win.evaluate(() => window.guppy.settings.get())).language === 'fr', 'fr stored');
+  } finally {
+    await g.close();
+  }
+  g = await launchApp({ userDataDir: dir });
+  try {
+    const win = await g.app.firstWindow();
+    await win.waitForLoadState('load');
+    assert.strictEqual((await win.evaluate(() => window.guppy.i18n.get())).lang, 'fr', 'language kept');
+    assert.strictEqual(await until(() => win.locator('#omnibox').getAttribute('placeholder'), 'placeholder'), fr['omnibox.placeholder']);
+    // Search engine, home and session restoration still work
+    const settings = await win.evaluate(() => window.guppy.settings.get());
+    assert.deepStrictEqual([settings.searchEngine, settings.homepage, settings.restoreTabs], ['duckduckgo', 'guppy://home', true]);
+    const t = await until(async () => (await win.evaluate(() => window.guppy.tabs.list())).find((x) => x.active), 'tab');
+    assert.ok(t.url.startsWith('guppy://'), 'restored tab: ' + t.url);
+  } finally {
+    await g.close();
+  }
+});

@@ -3,8 +3,12 @@ const home = document.getElementById('homepage');
 const restore = document.getElementById('restore');
 const status = document.getElementById('status');
 
-function show(msg, bad) {
-  status.textContent = msg;
+const language = document.getElementById('language');
+let last = null; // [key, bad]: the status message is retranslated when the language changes
+
+function show(key, bad) {
+  last = key && [key, !!bad];
+  status.textContent = key ? t(key) : '';
   status.classList.toggle('bad', !!bad);
 }
 
@@ -12,10 +16,10 @@ function show(msg, bad) {
 async function save(patch) {
   try {
     render(await api.set(patch));
-    show('Saved.');
+    show('settings.saved');
   } catch {
     render(await api.get());
-    show('Value rejected: enter guppy://home or a full http(s) address.', true);
+    show('settings.rejected', true);
   }
 }
 
@@ -34,4 +38,12 @@ document.getElementById('home-form').addEventListener('submit', (e) => {
   save({ homepage: home.value.trim() });
 });
 document.getElementById('home-reset').addEventListener('click', () => save({ homepage: 'guppy://home' }));
+language.addEventListener('change', () => save({ language: language.value }));
 api.get().then(render);
+// The select lists the languages by native name; its value follows the effective language.
+window.i18nReady.then(async () => {
+  const d = await window.guppyInternal.i18n.get();
+  for (const l of d.languages) language.add(new Option(l.name, l.code));
+  language.value = d.lang;
+});
+window.onLanguage((lang) => { language.value = lang; if (last) show(...last); });

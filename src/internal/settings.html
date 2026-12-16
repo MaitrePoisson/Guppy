@@ -1,35 +1,41 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="i18n-pending">
 <head>
   <meta charset="utf-8">
-  <title>Settings</title>
+  <title data-i18n="page.settings.title">Settings</title>
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:">
   <link rel="stylesheet" href="internal.css">
 </head>
 <body>
   <main>
-    <h1>Settings</h1>
+    <h1 data-i18n="page.settings.title">Settings</h1>
     <section class="card">
-      <h2>Search engine</h2>
-      <p class="muted">Used by the address bar and the home page.</p>
+      <h2 data-i18n="settings.engine.title">Search engine</h2>
+      <p class="muted" data-i18n="settings.engine.hint">Used by the address bar and the home page.</p>
       <label class="opt"><input type="radio" name="engine" value="duckduckgo"> DuckDuckGo</label>
       <label class="opt"><input type="radio" name="engine" value="google"> Google</label>
     </section>
     <section class="card">
-      <h2>Home page</h2>
-      <p class="muted">Opened by the ⌂ button and in every new tab. "guppy://home" or an http(s) address.</p>
+      <h2 data-i18n="settings.home.title">Home page</h2>
+      <p class="muted" data-i18n="settings.home.hint">Opened by the ⌂ button and in every new tab. "guppy://home" or an http(s) address.</p>
       <form class="row" id="home-form">
-        <input id="homepage" type="text" autocomplete="off" spellcheck="false" aria-label="Home page">
-        <button type="submit">Save</button>
-        <button type="button" id="home-reset">Default</button>
+        <input id="homepage" type="text" autocomplete="off" spellcheck="false" data-i18n-aria-label="settings.home.title" aria-label="Home page">
+        <button type="submit" data-i18n="settings.save">Save</button>
+        <button type="button" id="home-reset" data-i18n="settings.default">Default</button>
       </form>
     </section>
     <section class="card">
-      <h2>On startup</h2>
-      <label class="opt"><input type="checkbox" id="restore"> Reopen the tabs from the last session</label>
+      <h2 data-i18n="settings.startup.title">On startup</h2>
+      <label class="opt"><input type="checkbox" id="restore"> <span data-i18n="settings.restore">Reopen the tabs from the last session</span></label>
+    </section>
+    <section class="card">
+      <h2 data-i18n="settings.language.title">Language</h2>
+      <p class="muted" data-i18n="settings.language.hint">Applies at once to the window, the menus and every guppy:// page.</p>
+      <select id="language" data-i18n-aria-label="settings.language.title" aria-label="Language"></select>
     </section>
     <p id="status" class="status muted" role="status"></p>
   </main>
+  <script src="i18n.js"></script>
   <script src="settings.js"></script>
 </body>
 </html>
