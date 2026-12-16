@@ -1,18 +1,19 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="i18n-pending">
 <head>
   <meta charset="utf-8">
-  <title>Page unavailable</title>
+  <title data-i18n="page.error.title">Page unavailable</title>
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:">
   <link rel="stylesheet" href="internal.css">
 </head>
 <body>
   <main>
-    <h1>This page can't be displayed</h1>
+    <h1 data-i18n="error.heading">This page can't be displayed</h1>
     <p class="muted" id="url"></p>
     <p id="reason"></p>
-    <p><button id="retry" type="button">Retry</button></p>
+    <p><button id="retry" type="button" data-i18n="error.retry">Retry</button></p>
   </main>
+  <script src="i18n.js"></script>
   <script src="error.js"></script>
 </body>
 </html>

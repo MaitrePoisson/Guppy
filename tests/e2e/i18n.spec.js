@@ -197,3 +197,59 @@ test('I18n: main window translated live, button states stay correct', { timeout:
     srv.closeAllConnections(); srv.close();
   }
 });
+
+// Home and error pages: fr texts only, no English-only text, hot switch without reloading the page.
+test('I18n: home and error pages translated live', { timeout: 120000 }, async () => {
+  const g = await launchApp({ language: 'fr' });
+  try {
+    const win = await g.app.firstWindow();
+    await win.waitForLoadState('load');
+    const inPage = (prefix, code) => g.app.evaluate(({ webContents }, [p, c]) => {
+      const wc = webContents.getAllWebContents().find((w) => w.getURL().startsWith(p));
+      return wc ? wc.executeJavaScript(c) : null;
+    }, [prefix, code]);
+    const snap = (prefix) => inPage(prefix, `({ lang: document.documentElement.lang, title: document.title, pending: document.documentElement.classList.contains('i18n-pending'),
+      text: document.body.innerText, attrs: [...document.querySelectorAll('[placeholder],[aria-label],[title]')].map((e) => [e.placeholder, e.getAttribute('aria-label'), e.getAttribute('title')].join('|')).join('|') })`);
+    const dict = { fr, en };
+    // Every text of these pages must come from the current language; the other one must not leak.
+    const check = async (prefix, lang, keys, label) => {
+      const other = lang === 'fr' ? 'en' : 'fr';
+      await until(async () => (await snap(prefix))?.lang === lang && (await snap(prefix)).title === dict[lang][keys[0]], `${label} in ${lang}`);
+      const s = await snap(prefix);
+      assert.strictEqual(s.pending, false, label + ' shown');
+      const all = s.text + '|' + s.attrs;
+      for (const k of keys.slice(1)) {
+        assert.ok(all.includes(dict[lang][k]), `${label} ${lang}: ${k} in ${JSON.stringify(all)}`);
+        if (dict[other][k] !== dict[lang][k]) assert.ok(!all.includes(dict[other][k]), `${label} ${lang}: no ${other} text for ${k}`);
+      }
+    };
+    const homeKeys = ['page.home.title', 'omnibox.placeholder', 'home.empty'];
+    await until(() => inPage('guppy://home', '1'), 'home page');
+    await check('guppy://home', 'fr', homeKeys, 'home');
+    assert.strictEqual(await inPage('guppy://home', 'typeof window.t + typeof window.i18nReady + typeof window.onLanguage'), 'functionobjectfunction');
+    await inPage('guppy://home', 'window.__same = true');
+    await win.evaluate(() => window.guppy.settings.set({ language: 'en' }));
+    await check('guppy://home', 'en', homeKeys, 'home');
+    assert.strictEqual(await inPage('guppy://home', 'window.__same'), true, 'home not reloaded');
+
+    // Error page: network reason translated, switched live.
+    const closed = await new Promise((res) => { const s = http.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => res(port)); }); });
+    const tab = (await win.evaluate(() => window.guppy.tabs.list()))[0];
+    await win.evaluate(([id, u]) => window.guppy.tabs.navigate(id, u), [tab.id, `http://127.0.0.1:${closed}/x`]);
+    await until(() => inPage('guppy://error', '1'), 'error page');
+    const errKeys = ['page.error.title', 'error.heading', 'error.retry', 'error.why.refused'];
+    await check('guppy://error', 'en', errKeys, 'error');
+    assert.ok((await snap('guppy://error')).text.includes('ERR_CONNECTION_REFUSED'));
+    await inPage('guppy://error', 'window.__same = true');
+    await win.evaluate(() => window.guppy.settings.set({ language: 'fr' }));
+    await check('guppy://error', 'fr', errKeys, 'error');
+    assert.strictEqual(await inPage('guppy://error', 'window.__same'), true, 'error not reloaded');
+    assert.ok((await snap('guppy://error')).text.includes('ERR_CONNECTION_REFUSED'), 'code kept');
+    // A page opened while the language is fr is shown in fr straight away (no English flash: body hidden until ready).
+    await win.evaluate(([id, u]) => window.guppy.tabs.navigate(id, u), [tab.id, 'guppy://home']);
+    await until(() => inPage('guppy://home', '1'), 'home again');
+    await check('guppy://home', 'fr', homeKeys, 'home');
+  } finally {
+    await g.close();
+  }
+});

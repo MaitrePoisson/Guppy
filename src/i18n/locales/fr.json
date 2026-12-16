@@ -45,5 +45,16 @@
   "edit.selectAll": "Tout sélectionner",
   "ctx.openLink": "Ouvrir le lien dans un nouvel onglet",
   "ctx.copyLink": "Copier l'adresse du lien",
-  "ctx.inspect": "Inspecter"
+  "ctx.inspect": "Inspecter",
+  "page.home.title": "Accueil",
+  "page.error.title": "Page inaccessible",
+  "home.empty": "Aucun favori pour le moment.",
+  "error.heading": "Cette page ne peut pas être affichée",
+  "error.retry": "Réessayer",
+  "error.why.dns": "Le nom de domaine n'existe pas ou le serveur DNS est inaccessible.",
+  "error.why.offline": "Vous semblez hors ligne.",
+  "error.why.refused": "Le serveur a refusé la connexion.",
+  "error.why.timeout": "Le serveur a mis trop de temps à répondre.",
+  "error.why.cert": "Le certificat de sécurité du site n'est pas valide.",
+  "error.why.generic": "Le chargement de la page a échoué."
 }

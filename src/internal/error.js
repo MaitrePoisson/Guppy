@@ -2,14 +2,20 @@
 const q = new URLSearchParams(location.search);
 const url = q.get('u') || '';
 const WHY = {
-  ERR_NAME_NOT_RESOLVED: "The domain name does not exist or the DNS server is unreachable.",
-  ERR_INTERNET_DISCONNECTED: 'You appear to be offline.',
-  ERR_CONNECTION_REFUSED: 'The server refused the connection.',
-  ERR_CONNECTION_TIMED_OUT: 'The server took too long to respond.',
+  ERR_NAME_NOT_RESOLVED: 'error.why.dns',
+  ERR_INTERNET_DISCONNECTED: 'error.why.offline',
+  ERR_CONNECTION_REFUSED: 'error.why.refused',
+  ERR_CONNECTION_TIMED_OUT: 'error.why.timeout',
 };
 const desc = (q.get('d') || '').replace(/^net::/, '');
 document.getElementById('url').textContent = url;
-document.getElementById('reason').textContent = (desc.startsWith('ERR_CERT') ? 'The site\'s security certificate is invalid.' : WHY[desc] || 'The page failed to load.') + (desc ? ` (${desc})` : '');
+// The reason is rendered by the page (not data-i18n): translated again on every language change.
+const renderReason = () => {
+  const key = desc.startsWith('ERR_CERT') ? 'error.why.cert' : WHY[desc] || 'error.why.generic';
+  document.getElementById('reason').textContent = t(key) + (desc ? ` (${desc})` : '');
+};
+window.i18nReady.then(renderReason);
+window.onLanguage(renderReason);
 // Only http(s) addresses are retried here (for file:, use F5: navigating to file: from guppy:// is blocked).
 const retry = document.getElementById('retry');
 retry.hidden = !/^https?:\/\//i.test(url);
