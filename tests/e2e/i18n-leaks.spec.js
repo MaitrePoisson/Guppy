@@ -53,7 +53,7 @@ function leaks(texts, lang) {
 // Launches Guppy in `lang`, visits the window, the menus and the 7 guppy:// pages in their various states.
 async function visit(lang, base) {
   const dlDir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-leaks-dl-'));
-  const g = await launchApp({ language: lang, env: { GUPPY_DOWNLOADS_DIR: dlDir } });
+  const g = await launchApp({ language: lang, env: { GUPPY_DOWNLOADS_DIR: dlDir, GUPPY_TEST_UPDATER: 'fake' } });
   const texts = [];
   const servers = [];
   try {
@@ -107,6 +107,18 @@ async function visit(lang, base) {
     };
 
     push('window', await win.evaluate(collect));
+    // The update button in each visible state (fake updater), its announcement, its confirmation text and its error title.
+    const fire = (name, arg) => g.app.evaluate((_a, [n, a]) => globalThis.__fakeUpdater.emit(n, a), [name, arg]);
+    await win.evaluate(() => { window.confirm = (m) => { window.__confirm = m; return false; }; });
+    for (const [state, name, arg] of [['available', 'update-available', { version: '9.9.9' }], ['downloading', 'download-progress', { percent: 40 }], ['ready', 'update-downloaded', { version: '9.9.9' }], ['error', 'error', new Error('x')]]) {
+      await fire(name, arg);
+      await until(() => win.evaluate((st) => !document.getElementById('update').hidden && document.getElementById('update').classList.contains('error') === (st === 'error'), state), `update ${state}`);
+      if (state === 'ready') { await win.locator('#update').click(); push('update confirmation', [await win.evaluate(() => window.__confirm)]); }
+      push(`window (update ${state})`, await win.evaluate(collect));
+      push(`update announcement (${state})`, [await win.locator('#update-live').textContent()]);
+    }
+    await fire('update-not-available');
+    await until(() => win.evaluate(() => document.getElementById('update').hidden), 'update hidden');
     await page('home (empty)', 'guppy://home');
     await page('bookmarks (empty)', 'guppy://bookmarks');
     await page('history (empty)', 'guppy://history');

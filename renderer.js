@@ -235,6 +235,39 @@ const showBar = (on) => { bar.hidden = !on; if (on) refreshBar(); else items.tex
 window.guppy.ui.onBookmarksBar(showBar);
 window.guppy.settings.get().then((s) => showBar(s.bookmarksBar));
 
+// Update indicator: shown only while an update is available, downloading, ready or failed; no popup.
+const upd = $('update'), updText = upd.querySelector('span'), updLive = $('update-live');
+let updState = { status: 'idle' };
+let updSeen = null; // status the live region last announced
+let updDismissed = null; // error text the user already clicked away
+function syncUpdate() {
+  const { status, progress = 0, error } = updState;
+  const text = {
+    available: tr('update.available', 'Update available'),
+    downloading: tr('update.downloading', 'Downloading {n}%').replace('{n}', progress),
+    ready: tr('update.ready', 'Restart to update'),
+    error: tr('update.failed', 'Update failed'),
+  }[status];
+  upd.hidden = !text || (status === 'error' && updDismissed === error);
+  upd.classList.toggle('error', status === 'error');
+  upd.setAttribute('aria-disabled', String(status === 'available' || status === 'downloading'));
+  updText.textContent = text ?? ''; // kept up to date even while hidden: a language switch must not leave the old language behind
+  upd.title = !text ? '' : status === 'error' ? `${text}: ${error}` : text;
+  if (upd.hidden) { updSeen = null; updLive.textContent = ''; return; }
+  const seen = status + '|' + document.documentElement.lang;
+  if (updSeen !== seen) { // once per change of status (and of language), never per percent
+    updSeen = seen;
+    updLive.textContent = status === 'downloading' ? tr('update.downloadingLive', 'Downloading update') : text;
+  }
+}
+upd.onclick = () => {
+  if (updState.status === 'error') { updDismissed = updState.error; syncUpdate(); }
+  else if (updState.status === 'ready' && confirm(tr('update.confirm', 'Guppy will restart to install the update. Continue?'))) window.guppy.update.install();
+};
+const onUpdate = (s) => { updState = s; if (s.status !== 'error') updDismissed = null; syncUpdate(); };
+window.guppy.update.onState(onUpdate);
+window.guppy.update.get().then(onUpdate);
+
 // Translates the static markup (data-i18n-title / -aria-label / -placeholder) and the dynamic labels.
 function applyLanguage({ lang, messages }) {
   msgs = messages;
@@ -246,6 +279,7 @@ function applyLanguage({ lang, messages }) {
   for (const b of tabsEl.querySelectorAll('.close')) labelClose(b);
   syncToolbar();
   syncStar();
+  syncUpdate();
 }
 window.guppy.i18n.onChange(applyLanguage);
 window.guppy.i18n.get().then(applyLanguage);

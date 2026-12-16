@@ -3,6 +3,7 @@ const home = document.getElementById('homepage');
 const restore = document.getElementById('restore');
 const status = document.getElementById('status');
 
+const autoUpdate = document.getElementById('autoUpdate');
 const language = document.getElementById('language');
 let last = null; // [key, bad]: the status message is retranslated when the language changes
 
@@ -27,12 +28,14 @@ function render(s) {
   for (const r of document.querySelectorAll('input[name=engine]')) r.checked = r.value === s.searchEngine;
   home.value = s.homepage;
   restore.checked = s.restoreTabs;
+  autoUpdate.checked = s.autoUpdate;
 }
 
 for (const r of document.querySelectorAll('input[name=engine]')) {
   r.addEventListener('change', () => save({ searchEngine: r.value }));
 }
 restore.addEventListener('change', () => save({ restoreTabs: restore.checked }));
+autoUpdate.addEventListener('change', () => save({ autoUpdate: autoUpdate.checked }));
 document.getElementById('home-form').addEventListener('submit', (e) => {
   e.preventDefault();
   save({ homepage: home.value.trim() });

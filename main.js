@@ -85,10 +85,15 @@ app.whenReady().then(() => {
     },
   };
   // Updates: electron-updater is loaded lazily (never in the unit tests); the state is pushed to every window's UI.
+  // Tests (never a packaged build): GUPPY_TEST_UPDATER=fake replaces electron-updater by an EventEmitter they drive (globalThis.__fakeUpdater).
+  const fakeUpdater = !app.isPackaged && process.env.GUPPY_TEST_UPDATER === 'fake'
+    ? Object.assign(new (require('events'))(), { installs: [], checkForUpdates: async () => {}, quitAndInstall(...a) { this.installs.push(a); } })
+    : null;
+  globalThis.__fakeUpdater = fakeUpdater;
   const updater = createUpdater({
-    autoUpdater: require('electron-updater').autoUpdater,
+    autoUpdater: fakeUpdater ?? require('electron-updater').autoUpdater,
     settings: baseSettings,
-    isPackaged: app.isPackaged,
+    isPackaged: app.isPackaged || !!fakeUpdater,
     env: process.env,
     notify: (state) => windows.all().forEach((c) => { if (!c.win.isDestroyed()) c.win.webContents.send('update:state', state); }),
   });

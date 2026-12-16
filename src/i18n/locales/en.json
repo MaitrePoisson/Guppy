@@ -157,5 +157,14 @@
   "auth.password": "Password",
   "auth.remember": "Remember for this session",
   "auth.signIn": "Sign in",
-  "auth.cancel": "Cancel"
+  "auth.cancel": "Cancel",
+  "update.available": "Update available",
+  "update.downloading": "Downloading {n}%",
+  "update.downloadingLive": "Downloading update",
+  "update.ready": "Restart to update",
+  "update.failed": "Update failed",
+  "update.confirm": "Guppy will restart to install the update. Continue?",
+  "settings.update.title": "Updates",
+  "settings.update.hint": "Updates download in the background and install when Guppy closes.",
+  "settings.update.auto": "Check for updates automatically"
 }

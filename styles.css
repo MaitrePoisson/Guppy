@@ -88,6 +88,18 @@ body { display: flex; flex-direction: column; }
 #content { flex: 1; background: var(--bg); }
 #star { margin-left: 4px; }
 #menu { margin-left: 2px; }
+#update {
+  height: 26px; flex: none; display: flex; align-items: center; gap: 6px; margin-left: 4px; padding: 0 10px;
+  border: 1px solid rgba(45, 212, 191, 0.4); border-radius: 13px; background: transparent; color: var(--accent);
+  font: 12px system-ui, sans-serif; white-space: nowrap; transition: background 120ms;
+}
+#update[hidden] { display: none; }
+#update:hover { background: rgba(45, 212, 191, 0.12); }
+#update:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+#update[aria-disabled="true"] { cursor: default; }
+#update.error { color: var(--danger); border-color: rgba(248, 113, 113, 0.4); }
+#update.error:hover { background: rgba(248, 113, 113, 0.12); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 #star.on { color: var(--accent); }
 #star.on path { fill: currentColor; }
 
