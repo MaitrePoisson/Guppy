@@ -40,7 +40,7 @@ function main() {
   // 3. Signed build with the throwaway certificate.
   const cert = makeTestCert(path.join(work, 'cert'));
   check(!storeHas(cert.thumbprint), 'certificate already in a Windows store');
-  const env = { ...cleanEnv(), CSC_LINK: cert.pfx, CSC_KEY_PASSWORD: cert.password, ELECTRON_BUILDER_OFFLINE: 'true' }; // offline: no timestamp server needed
+  const env = { ...cleanEnv(), CSC_LINK: cert.pfx, CSC_KEY_PASSWORD: cert.password, GUPPY_PUBLISHER_NAME: 'Guppy Test Publisher', ELECTRON_BUILDER_OFFLINE: 'true' }; // offline: no timestamp server needed
   check(missingSigningEnv(env).length === 0, 'test environment incomplete');
   const outDir = path.join(work, 'dist');
   fs.rmSync(outDir, { recursive: true, force: true });
@@ -51,6 +51,11 @@ function main() {
     check(!problem, `${f}: ${problem} (${sig.status})`);
     console.log(`  ${path.relative(root, f)}: ${sig.status}, ${sig.subject}`);
   }
+  // The update config of the signed build names the publisher from GUPPY_PUBLISHER_NAME; the unsigned control has none.
+  const publisherOf = (dir) => fs.readFileSync(path.join(dir, 'win-unpacked', 'resources', 'app-update.yml'), 'utf8');
+  check(/publisherName:\s+- Guppy Test Publisher\s*$/.test(publisherOf(outDir)), `signed app-update.yml: ${publisherOf(outDir)}`);
+  check(!/publisherName/.test(publisherOf(unsignedDir)), 'unsigned app-update.yml names a publisher');
+  console.log('SIGNING (app-update.yml carries publisherName only in the signed build): OK');
   check(!storeHas(cert.thumbprint), 'the test certificate ended up in a Windows store');
   fs.rmSync(path.join(work, 'cert'), { recursive: true, force: true });
   console.log('SIGNING TEST: OK');

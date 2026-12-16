@@ -19,3 +19,4 @@ deliverable/*.exe
 *.pem
 *.key
 .signing-test/
+.update-test/

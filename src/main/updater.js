@@ -21,7 +21,8 @@ function createUpdater({ autoUpdater, settings, isPackaged, env = {}, notify = (
   // Never in development, unless a feed was given explicitly.
   const available = isPackaged || feed !== null;
   // The first-check delay can only be shortened together with an explicit feed (tests), never in a normal run.
-  const delay = feed && /^\d+$/.test(env.GUPPY_UPDATE_DELAY_MS ?? '') ? Number(env.GUPPY_UPDATE_DELAY_MS) : FIRST_CHECK_MS;
+  const testRun = feed && /^\d+$/.test(env.GUPPY_UPDATE_DELAY_MS ?? '');
+  const delay = testRun ? Number(env.GUPPY_UPDATE_DELAY_MS) : FIRST_CHECK_MS;
   let state = { status: 'idle' };
   let firstTimer = null;
   let loopTimer = null;
@@ -43,6 +44,8 @@ function createUpdater({ autoUpdater, settings, isPackaged, env = {}, notify = (
   }
 
   if (feed) {
+    // Test run (short first-check delay): the test server serves no blockmap, so always download the whole package.
+    if (testRun) autoUpdater.disableDifferentialDownload = true;
     autoUpdater.setFeedURL({ provider: 'generic', url: feed });
     if (!isPackaged) autoUpdater.forceDevUpdateConfig = true;
   }

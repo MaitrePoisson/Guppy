@@ -253,3 +253,9 @@ test('packaging: electron-updater is a run-time dependency and the feed is GitHu
   const yml = fs.readFileSync(path.join(root, 'electron-builder.yml'), 'utf8');
   assert.match(yml, /^publish:\s*\r?\n\s+provider: github\r?\n\s+owner: MaitrePoisson\r?\n\s+repo: Guppy/m);
 });
+
+test('test run (feed + short delay): whole package, no blockmap; a normal feed keeps differential downloads', () => {
+  assert.strictEqual(setup({ env: { GUPPY_UPDATE_URL: 'http://localhost:1/', GUPPY_UPDATE_DELAY_MS: '50' } }).au.disableDifferentialDownload, true);
+  assert.strictEqual(setup({ env: { GUPPY_UPDATE_URL: 'https://example.org/up/' } }).au.disableDifferentialDownload, undefined);
+  assert.strictEqual(setup().au.disableDifferentialDownload, undefined);
+});
