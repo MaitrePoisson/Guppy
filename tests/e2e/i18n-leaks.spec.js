@@ -136,6 +136,28 @@ async function visit(lang, base) {
       ['confirmation', "document.querySelector('li[aria-expanded] > .tn [data-act=delete]').click()"],
       ['no result', "const f = document.getElementById('filter'); f.value = 'zzz-none'; f.dispatchEvent(new Event('input'))"],
     ]);
+    // The bookmarks bar: its window texts, its menus (folder, empty folder, item) and the application menu with "Hide".
+    await page('bookmarks (bar items)', 'guppy://bookmarks', [
+      ['empty folder, root bookmark', "(async () => { const b = window.guppyInternal.bookmarks; await b.addFolder('Empty'); const l = await b.list(); if (l[0]) await b.move(l[0].id, null, 0); })()"],
+    ]);
+    await win.evaluate(() => window.guppy.settings.set({ bookmarksBar: true }));
+    await until(() => win.evaluate(() => document.querySelectorAll('#bm-items .bm').length >= 3), 'bar items');
+    push('window with the bookmarks bar', await win.evaluate(collect));
+    push('application menu (bar shown)', await g.app.evaluate(({ Menu }) => {
+      const walk = (items) => items.flatMap((i) => [i.label, ...(i.submenu ? walk(i.submenu.items) : [])]).filter(Boolean);
+      return walk(Menu.getApplicationMenu().items);
+    }));
+    const popupLabels = () => until(() => g.app.evaluate(() => {
+      const m = globalThis.__popups.pop();
+      const walk = (items) => items.flatMap((i) => [i.label, ...(i.submenu ? walk(i.submenu.items) : [])]).filter(Boolean);
+      return m && walk(m.items);
+    }), 'bar menu');
+    const folders = win.locator('#bm-items .bm[aria-haspopup]');
+    for (let i = 0; i < await folders.count(); i++) { await folders.nth(i).click(); push('bar folder menu', await popupLabels()); }
+    await win.locator('#bm-items .bm:not([aria-haspopup])').first().click({ button: 'right' });
+    push('bar item menu', await popupLabels());
+    await win.evaluate(() => window.guppy.settings.set({ bookmarksBar: false }));
+    await until(() => win.evaluate(() => document.getElementById('bookmarks-bar').hidden), 'bar hidden');
     await page('history', 'guppy://history', [
       ['no result', "const f = document.getElementById('filter'); f.value = 'zzzz-none'; f.dispatchEvent(new Event('input'))"],
       ['clear', "const f = document.getElementById('filter'); f.value = ''; f.dispatchEvent(new Event('input')); document.getElementById('clear').click()"],

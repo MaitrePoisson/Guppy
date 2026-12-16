@@ -107,6 +107,53 @@ omnibox.addEventListener('keydown', (e) => {
   }
 });
 
+// Bookmarks bar: root items of the tree; what does not fit goes behind the "more" button (native menu).
+const bar = $('bookmarks-bar'), items = $('bm-items'), more = $('bm-more');
+const FOLDER_SVG = '<svg viewBox="0 0 16 16" width="14" height="14"><path d="M2 4.5h4l1.5 1.5H14v6.5H2z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+const PAGE_SVG = '<svg viewBox="0 0 16 16" width="14" height="14"><path d="M8 1.8l1.9 4 4.3.5-3.2 3 .9 4.3L8 11.4l-3.9 2.2.9-4.3-3.2-3 4.3-.5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+let barNodes = [];
+
+function fitBar() {
+  const all = [...items.children];
+  for (const b of all) b.hidden = false;
+  more.hidden = true;
+  if (items.scrollWidth <= items.clientWidth) return;
+  more.hidden = false; // the "more" button takes room: measure again
+  for (let i = all.length; i > 0 && items.scrollWidth > items.clientWidth; ) all[--i].hidden = true;
+}
+
+function renderBar() {
+  items.textContent = '';
+  for (const n of barNodes) {
+    const b = document.createElement('button');
+    b.className = 'bm';
+    b.dataset.id = n.id;
+    b.innerHTML = n.type === 'folder' ? FOLDER_SVG : PAGE_SVG;
+    b.append(Object.assign(document.createElement('span'), { textContent: n.title }));
+    b.title = n.type === 'folder' ? n.title : n.url;
+    if (n.type === 'folder') b.setAttribute('aria-haspopup', 'menu');
+    b.onclick = () => {
+      if (n.type === 'folder') { const r = b.getBoundingClientRect(); window.guppy.bookmarks.folderMenu(n.id, Math.round(r.left), Math.round(r.bottom)); }
+      else window.guppy.bookmarks.open(n.id);
+    };
+    b.oncontextmenu = (e) => { e.preventDefault(); window.guppy.bookmarks.itemMenu(n.id, Math.round(e.clientX), Math.round(e.clientY)); };
+    items.append(b);
+  }
+  fitBar();
+}
+
+more.onclick = () => {
+  const r = more.getBoundingClientRect();
+  const hidden = [...items.children].filter((b) => b.hidden).map((b) => b.dataset.id);
+  window.guppy.bookmarks.overflowMenu(hidden, Math.round(r.left), Math.round(r.bottom));
+};
+const refreshBar = () => bar.hidden || window.guppy.bookmarks.barItems().then((tree) => { barNodes = tree; renderBar(); });
+window.guppy.bookmarks.onChange(refreshBar);
+new ResizeObserver(() => { if (!bar.hidden) fitBar(); }).observe(bar);
+const showBar = (on) => { bar.hidden = !on; if (on) refreshBar(); else items.textContent = ''; }; // hidden: nothing kept in the DOM
+window.guppy.ui.onBookmarksBar(showBar);
+window.guppy.settings.get().then((s) => showBar(s.bookmarksBar));
+
 // Translates the static markup (data-i18n-title / -aria-label / -placeholder) and the dynamic labels.
 function applyLanguage({ lang, messages }) {
   msgs = messages;

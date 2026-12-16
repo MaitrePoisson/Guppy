@@ -67,6 +67,19 @@ body { display: flex; flex-direction: column; }
 }
 #omnibox:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(45, 212, 191, 0.2); }
 #omnibox::placeholder { color: var(--text-2); }
+#bookmarks-bar { height: 32px; border-bottom: 1px solid #000; display: flex; align-items: center; gap: 2px; padding: 0 8px; }
+#bookmarks-bar[hidden] { display: none; }
+#bm-items { flex: 1; min-width: 0; display: flex; gap: 2px; overflow: hidden; }
+.bm {
+  height: 24px; max-width: 180px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px;
+  border: 0; border-radius: 6px; background: transparent; color: var(--text); font: 12px system-ui, sans-serif; transition: background 120ms, color 120ms;
+}
+.bm:hover { background: rgba(255, 255, 255, 0.1); }
+.bm:active { background: rgba(255, 255, 255, 0.18); }
+.bm:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.bm[hidden] { display: none; }
+.bm svg { flex: none; color: var(--text-2); }
+.bm span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #content { flex: 1; background: var(--bg); }
 #star { margin-left: 4px; }
 #menu { margin-left: 2px; }

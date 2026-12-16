@@ -113,5 +113,13 @@
   "bookmarks.confirmDelete": "Supprimer ce dossier et les {n} éléments qu’il contient ?",
   "bookmarks.expand": "Déplier le dossier",
   "bookmarks.collapse": "Replier le dossier",
-  "bookmarks.error": "Cette modification n’a pas pu être faite."
+  "bookmarks.error": "Cette modification n’a pas pu être faite.",
+  "menu.bookmarksBarShow": "Afficher la barre de favoris",
+  "menu.bookmarksBarHide": "Masquer la barre de favoris",
+  "bookmarksBar.label": "Barre de favoris",
+  "bookmarksBar.more": "Plus de favoris",
+  "bookmarksBar.empty": "(Vide)",
+  "bookmarksBar.openNewTab": "Ouvrir dans un nouvel onglet",
+  "bookmarksBar.rename": "Renommer…",
+  "bookmarksBar.delete": "Supprimer"
 }

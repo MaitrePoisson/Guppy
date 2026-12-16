@@ -39,7 +39,7 @@ test('settings: defaults, valid set persists', () => {
   st.set({ searchEngine: 'google' });
   st.set({ homepage: 'https://example.com/' });
   const again = createSettings(new JsonStore(f, {})).get();
-  assert.deepStrictEqual(again, { searchEngine: 'google', homepage: 'https://example.com/', restoreTabs: true, language: null });
+  assert.deepStrictEqual(again, { searchEngine: 'google', homepage: 'https://example.com/', restoreTabs: true, bookmarksBar: false, language: null });
 });
 
 test('settings: invalid values and keys rejected, nothing written', () => {
@@ -55,5 +55,5 @@ test('settings: invalid values and keys rejected, nothing written', () => {
 test('settings: invalid stored value ignored in favor of the default', () => {
   const f = path.join(tmp(), 's.json');
   fs.writeFileSync(f, JSON.stringify({ searchEngine: 'bing', homepage: 'https://a.b' }));
-  assert.deepStrictEqual(createSettings(new JsonStore(f, {})).get(), { searchEngine: 'duckduckgo', homepage: 'https://a.b', restoreTabs: true, language: null });
+  assert.deepStrictEqual(createSettings(new JsonStore(f, {})).get(), { searchEngine: 'duckduckgo', homepage: 'https://a.b', restoreTabs: true, bookmarksBar: false, language: null });
 });

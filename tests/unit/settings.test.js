@@ -20,3 +20,12 @@ test('language: an invalid stored value is ignored, other settings kept', () => 
   assert.equal(s.get().searchEngine, 'google');
   assert.equal(createSettings(make({ language: 'fr' })).get().language, 'fr');
 });
+
+test('bookmarksBar: false by default, booleans only, invalid stored value ignored', () => {
+  const s = createSettings(make({}));
+  assert.equal(s.get().bookmarksBar, false);
+  assert.equal(s.set({ bookmarksBar: true }).bookmarksBar, true);
+  for (const bad of ['true', 1, null, undefined]) assert.throws(() => s.set({ bookmarksBar: bad }), /invalid value for bookmarksBar/);
+  assert.equal(s.get().bookmarksBar, true);
+  assert.equal(createSettings(make({ bookmarksBar: 'yes' })).get().bookmarksBar, false);
+});

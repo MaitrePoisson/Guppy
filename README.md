@@ -14,7 +14,7 @@ Paste these on the GitHub repository page (About → description and topics).
 
 - **Tabs** — open, close and switch with the mouse or the keyboard, reopen the last closed tab.
 - **Omnibox** — one field for addresses and searches: `example.com` opens `https://example.com`, `localhost:3000` opens over `http`, anything else is a web search (DuckDuckGo by default, Google optional).
-- **Bookmarks** — star a page or press `Ctrl+D`; browse them on `guppy://bookmarks` and on the home page.
+- **Bookmarks** — star a page or press `Ctrl+D`; browse them on `guppy://bookmarks` and on the home page; show them in a bar with `Ctrl+Shift+B`.
 - **History** — pages grouped by day, with a filter, per-entry deletion and "clear all".
 - **Settings** — language, search engine, home page and tab restoration (`guppy://settings`).
 - **Find in page** — `Ctrl+F` opens a floating bar: every match is highlighted, `n of N` counter, `Enter` / `Shift+Enter` for next / previous, `Esc` to close.
@@ -59,6 +59,7 @@ Guppy speaks English and French. Every text of the interface (window, menus, con
 | Back / forward | `Alt+←` / `Alt+→` |
 | Zoom in / out / actual size | `Ctrl+=` or `Ctrl++` / `Ctrl+-` / `Ctrl+0` |
 | Add or remove a bookmark | `Ctrl+D` |
+| Show or hide the bookmarks bar | `Ctrl+Shift+B` |
 | History / bookmarks | `Ctrl+H` / `Ctrl+Shift+O` |
 | Find in page | `Ctrl+F` (`Enter` / `Shift+Enter` next / previous, `Esc` closes) |
 | Developer tools | `F12` or `Ctrl+Shift+I` |

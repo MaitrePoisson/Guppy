@@ -5,7 +5,7 @@ const { isInternalSender } = require('./protocol');
 const isId = (v) => Number.isInteger(v);
 const isOptString = (v) => v === undefined || v === null || typeof v === 'string';
 
-function registerIpc(ipcMain, { settings, windows, bookmarks, history, shortcuts, i18n }) {
+function registerIpc(ipcMain, { settings, windows, bookmarks, bookmarksMenu, history, shortcuts, i18n }) {
   // The window context ({win, tabs}) of the sender: the UI view or one of its tab views.
   const ctxOf = (e) => {
     const ctx = windows.contextFor(e.sender);
@@ -75,6 +75,18 @@ function registerIpc(ipcMain, { settings, windows, bookmarks, history, shortcuts
   ipcMain.handle('bookmarks:toggle', (e) => ctxOf(e).tabs.toggleBookmark());
 
   const isCoord = (v) => Number.isInteger(v) && v >= 0 && v < 10000;
+  // Bookmarks bar (main window UI): the renderer names items by id, URLs and titles come from the store.
+  const barItem = (id, x, y) => {
+    if (!isStr(id) || !isCoord(x) || !isCoord(y)) throw new Error('invalid arguments');
+  };
+  ipcMain.handle('bookmarks:tree', () => bookmarks.tree());
+  ipcMain.handle('bookmarks:open', (e, id) => { if (!isStr(id)) throw new Error('invalid id'); bookmarksMenu.open(ctxOf(e), id); });
+  ipcMain.handle('bookmarks:folderMenu', (e, id, x, y) => { barItem(id, x, y); bookmarksMenu.folder(ctxOf(e), id, x, y); });
+  ipcMain.handle('bookmarks:itemMenu', (e, id, x, y) => { barItem(id, x, y); bookmarksMenu.item(ctxOf(e), id, x, y); });
+  ipcMain.handle('bookmarks:overflowMenu', (e, ids, x, y) => {
+    if (!Array.isArray(ids) || ids.length > 5000 || !ids.every(isStr) || !isCoord(x) || !isCoord(y)) throw new Error('invalid arguments');
+    bookmarksMenu.overflow(ctxOf(e), ids, x, y);
+  });
   ipcMain.handle('menu:popup', (e, x, y) => {
     if (!isCoord(x) || !isCoord(y)) throw new Error('invalid coordinates');
     shortcuts.popup(ctxOf(e), x, y);

@@ -13,6 +13,7 @@ const normalizeQuery = (text) => (typeof text === 'string' ? text.trim().slice(0
 const formatCount = (result, t) => (result ? t('find.count', { n: result.matches ? result.active : 0, total: result.matches }) : '');
 
 function createFind(win, { t, top }) {
+  let chromeTop = top; // bottom edge of the interface view (moves with the bookmarks bar)
   let view = null; // overlay view while the bar is open
   let target = null; // webContents being searched
   let query = '';
@@ -26,7 +27,7 @@ function createFind(win, { t, top }) {
     if (!view || win.isDestroyed()) return;
     const [w] = win.getContentSize();
     const width = Math.min(BAR.width, w);
-    view.setBounds({ x: Math.max(0, w - width - BAR.margin), y: top + BAR.gap, width, height: BAR.height });
+    view.setBounds({ x: Math.max(0, w - width - BAR.margin), y: chromeTop + BAR.gap, width, height: BAR.height });
   }
 
   const onNavigate = (_e, _url, inPlace, isMain) => { if (isMain && !inPlace) close(); }; // navigating or reloading ends the search
@@ -85,6 +86,7 @@ function createFind(win, { t, top }) {
 
   return {
     open, close, search, next, setMatchCase,
+    setTop: (px) => { chromeTop = px; layout(); },
     owns: (wc) => !!view && view.webContents === wc,
     webContents: () => (view && live(view.webContents) ? view.webContents : null),
     relabel: () => send('find:result', formatCount(result, t)), // language changed: the counter text follows

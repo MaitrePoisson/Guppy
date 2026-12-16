@@ -51,6 +51,16 @@ test('Layout at 600x400: toolbar without overflow, omnibox visible, tabs without
     assert.ok(m.tabs.every((t) => t.w >= 48 && t.w < 220), 'shrunk tabs: ' + m.tabs.map((t) => Math.round(t.w)));
     assert.ok(m.tabs[m.tabs.length - 1].r <= m.newtab.l + 0.5 && m.newtab.r <= m.width, '"+" visible, after the tabs');
     await capture(g, 'm14-many-tabs');
+
+    // With the bookmarks bar shown, many items: the row neither overflows nor moves the page view out of place (y = 112).
+    await win.evaluate(() => window.guppy.settings.set({ bookmarksBar: true }));
+    await until(() => win.evaluate(() => !document.getElementById('bookmarks-bar').hidden), 'bar shown');
+    const bar = await win.evaluate(() => { const b = document.getElementById('bookmarks-bar'), i = document.getElementById('bm-items'); const r = b.getBoundingClientRect(); return { top: r.top, h: r.height, w: r.width, items: [i.scrollWidth, i.clientWidth], tb: document.getElementById('toolbar').getBoundingClientRect().bottom }; });
+    assert.deepStrictEqual([bar.top, bar.h, bar.w], [bar.tb, 32, 600], 'bar under the toolbar, 32 px, full width');
+    assert.ok(bar.items[0] <= bar.items[1], 'bar items without overflow');
+    const view = await g.app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; return { b: w.contentView.children[w.contentView.children.length - 1].getBounds(), c: w.getContentSize() }; });
+    assert.deepStrictEqual([view.b.y, view.b.height], [112, view.c[1] - 112]);
+    await capture(g, 'm14-many-tabs-bar');
   } finally {
     await g.close();
   }

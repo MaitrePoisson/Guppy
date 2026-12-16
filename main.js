@@ -8,7 +8,8 @@ const { createShortcuts } = require('./src/main/shortcuts');
 const { createWindows } = require('./src/main/windows');
 const { createI18n } = require('./src/main/i18n');
 const { registerIpc } = require('./src/main/ipc');
-const { createTabManager, UI_HEIGHT } = require('./src/main/tabs');
+const { createTabManager, UI_HEIGHT, BOOKMARKS_BAR_HEIGHT } = require('./src/main/tabs');
+const { createBookmarksMenu } = require('./src/main/bookmarks-menu');
 const { createFind } = require('./src/main/find');
 const { registerSchemes, createTabSession } = require('./src/main/protocol');
 const { lockUi, denyPermissions } = require('./src/main/security');
@@ -43,17 +44,30 @@ app.whenReady().then(() => {
   const baseSettings = createSettings(new JsonStore(path.join(app.getPath('userData'), 'settings.json'), {}));
   const i18n = createI18n({ settings: baseSettings, getLocale: () => app.getLocale() });
   const bookmarks = createBookmarks(new JsonStore(path.join(app.getPath('userData'), 'bookmarks.json'), []));
-  bookmarks.onChange(() => webContents.getAllWebContents().filter((w) => !w.isDestroyed() && w.getURL().startsWith('guppy://bookmarks')).forEach((w) => w.send('bookmarks:changed')));
+  // A change refreshes the manager pages and the bookmarks bar of every window.
+  bookmarks.onChange(() => {
+    const uis = windows.all().map((c) => c.win.webContents);
+    for (const w of [...uis, ...webContents.getAllWebContents().filter((w) => w.getURL().startsWith('guppy://bookmarks'))]) if (!w.isDestroyed()) w.send('bookmarks:changed');
+  });
   const history = createHistory(new JsonStore(path.join(app.getPath('userData'), 'history.json'), []));
   const sessionStore = new JsonStore(path.join(app.getPath('userData'), 'session.json'), {});
   const windows = createWindows();
-  const shortcuts = createShortcuts({ windows, t: i18n.t });
   // Effective language changed: every window's UI and every guppy:// tab are told, without any reload.
+  // The bookmarks bar adds a row to the interface view: tab views, find bar and renderer follow.
+  const applyBar = (c) => {
+    const on = baseSettings.get().bookmarksBar;
+    const height = UI_HEIGHT + (on ? BOOKMARKS_BAR_HEIGHT : 0);
+    c.tabs.setChromeHeight(height);
+    c.find.setTop(height);
+    if (!c.win.isDestroyed()) c.win.webContents.send('ui:bookmarksBar', on);
+  };
   const settings = {
     ...baseSettings,
     set(patch) {
       const before = i18n.current();
+      const barBefore = baseSettings.get().bookmarksBar;
       const next = baseSettings.set(patch);
+      if (next.bookmarksBar !== barBefore) { windows.all().forEach(applyBar); shortcuts.rebuild(); } // menu label Show/Hide
       if (i18n.current() !== before) {
         const data = i18n.get();
         const uis = windows.all().flatMap((c) => [c.win.webContents, c.find.webContents()]).filter(Boolean); // find bars too
@@ -64,10 +78,12 @@ app.whenReady().then(() => {
       return next;
     },
   };
+  const shortcuts = createShortcuts({ windows, t: i18n.t, settings });
+  const bookmarksMenu = createBookmarksMenu({ bookmarks, t: i18n.t, refreshAll: () => windows.all().forEach((c) => c.tabs.refresh()) });
   const tabSession = createTabSession();
   denyPermissions(tabSession);
   denyPermissions(session.defaultSession);
-  registerIpc(ipcMain, { settings, windows, bookmarks, history, shortcuts, i18n });
+  registerIpc(ipcMain, { settings, windows, bookmarks, bookmarksMenu, history, shortcuts, i18n });
 
   // One window = one context { win, tabs }; menu, IPC and broadcasts find it through the `windows` registry.
   function createWindowContext() {
@@ -75,6 +91,7 @@ app.whenReady().then(() => {
     const find = createFind(win, { t: i18n.t, top: UI_HEIGHT });
     const tabs = createTabManager(win, { onActivate: find.close, settings, bookmarks, history, session: tabSession, t: i18n.t, newId: windows.newTabId, onUpdate: (list) => win.webContents.send('tabs:update', list) });
     const ctx = windows.add({ win, tabs, find });
+    applyBar(ctx);
     // First tab once the renderer has loaded (so it receives the state event).
     win.webContents.once('did-finish-load', () => {
       const restored = settings.get().restoreTabs && tabs.restore(sessionStore.read());

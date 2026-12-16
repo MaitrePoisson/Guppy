@@ -6,12 +6,14 @@ const { attachContextMenu } = require('./context-menu');
 
 const WELCOME = 'guppy://welcome';
 const UI_HEIGHT = 80; // tab bar 36 + navigation bar 44 (DESIGN.md Interface section)
+const BOOKMARKS_BAR_HEIGHT = 32; // added under the navigation bar when the bookmarks bar is shown
 
 function createTabManager(win, { settings, bookmarks, history, session, onUpdate, t: tr, newId, onActivate }) {
   const tabs = new Map(); // id → { id, view, favicon }
   let localId = 1;
   const nextId = newId ?? (() => localId++); // shared counter between windows (ids stay unique)
   let activeId = null;
+  let chrome = UI_HEIGHT; // height of the interface view above the page
   const closed = []; // URLs of closed tabs (Ctrl+Shift+T), most recent last
 
   // Error page guppy://error?u=<failed address>: show (and reload) the original address.
@@ -43,8 +45,10 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
     const t = tabs.get(activeId);
     if (!t || win.isDestroyed()) return;
     const [width, height] = win.getContentSize();
-    t.view.setBounds({ x: 0, y: UI_HEIGHT, width, height: Math.max(0, height - UI_HEIGHT) });
+    t.view.setBounds({ x: 0, y: chrome, width, height: Math.max(0, height - chrome) });
   }
+
+  function setChromeHeight(px) { chrome = px; layout(); }
 
   function load(t, input) {
     const url = resolveInput(input, settings.get().searchEngine) || settings.get().homepage;
@@ -190,7 +194,7 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
 
   const idOf = (wc) => [...tabs.values()].find((t) => t.view.webContents === wc)?.id;
 
-  return { create, close, activate, navigate, action, list, idOf, activeWebContents: () => tabs.get(activeId)?.view.webContents, refresh: emit, openInternal, cycle, reopen, nth, zoom, toggleBookmark, snapshot, restore };
+  return { create, close, activate, navigate, action, list, idOf, activeWebContents: () => tabs.get(activeId)?.view.webContents, refresh: emit, setChromeHeight, openInternal, cycle, reopen, nth, zoom, toggleBookmark, snapshot, restore };
 }
 
-module.exports = { createTabManager, UI_HEIGHT };
+module.exports = { createTabManager, UI_HEIGHT, BOOKMARKS_BAR_HEIGHT };

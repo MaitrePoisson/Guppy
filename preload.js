@@ -18,9 +18,17 @@ contextBridge.exposeInMainWorld('guppy', {
   bookmarks: {
     list: () => ipcRenderer.invoke('bookmarks:list'),
     toggle: () => ipcRenderer.invoke('bookmarks:toggle'), // page of the active tab
+    // Bookmarks bar: items are named by id; native menus and navigation are driven from the main side.
+    barItems: () => ipcRenderer.invoke('bookmarks:tree'), // read-only tree for the bar (the v2 channels stay internal)
+    open: (id) => ipcRenderer.invoke('bookmarks:open', id),
+    folderMenu: (id, x, y) => ipcRenderer.invoke('bookmarks:folderMenu', id, x, y),
+    itemMenu: (id, x, y) => ipcRenderer.invoke('bookmarks:itemMenu', id, x, y),
+    overflowMenu: (ids, x, y) => ipcRenderer.invoke('bookmarks:overflowMenu', ids, x, y),
+    onChange: (cb) => ipcRenderer.on('bookmarks:changed', () => cb()),
   },
   ui: {
     popupMenu: (x, y) => ipcRenderer.invoke('menu:popup', x, y), // native three-dot menu
+    onBookmarksBar: (cb) => ipcRenderer.on('ui:bookmarksBar', (_e, on) => cb(on)), // bar shown or hidden
     onFocusOmnibox: (cb) => ipcRenderer.on('ui:focus-omnibox', () => cb()),
   },
   tabs: {

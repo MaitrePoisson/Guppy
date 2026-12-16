@@ -113,5 +113,13 @@
   "bookmarks.confirmDelete": "Delete this folder and the {n} items it contains?",
   "bookmarks.expand": "Expand folder",
   "bookmarks.collapse": "Collapse folder",
-  "bookmarks.error": "This change could not be made."
+  "bookmarks.error": "This change could not be made.",
+  "menu.bookmarksBarShow": "Show Bookmarks Bar",
+  "menu.bookmarksBarHide": "Hide Bookmarks Bar",
+  "bookmarksBar.label": "Bookmarks bar",
+  "bookmarksBar.more": "More bookmarks",
+  "bookmarksBar.empty": "(Empty)",
+  "bookmarksBar.openNewTab": "Open in New Tab",
+  "bookmarksBar.rename": "Rename…",
+  "bookmarksBar.delete": "Delete"
 }

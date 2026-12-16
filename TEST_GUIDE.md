@@ -21,6 +21,7 @@
 | Back / forward | `Alt+←` / `Alt+→` |
 | Zoom in / out / actual size | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` |
 | Bookmark / bookmarks / history | `Ctrl+D` / `Ctrl+Shift+O` / `Ctrl+H` |
+| Bookmarks bar | `Ctrl+Shift+B` |
 | Developer tools | `F12` |
 
 ## Manual checks
@@ -31,6 +32,7 @@
 5. Star (or `Ctrl+D`): add a bookmark, find it on `guppy://bookmarks` and on the home page; remove it.
 6. `Ctrl+H`: history grouped by day, filter, delete one entry, "clear all".
 7. Settings (⋮ menu): change the search engine and the home page, turn off tab restoration.
+7b. `Ctrl+Shift+B`: the bookmarks bar appears under the address bar; click an item, open a folder, right-click an item (new tab, rename, delete), shrink the window (the more button); relaunch: the bar is still shown.
 8. Quit and relaunch: bookmarks, history, settings and open tabs are restored.
 9. Enter an unreachable address (`http://localhost:9`, `no-such-domain.invalid`) → an error page with a retry button; Back returns to the previous page; nothing is added to history.
 10. Right-click: on a link (open in new tab, copy address), on text (copy), in the address bar (cut/paste), on the page (back, reload, inspect).
