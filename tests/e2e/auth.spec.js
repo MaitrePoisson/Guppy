@@ -125,7 +125,129 @@ test('the dialog speaks the chosen language', async () => {
     await ready(g);
     const txt = await inDialog(g, "document.body.innerText + '|' + document.title");
     assert.ok(txt.includes(`http://127.0.0.1:${server.port} demande un nom d'utilisateur`), txt);
-    assert.ok(txt.includes('Se connecter') && txt.includes('Annuler') && txt.endsWith('|Connexion'), txt);
+    assert.ok(txt.includes('Se connecter') && txt.includes('Annuler') && txt.includes('M\u00e9moriser') && txt.endsWith('|Connexion'), txt);
+    fs.mkdirSync(SHOTS_DIR, { recursive: true });
+    const png = await until(() => g.app.evaluate(async ({ webContents }) => {
+      try { return (await webContents.getAllWebContents().find((w) => !w.isDestroyed() && w.getURL().endsWith('/auth/auth.html')).capturePage()).toPNG().toString('base64'); } catch { return null; }
+    }), 'capture');
+    fs.writeFileSync(path.join(SHOTS_DIR, 'auth-dialog-fr.png'), Buffer.from(png, 'base64'));
     await key(g, 'Escape');
   } finally { await stop(); }
+});
+
+const click = (g, id) => inDialog(g, `document.getElementById('${id}').click()`);
+// Fills the open dialog and submits it (remember = tick the box first).
+async function signIn(g, user, pass, remember) {
+  await ready(g);
+  await typeInto(g, user);
+  await key(g, 'Tab');
+  await typeInto(g, pass);
+  if (remember) await click(g, 'remember');
+  await click(g, 'signin');
+}
+const settle = (act, title) => until(async () => (await act()).title === title, `page ${title}`);
+
+test('remember for this session: one dialog for two loads, then a refusal brings the dialog back', async () => {
+  const { server, g, act, go, stop } = await start();
+  try {
+    await go(server.url + '/');
+    await signIn(g, server.user, server.pass, true);
+    await settle(act, 'Secret');
+    const after1 = server.log.authorized;
+    await go(server.url + '/?second');
+    await until(async () => server.log.authorized > after1, 'second load authorized');
+    assert.strictEqual(await dialogs(g), 0); // asked once for the two loads
+    await settle(act, 'Secret');
+    // The server changes the password: the remembered pair is refused, the dialog is back and nothing is lost.
+    server.setPass('new-pass-4Rt');
+    const before = server.log.authorized;
+    await go(server.url + '/?third');
+    await ready(g);
+    assert.strictEqual(server.log.authorized, before);
+    await signIn(g, server.user, server.pass, true);
+    await settle(act, 'Secret');
+    // The new pair was remembered in place of the old one.
+    await go(server.url + '/?fourth');
+    await sleep(800);
+    assert.strictEqual(await dialogs(g), 0);
+    await settle(act, 'Secret');
+  } finally { await stop(); }
+});
+
+test('not remembered: Chromium forgets the credentials, the next load asks again', async () => {
+  const { server, g, act, go, stop } = await start();
+  try {
+    await go(server.url + '/');
+    await signIn(g, server.user, server.pass, false);
+    await settle(act, 'Secret');
+    await sleep(500); // the cache is cleared when the page stops loading
+    const after1 = server.log.authorized;
+    await go(server.url + '/?again');
+    await ready(g); // the dialog again, and no request carried credentials meanwhile
+    assert.strictEqual(server.log.authorized, after1);
+    await key(g, 'Escape');
+    await settle(act, 'Denied');
+  } finally { await stop(); }
+});
+
+test('Digest: the dialog logs in against a Digest server', async () => {
+  const server = await startAuthServer({ scheme: 'digest' });
+  const g = await launchApp();
+  try {
+    const win = await g.app.firstWindow();
+    const act = () => win.evaluate(() => window.guppy.tabs.list()).then((l) => l.find((t) => t.active));
+    await until(async () => (await act())?.title, 'home');
+    const go = async (url) => { await win.evaluate(([id, u]) => window.guppy.tabs.navigate(id, u), [(await act()).id, url]); };
+    await go(server.url + '/');
+    await signIn(g, server.user, 'wrong-pass', false);
+    await ready(g); // refused: asked again
+    assert.strictEqual(server.log.authorized, 0);
+    await signIn(g, server.user, server.pass, false);
+    await settle(act, 'Secret');
+    assert.ok(server.log.authorized >= 1);
+    assert.ok(server.log.headers.every((h) => h.startsWith('Digest ')), server.log.headers.join('|'));
+  } finally { await g.close(); await server.close(); }
+});
+
+test('the dialog is accessible: roles, tab order, trapped focus, no password in attributes, fits 600x400', async () => {
+  const server = await startAuthServer({ realm: 'Long realm '.repeat(8) + 'END' });
+  const g = await launchApp();
+  try {
+    const win = await g.app.firstWindow();
+    await g.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(600, 400));
+    const act = () => win.evaluate(() => window.guppy.tabs.list()).then((l) => l.find((t) => t.active));
+    await until(async () => (await act())?.title, 'home');
+    await win.evaluate(([id, u]) => window.guppy.tabs.navigate(id, u), [(await act()).id, server.url + '/']);
+    await ready(g);
+    const a11y = await inDialog(g, `(() => {
+      const f = document.querySelector('[role=dialog]');
+      const text = (ids) => ids.split(' ').map((i) => document.getElementById(i)?.textContent.trim()).join(' ');
+      return { label: text(f.getAttribute('aria-labelledby')), desc: text(f.getAttribute('aria-describedby')), modal: f.getAttribute('aria-modal'),
+        labels: ['user', 'pass', 'remember'].map((i) => document.querySelector('label[for=' + i + ']')?.textContent.trim() || document.getElementById(i).closest('label')?.textContent.trim()),
+        fits: { w: document.documentElement.scrollWidth <= innerWidth, h: f.scrollHeight <= f.clientHeight }, size: [innerWidth, innerHeight], checked: document.getElementById('remember').checked };
+    })()`);
+    assert.strictEqual(a11y.label, 'Sign in');
+    assert.ok(a11y.desc.includes('requires a username') && a11y.desc.includes('END'), a11y.desc);
+    assert.strictEqual(a11y.modal, 'true');
+    assert.ok(a11y.labels.every(Boolean), JSON.stringify(a11y.labels));
+    assert.strictEqual(a11y.checked, false); // off by default
+    assert.ok(a11y.fits.w && a11y.fits.h && a11y.size[0] <= 600 && a11y.size[1] <= 400, JSON.stringify(a11y));
+    // Tab order and trap: user → pass → remember → cancel → signin → user; Shift+Tab goes back to signin.
+    const active = () => inDialog(g, 'document.activeElement.id');
+    const order = [await active()];
+    for (let i = 0; i < 5; i++) { await key(g, 'Tab'); await sleep(60); order.push(await active()); }
+    assert.deepStrictEqual(order, ['user', 'pass', 'remember', 'cancel', 'signin', 'user']);
+    await g.app.evaluate(({ webContents }) => {
+      const wc = webContents.getAllWebContents().find((w) => !w.isDestroyed() && w.getURL().endsWith('/auth/auth.html'));
+      wc.sendInputEvent({ type: 'keyDown', keyCode: 'Tab', modifiers: ['shift'] }); wc.sendInputEvent({ type: 'keyUp', keyCode: 'Tab', modifiers: ['shift'] });
+    });
+    await until(async () => (await active()) === 'signin', 'Shift+Tab wraps to the last control');
+    // The typed password never shows in an attribute (aria-*, title, value of another element, data-*).
+    await inDialog(g, "document.getElementById('pass').focus()");
+    await typeInto(g, 'zq-hidden-pw-77');
+    const leaks = await inDialog(g, `[...document.querySelectorAll('*')].flatMap((e) => [...e.attributes].filter((a) => a.value.includes('zq-hidden-pw-77') && !(e.id === 'pass' && a.name === 'value')).map((a) => e.tagName + '@' + a.name)).concat(document.body.innerText.includes('zq-hidden-pw-77') ? ['text'] : [])`);
+    assert.deepStrictEqual(leaks, []);
+    assert.strictEqual(await inDialog(g, "document.getElementById('pass').type"), 'password');
+    await key(g, 'Escape');
+  } finally { await g.close(); await server.close(); }
 });

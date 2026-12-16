@@ -150,6 +150,7 @@
   "auth.realm": "Domaine : {realm}",
   "auth.username": "Nom d'utilisateur",
   "auth.password": "Mot de passe",
+  "auth.remember": "Mémoriser pour cette session",
   "auth.signIn": "Se connecter",
   "auth.cancel": "Annuler"
 }

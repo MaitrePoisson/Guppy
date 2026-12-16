@@ -25,6 +25,8 @@ test('normalizeRealm: text only, one line, bounded', () => {
 test('validAnswer: null or two bounded strings', () => {
   assert.ok(validAnswer(null));
   assert.ok(validAnswer({ user: '', pass: 'p' }));
+  assert.ok(validAnswer({ user: 'u', pass: 'p', remember: true }));
+  assert.ok(!validAnswer({ user: 'u', pass: 'p', remember: 'yes' }));
   for (const bad of [undefined, {}, { user: 'u' }, { user: 1, pass: 'p' }, { user: 'u', pass: 'p'.repeat(1001) }, 'x']) assert.ok(!validAnswer(bad));
 });
 
@@ -34,12 +36,14 @@ class FakeWindow extends EventEmitter {
   setMenuBarVisibility() {} setPosition() {} isDestroyed() { return this.destroyed; } loadFile() { return Promise.resolve(); }
   close() { this.destroyed = true; this.emit('closed'); }
 }
-const parent = { isDestroyed: () => false, getBounds: () => ({ x: 0, y: 0, width: 1000 }) };
+const parent = { isDestroyed: () => false, getBounds: () => ({ x: 0, y: 0, width: 1000, height: 700 }) };
 const i18n = { t: (k) => k, get: () => ({ lang: 'en', messages: {} }) };
 const setup = () => {
   const calls = [];
   const auth = createAuth({ i18n, BrowserWindow: FakeWindow });
   const tab = new EventEmitter();
+  tab.cleared = 0;
+  tab.session = { clearAuthCache: () => { tab.cleared++; } };
   const cb = (...a) => calls.push(a);
   return { auth, tab, cb, calls };
 };
@@ -82,4 +86,56 @@ test('request: a callback that throws (request already gone) is swallowed', () =
   const { auth, tab } = setup();
   auth.request(parent, tab, { url: 'http://h:1/' }, { host: 'h' }, () => { throw new Error('gone'); });
   assert.doesNotThrow(() => auth.closeFor(tab));
+});
+
+// Session memory: key origin|realm, replacement, refusal, purge, never serialized.
+const ask = (auth, tab, cb, url = 'http://h:1/a', realm = 'R') => auth.request(parent, tab, { url }, { host: 'h', port: 1, realm }, cb);
+const signIn = (auth, tab, cb, a, url, realm) => { ask(auth, tab, cb, url, realm); auth.answer(FakeWindow.last.webContents, a); };
+
+test('remember: credentials are reused for the same origin and realm without a dialog', () => {
+  const { auth, tab, cb, calls } = setup();
+  signIn(auth, tab, cb, { user: 'u', pass: 'p', remember: true });
+  const first = FakeWindow.last;
+  ask(auth, tab, cb, 'http://h:1/other'); // same origin|realm, other path
+  assert.strictEqual(FakeWindow.last, first); // no new window
+  assert.deepStrictEqual(calls, [['u', 'p'], ['u', 'p']]);
+  ask(auth, tab, cb, 'http://h:1/x', 'Other realm'); // another realm: asks
+  assert.notStrictEqual(FakeWindow.last, first);
+  FakeWindow.last.close();
+  ask(auth, tab, cb, 'http://h2:1/x'); // another origin: asks
+  assert.strictEqual(auth.owns(FakeWindow.last.webContents), true);
+});
+
+test('remember: not ticked keeps nothing and clears the Chromium cache once the response is in', () => {
+  const { auth, tab, cb, calls } = setup();
+  signIn(auth, tab, cb, { user: 'u', pass: 'p', remember: false });
+  assert.strictEqual(tab.cleared, 0); // not before the response
+  tab.emit('did-stop-loading');
+  assert.strictEqual(tab.cleared, 1);
+  const win = FakeWindow.last;
+  ask(auth, tab, cb);
+  assert.notStrictEqual(FakeWindow.last, win); // asked again
+  assert.deepStrictEqual(calls, [['u', 'p']]);
+});
+
+test('remember: the server refusing the remembered credentials drops them and the dialog comes back', () => {
+  const { auth, tab, cb, calls } = setup();
+  signIn(auth, tab, cb, { user: 'u', pass: 'bad', remember: true });
+  ask(auth, tab, cb); // same URL asks again right after: refused
+  assert.ok(auth.owns(FakeWindow.last.webContents));
+  assert.deepStrictEqual(calls, [['u', 'bad']]);
+  auth.answer(FakeWindow.last.webContents, { user: 'u', pass: 'good', remember: true });
+  ask(auth, tab, cb, 'http://h:1/b'); // replaced: the new pair is used
+  assert.deepStrictEqual(calls.at(-1), ['u', 'good']);
+});
+
+test('remember: forget() purges and nothing is serializable', () => {
+  const { auth, tab, cb, calls } = setup();
+  signIn(auth, tab, cb, { user: 'u', pass: 'p-secret', remember: true });
+  auth.forget();
+  ask(auth, tab, cb);
+  assert.ok(auth.owns(FakeWindow.last.webContents)); // asks again
+  assert.deepStrictEqual(Object.keys(auth).sort(), ['answer', 'closeFor', 'forget', 'info', 'owns', 'request']); // no accessor to the cache
+  assert.ok(!JSON.stringify(auth).includes('p-secret'));
+  assert.strictEqual(calls.length, 1);
 });

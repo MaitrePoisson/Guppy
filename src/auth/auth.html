@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="auth.css">
 </head>
 <body>
-  <form id="form" role="dialog" aria-labelledby="title" aria-describedby="prompt realm">
+  <form id="form" role="dialog" aria-modal="true" aria-labelledby="title" aria-describedby="prompt realm">
     <h1 id="title" data-i18n="auth.title">Sign in</h1>
     <p id="prompt" class="prompt"></p>
     <p id="realm" class="realm" hidden></p>
@@ -15,6 +15,7 @@
     <input id="user" type="text" autocomplete="off" spellcheck="false" maxlength="1000">
     <label for="pass" data-i18n="auth.password">Password</label>
     <input id="pass" type="password" autocomplete="off" spellcheck="false" maxlength="1000">
+    <label class="remember"><input id="remember" type="checkbox"> <span data-i18n="auth.remember">Remember for this session</span></label>
     <div class="buttons">
       <button id="cancel" type="button" data-i18n="auth.cancel">Cancel</button>
       <button id="signin" type="submit" class="primary" data-i18n="auth.signIn">Sign in</button>

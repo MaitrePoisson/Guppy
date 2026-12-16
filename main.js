@@ -94,7 +94,7 @@ app.whenReady().then(() => {
     onChange: () => { for (const w of webContents.getAllWebContents()) if (!w.isDestroyed() && w.getURL().startsWith('guppy://downloads')) w.send('downloads:changed'); },
   });
   downloads.attach(tabSession);
-  app.on('before-quit', downloads.stop);
+  app.on('before-quit', () => { downloads.stop(); auth.forget(); });
   denyPermissions(tabSession);
   denyPermissions(session.defaultSession);
   registerIpc(ipcMain, { settings, windows, auth, bookmarks, bookmarksMenu, bookmarksFile, history, downloads, shortcuts, i18n });
