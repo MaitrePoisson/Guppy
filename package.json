@@ -16,10 +16,16 @@
     "installer": "node tools/require-signing-env.js --warn && electron-builder --win nsis",
     "dist:mac": "electron-builder --mac",
     "dist:linux": "electron-builder --linux",
-    "deliver": "npm run installer && node tools/make-deliverable.js"
+    "deliver": "npm run installer && node tools/make-deliverable.js",
+    "ui:build": "node tools/build-ui.js",
+    "tauri:dev": "npm run ui:build && tauri dev",
+    "tauri:build": "npm run ui:build && tauri build",
+    "tauri": "tauri"
   },
   "license": "MIT",
   "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
+    "acorn": "^8.19.2",
     "electron": "^45.7.0",
     "electron-builder": "^26.18.0",
     "playwright-core": "^1.66.0"

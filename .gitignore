@@ -20,3 +20,8 @@ deliverable/*.exe
 *.key
 .signing-test/
 .update-test/
+
+# Tauri: Rust build output and the assembled UI
+src-tauri/target/
+src-tauri/gen/
+.build/
