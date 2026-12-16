@@ -1,7 +1,11 @@
 # Guppy — test guide
 
 ## Running
-- **Windows delivery**: unzip `deliverable/Guppy-win-x64.zip` and run `Guppy.exe` (no installation needed).
+- **Windows installer**: run `deliverable/GuppySetup.exe` (no administrator rights; SmartScreen: "More info" → "Run anyway"). Choose the folder, install, keep "Run Guppy" ticked. Shortcuts "Guppy" appear on the Desktop and in the Start Menu.
+- **Update**: run a newer `GuppySetup.exe` over the existing install; bookmarks and settings are kept.
+- **Uninstall**: Settings → Apps → Installed apps → Guppy → Uninstall (or `Uninstall Guppy.exe` in the install folder); `%APPDATA%\Guppy` is kept.
+- **Windows without installation**: unzip `deliverable/Guppy-win-x64.zip` and run `Guppy.exe`.
+- **Installer test**: `node tools/test-installer.js` after `npm run installer`.
 - **From source**: `npm install`, then `npm start`.
 - **Automated tests**: `npm test` (unit) and `npm run test:e2e` (end to end, drives Electron).
 

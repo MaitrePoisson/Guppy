@@ -69,16 +69,32 @@ Packaging uses [electron-builder](https://www.electron.build/) (configuration: `
 | Command | Result | Build on |
 |---|---|---|
 | `npm run dist:dir` | `dist/win-unpacked/Guppy.exe` (unpacked folder, fast) | Windows |
-| `npm run dist:win` | NSIS installer `Guppy Setup x.y.z.exe` + portable `.exe` | Windows |
+| `npm run installer` (alias `dist:win`) | NSIS installer `dist/GuppySetup.exe` | Windows |
 | `npm run dist:mac` | `.dmg` disk image | macOS only |
 | `npm run dist:linux` | `.AppImage` | Linux only |
 | `npm run dist` | target of the current platform | — |
-| `npm run deliver` | zips `dist/win-unpacked` into `deliverable/Guppy-win-x64.zip` | Windows |
+| `npm run deliver` | runs `installer`, then fills `deliverable/` with `GuppySetup.exe` and `Guppy-win-x64.zip` (neither is versioned) | Windows |
 
 Notes:
-- Builds are not code-signed (`signAndEditExecutable: false`): Windows SmartScreen and macOS Gatekeeper will show a warning. This also avoids downloading `winCodeSign`, which needs symbolic links on Windows.
+- Builds are not code-signed (no certificate): Windows SmartScreen and macOS Gatekeeper will show a warning. The Windows executables still carry their product name, version and publisher (`signAndEditExecutable: true`).
 - The first run downloads Electron and NSIS (network required, cached afterwards).
 - `dist:mac` and `dist:linux` are provided as configuration but have only been built on Windows so far.
+
+### Windows installer
+
+- **Where**: `dist/GuppySetup.exe` after a build, copied to `deliverable/GuppySetup.exe` by `npm run deliver` (about 120 MB, 64-bit Windows).
+- **Rebuild**: `npm install`, then `npm run installer` (about 30 s once Electron and NSIS are cached).
+- **What the wizard does** (French interface): welcome page, folder choice (editable, shows required and available space), progress, then a finish page with a "Run Guppy" box. It creates a Desktop and a Start Menu shortcut named "Guppy" and an entry in "Apps & features".
+- **Per-user, no administrator rights**: installs to `%LOCALAPPDATA%\Programs\Guppy` by default and writes only to the current user's registry hive.
+- **Update**: run the newer `GuppySetup.exe`; it installs over the existing version. **Uninstall**: "Apps & features" → Guppy → Uninstall, or `Uninstall Guppy.exe` in the install folder. In both cases the data in `%APPDATA%\Guppy` (bookmarks, history, settings) is kept.
+- **Silent install** (for tests): `GuppySetup.exe /S /D=C:\path\Guppy`.
+- **Test**: `node tools/test-installer.js` installs silently into a temporary folder, checks files, shortcuts and registry entry, launches Guppy, reinstalls over it, uninstalls and checks that nothing is left. `--wizard` drives the real wizard and captures its pages. It refuses to run if Guppy is already installed on the PC.
+
+Troubleshooting:
+- *SmartScreen "Windows protected your PC"*: the installer is not signed. Click "More info" → "Run anyway".
+- *Not enough disk space*: the folder page shows "Space required" and "Space available"; the Install button stays disabled until the chosen drive has enough room.
+- *Cancel or close the wizard before the copy*: nothing is created (tested).
+- *Guppy is running during an update or uninstall*: the installer asks to close it ("Guppy cannot be closed. Please close it manually and click Retry"); close Guppy and retry.
 
 ## Architecture
 

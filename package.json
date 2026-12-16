@@ -14,7 +14,7 @@
     "installer": "electron-builder --win nsis",
     "dist:mac": "electron-builder --mac",
     "dist:linux": "electron-builder --linux",
-    "deliver": "npm run dist:dir && node tools/make-deliverable.js"
+    "deliver": "npm run installer && node tools/make-deliverable.js"
   },
   "license": "MIT",
   "devDependencies": {
