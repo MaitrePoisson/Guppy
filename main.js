@@ -1,10 +1,11 @@
-const { app, BrowserWindow, ipcMain, session } = require('electron');
+const { app, BrowserWindow, ipcMain, session, webContents } = require('electron');
 const path = require('path');
 const { JsonStore } = require('./src/main/store');
 const { createSettings } = require('./src/main/settings');
 const { createBookmarks } = require('./src/main/bookmarks');
 const { createHistory } = require('./src/main/history');
 const { createShortcuts } = require('./src/main/shortcuts');
+const { createI18n } = require('./src/main/i18n');
 const { registerIpc } = require('./src/main/ipc');
 const { createTabManager } = require('./src/main/tabs');
 const { registerSchemes, createTabSession } = require('./src/main/protocol');
@@ -37,17 +38,31 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
-  const settings = createSettings(new JsonStore(path.join(app.getPath('userData'), 'settings.json'), {}));
+  const baseSettings = createSettings(new JsonStore(path.join(app.getPath('userData'), 'settings.json'), {}));
+  const i18n = createI18n({ settings: baseSettings, getLocale: () => app.getLocale() });
   const bookmarks = createBookmarks(new JsonStore(path.join(app.getPath('userData'), 'bookmarks.json'), []));
   const history = createHistory(new JsonStore(path.join(app.getPath('userData'), 'history.json'), []));
   const sessionStore = new JsonStore(path.join(app.getPath('userData'), 'session.json'), {});
   const win = createWindow();
+  // Effective language changed: the UI and every guppy:// tab are told, without any reload.
+  const settings = {
+    ...baseSettings,
+    set(patch) {
+      const before = i18n.current();
+      const next = baseSettings.set(patch);
+      if (i18n.current() !== before) {
+        const data = i18n.get();
+        for (const wc of [win.webContents, ...webContents.getAllWebContents().filter((w) => w.getURL().startsWith('guppy://'))]) if (!wc.isDestroyed()) wc.send('i18n:changed', data);
+      }
+      return next;
+    },
+  };
   const tabSession = createTabSession();
   denyPermissions(tabSession);
   denyPermissions(session.defaultSession);
   const tabs = createTabManager(win, { settings, bookmarks, history, session: tabSession, onUpdate: (list) => win.webContents.send('tabs:update', list) });
   const shortcuts = createShortcuts(win, { tabs });
-  registerIpc(ipcMain, { settings, tabs, bookmarks, history, shortcuts });
+  registerIpc(ipcMain, { settings, tabs, bookmarks, history, shortcuts, i18n });
   // First tab once the renderer has loaded (so it receives the state event).
   win.webContents.once('did-finish-load', () => {
     if (!(settings.get().restoreTabs && tabs.restore(sessionStore.read()))) tabs.create();

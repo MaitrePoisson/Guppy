@@ -6,6 +6,15 @@ contextBridge.exposeInMainWorld('guppy', {
     get: () => ipcRenderer.invoke('settings:get'),
     set: (patch) => ipcRenderer.invoke('settings:set', patch),
   },
+  i18n: {
+    get: (lang) => ipcRenderer.invoke('i18n:get', lang), // {lang, messages, languages}; lang = preview, nothing stored
+    // Called with the same payload whenever the effective language changes; returns an unsubscribe function.
+    onChange: (cb) => {
+      const h = (_e, data) => cb(data);
+      ipcRenderer.on('i18n:changed', h);
+      return () => ipcRenderer.removeListener('i18n:changed', h);
+    },
+  },
   bookmarks: {
     list: () => ipcRenderer.invoke('bookmarks:list'),
     toggle: () => ipcRenderer.invoke('bookmarks:toggle'), // page of the active tab

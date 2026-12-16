@@ -7,6 +7,14 @@ if (location.protocol === 'guppy:') {
       get: () => ipcRenderer.invoke('internal:settings:get'),
       set: (patch) => ipcRenderer.invoke('internal:settings:set', patch),
     },
+    i18n: {
+      get: (lang) => ipcRenderer.invoke('internal:i18n:get', lang),
+      onChange: (cb) => {
+        const h = (_e, data) => cb(data);
+        ipcRenderer.on('i18n:changed', h);
+        return () => ipcRenderer.removeListener('i18n:changed', h);
+      },
+    },
     bookmarks: {
       list: () => ipcRenderer.invoke('internal:bookmarks:list'),
       remove: (id) => ipcRenderer.invoke('internal:bookmarks:remove', id),

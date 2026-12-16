@@ -5,15 +5,17 @@ const { isInternalSender } = require('./protocol');
 const isId = (v) => Number.isInteger(v);
 const isOptString = (v) => v === undefined || v === null || typeof v === 'string';
 
-function registerIpc(ipcMain, { settings, tabs, bookmarks, history, shortcuts }) {
+function registerIpc(ipcMain, { settings, tabs, bookmarks, history, shortcuts, i18n }) {
   ipcMain.handle('settings:get', () => settings.get());
   ipcMain.handle('settings:set', (_e, patch) => settings.set(patch));
+  ipcMain.handle('i18n:get', (_e, lang) => i18n.get(lang)); // lang validated by the service
 
   // guppy:// page channels: refused to any other sender (the preload is only a first barrier).
   const internal = (fn) => (e, ...args) => {
     if (!isInternalSender(e)) throw new Error('unauthorized sender');
     return fn(e, ...args);
   };
+  ipcMain.handle('internal:i18n:get', internal((_e, lang) => i18n.get(lang)));
   ipcMain.handle('internal:settings:get', internal(() => settings.get()));
   ipcMain.handle('internal:settings:set', internal((_e, patch) => settings.set(patch)));
   ipcMain.handle('internal:bookmarks:list', internal(() => bookmarks.list()));
