@@ -31,6 +31,7 @@ function createShortcuts({ windows, t, settings }) {
     bookmark: { label: 'menu.bookmark', accelerator: 'CmdOrCtrl+D', click: () => ctx().tabs.toggleBookmark() },
     bookmarks: { label: 'menu.bookmarks', click: open('bookmarks') },
     history: { label: 'menu.history', accelerator: 'CmdOrCtrl+H', click: open('history') },
+    downloads: { label: 'menu.downloads', accelerator: 'CmdOrCtrl+J', click: open('downloads') },
     settings: { label: 'menu.settings', click: open('settings') },
     bookmarksBar: { label: 'menu.bookmarksBarShow', accelerator: 'CmdOrCtrl+Shift+B', click: () => settings.set({ bookmarksBar: !settings.get().bookmarksBar }) }, // label follows the state (see resolved)
     find: { label: 'menu.find', accelerator: 'CmdOrCtrl+F', click: () => { const c = ctx(); const wc = c.tabs.activeWebContents(); if (wc) c.find.open(wc); } },
@@ -39,12 +40,12 @@ function createShortcuts({ windows, t, settings }) {
 
   function applicationMenu() {
     const items = resolved();
-    const { newTab, closeTab, nextTab, prevTab, reopen, reloadF5, reloadHard, devtools, devtoolsAlt, bookmarksKey, omnibox, reload, back, forward, bookmark, bookmarks, history, zoomIn, zoomInPlus, zoomOut, zoomReset, find, bookmarksBar } = items;
+    const { newTab, closeTab, nextTab, prevTab, reopen, reloadF5, reloadHard, devtools, devtoolsAlt, bookmarksKey, omnibox, reload, back, forward, bookmark, bookmarks, history, downloads, zoomIn, zoomInPlus, zoomOut, zoomReset, find, bookmarksBar } = items;
     return Menu.buildFromTemplate([
       ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
       { label: t('menu.tabs'), submenu: [newTab, closeTab, reopen, nextTab, prevTab, ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({ label: n === 9 ? t('tabs.last') : t('tabs.n', { n }), accelerator: `CmdOrCtrl+${n}`, visible: false, click: () => ctx().tabs.nth(n) }))] },
       { label: t('menu.navigation'), submenu: [omnibox, reload, reloadF5, reloadHard, back, forward] },
-      { label: t('menu.bookmarks'), submenu: [bookmark, bookmarks, bookmarksKey, bookmarksBar, history] },
+      { label: t('menu.bookmarks'), submenu: [bookmark, bookmarks, bookmarksKey, bookmarksBar, history, downloads] },
       { label: t('menu.view'), submenu: [zoomIn, zoomInPlus, zoomOut, zoomReset, devtools, devtoolsAlt] },
       { label: t('menu.edit'), submenu: [
         { role: 'undo', label: t('edit.undo') }, { role: 'redo', label: t('edit.redo') }, { type: 'separator' },
@@ -59,7 +60,7 @@ function createShortcuts({ windows, t, settings }) {
     const shown = (k) => ({ ...items[k], registerAccelerator: false });
     return Menu.buildFromTemplate([
       shown('newTab'), { type: 'separator' },
-      shown('bookmarksBar'), shown('bookmarks'), shown('history'), shown('settings'), { type: 'separator' },
+      shown('bookmarksBar'), shown('bookmarks'), shown('history'), shown('downloads'), shown('settings'), { type: 'separator' },
       { label: t('menu.zoom'), submenu: [
         shown('zoomIn'),
         shown('zoomOut'),

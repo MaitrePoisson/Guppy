@@ -169,7 +169,7 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
 
   // Tabs to reopen at next launch: everything except home and empty tabs; `active` = rank among the kept ones.
   function snapshot() {
-    const kept = list().filter((t) => t.url && t.url !== 'guppy://home' && t.url !== WELCOME); // first-launch screen: never restored
+    const kept = list().filter((t) => t.url && t.url !== 'guppy://home' && t.url !== WELCOME && t.url !== 'guppy://downloads'); // first-launch screen and live downloads list: never restored
     return { urls: kept.map((t) => t.url), active: kept.findIndex((t) => t.active) };
   }
 

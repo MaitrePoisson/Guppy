@@ -146,7 +146,11 @@ function createDownloads({ store, getDir, shell, onChange = () => {}, exists = f
     if (entries.length !== before) commit(true);
     return before - entries.length;
   };
-  const list = () => entries.map((e) => ({ ...e }));
+  // What the page needs on top of the stored fields: is it running, can it go on, is the finished file gone from the disk.
+  const list = () => entries.map((e) => {
+    const item = live.get(e.id);
+    return { ...e, live: !!item, resumable: !!item && e.state !== 'progressing' && item.canResume(), missing: e.state === 'completed' && !exists(e.savePath) };
+  });
 
   return { attach: (ses) => ses.on('will-download', (_e, item) => track(item)), track, list, pause, resume, cancel, open, showInFolder, remove, clearFinished, flush, stop };
 }

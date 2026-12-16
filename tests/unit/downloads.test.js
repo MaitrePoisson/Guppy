@@ -102,7 +102,7 @@ test('download: automatic save path (sanitised, unique), entry fields', () => {
   assert.strictEqual(a.savePath, path.join(dir, 'dl', '.._x_report.pdf'));
   assert.strictEqual(b.savePath, path.join(dir, 'dl', '.._x_report (1).pdf'));
   const [nb, na] = d.list();
-  assert.deepStrictEqual(Object.keys(na).sort(), ['endedAt', 'id', 'name', 'receivedBytes', 'savePath', 'startedAt', 'state', 'totalBytes', 'url']);
+  assert.deepStrictEqual(Object.keys(na).sort(), ['endedAt', 'id', 'live', 'missing', 'name', 'receivedBytes', 'resumable', 'savePath', 'startedAt', 'state', 'totalBytes', 'url']);
   assert.deepStrictEqual([na.state, na.endedAt, na.url, nb.name], ['progressing', null, 'https://a.test/f.bin', '.._x_report (1).pdf']);
 });
 
@@ -157,6 +157,25 @@ test('download: a network interruption is kept, resumable only when the item can
   item.resumable = true;
   d.resume(id);
   assert.strictEqual(d.list()[0].state, 'progressing');
+});
+
+test('list: live, resumable and missing flags tell the page which buttons make sense', () => {
+  let present = false; // the target name must be free while tracking
+  const { d } = setup({ exists: () => present });
+  const item = new FakeItem('f.bin');
+  const id = d.track(item);
+  present = true;
+  assert.deepStrictEqual([d.list()[0].live, d.list()[0].resumable, d.list()[0].missing], [true, false, false]); // running: Pause, not Resume
+  d.pause(id);
+  assert.strictEqual(d.list()[0].resumable, true);
+  item.resumable = false;
+  assert.strictEqual(d.list()[0].resumable, false);
+  item.resumable = true;
+  d.resume(id);
+  item.finish();
+  assert.deepStrictEqual([d.list()[0].live, d.list()[0].resumable, d.list()[0].missing], [false, false, false]);
+  present = false; // the file is gone
+  assert.strictEqual(d.list()[0].missing, true);
 });
 
 test('persistence: atomic file, progress throttled, state changes written at once', async () => {

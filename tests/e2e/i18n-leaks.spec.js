@@ -5,6 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { launchApp, ROOT } = require('../helpers/launch');
+const { startSlowServer } = require('../helpers/slow-server');
 const en = require('../../src/i18n/locales/en.json');
 const fr = require('../../src/i18n/locales/fr.json');
 
@@ -49,10 +50,12 @@ function leaks(texts, lang) {
   return found;
 }
 
-// Launches Guppy in `lang`, visits the window, the menus and the 6 guppy:// pages in their various states.
+// Launches Guppy in `lang`, visits the window, the menus and the 7 guppy:// pages in their various states.
 async function visit(lang, base) {
-  const g = await launchApp({ language: lang });
+  const dlDir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-leaks-dl-'));
+  const g = await launchApp({ language: lang, env: { GUPPY_DOWNLOADS_DIR: dlDir } });
   const texts = [];
+  const servers = [];
   try {
     const win = await g.app.firstWindow();
     await win.waitForLoadState('load');
@@ -87,11 +90,12 @@ async function visit(lang, base) {
 
     // Opens a page in a new tab, waits until it is translated, reads it (and the window), then lets `more` change its state.
     let lastErr;
-    const page = async (name, url, steps = []) => {
+    const page = async (name, url, steps = [], prepare) => {
       await win.evaluate((u) => window.guppy.tabs.create(u), url);
       const prefix = url.split('?')[0];
       await until(() => g.app.evaluate(({ webContents }, u) => webContents.getAllWebContents().some((w) => w.getURL().startsWith(u)), prefix), `tab ${url}`);
       await until(() => inTab(prefix, "window.i18nReady.then(() => !document.documentElement.classList.contains('i18n-pending'))").catch((e) => { lastErr = e.message; return false; }), `${url} translated: ${lastErr}`);
+      await prepare?.(prefix);
       await sleep(300);
       const read = async (state) => {
         push(`${name}${state}`, await inTab(prefix, `(${collect})()`));
@@ -181,6 +185,28 @@ async function visit(lang, base) {
       ['no result', "const f = document.getElementById('filter'); f.value = 'zzzz-none'; f.dispatchEvent(new Event('input'))"],
       ['clear', "const f = document.getElementById('filter'); f.value = ''; f.dispatchEvent(new Event('input')); document.getElementById('clear').click()"],
     ]);
+    // Downloads in every state: running, paused, cancelled, failed (server gone), completed whose file was deleted.
+    const fast = await startSlowServer({ interval: 1000 });
+    const gone = await startSlowServer({ interval: 1000 });
+    servers.push(fast, gone);
+    await page('downloads (empty)', 'guppy://downloads');
+    const row = (name) => `[...document.querySelectorAll('li.dl')].find((li) => li.querySelector('.open > span').textContent === '${name}')`;
+    const isState = (key, text) => [en, fr].some((d) => text.startsWith(d[`downloads.state.${key}`]));
+    const status = (prefix, name) => inTab(prefix, `${row(name)}?.querySelector('.status').textContent ?? ''`);
+    await page('downloads', 'guppy://downloads', [
+      ['paused', `${row('other.bin')}.querySelector('[data-act=toggle]').click()`],
+      ['cancelled', `${row('other.bin')}.querySelector('[data-act=cancel]').click()`],
+    ], async (prefix) => {
+      for (const u of [fast.url + '/fast.txt', gone.url + '/slow.bin', fast.url + '/other.bin']) await win.evaluate((x) => window.guppy.tabs.create(x), u);
+      await win.evaluate(async () => { const t = (await window.guppy.tabs.list()).find((x) => x.url === 'guppy://downloads'); window.guppy.tabs.activate(t.id); });
+      await until(async () => isState('completed', await status(prefix, 'fast.txt')) && /\d+%/.test(await status(prefix, 'slow.bin')) && /\d+%/.test(await status(prefix, 'other.bin')), 'downloads running');
+      await until(async () => !/ · 0%$/.test(await status(prefix, 'slow.bin')), 'bytes received');
+      fs.rmSync(path.join(dlDir, 'fast.txt'));
+      gone.close();
+      await until(async () => isState('interrupted', await status(prefix, 'slow.bin')), 'failed state');
+      await inTab(prefix, "window.dispatchEvent(new Event('focus'))");
+      await until(async () => { const text = await status(prefix, 'fast.txt'); return [en, fr].some((d) => text.includes(d['downloads.missing'])); }, 'file missing');
+    });
     // The language changes while a page is open: the page and the window follow.
     const other = lang === 'fr' ? 'en' : 'fr';
     await win.evaluate((u) => window.guppy.tabs.create(u), 'guppy://settings');
@@ -199,6 +225,7 @@ async function visit(lang, base) {
     const switched = [...await inTab('guppy://settings', `(${collect})()`), ...await win.evaluate(collect), ...await overlay(`(${collect})()`)].map((text) => ({ where: 'after the live switch', text }));
     return { texts, switched, other };
   } finally {
+    servers.forEach((x) => x.close());
     await g.close();
   }
 }
@@ -210,7 +237,7 @@ test('I18n: the leak detector sees a leak and tolerates the whitelist', () => {
   assert.deepStrictEqual(leaks([{ where: 'x', text: 'Guppy — Zoom' }, { where: 'x', text: 'Accueil' }], 'fr'), []);
 });
 
-test('I18n: no text of the other language leaks in the window, the menus and the 6 guppy:// pages', { timeout: 600000 }, async () => {
+test('I18n: no text of the other language leaks in the window, the menus and the 7 guppy:// pages', { timeout: 900000 }, async () => {
   const srv = http.createServer((q, res) => { res.setHeader('content-type', 'text/html'); res.end('<title>Page</title>page'); });
   await new Promise((r) => srv.listen(0, r));
   const base = `http://localhost:${srv.address().port}`;

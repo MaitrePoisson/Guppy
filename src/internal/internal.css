@@ -93,3 +93,14 @@ button:hover { filter: brightness(1.1); }
 #error { min-height: 0; margin: 0; }
 #error:not(:empty) { margin: 0 0 10px; }
 @media (max-width: 640px) { .tn { flex-wrap: wrap; } .tn:has(.confirm) .acts { flex: 1 0 100%; justify-content: flex-end; flex-wrap: wrap; } }
+.dl { align-items: flex-start; padding-right: 10px; }
+.dl .open { gap: 4px; padding: 8px 0; }
+.dl .open span { font-weight: 600; }
+.dl .bar { height: 6px; border-radius: 3px; background: #2f343d; overflow: hidden; }
+.dl .bar > div { height: 100%; background: var(--accent); transition: width 200ms; }
+.dl[data-state="cancelled"] .bar > div, .dl[data-state="interrupted"] .bar > div { background: var(--text-2); }
+.dl .acts { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 360px; padding: 8px 0; }
+.dl .acts button { padding: 4px 12px; border-radius: 14px; border: 1px solid #2f343d; background: transparent; color: var(--text); font-size: 12px; cursor: pointer; }
+.dl .acts button:hover:not(:disabled) { background: var(--surface); }
+.dl .acts button:disabled { opacity: 0.45; cursor: default; }
+.dl .acts button[hidden] { display: none; }

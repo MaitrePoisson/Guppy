@@ -128,5 +128,20 @@
   "bookmarksBar.empty": "(Empty)",
   "bookmarksBar.openNewTab": "Open in New Tab",
   "bookmarksBar.rename": "Rename…",
-  "bookmarksBar.delete": "Delete"
+  "bookmarksBar.delete": "Delete",
+  "menu.downloads": "Downloads",
+  "page.downloads.title": "Downloads",
+  "downloads.empty": "No downloads.",
+  "downloads.state.progressing": "In progress",
+  "downloads.state.paused": "Paused",
+  "downloads.state.completed": "Completed",
+  "downloads.state.cancelled": "Cancelled",
+  "downloads.state.interrupted": "Failed",
+  "downloads.pause": "Pause",
+  "downloads.resume": "Resume",
+  "downloads.cancel": "Cancel",
+  "downloads.open": "Open file",
+  "downloads.showInFolder": "Show in folder",
+  "downloads.remove": "Remove from list",
+  "downloads.missing": "File missing"
 }

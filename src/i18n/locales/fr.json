@@ -128,5 +128,20 @@
   "bookmarksBar.empty": "(Vide)",
   "bookmarksBar.openNewTab": "Ouvrir dans un nouvel onglet",
   "bookmarksBar.rename": "Renommer…",
-  "bookmarksBar.delete": "Supprimer"
+  "bookmarksBar.delete": "Supprimer",
+  "menu.downloads": "Téléchargements",
+  "page.downloads.title": "Téléchargements",
+  "downloads.empty": "Aucun téléchargement.",
+  "downloads.state.progressing": "En cours",
+  "downloads.state.paused": "En pause",
+  "downloads.state.completed": "Terminé",
+  "downloads.state.cancelled": "Annulé",
+  "downloads.state.interrupted": "Échec",
+  "downloads.pause": "Mettre en pause",
+  "downloads.resume": "Reprendre",
+  "downloads.cancel": "Annuler",
+  "downloads.open": "Ouvrir le fichier",
+  "downloads.showInFolder": "Afficher dans le dossier",
+  "downloads.remove": "Retirer de la liste",
+  "downloads.missing": "Fichier introuvable"
 }
