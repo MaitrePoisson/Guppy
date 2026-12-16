@@ -31,7 +31,7 @@ function collect() {
 }
 
 // "Tab {n}" -> a pattern; letters around the match are refused so that "Home" is not found inside another word.
-const pattern = (text) => new RegExp(`(?<!\\p{L})${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\{\w+\\\}/g, '.+?')}(?!\\p{L})`, 'u');
+const pattern = (text) => new RegExp(`(?<!\\p{L})${text.replace(/\s+/g, ' ').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\{\w+\\\}/g, '.+?')}(?!\\p{L})`, 'u');
 const clean = (s) => WHITELIST.reduce((acc, w) => acc.split(w).join(' '), s);
 
 // Every text of `texts` that contains a value of the other language which differs in this one.

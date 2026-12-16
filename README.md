@@ -38,9 +38,9 @@ npm start
 
 Guppy speaks English and French. Every text of the interface (window, menus, context menus) and of the internal pages (`guppy://`) is translated.
 
-- **First launch**: a welcome page (`guppy://welcome`) asks for the language. It is preselected from the system language (French if the system is French, English otherwise) and the page changes as you move through the choices, but nothing is saved until you click **Continue** (or press `Enter`). The welcome page comes back at each launch until a language is chosen. An existing profile without a language sees it once.
+- **First launch**: a welcome page (`guppy://welcome`) asks for the language. It is preselected from the system language (English when the system language is not supported) and the page changes as you move through the choices, but nothing is saved until you click **Continue** (or press `Enter`). The welcome page comes back at each launch until a language is chosen. An existing profile without a language sees it once.
 - **Change it later**: `guppy://settings` (⋮ menu → Settings) → **Language**. The window, the menus and every open `guppy://` page switch at once, with no restart.
-- **Where it is stored**: the `language` field of `settings.json` in the `userData` folder (`%APPDATA%\Guppy` on Windows); `null` means "not chosen yet". An invalid value or a corrupted file falls back to the system language.
+- **Where it is stored**: the `language` field of `settings.json` in the `userData` folder (`%APPDATA%\Guppy` on Windows); `null` means "not chosen yet". An invalid value or a corrupted file brings the welcome page back, with the system language preselected.
 - **Limits**: web content is never translated; Chromium's own error pages and the macOS application menu (`appMenu`) stay in English; only two languages exist. To add one, see [CONTRIBUTING.md](CONTRIBUTING.md#adding-a-language).
 
 ## Keyboard shortcuts

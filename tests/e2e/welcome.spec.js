@@ -100,6 +100,11 @@ test('Welcome page: keyboard-only choice, instant preview, nothing stored before
     assert.strictEqual(p.checked, 'en');
     assert.strictEqual((await a.win.evaluate(() => window.guppy.settings.get())).language, null);
     assert.strictEqual((await a.win.evaluate(() => window.guppy.i18n.get())).lang, 'fr');
+    // Language changed elsewhere (settings) while welcome is open: the page and its selection follow, Continue would not overwrite it
+    await inWelcome(a.g, `document.querySelector('input[value=fr]').click()`); // preview French again
+    await until(async () => (await state(a.g)).btn === 'Continuer', 'preview in French');
+    await a.win.evaluate(() => window.guppy.settings.set({ language: 'en' }));
+    await until(async () => { const x = await state(a.g); return x.checked === 'en' && x.btn === 'Continue'; }, 'welcome follows a change made elsewhere');
     // Captures of the page itself (normal size, then 600x400 window): everything stays reachable, nothing overflows
     const shot = async (name) => {
       let b64;

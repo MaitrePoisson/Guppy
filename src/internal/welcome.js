@@ -15,6 +15,7 @@ window.i18nReady.then(async () => {
   langs.querySelector('input:checked')?.focus();
 });
 
+window.onLanguage((lang) => { const r = langs.querySelector(`input[value="${lang}"]`); if (r) r.checked = true; }); // changed elsewhere (settings): follow it, Continue must not overwrite it
 langs.addEventListener('change', async (e) => { window.i18nPreview(await api.i18n.get(e.target.value)); });
 
 form.addEventListener('submit', async (e) => {

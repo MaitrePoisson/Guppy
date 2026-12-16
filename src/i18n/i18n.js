@@ -1,9 +1,10 @@
 // Translations: flat JSON dictionaries (key -> text, "{name}" parameters). English is the reference and the fallback.
-// Add a language: a JSON file in locales/ and one line in LANGUAGES (see CONTRIBUTING.md).
+// Add a language: a JSON file in locales/ and one line in SUPPORTED (see CONTRIBUTING.md).
 const en = require('./locales/en.json');
 
-const LOCALES = { en, fr: require('./locales/fr.json') };
-const LANGUAGES = [{ code: 'en', name: 'English' }, { code: 'fr', name: 'Fran\u00e7ais' }]; // native names
+const SUPPORTED = [{ code: 'en', name: 'English', messages: en }, { code: 'fr', name: 'Fran\u00e7ais', messages: require('./locales/fr.json') }]; // native names
+const LANGUAGES = SUPPORTED.map(({ code, name }) => ({ code, name }));
+const LOCALES = Object.fromEntries(SUPPORTED.map((l) => [l.code, l.messages]));
 const FALLBACK = 'en';
 
 const isLanguage = (code) => typeof code === 'string' && LANGUAGES.some((l) => l.code === code);

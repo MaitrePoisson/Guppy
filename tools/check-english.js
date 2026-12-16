@@ -4,7 +4,7 @@ const { execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-const SKIP_FILES = new Set(['package-lock.json', 'tools/check-english.js', 'src/i18n/locales/fr.json']); // this script lists the forbidden words itself; fr.json is the French translation
+const SKIP_FILES = new Set(['package-lock.json', 'tools/check-english.js']); // this script lists the forbidden words itself; src/i18n/locales/ holds translations
 const SKIP_EXT = /\.(png|ico|svg|zip|jpe?g|gif|webp|woff2?|ttf|exe|dll|asar)$/i;
 // French letters (build/ cases, escapes keep this file ASCII) and guillemets.
 const ACCENTS = /[àâçéèêëîïôùûüœÀÂÇÉÈÊËÎÏÔÙÛÜŒ«»]/;
@@ -18,7 +18,7 @@ const files = process.argv.length > 2 ? process.argv.slice(2)
 const bad = [];
 for (const f of files) {
   const rel = f.split(path.sep).join('/');
-  if (SKIP_FILES.has(rel) || SKIP_EXT.test(rel) || !fs.existsSync(f)) continue;
+  if (SKIP_FILES.has(rel) || rel.startsWith('src/i18n/locales/') || SKIP_EXT.test(rel) || !fs.existsSync(f)) continue;
   const buf = fs.readFileSync(f);
   if (buf.includes(0)) continue; // binary
   buf.toString('utf8').split('\n').forEach((line, i) => {

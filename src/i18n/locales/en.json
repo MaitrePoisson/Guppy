@@ -1,7 +1,7 @@
 {
   "tabs.new": "New tab",
   "tabs.close": "Close tab",
-  "tabs.last": "Tab last",
+  "tabs.last": "Last tab",
   "tabs.n": "Tab {n}",
   "toolbar.back": "Back",
   "toolbar.forward": "Forward",
