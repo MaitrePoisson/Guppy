@@ -1,0 +1,174 @@
+const test = require('node:test');
+const http = require('http');
+const assert = require('node:assert');
+const { launchApp } = require('../helpers/launch');
+const en = require('../../src/i18n/locales/en.json');
+const fr = require('../../src/i18n/locales/fr.json');
+
+const DICT = { en, fr };
+// Words that are the same in both languages or are proper names: removed from the texts before looking for leaks.
+const WHITELIST = ['Guppy', 'Zoom', 'Menu', 'DuckDuckGo', 'Google', 'English', 'Fran\u00e7ais'];
+
+// Messages this test cannot display (a page being loaded, a history from yesterday): covered by the other i18n tests.
+const UNSEEN_OK = ['toolbar.stop', 'history.yesterday'];
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(fn, label, ms = 10000) {
+  const end = Date.now() + ms;
+  let v;
+  while (Date.now() < end) { v = await fn(); if (v) return v; await sleep(100); }
+  throw new Error('timeout: ' + label);
+}
+
+// Runs in the page (window or guppy:// tab): visible text lines, title and the title/aria-label/placeholder/alt attributes.
+function collect() {
+  const out = [];
+  const add = (s) => { s = String(s ?? '').replace(/\s+/g, ' ').trim(); if (s) out.push(s); };
+  add(document.title);
+  for (const line of document.body.innerText.split('\n')) add(line);
+  for (const el of document.querySelectorAll('*')) for (const a of ['title', 'aria-label', 'placeholder', 'alt']) add(el.getAttribute(a));
+  return out;
+}
+
+// "Tab {n}" -> a pattern; letters around the match are refused so that "Home" is not found inside another word.
+const pattern = (text) => new RegExp(`(?<!\\p{L})${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\{\w+\\\}/g, '.+?')}(?!\\p{L})`, 'u');
+const clean = (s) => WHITELIST.reduce((acc, w) => acc.split(w).join(' '), s);
+
+// Every text of `texts` that contains a value of the other language which differs in this one.
+function leaks(texts, lang) {
+  const other = lang === 'fr' ? 'en' : 'fr';
+  const forbidden = Object.keys(en).filter((k) => DICT[other][k] !== DICT[lang][k]).map((k) => ({ k, re: pattern(DICT[other][k]) }));
+  const found = [];
+  for (const { where, text } of texts) {
+    const c = clean(text);
+    for (const { k, re } of forbidden) if (re.test(c)) found.push(`${where}: "${text}" contains ${other}:${k}`);
+  }
+  return found;
+}
+
+// Launches Guppy in `lang`, visits the window, the menus and the 6 guppy:// pages in their various states.
+async function visit(lang, base) {
+  const g = await launchApp({ language: lang });
+  const texts = [];
+  try {
+    const win = await g.app.firstWindow();
+    await win.waitForLoadState('load');
+    const tabs = () => win.evaluate(() => window.guppy.tabs.list());
+    const active = async () => (await tabs()).find((t) => t.active);
+    await until(async () => (await tabs()).length === 1, 'first tab');
+    const push = (where, list) => list.forEach((text) => texts.push({ where, text }));
+    const inTab = (prefix, code) => g.app.evaluate(({ webContents }, [u, c]) => {
+      const wc = webContents.getAllWebContents().find((w) => w.getURL().startsWith(u));
+      return wc.executeJavaScript(c);
+    }, [prefix, code]);
+
+    // Menus: native popups are captured instead of shown.
+    await g.app.evaluate(({ Menu }) => { globalThis.__popups = []; Menu.prototype.popup = function () { globalThis.__popups.push(this); }; });
+    push('application menu', await g.app.evaluate(({ Menu }) => {
+      const walk = (items) => items.flatMap((i) => [i.label, ...(i.submenu ? walk(i.submenu.items) : [])]).filter(Boolean);
+      return walk(Menu.getApplicationMenu().items);
+    }));
+    await win.locator('#menu').click();
+    push('three-dot menu', await until(() => g.app.evaluate(() => {
+      const m = globalThis.__popups.pop();
+      const walk = (items) => items.flatMap((i) => [i.label, ...(i.submenu ? walk(i.submenu.items) : [])]).filter(Boolean);
+      return m && walk(m.items);
+    }), 'three-dot popup'));
+    for (const sel of [{ isEditable: true, selectionText: '', linkURL: '' }, { isEditable: false, selectionText: 'x', linkURL: 'http://a.test/' }]) {
+      push('context menu', await g.app.evaluate(({ BrowserWindow }, s) => {
+        BrowserWindow.getAllWindows()[0].webContents.emit('context-menu', {}, s);
+        const walk = (items) => items.flatMap((i) => [i.label, ...(i.submenu ? walk(i.submenu.items) : [])]).filter(Boolean);
+        return walk(globalThis.__popups.pop().items);
+      }, sel));
+    }
+
+    // Opens a page in a new tab, waits until it is translated, reads it (and the window), then lets `more` change its state.
+    let lastErr;
+    const page = async (name, url, steps = []) => {
+      await win.evaluate((u) => window.guppy.tabs.create(u), url);
+      const prefix = url.split('?')[0];
+      await until(() => g.app.evaluate(({ webContents }, u) => webContents.getAllWebContents().some((w) => w.getURL().startsWith(u)), prefix), `tab ${url}`);
+      await until(() => inTab(prefix, "window.i18nReady.then(() => !document.documentElement.classList.contains('i18n-pending'))").catch((e) => { lastErr = e.message; return false; }), `${url} translated: ${lastErr}`);
+      await sleep(300);
+      const read = async (state) => {
+        push(`${name}${state}`, await inTab(prefix, `(${collect})()`));
+        push(`window with ${name}${state}`, await win.evaluate(collect));
+      };
+      await read('');
+      for (const [state, code] of steps) { await inTab(prefix, `(() => { ${code} })()`); await sleep(300); await read(` (${state})`); }
+      await win.evaluate((id) => window.guppy.tabs.close(id), (await active()).id);
+    };
+
+    push('window', await win.evaluate(collect));
+    await page('home (empty)', 'guppy://home');
+    await page('bookmarks (empty)', 'guppy://bookmarks');
+    await page('history (empty)', 'guppy://history');
+    await page('welcome', 'guppy://welcome');
+    for (const d of ['ERR_NAME_NOT_RESOLVED', 'ERR_INTERNET_DISCONNECTED', 'ERR_CONNECTION_REFUSED', 'ERR_CONNECTION_TIMED_OUT', 'ERR_CERT_AUTHORITY_INVALID', 'ERR_FAILED']) {
+      await page(`error ${d}`, `guppy://error?u=${encodeURIComponent(base + '/x')}&d=net::${d}`);
+    }
+    await page('settings', 'guppy://settings', [
+      ['saved', "document.getElementById('restore').click()"],
+      ['rejected', "const h = document.getElementById('homepage'); h.value = 'nope'; document.getElementById('home-form').requestSubmit()"],
+    ]);
+
+    // One visited, bookmarked page: the lists are no longer empty.
+    await win.evaluate(([id, u]) => window.guppy.tabs.navigate(id, u), [(await active()).id, base + '/page']);
+    await until(async () => { const t = await active(); return t.url === base + '/page' && t.title === 'Page' && !t.loading; }, 'visited page');
+    await win.evaluate(() => window.guppy.bookmarks.toggle());
+    await until(() => win.evaluate(() => window.guppy.bookmarks.list().then((l) => l.length === 1)), 'bookmark saved');
+    // Context menu of a web page (link, selection, navigation): emitted on the tab's own contents.
+    push('page context menu', await g.app.evaluate(({ webContents }, u) => {
+      const wc = webContents.getAllWebContents().find((w) => w.getURL() === u);
+      wc.emit('context-menu', {}, { isEditable: false, selectionText: 'x', linkURL: 'http://a.test/' });
+      const walk = (items) => items.flatMap((i) => [i.label, ...(i.submenu ? walk(i.submenu.items) : [])]).filter(Boolean);
+      return walk(globalThis.__popups.pop().items);
+    }, base + '/page'));
+    push('window (bookmarked page)', await win.evaluate(collect));
+    await page('home', 'guppy://home');
+    await page('bookmarks', 'guppy://bookmarks');
+    await page('history', 'guppy://history', [
+      ['no result', "const f = document.getElementById('filter'); f.value = 'zzzz-none'; f.dispatchEvent(new Event('input'))"],
+      ['clear', "const f = document.getElementById('filter'); f.value = ''; f.dispatchEvent(new Event('input')); document.getElementById('clear').click()"],
+    ]);
+    // The language changes while a page is open: the page and the window follow.
+    const other = lang === 'fr' ? 'en' : 'fr';
+    await win.evaluate((u) => window.guppy.tabs.create(u), 'guppy://settings');
+    await until(async () => (await active())?.url === 'guppy://settings', 'settings tab');
+    await until(() => inTab('guppy://settings', "window.i18nReady.then(() => !document.documentElement.classList.contains('i18n-pending'))"), 'settings translated');
+    await win.evaluate((l) => window.guppy.settings.set({ language: l }), other);
+    await until(async () => (await win.evaluate(() => window.guppy.i18n.get())).lang === other, 'language switched');
+    await sleep(500);
+    const switched = [...await inTab('guppy://settings', `(${collect})()`), ...await win.evaluate(collect)].map((text) => ({ where: 'after the live switch', text }));
+    return { texts, switched, other };
+  } finally {
+    await g.close();
+  }
+}
+
+test('I18n: the leak detector sees a leak and tolerates the whitelist', () => {
+  assert.strictEqual(leaks([{ where: 'x', text: 'Page: Retry' }], 'fr').length, 1);
+  assert.strictEqual(leaks([{ where: 'x', text: 'Tab 3' }], 'fr').length, 1); // parameterised message
+  assert.strictEqual(leaks([{ where: 'x', text: 'R\u00e9essayer' }], 'en').length, 1);
+  assert.deepStrictEqual(leaks([{ where: 'x', text: 'Guppy — Zoom' }, { where: 'x', text: 'Accueil' }], 'fr'), []);
+});
+
+test('I18n: no text of the other language leaks in the window, the menus and the 6 guppy:// pages', { timeout: 600000 }, async () => {
+  const srv = http.createServer((q, res) => { res.setHeader('content-type', 'text/html'); res.end('<title>Page</title>page'); });
+  await new Promise((r) => srv.listen(0, r));
+  const base = `http://localhost:${srv.address().port}`;
+  try {
+    for (const lang of ['fr', 'en']) {
+      const { texts, switched, other } = await visit(lang, base);
+      assert.deepStrictEqual(leaks(texts, lang), [], `${lang}: leaks`);
+      // Not a vacuous test: nearly every message of the language was really displayed somewhere.
+      const all = texts.map((t) => t.text);
+      const unseen = Object.keys(en).filter((k) => !UNSEEN_OK.includes(k) && !all.some((s) => pattern(DICT[lang][k]).test(s)));
+      assert.deepStrictEqual(unseen, [], `${lang}: messages never displayed: ${unseen.join(', ')}`);
+      // The page and the window opened before the switch show only the new language.
+      assert.deepStrictEqual(leaks(switched, other), [], `${lang} -> ${other}: leaks after the live switch`);
+    }
+  } finally {
+    srv.close();
+  }
+});
