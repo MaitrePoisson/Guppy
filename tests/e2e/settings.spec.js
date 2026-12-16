@@ -49,7 +49,10 @@ test('Settings: engine and home, immediate effect, persistence', { timeout: 1500
     await until(() => inTab('guppy://settings', 'document.querySelector("input[name=engine]:checked")?.value === "duckduckgo" && document.getElementById("homepage").value === "guppy://home"'), 'initial state');
     await inTab('guppy://settings', 'document.querySelector("input[name=engine][value=google]").click()');
     await until(() => inTab('guppy://settings', 'document.getElementById("status").textContent === "Saved."'), 'engine saved');
-    const b64 = await g.app.evaluate(async ({ webContents }) => (await webContents.getAllWebContents().find((w) => w.getURL().startsWith('guppy://settings')).capturePage()).toPNG().toString('base64'));
+    let b64;
+    await until(async () => { // capturePage can fail with UnknownVizError until the view has been composited
+      try { b64 = await g.app.evaluate(async ({ webContents }) => (await webContents.getAllWebContents().find((w) => w.getURL().startsWith('guppy://settings')).capturePage()).toPNG().toString('base64')); return true; } catch { return false; }
+    }, 'settings page capture');
     fs.mkdirSync(SHOTS_DIR, { recursive: true });
     fs.writeFileSync(path.join(SHOTS_DIR, 'm12-settings-page.png'), Buffer.from(b64, 'base64'));
 
