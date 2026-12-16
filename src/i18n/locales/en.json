@@ -3,6 +3,8 @@
   "tabs.close": "Close tab",
   "tabs.last": "Last tab",
   "tabs.n": "Tab {n}",
+  "tabs.moveToNewWindow": "Move to new window",
+  "tabs.moveToWindow": "Move to window",
   "toolbar.back": "Back",
   "toolbar.forward": "Forward",
   "toolbar.reload": "Reload",

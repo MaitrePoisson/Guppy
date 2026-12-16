@@ -188,3 +188,207 @@ test('app.quit with two windows keeps the session of the focused window', { time
     await g.close();
   }
 });
+
+// ---- moving a tab between windows (M64) ----
+const { startSlowServer } = require('../helpers/slow-server');
+const { startAuthServer } = require('../helpers/auth-server');
+
+// webContents of the tab showing `url`: its id, and a probe run inside the page (survives only if the page was not reloaded).
+const wcOf = (g, url) => g.app.evaluate(({ webContents }, u) => webContents.getAllWebContents().find((w) => !w.isDestroyed() && w.getURL() === u)?.id ?? null, url);
+const inWc = (g, id, code) => g.app.evaluate(({ webContents }, [i, c]) => webContents.fromId(i).executeJavaScript(c), [id, code]);
+const winId = async (T, page) => (await T.bw(page)).evaluate((w) => w.id);
+// Replaces the native menu builder to capture templates instead of popping a menu up.
+const spyMenu = (g) => g.app.evaluate(({ Menu }) => {
+  globalThis.__orig ??= Menu.buildFromTemplate;
+  Menu.buildFromTemplate = (tpl) => { globalThis.__tpl = tpl; return { popup() {} }; };
+});
+const lastMenu = (g) => g.app.evaluate(() => { const t = globalThis.__tpl; globalThis.__tpl = null; return t && t.map((i) => ({ label: i.label, sub: i.submenu?.map((s) => s.label) })); });
+const clickMenu = (g, path) => g.app.evaluate((_a, p) => { let items = globalThis.__tpl; let it; for (const l of p) { it = items.find((i) => i.label === l); items = it.submenu; } it.click(); }, path);
+
+test('A tab moves between windows without reloading: same webContents, listeners follow, closing is normal', { timeout: 240000 }, async () => {
+  const { base } = await server();
+  const g = await launchApp();
+  const T = tools(g);
+  try {
+    const a = await g.app.firstWindow();
+    await a.waitForLoadState('load');
+    await until(async () => (await T.act(a))?.title === 'Home', 'home A');
+    await T.go(a, `${base}/a`, 'Page a');
+    const X = (await T.act(a)).id;
+    const wcId = await wcOf(g, `${base}/a`);
+    assert.strictEqual(await inWc(g, wcId, 'window.__kept = 42'), 42);
+    await a.evaluate(() => window.guppy.tabs.create()); // A keeps a second tab
+    const b = await T.openSecond(a);
+    const aId = await winId(T, a);
+    const bChildren = await T.children(b);
+
+    await b.evaluate(([w, id]) => window.guppy.tabs.adopt(w, id), [aId, X]);
+    await until(async () => (await T.act(b))?.id === X, 'tab active in B');
+    assert.ok(!(await T.tabs(a)).some((t) => t.id === X), 'gone from A');
+    assert.strictEqual((await T.act(a)).url, 'guppy://home'); // A's remaining tab is active
+    assert.strictEqual(await T.children(b), bChildren, 'B shows the moved view instead of its home view'); // one tab view shown at a time
+    assert.strictEqual(await T.children(a), 1); // A: its remaining tab view only
+    assert.strictEqual(await wcOf(g, `${base}/a`), wcId, 'same webContents');
+    assert.strictEqual(await inWc(g, wcId, 'window.__kept'), 42, 'page not reloaded');
+
+    // Listeners report to B: title change and navigation.
+    await inWc(g, wcId, "document.title = 'Moved title'");
+    await until(async () => (await T.act(b)).title === 'Moved title', 'title in B');
+    await T.go(b, `${base}/b`, 'Page b');
+    assert.strictEqual((await T.tabs(a)).filter((t) => t.url === `${base}/b`).length, 0);
+    assert.strictEqual(await wcOf(g, `${base}/b`), wcId);
+
+    // Closing the moved tab is a normal close; no view leaks.
+    const before = await T.wcCount();
+    await b.evaluate((id) => window.guppy.tabs.close(id), X);
+    await until(async () => (await T.wcCount()) === before - 1, 'the closed tab view is destroyed');
+    await until(async () => (await T.tabs(b)).length === 1 && (await T.act(b)).url === 'guppy://home', 'B back to its home tab');
+    assert.strictEqual(await g.app.evaluate(({ webContents }, i) => webContents.fromId(i) == null || webContents.fromId(i).isDestroyed(), wcId), true);
+
+    // Validation: unknown ids and own window are refused.
+    await assert.rejects(b.evaluate(([w, id]) => window.guppy.tabs.adopt(w, id), [aId, 99999]), /unknown source tab/);
+    await assert.rejects(b.evaluate(([w, id]) => window.guppy.tabs.adopt(w, id), [aId + 100, 1]), /unknown source tab/);
+    await assert.rejects(b.evaluate(() => window.guppy.tabs.detach(99999, 10, 10)), /Unknown tab/);
+  } finally {
+    await g.close();
+  }
+});
+
+test('Detach opens a window at the pointer (clamped to the screen); moving the only tab closes its window', { timeout: 240000 }, async () => {
+  const { base } = await server();
+  const g = await launchApp();
+  const T = tools(g);
+  try {
+    const a = await g.app.firstWindow();
+    await a.waitForLoadState('load');
+    await until(async () => (await T.act(a))?.title === 'Home', 'home A');
+    await T.go(a, `${base}/a`, 'Page a');
+    const X = (await T.act(a)).id;
+    const wcId = await wcOf(g, `${base}/a`);
+    await inWc(g, wcId, 'window.__kept = 7');
+    await a.evaluate(() => window.guppy.tabs.create());
+    const work = await g.app.evaluate(({ screen }) => screen.getPrimaryDisplay().workArea);
+
+    await a.evaluate(([id, x, y]) => window.guppy.tabs.detach(id, x, y), [X, work.x + 120, work.y + 90]);
+    const c = await until(() => T.uiPages().find((p) => p !== a), 'new window');
+    await c.waitForLoadState('load');
+    await until(async () => (await T.act(c))?.id === X && (await T.act(c)).title === 'Page a', 'tab shown in the new window');
+    const cWin = await T.bw(c);
+    const bounds = await cWin.evaluate((w) => w.getBounds());
+    assert.deepStrictEqual([bounds.x, bounds.y], [work.x + 120, work.y + 90]);
+    assert.strictEqual(await T.windowCount(), 2);
+    assert.strictEqual((await T.tabs(c)).length, 1); // no extra home tab
+    assert.strictEqual(await inWc(g, wcId, 'window.__kept'), 7);
+    assert.ok(!(await T.tabs(a)).some((t) => t.id === X));
+
+    // Moving the only tab of C to a new window closes C; the pointer position far off screen is clamped inside the work area.
+    await c.evaluate(([id, x, y]) => window.guppy.tabs.detach(id, x, y), [X, work.x + work.width + 3000, work.y + work.height + 3000]).catch(() => {}); // C closes while answering
+    await until(async () => (await T.windowCount()) === 2 && T.uiPages().length === 2 && !T.uiPages().includes(c), 'C closed, D open');
+    const d = T.uiPages().find((p) => p !== a);
+    await until(async () => (await T.act(d))?.id === X, 'tab in D');
+    const db = await (await T.bw(d)).evaluate((w) => w.getBounds());
+    const slack = 2; // frame size rounding at fractional display scaling
+    assert.ok(db.x >= work.x && db.y >= work.y && db.x + db.width <= work.x + work.width + slack && db.y + db.height <= work.y + work.height + slack, JSON.stringify([db, work]));
+    assert.strictEqual(await inWc(g, wcId, 'window.__kept'), 7);
+    // Out-of-range pointer values are refused.
+    await assert.rejects(d.evaluate((id) => window.guppy.tabs.detach(id, 1e9, 0), X), /invalid/);
+    await assert.rejects(d.evaluate((id) => window.guppy.tabs.detach(id, 1.5, 0), X), /invalid/);
+  } finally {
+    await g.close();
+  }
+});
+
+test('Tab menu: Move to new window / Move to window, with keyboard equivalent and French labels', { timeout: 240000 }, async () => {
+  const { base } = await server();
+  const FR = require('../../src/i18n/locales/fr.json'); // labels read from the dictionary (the sources stay English-only)
+  const NEW = FR['tabs.moveToNewWindow'];
+  const TO = FR['tabs.moveToWindow'];
+  const g = await launchApp({ language: 'fr' });
+  const T = tools(g);
+  try {
+    const a = await g.app.firstWindow();
+    await a.waitForLoadState('load');
+    await until(async () => (await T.act(a))?.url === 'guppy://home', 'home A');
+    await T.go(a, `${base}/a`, 'Page a');
+    await a.evaluate(() => window.guppy.tabs.create()); // A keeps a tab when X leaves
+    await spyMenu(g);
+    const X = (await T.tabs(a)).find((t) => t.url === `${base}/a`).id;
+    // Only one window: just "new window" (translated).
+    await a.evaluate((id) => window.guppy.tabs.menu(id, 40, 20), X);
+    const solo = await until(() => lastMenu(g), 'menu');
+    assert.deepStrictEqual(solo, [{ label: NEW, sub: undefined }]);
+
+    const b = await T.openSecond(a);
+    await T.go(b, `${base}/b`, 'Page b');
+    // Keyboard equivalent: Shift+F10 on the focused close button of the tab opens the same menu.
+    await g.app.evaluate(() => { globalThis.__tpl = null; });
+    await a.evaluate((id) => window.guppy.tabs.activate(id), X); // the close button of an inactive tab is not focusable
+    await until(async () => (await T.act(a)).id === X, 'X active');
+    const aw = await T.bw(a);
+    await aw.evaluate((w) => { w.show(); w.focus(); w.webContents.focus(); }); // the interface view, not the page, receives the keys
+    await until(() => aw.evaluate((w) => w.isFocused() && w.webContents.isFocused()), 'interface view focused');
+    await a.evaluate((id) => document.querySelector(`.tab[data-id="${id}"] .close`).focus(), X);
+    await (await T.bw(a)).evaluate((w) => { w.webContents.focus(); for (const type of ['rawKeyDown', 'keyUp']) w.webContents.sendInputEvent({ type, keyCode: 'F10', modifiers: ['shift'] }); });
+    const kb = await until(() => lastMenu(g), 'keyboard menu');
+    assert.deepStrictEqual(kb.map((i) => i.label), [NEW, TO]);
+    assert.deepStrictEqual(kb[1].sub, ['Page b']); // named by the other window's active tab
+
+    // Move to window › Page b
+    await a.evaluate((id) => window.guppy.tabs.menu(id, 40, 20), X);
+    await until(() => g.app.evaluate(() => !!globalThis.__tpl), 'menu again');
+    await clickMenu(g, [TO, 'Page b']);
+    await until(async () => (await T.act(b))?.id === X, 'tab moved to B');
+    // Move to new window (from B, it has two tabs now).
+    await b.evaluate((id) => window.guppy.tabs.menu(id, 40, 20), X);
+    await until(() => g.app.evaluate(() => !!globalThis.__tpl), 'menu B');
+    await clickMenu(g, [NEW]);
+    await until(async () => T.uiPages().length === 3, 'third window');
+    const c = T.uiPages().find((p) => p !== a && p !== b);
+    await until(async () => (await T.act(c))?.id === X, 'tab in the new window');
+    assert.strictEqual((await T.tabs(b)).length, 1);
+  } finally {
+    await g.close();
+  }
+});
+
+test('A download in progress and an open login dialog do not stop a tab from moving', { timeout: 240000 }, async () => {
+  const srv = await startSlowServer();
+  const auth = await startAuthServer();
+  const dl = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'guppy-dl-'));
+  const g = await launchApp({ env: { GUPPY_DOWNLOADS_DIR: dl } });
+  const T = tools(g);
+  try {
+    const a = await g.app.firstWindow();
+    await a.waitForLoadState('load');
+    await until(async () => (await T.act(a))?.title === 'Home', 'home A');
+    const b = await T.openSecond(a);
+    const aId = await winId(T, a);
+    // A guppy:// page reads the downloads list (ids and counters only).
+    await a.evaluate(() => window.guppy.tabs.create('guppy://history'));
+    const list = () => g.app.evaluate(({ webContents }) => webContents.getAllWebContents().find((w) => !w.isDestroyed() && w.getURL().startsWith('guppy://history'))?.executeJavaScript('window.guppyInternal && window.guppyInternal.downloads.list()'));
+    await until(async () => Array.isArray(await list().catch(() => null)), 'internal page');
+
+    // Download started by a tab, then the tab moves while it is still receiving.
+    await a.evaluate((u) => window.guppy.tabs.create(u), srv.url + '/slow.bin');
+    const first = await until(async () => (await list()).find((e) => e.name === 'slow.bin' && e.receivedBytes > 0), 'download started');
+    const tabX = (await T.tabs(a)).find((t) => t.active).id;
+    await b.evaluate(([w, id]) => window.guppy.tabs.adopt(w, id), [aId, tabX]);
+    await until(async () => (await T.act(b))?.id === tabX, 'download tab moved');
+    const later = await until(async () => { const e = (await list()).find((x) => x.name === 'slow.bin'); return e.receivedBytes > first.receivedBytes && e; }, 'progress continues after the move');
+    assert.strictEqual(later.state, 'progressing');
+
+    // Login dialog open while the tab moves: closed (Cancel), the 401 page is shown, nothing throws.
+    await a.evaluate((u) => window.guppy.tabs.create(u), auth.url + '/');
+    const dialogs = () => g.app.evaluate(({ webContents }) => webContents.getAllWebContents().filter((w) => !w.isDestroyed() && w.getURL().endsWith('/auth/auth.html')).length);
+    await until(async () => (await dialogs()) === 1, 'login dialog');
+    const tabY = (await T.tabs(a)).find((t) => t.active).id;
+    await b.evaluate(([w, id]) => window.guppy.tabs.adopt(w, id), [aId, tabY]);
+    await until(async () => (await T.act(b))?.id === tabY, 'auth tab moved');
+    await until(async () => (await dialogs()) === 0, 'dialog closed');
+    await until(async () => { const t = await T.act(b); return t.id === tabY && !t.loading; }, 'tab settled after cancel');
+  } finally {
+    await g.close();
+    await srv.close?.();
+    await auth.close?.();
+  }
+});

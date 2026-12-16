@@ -163,6 +163,13 @@ async function visit(lang, base) {
     for (let i = 0; i < await folders.count(); i++) { await folders.nth(i).click(); push('bar folder menu', await popupLabels()); }
     await win.locator('#bm-items .bm:not([aria-haspopup])').first().click({ button: 'right' });
     push('bar item menu', await popupLabels());
+    // Tab menu: "Move to new window" and, with a second window open, "Move to window".
+    await g.app.evaluate(({ Menu }) => { const find = (items) => items.flatMap((i) => [i, ...(i.submenu ? find(i.submenu.items) : [])]); find(Menu.getApplicationMenu().items).find((i) => /^(New Window|Nouvelle fen)/.test(i.label)).click(); });
+    await until(() => g.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length === 2), 'second window');
+    await win.locator('.tab').first().click({ button: 'right' });
+    push('tab menu', await popupLabels());
+    await g.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().sort((a, b) => b.id - a.id)[0].close());
+    await until(() => g.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length === 1), 'second window closed');
     await win.evaluate(() => window.guppy.settings.set({ bookmarksBar: false }));
     await until(() => win.evaluate(() => document.getElementById('bookmarks-bar').hidden), 'bar hidden');
     // Import / export: native dialogs answered in turn (Chrome-style file, invalid file, export done, export impossible).

@@ -9,7 +9,7 @@ const UI_HEIGHT = 80; // tab bar 36 + navigation bar 44 (DESIGN.md Interface sec
 const BOOKMARKS_BAR_HEIGHT = 32; // added under the navigation bar when the bookmarks bar is shown
 
 function createTabManager(win, { settings, bookmarks, history, session, onUpdate, t: tr, newId, onActivate, auth }) {
-  const tabs = new Map(); // id → { id, view, favicon }
+  const tabs = new Map(); // id → { id, view, favicon, owner }
   let localId = 1;
   const nextId = newId ?? (() => localId++); // shared counter between windows (ids stay unique)
   let activeId = null;
@@ -71,10 +71,10 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
 
   function create(input) {
     const view = new WebContentsView({ webPreferences: { session, contextIsolation: true, nodeIntegration: false, sandbox: true } });
-    const t = { id: nextId(), view, favicon: null };
+    const t = { id: nextId(), view, favicon: null, owner: self }; // owner: manager of the window that shows the tab (changes on detach/adopt)
     tabs.set(t.id, t);
     const wc = view.webContents;
-    wc.on('page-title-updated', (_e, title) => { history.setTitle(wc.getURL(), title); emit(); });
+    wc.on('page-title-updated', (_e, title) => { history.setTitle(wc.getURL(), title); t.owner.emit(); });
     wc.on('did-finish-load', () => {
       if (wc.getURL().startsWith('guppy://error')) {
         // Entries of the failed address (and of a previous error for it) precede this one: remove them so "back" returns to the earlier page.
@@ -94,14 +94,14 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
       t.failed = true;
       wc.loadURL('guppy://error?' + new URLSearchParams({ u: url, d: desc })).catch(() => {});
     });
-    wc.on('page-favicon-updated', (_e, favicons) => { t.favicon = favicons[0] || null; emit(); });
+    wc.on('page-favicon-updated', (_e, favicons) => { t.favicon = favicons[0] || null; t.owner.emit(); });
     wc.on('did-redirect-navigation', (_e, redirected, _inPlace, isMain) => { if (isMain) t.navUrl = redirected; }); // the failure may concern a redirect target
-    wc.on('did-start-navigation', (_e, navUrl, inPlace, isMain) => { if (isMain && !inPlace) { t.favicon = null; t.navUrl = navUrl; if (!navUrl.startsWith('guppy://error')) t.failed = false; emit(); } });
-    for (const ev of ['did-start-loading', 'did-stop-loading', 'did-navigate', 'did-navigate-in-page']) wc.on(ev, emit);
+    wc.on('did-start-navigation', (_e, navUrl, inPlace, isMain) => { if (isMain && !inPlace) { t.favicon = null; t.navUrl = navUrl; if (!navUrl.startsWith('guppy://error')) t.failed = false; t.owner.emit(); } });
+    for (const ev of ['did-start-loading', 'did-stop-loading', 'did-navigate', 'did-navigate-in-page']) wc.on(ev, () => t.owner.emit());
     // 401/407 with a challenge: the modal dialog answers; without `auth` Chromium's default (cancel) applies.
-    if (auth) wc.on('login', (e, details, authInfo, callback) => { e.preventDefault(); auth.request(win, wc, details, authInfo, callback); });
-    guardTab(wc, { openTab: create });
-    attachContextMenu(wc, win, { openTab: create, reload: () => ACTIONS.reload(wc), t: tr });
+    if (auth) wc.on('login', (e, details, authInfo, callback) => { e.preventDefault(); auth.request(t.owner.win, wc, details, authInfo, callback); });
+    guardTab(wc, { openTab: (url) => t.owner.create(url) });
+    attachContextMenu(wc, () => t.owner.win, { openTab: (url) => t.owner.create(url), reload: () => ACTIONS.reload(wc), t: tr });
     load(t, input || settings.get().homepage);
     activate(t.id);
     return t.id;
@@ -133,6 +133,32 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
     tabs.clear();
     for (const [k, v] of entries) tabs.set(k, v);
     emit();
+  }
+
+  // Takes a tab out of this window without touching its page: same webContents, view removed from the window, next tab active.
+  // Leaves the manager empty when it was the last one (the caller closes the window). Returns the tab record for `adopt`.
+  function detach(id) {
+    const t = tabs.get(id);
+    if (!t) throw new Error(`Unknown tab: ${id}`);
+    const ids = [...tabs.keys()];
+    const neighbour = ids[ids.indexOf(id) + 1] ?? ids[ids.indexOf(id) - 1];
+    auth?.closeFor(t.view.webContents); // a login dialog is parented to this window: it is cancelled, the page shows its 401
+    tabs.delete(id);
+    if (!win.isDestroyed()) win.contentView.removeChildView(t.view);
+    if (id === activeId) {
+      activeId = null;
+      if (neighbour !== undefined) activate(neighbour); else { onActivate?.(); emit(); }
+    } else emit();
+    return t;
+  }
+
+  // Attaches a detached tab as the active one; its listeners now report to this manager.
+  function adopt(t) {
+    if (tabs.has(t.id)) throw new Error(`Tab already here: ${t.id}`);
+    tabs.set(t.id, t);
+    t.owner = self;
+    activate(t.id);
+    return t.id;
   }
 
   function navigate(id, input) {
@@ -216,9 +242,10 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
 
   for (const ev of ['resize', 'maximize', 'unmaximize', 'restore', 'enter-full-screen', 'leave-full-screen']) win.on(ev, layout);
 
+  const self = { win, emit, create }; // what a tab's listeners reach through `t.owner`
   const idOf = (wc) => [...tabs.values()].find((t) => t.view.webContents === wc)?.id;
 
-  return { create, close, activate, move, navigate, action, list, idOf, activeWebContents: () => tabs.get(activeId)?.view.webContents, refresh: emit, setChromeHeight, openInternal, cycle, reopen, nth, zoom, toggleBookmark, snapshot, restore, dispose };
+  return { create, close, activate, move, detach, adopt, has: (id) => tabs.has(id), navigate, action, list, idOf, activeWebContents: () => tabs.get(activeId)?.view.webContents, refresh: emit, setChromeHeight, openInternal, cycle, reopen, nth, zoom, toggleBookmark, snapshot, restore, dispose };
 }
 
 module.exports = { createTabManager, UI_HEIGHT, BOOKMARKS_BAR_HEIGHT };

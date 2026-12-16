@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, session, shell, webContents } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, screen, session, shell, webContents } = require('electron');
 const path = require('path');
 const { JsonStore } = require('./src/main/store');
 const { createSettings } = require('./src/main/settings');
@@ -6,7 +6,7 @@ const { createBookmarks } = require('./src/main/bookmarks');
 const { createHistory } = require('./src/main/history');
 const { createDownloads, resolveDir } = require('./src/main/downloads');
 const { createShortcuts } = require('./src/main/shortcuts');
-const { createWindows } = require('./src/main/windows');
+const { createWindows, placeWindow } = require('./src/main/windows');
 const { createI18n } = require('./src/main/i18n');
 const { registerIpc } = require('./src/main/ipc');
 const { createTabManager, UI_HEIGHT, BOOKMARKS_BAR_HEIGHT } = require('./src/main/tabs');
@@ -20,10 +20,11 @@ const { attachContextMenu } = require('./src/main/context-menu');
 
 registerSchemes(); // before app.ready
 
-function createWindow(t) {
+function createWindow(t, bounds = {}) {
   const win = new BrowserWindow({
     width: 1100,
     height: 720,
+    ...bounds,
     minWidth: 600,
     minHeight: 400,
     backgroundColor: '#14161a',
@@ -81,7 +82,7 @@ app.whenReady().then(() => {
       return next;
     },
   };
-  const shortcuts = createShortcuts({ windows, t: i18n.t, settings, newWindow: () => createWindowContext() });
+  const shortcuts = createShortcuts({ windows, t: i18n.t, settings, newWindow: () => createWindowContext(), moveTab: (...a) => moveTab(...a) });
   const bookmarksMenu = createBookmarksMenu({ bookmarks, t: i18n.t, refreshAll: () => windows.all().forEach((c) => c.tabs.refresh()) });
   const bookmarksFile = createBookmarksFile({ bookmarks, dialog, t: i18n.t });
   const tabSession = createTabSession();
@@ -105,20 +106,23 @@ app.whenReady().then(() => {
   });
   denyPermissions(tabSession);
   denyPermissions(session.defaultSession);
-  registerIpc(ipcMain, { settings, windows, auth, bookmarks, bookmarksMenu, bookmarksFile, history, downloads, shortcuts, i18n });
+  registerIpc(ipcMain, { settings, windows, auth, bookmarks, bookmarksMenu, bookmarksFile, history, downloads, shortcuts, i18n, moveTab: (...a) => moveTab(...a) });
 
   // One window = one context { win, tabs }; menu, IPC and broadcasts find it through the `windows` registry.
   let firstWindow = true; // session restore and the welcome screen concern the first window only
-  function createWindowContext() {
+  // `tab` (a detached tab record) and `bounds`: a window born from a moved tab shows it instead of a new home tab.
+  function createWindowContext({ tab, bounds } = {}) {
     const isFirst = firstWindow;
     firstWindow = false;
-    const win = createWindow(i18n.t);
+    const win = createWindow(i18n.t, bounds);
     const find = createFind(win, { t: i18n.t, top: UI_HEIGHT });
     const tabs = createTabManager(win, { onActivate: find.close, settings, bookmarks, history, session: tabSession, t: i18n.t, newId: windows.newTabId, auth, onUpdate: (list) => win.webContents.send('tabs:update', list) });
     const ctx = windows.add({ win, tabs, find });
     applyBar(ctx);
+    if (tab) tabs.adopt(tab);
     // First tab once the renderer has loaded (so it receives the state event).
     win.webContents.once('did-finish-load', () => {
+      if (tab) return tabs.refresh(); // the renderer was not loaded yet when the tab was adopted
       const restored = isFirst && settings.get().restoreTabs && tabs.restore(sessionStore.read());
       // No language chosen yet (first launch): the welcome screen replaces the home page, or comes on top of the restored tabs.
       if (isFirst && settings.get().language === null) tabs.create('guppy://welcome');
@@ -130,6 +134,23 @@ app.whenReady().then(() => {
     win.on('closed', () => { windows.remove(ctx); find.close(); tabs.dispose(); });
     return ctx;
   }
+  // Moves a tab (same webContents, page not reloaded) from `src` to the window `dest`, or to a new window when dest is null or a screen point {x, y}.
+  // The source window closes once it has no tab left.
+  function moveTab(src, id, dest) {
+    const tab = src.tabs.detach(id);
+    let target = dest;
+    if (dest?.tabs) dest.tabs.adopt(tab);
+    else {
+      const pt = dest ?? screen.getCursorScreenPoint();
+      const work = screen.getDisplayNearestPoint(pt).workArea;
+      target = createWindowContext({ tab, bounds: placeWindow(pt, work) });
+      target.win.setBounds(placeWindow(pt, work, target.win.getBounds())); // the real frame size is only known once the window exists
+    }
+    if (src.tabs.list().length === 0) src.win.close();
+    target.win.show();
+    target.win.focus();
+  }
+
   createWindowContext();
 });
 

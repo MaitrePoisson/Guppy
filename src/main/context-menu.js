@@ -1,6 +1,7 @@
 // Context menu (right click): links, editing, navigation. Without `openTab` (UI window): editing only. Labels are read at each click (`t`).
 const { Menu, clipboard } = require('electron');
 
+// `win` may be a function: a tab can change window (detach/adopt).
 function attachContextMenu(wc, win, { openTab, reload, t }) {
   wc.on('context-menu', (_e, p) => {
     const link = openTab && /^https?:\/\//i.test(p.linkURL);
@@ -21,7 +22,7 @@ function attachContextMenu(wc, win, { openTab, reload, t }) {
     ].filter((g) => g.length);
     if (!groups.length) return;
     const items = groups.flatMap((g, i) => (i ? [{ type: 'separator' }, ...g] : g));
-    Menu.buildFromTemplate(items).popup({ window: win });
+    Menu.buildFromTemplate(items).popup({ window: typeof win === 'function' ? win() : win });
   });
 }
 

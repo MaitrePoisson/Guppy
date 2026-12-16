@@ -37,6 +37,9 @@ contextBridge.exposeInMainWorld('guppy', {
     close: (id) => ipcRenderer.invoke('tabs:close', id),
     activate: (id) => ipcRenderer.invoke('tabs:activate', id),
     move: (id, index) => ipcRenderer.invoke('tabs:move', id, index), // new position (0 = first)
+    detach: (id, x, y) => ipcRenderer.invoke('tabs:detach', id, x, y), // new window at screen point (x, y)
+    adopt: (sourceWindowId, id) => ipcRenderer.invoke('tabs:adopt', sourceWindowId, id), // tab of another window joins this one
+    menu: (id, x, y) => ipcRenderer.invoke('tabs:menu', id, x, y), // native tab menu (move to a window)
     navigate: (id, input) => ipcRenderer.invoke('tabs:navigate', id, input),
     action: (id, name) => ipcRenderer.invoke('tabs:action', id, name), // back | forward | reload | stop | home
     // Receives the full list of tab states on every change; returns an unsubscribe function.

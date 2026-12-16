@@ -14,4 +14,11 @@ function createWindows() {
   };
 }
 
-module.exports = { createWindows };
+// Position of a window dropped at screen point (x, y): its top-left corner under the pointer, kept inside the work area of the screen.
+function placeWindow({ x, y }, work, size = { width: 1100, height: 720 }) {
+  const width = Math.min(size.width, work.width);
+  const height = Math.min(size.height, work.height);
+  return { x: Math.max(work.x, Math.min(x, work.x + work.width - width)), y: Math.max(work.y, Math.min(y, work.y + work.height - height)), width, height };
+}
+
+module.exports = { createWindows, placeWindow };

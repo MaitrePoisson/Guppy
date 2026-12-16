@@ -2,7 +2,7 @@
 const { Menu, BrowserWindow } = require('electron');
 
 // One menu for every window: each action runs on the window that has the focus.
-function createShortcuts({ windows, t, settings, newWindow }) {
+function createShortcuts({ windows, t, settings, newWindow, moveTab }) {
   const ctx = () => windows.focused(BrowserWindow.getFocusedWindow());
   const activeId = () => ctx().tabs.list().find((t) => t.active)?.id;
   const onActive = (name) => () => ctx().tabs.action(activeId(), name);
@@ -73,9 +73,19 @@ function createShortcuts({ windows, t, settings, newWindow }) {
     ]);
   }
 
+  // Tab context menu: move to a new window, or to another open window (named by its active tab's title).
+  const tabLabel = (s) => (s.length > 60 ? s.slice(0, 59) + '…' : s).replace(/&/g, '&&');
+  function tabMenu(c, id) {
+    const others = windows.all().filter((o) => o !== c && !o.win.isDestroyed());
+    return [
+      { label: t('tabs.moveToNewWindow'), click: () => moveTab(c, id, null) },
+      ...(others.length ? [{ label: t('tabs.moveToWindow'), submenu: others.map((o) => ({ label: tabLabel(o.tabs.list().find((x) => x.active)?.title || o.win.getTitle()), click: () => moveTab(c, id, o) })) }] : []),
+    ];
+  }
+
   const rebuild = () => Menu.setApplicationMenu(applicationMenu());
   rebuild();
-  return { moreMenu, rebuild, popup: (c, x, y) => moreMenu().popup({ window: c.win, x, y }) };
+  return { moreMenu, rebuild, tabMenu, popupTab: (c, id, x, y) => Menu.buildFromTemplate(tabMenu(c, id)).popup({ window: c.win, x, y }), popup: (c, x, y) => moreMenu().popup({ window: c.win, x, y }) };
 }
 
 module.exports = { createShortcuts };

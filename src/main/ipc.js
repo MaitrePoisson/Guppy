@@ -5,7 +5,7 @@ const { isInternalSender } = require('./protocol');
 const isId = (v) => Number.isInteger(v);
 const isOptString = (v) => v === undefined || v === null || typeof v === 'string';
 
-function registerIpc(ipcMain, { settings, windows, auth, bookmarks, bookmarksMenu, bookmarksFile, history, downloads, shortcuts, i18n }) {
+function registerIpc(ipcMain, { settings, windows, auth, bookmarks, bookmarksMenu, bookmarksFile, history, downloads, shortcuts, i18n, moveTab }) {
   // The window context ({win, tabs}) of the sender: the UI view or one of its tab views.
   const ctxOf = (e) => {
     const ctx = windows.contextFor(e.sender);
@@ -134,6 +134,27 @@ function registerIpc(ipcMain, { settings, windows, auth, bookmarks, bookmarksMen
   ipcMain.handle('tabs:move', (e, id, index) => {
     if (!isId(id) || !Number.isInteger(index)) throw new Error('invalid arguments');
     ctxOf(e).tabs.move(id, index);
+  });
+  const isScreenCoord = (v) => Number.isInteger(v) && v > -20000 && v < 20000; // multi-monitor: negative coordinates exist
+  // Detach: the tab becomes the only tab of a new window at the pointer. Adopt: the tab of another window joins the sender's window.
+  ipcMain.handle('tabs:detach', (e, id, x, y) => {
+    if (!isId(id) || !isScreenCoord(x) || !isScreenCoord(y)) throw new Error('invalid arguments');
+    const ctx = ctxOf(e);
+    if (!ctx.tabs.has(id)) throw new Error(`Unknown tab: ${id}`);
+    moveTab(ctx, id, { x, y });
+  });
+  ipcMain.handle('tabs:adopt', (e, sourceWindowId, id) => {
+    if (!isId(sourceWindowId) || !isId(id)) throw new Error('invalid arguments');
+    const dest = ctxOf(e);
+    const src = windows.all().find((c) => c.win.id === sourceWindowId);
+    if (!src || src === dest || !src.tabs.has(id)) throw new Error('unknown source tab');
+    moveTab(src, id, dest);
+  });
+  ipcMain.handle('tabs:menu', (e, id, x, y) => {
+    if (!isId(id) || !isCoord(x) || !isCoord(y)) throw new Error('invalid arguments');
+    const ctx = ctxOf(e);
+    if (!ctx.tabs.has(id)) throw new Error(`Unknown tab: ${id}`);
+    shortcuts.popupTab(ctx, id, x, y);
   });
   ipcMain.handle('tabs:navigate', (e, id, input) => {
     if (!isId(id) || typeof input !== 'string') throw new Error('invalid arguments');

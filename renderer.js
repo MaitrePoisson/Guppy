@@ -30,6 +30,13 @@ function makeTab(id) {
     setTimeout(() => drag?.id === id && el.classList.add('dragging'), 0); // after the browser took the drag image
   });
   el.addEventListener('dragend', endDrag);
+  el.addEventListener('contextmenu', (e) => { e.preventDefault(); window.guppy.tabs.menu(id, Math.round(e.clientX), Math.round(e.clientY)); });
+  el.addEventListener('keydown', (e) => { // keyboard equivalent (the focused element is the tab's close button): Menu key or Shift+F10
+    if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return;
+    e.preventDefault();
+    const r = el.getBoundingClientRect();
+    window.guppy.tabs.menu(id, Math.round(r.left), Math.round(r.bottom));
+  });
   el.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); }); // no autoscroll
   el.addEventListener('auxclick', (e) => { if (e.button === 1) window.guppy.tabs.close(id); });
   el.querySelector('.close').addEventListener('click', (e) => { e.stopPropagation(); window.guppy.tabs.close(id); });

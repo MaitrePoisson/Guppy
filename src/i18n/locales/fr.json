@@ -2,6 +2,8 @@
   "tabs.new": "Nouvel onglet",
   "tabs.close": "Fermer l'onglet",
   "tabs.last": "Dernier onglet",
+  "tabs.moveToNewWindow": "Déplacer vers une nouvelle fenêtre",
+  "tabs.moveToWindow": "Déplacer vers la fenêtre",
   "tabs.n": "Onglet {n}",
   "toolbar.back": "Précédent",
   "toolbar.forward": "Suivant",
