@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, session, webContents } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, session, webContents } = require('electron');
 const path = require('path');
 const { JsonStore } = require('./src/main/store');
 const { createSettings } = require('./src/main/settings');
@@ -10,6 +10,7 @@ const { createI18n } = require('./src/main/i18n');
 const { registerIpc } = require('./src/main/ipc');
 const { createTabManager, UI_HEIGHT, BOOKMARKS_BAR_HEIGHT } = require('./src/main/tabs');
 const { createBookmarksMenu } = require('./src/main/bookmarks-menu');
+const { createBookmarksFile } = require('./src/main/bookmarks-file');
 const { createFind } = require('./src/main/find');
 const { registerSchemes, createTabSession } = require('./src/main/protocol');
 const { lockUi, denyPermissions } = require('./src/main/security');
@@ -80,10 +81,11 @@ app.whenReady().then(() => {
   };
   const shortcuts = createShortcuts({ windows, t: i18n.t, settings });
   const bookmarksMenu = createBookmarksMenu({ bookmarks, t: i18n.t, refreshAll: () => windows.all().forEach((c) => c.tabs.refresh()) });
+  const bookmarksFile = createBookmarksFile({ bookmarks, dialog, t: i18n.t });
   const tabSession = createTabSession();
   denyPermissions(tabSession);
   denyPermissions(session.defaultSession);
-  registerIpc(ipcMain, { settings, windows, bookmarks, bookmarksMenu, history, shortcuts, i18n });
+  registerIpc(ipcMain, { settings, windows, bookmarks, bookmarksMenu, bookmarksFile, history, shortcuts, i18n });
 
   // One window = one context { win, tabs }; menu, IPC and broadcasts find it through the `windows` registry.
   function createWindowContext() {

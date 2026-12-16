@@ -49,6 +49,7 @@ select { height: 38px; padding: 0 14px; border-radius: 19px; border: 1px solid #
 select:focus-visible { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: 2px; }
 .status { min-height: 20px; font-size: 13px; }
 .status.bad { color: #f87171; }
+.status.ok { color: #86efac; }
 
 * { scrollbar-width: thin; scrollbar-color: #3a3f49 transparent; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }

@@ -5,7 +5,7 @@ const { isInternalSender } = require('./protocol');
 const isId = (v) => Number.isInteger(v);
 const isOptString = (v) => v === undefined || v === null || typeof v === 'string';
 
-function registerIpc(ipcMain, { settings, windows, bookmarks, bookmarksMenu, history, shortcuts, i18n }) {
+function registerIpc(ipcMain, { settings, windows, bookmarks, bookmarksMenu, bookmarksFile, history, shortcuts, i18n }) {
   // The window context ({win, tabs}) of the sender: the UI view or one of its tab views.
   const ctxOf = (e) => {
     const ctx = windows.contextFor(e.sender);
@@ -48,6 +48,9 @@ function registerIpc(ipcMain, { settings, windows, bookmarks, bookmarksMenu, his
     refreshAll(); // the active tab's star follows
     return done;
   }));
+  // Dialogs and files stay on the main side: no argument, so the page can never name a path.
+  ipcMain.handle('internal:bookmarks:import', internal((e) => bookmarksFile.import(ctxOf(e).win).then((r) => { if (r.status === 'ok') refreshAll(); return r; })));
+  ipcMain.handle('internal:bookmarks:export', internal((e) => bookmarksFile.export(ctxOf(e).win)));
   ipcMain.handle('internal:history:list', internal((_e, q) => history.list(q)));
   ipcMain.handle('internal:history:remove', internal((_e, id) => {
     if (typeof id !== 'string') throw new Error('invalid id');

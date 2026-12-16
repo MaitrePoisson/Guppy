@@ -1,7 +1,10 @@
 const test = require('node:test');
 const http = require('http');
 const assert = require('node:assert');
-const { launchApp } = require('../helpers/launch');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { launchApp, ROOT } = require('../helpers/launch');
 const en = require('../../src/i18n/locales/en.json');
 const fr = require('../../src/i18n/locales/fr.json');
 
@@ -10,7 +13,7 @@ const DICT = { en, fr };
 const WHITELIST = ['Guppy', 'Zoom', 'Menu', 'DuckDuckGo', 'Google', 'English', 'Fran\u00e7ais'];
 
 // Messages this test cannot display (a page being loaded, a history from yesterday): covered by the other i18n tests.
-const UNSEEN_OK = ['toolbar.stop', 'history.yesterday', 'bookmarks.error'];
+const UNSEEN_OK = ['toolbar.stop', 'history.yesterday', 'bookmarks.error', 'bookmarks.fileFilter'];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fn, label, ms = 10000) {
@@ -158,6 +161,22 @@ async function visit(lang, base) {
     push('bar item menu', await popupLabels());
     await win.evaluate(() => window.guppy.settings.set({ bookmarksBar: false }));
     await until(() => win.evaluate(() => document.getElementById('bookmarks-bar').hidden), 'bar hidden');
+    // Import / export: native dialogs answered in turn (Chrome-style file, invalid file, export done, export impossible).
+    // Neutral titles: the user's own text must not look like an interface text of the other language.
+    const leakFile = path.join(os.tmpdir(), `guppy-leaks-in-${Date.now()}.html`);
+    fs.writeFileSync(leakFile, '<!DOCTYPE NETSCAPE-Bookmark-file-1><DL><p><DT><H3>Zork</H3><DL><p><DT><A HREF="https://zork.test/">Zork one</A></DL><p></DL><p>');
+    await g.app.evaluate(({ dialog }, [ok, bad, out, nope]) => {
+      const answers = [{ open: ok }, { open: bad }, { save: out }, { save: nope }];
+      const next = () => answers.shift();
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [next().open] });
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath: next().save });
+    }, [leakFile, path.join(ROOT, 'tests', 'fixtures', 'bookmarks-invalid.html'), path.join(os.tmpdir(), `guppy-leaks-${Date.now()}.html`), path.join(os.tmpdir(), 'guppy-no-such-dir', 'x.html')]);
+    await page('bookmarks (import/export)', 'guppy://bookmarks', [
+      ['imported', "document.getElementById('import').click()"],
+      ['invalid file', "document.getElementById('import').click()"],
+      ['exported', "document.getElementById('export').click()"],
+      ['export failed', "document.getElementById('export').click()"],
+    ]);
     await page('history', 'guppy://history', [
       ['no result', "const f = document.getElementById('filter'); f.value = 'zzzz-none'; f.dispatchEvent(new Event('input'))"],
       ['clear', "const f = document.getElementById('filter'); f.value = ''; f.dispatchEvent(new Event('input')); document.getElementById('clear').click()"],

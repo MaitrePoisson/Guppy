@@ -22,6 +22,8 @@ if (location.protocol === 'guppy:') {
       rename: (id, title) => ipcRenderer.invoke('internal:bookmarks:rename', id, title),
       move: (id, parentId, index) => ipcRenderer.invoke('internal:bookmarks:move', id, parentId ?? null, index),
       remove: (id) => ipcRenderer.invoke('internal:bookmarks:remove', id),
+      import: () => ipcRenderer.invoke('internal:bookmarks:import'),
+      export: () => ipcRenderer.invoke('internal:bookmarks:export'),
       onChange: (cb) => { ipcRenderer.on('bookmarks:changed', () => cb()); },
     },
     history: {

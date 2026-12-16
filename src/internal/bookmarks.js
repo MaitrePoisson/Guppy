@@ -2,6 +2,7 @@ const list = document.getElementById('list');
 const empty = document.getElementById('empty');
 const filter = document.getElementById('filter');
 const errorBox = document.getElementById('error');
+const resultBox = document.getElementById('result');
 const api = window.guppyInternal.bookmarks;
 
 let roots = []; // the tree as last loaded
@@ -234,6 +235,17 @@ document.getElementById('new-folder').addEventListener('click', async () => {
     render();
   } catch { fail(); }
 });
+// Import / export: the dialogs and the file stay on the main side; a cancelled dialog says nothing.
+async function transfer(call, done) {
+  errorBox.textContent = resultBox.textContent = '';
+  let r;
+  try { r = await call(); } catch { r = { status: 'error' }; }
+  if (r.status === 'ok') resultBox.textContent = done(r);
+  else if (r.status !== 'canceled') errorBox.textContent = t(r.status === 'invalid' ? 'bookmarks.importInvalid' : 'bookmarks.exportFailed');
+  await load();
+}
+document.getElementById('import').addEventListener('click', () => transfer(api.import, (r) => t('bookmarks.importResult', r)));
+document.getElementById('export').addEventListener('click', () => transfer(api.export, () => t('bookmarks.exportDone')));
 filter.addEventListener('input', render);
 api.onChange(() => { if (!edit && !drag) load(); }); // a star click elsewhere; waits while a row is edited or dragged
 window.i18nReady.then(load);

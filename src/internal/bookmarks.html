@@ -12,7 +12,10 @@
     <div class="hist-bar">
       <input id="filter" type="search" data-i18n-placeholder="bookmarks.filterPlaceholder" data-i18n-aria-label="bookmarks.filterLabel" placeholder="Filter by title or address" aria-label="Filter bookmarks" autocomplete="off">
       <button id="new-folder" type="button" data-i18n="bookmarks.newFolder">New folder</button>
+      <button id="import" type="button" data-i18n="bookmarks.import">Import bookmarks…</button>
+      <button id="export" type="button" data-i18n="bookmarks.export">Export bookmarks…</button>
     </div>
+    <p class="status ok" id="result" role="status"></p>
     <p class="status bad" id="error" role="alert"></p>
     <ul class="bm-list tree" id="list" role="tree" data-i18n-aria-label="page.bookmarks.title" aria-label="Bookmarks"></ul>
     <p class="empty muted" id="empty" data-i18n="bookmarks.empty" hidden>No bookmarks yet. Click the star in the address bar to add one.</p>
