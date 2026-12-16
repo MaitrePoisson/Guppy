@@ -17,6 +17,7 @@ Paste these on the GitHub repository page (About → description and topics).
 - **Bookmarks** — star a page or press `Ctrl+D`; browse them on `guppy://bookmarks` and on the home page.
 - **History** — pages grouped by day, with a filter, per-entry deletion and "clear all".
 - **Settings** — language, search engine, home page and tab restoration (`guppy://settings`).
+- **Find in page** — `Ctrl+F` opens a floating bar: every match is highlighted, `n of N` counter, `Enter` / `Shift+Enter` for next / previous, `Esc` to close.
 - **Languages** — English and French, chosen at first launch and changeable at any time (see [Language](#language)).
 - **Zoom** — in, out and reset, per tab.
 - **Session restore** — open tabs come back at the next launch (can be turned off).
@@ -59,6 +60,7 @@ Guppy speaks English and French. Every text of the interface (window, menus, con
 | Zoom in / out / actual size | `Ctrl+=` or `Ctrl++` / `Ctrl+-` / `Ctrl+0` |
 | Add or remove a bookmark | `Ctrl+D` |
 | History / bookmarks | `Ctrl+H` / `Ctrl+Shift+O` |
+| Find in page | `Ctrl+F` (`Enter` / `Shift+Enter` next / previous, `Esc` closes) |
 | Developer tools | `F12` or `Ctrl+Shift+I` |
 
 Internal pages: `guppy://home`, `guppy://bookmarks`, `guppy://history`, `guppy://settings` and `guppy://welcome` (language choice).
@@ -111,8 +113,9 @@ Troubleshooting:
 ```
 main.js  preload.js  index.html  renderer.js  styles.css    # window and interface (tab bar, toolbar)
 src/main/      tabs.js (tabs) · ipc.js (validated IPC) · url.js (omnibox) · store.js (atomic JSON)
-               bookmarks.js · history.js · settings.js · protocol.js (guppy://) · security.js · shortcuts.js (menus)
+               find.js (find bar) · windows.js (window registry) · bookmarks.js · history.js · settings.js · protocol.js (guppy://) · security.js · shortcuts.js (menus)
 src/internal/  guppy:// pages (home, bookmarks, history, settings, error, welcome)
+src/find/      find bar overlay (page, preload)
 src/i18n/      i18n.js (languages, translator) · locales/en.json, fr.json (all texts)
 tools/         make-icons.js (icons), make-deliverable.js (Windows zip), check-commits.js (commit convention)
 tests/         unit/ · e2e/ · fixtures/

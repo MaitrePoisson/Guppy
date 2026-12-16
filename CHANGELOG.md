@@ -5,6 +5,7 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 ## [Unreleased]
 
 ### Added
+- Find in page (`Ctrl+F`, Edit menu): a floating bar with highlighted matches, an `n of N` counter, `Enter` / `Shift+Enter` and `Esc`.
 - Language selection at first launch (`guppy://welcome`, preselected from the system language) and in Settings, applied at once to the window, the menus and every internal page; stored in `settings.json`.
 - Centralised translations: every interface text lives in `src/i18n/locales/*.json`, with unit tests for key parity and key usage and an end-to-end test that detects text of the wrong language.
 - English and French.

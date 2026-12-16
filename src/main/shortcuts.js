@@ -32,12 +32,13 @@ function createShortcuts({ windows, t }) {
     bookmarks: { label: 'menu.bookmarks', click: open('bookmarks') },
     history: { label: 'menu.history', accelerator: 'CmdOrCtrl+H', click: open('history') },
     settings: { label: 'menu.settings', click: open('settings') },
+    find: { label: 'menu.find', accelerator: 'CmdOrCtrl+F', click: () => { const c = ctx(); const wc = c.tabs.activeWebContents(); if (wc) c.find.open(wc); } },
   };
   const resolved = () => Object.fromEntries(Object.entries(defs).map(([k, d]) => [k, { ...d, label: t(d.label) }]));
 
   function applicationMenu() {
     const items = resolved();
-    const { newTab, closeTab, nextTab, prevTab, reopen, reloadF5, reloadHard, devtools, devtoolsAlt, bookmarksKey, omnibox, reload, back, forward, bookmark, bookmarks, history, zoomIn, zoomInPlus, zoomOut, zoomReset } = items;
+    const { newTab, closeTab, nextTab, prevTab, reopen, reloadF5, reloadHard, devtools, devtoolsAlt, bookmarksKey, omnibox, reload, back, forward, bookmark, bookmarks, history, zoomIn, zoomInPlus, zoomOut, zoomReset, find } = items;
     return Menu.buildFromTemplate([
       ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
       { label: t('menu.tabs'), submenu: [newTab, closeTab, reopen, nextTab, prevTab, ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({ label: n === 9 ? t('tabs.last') : t('tabs.n', { n }), accelerator: `CmdOrCtrl+${n}`, visible: false, click: () => ctx().tabs.nth(n) }))] },
@@ -46,7 +47,7 @@ function createShortcuts({ windows, t }) {
       { label: t('menu.view'), submenu: [zoomIn, zoomInPlus, zoomOut, zoomReset, devtools, devtoolsAlt] },
       { label: t('menu.edit'), submenu: [
         { role: 'undo', label: t('edit.undo') }, { role: 'redo', label: t('edit.redo') }, { type: 'separator' },
-        { role: 'cut', label: t('edit.cut') }, { role: 'copy', label: t('edit.copy') }, { role: 'paste', label: t('edit.paste') }, { role: 'selectAll', label: t('edit.selectAll') },
+        { role: 'cut', label: t('edit.cut') }, { role: 'copy', label: t('edit.copy') }, { role: 'paste', label: t('edit.paste') }, { role: 'selectAll', label: t('edit.selectAll') }, { type: 'separator' }, find,
       ] },
     ]);
   }

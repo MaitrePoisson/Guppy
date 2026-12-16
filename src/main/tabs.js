@@ -7,7 +7,7 @@ const { attachContextMenu } = require('./context-menu');
 const WELCOME = 'guppy://welcome';
 const UI_HEIGHT = 80; // tab bar 36 + navigation bar 44 (DESIGN.md Interface section)
 
-function createTabManager(win, { settings, bookmarks, history, session, onUpdate, t: tr, newId }) {
+function createTabManager(win, { settings, bookmarks, history, session, onUpdate, t: tr, newId, onActivate }) {
   const tabs = new Map(); // id → { id, view, favicon }
   let localId = 1;
   const nextId = newId ?? (() => localId++); // shared counter between windows (ids stay unique)
@@ -61,6 +61,7 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
     win.contentView.addChildView(t.view); // idempotent: brings the view to the front
     layout();
     t.view.webContents.focus();
+    onActivate?.(); // the find bar belongs to the previous tab
     emit();
   }
 
@@ -189,7 +190,7 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
 
   const idOf = (wc) => [...tabs.values()].find((t) => t.view.webContents === wc)?.id;
 
-  return { create, close, activate, navigate, action, list, idOf, refresh: emit, openInternal, cycle, reopen, nth, zoom, toggleBookmark, snapshot, restore };
+  return { create, close, activate, navigate, action, list, idOf, activeWebContents: () => tabs.get(activeId)?.view.webContents, refresh: emit, openInternal, cycle, reopen, nth, zoom, toggleBookmark, snapshot, restore };
 }
 
 module.exports = { createTabManager, UI_HEIGHT };

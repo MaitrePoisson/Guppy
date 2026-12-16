@@ -8,7 +8,8 @@ const { createShortcuts } = require('./src/main/shortcuts');
 const { createWindows } = require('./src/main/windows');
 const { createI18n } = require('./src/main/i18n');
 const { registerIpc } = require('./src/main/ipc');
-const { createTabManager } = require('./src/main/tabs');
+const { createTabManager, UI_HEIGHT } = require('./src/main/tabs');
+const { createFind } = require('./src/main/find');
 const { registerSchemes, createTabSession } = require('./src/main/protocol');
 const { lockUi, denyPermissions } = require('./src/main/security');
 const { attachContextMenu } = require('./src/main/context-menu');
@@ -54,10 +55,10 @@ app.whenReady().then(() => {
       const next = baseSettings.set(patch);
       if (i18n.current() !== before) {
         const data = i18n.get();
-        const uis = windows.all().map((c) => c.win.webContents);
+        const uis = windows.all().flatMap((c) => [c.win.webContents, c.find.webContents()]).filter(Boolean); // find bars too
         for (const wc of [...uis, ...webContents.getAllWebContents().filter((w) => w.getURL().startsWith('guppy://'))]) if (!wc.isDestroyed()) wc.send('i18n:changed', data);
         shortcuts.rebuild(); // menu labels
-        windows.all().forEach((c) => c.tabs.refresh()); // title of empty tabs
+        windows.all().forEach((c) => { c.tabs.refresh(); c.find.relabel(); }); // title of empty tabs, counter text
       }
       return next;
     },
@@ -70,8 +71,9 @@ app.whenReady().then(() => {
   // One window = one context { win, tabs }; menu, IPC and broadcasts find it through the `windows` registry.
   function createWindowContext() {
     const win = createWindow(i18n.t);
-    const tabs = createTabManager(win, { settings, bookmarks, history, session: tabSession, t: i18n.t, newId: windows.newTabId, onUpdate: (list) => win.webContents.send('tabs:update', list) });
-    const ctx = windows.add({ win, tabs });
+    const find = createFind(win, { t: i18n.t, top: UI_HEIGHT });
+    const tabs = createTabManager(win, { onActivate: find.close, settings, bookmarks, history, session: tabSession, t: i18n.t, newId: windows.newTabId, onUpdate: (list) => win.webContents.send('tabs:update', list) });
+    const ctx = windows.add({ win, tabs, find });
     // First tab once the renderer has loaded (so it receives the state event).
     win.webContents.once('did-finish-load', () => {
       const restored = settings.get().restoreTabs && tabs.restore(sessionStore.read());

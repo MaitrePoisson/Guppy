@@ -65,6 +65,17 @@ function registerIpc(ipcMain, { settings, windows, bookmarks, history, shortcuts
     shortcuts.popup(ctxOf(e), x, y);
   });
 
+  // Find bar overlay: only its own view may drive the search of its window.
+  const findOf = (e) => {
+    const { find } = ctxOf(e);
+    if (!find.owns(e.sender)) throw new Error('unauthorized sender');
+    return find;
+  };
+  ipcMain.handle('find:i18n', (e) => { findOf(e); return i18n.get(); });
+  ipcMain.handle('find:search', (e, text) => { if (typeof text !== 'string') throw new Error('invalid text'); findOf(e).search(text); });
+  ipcMain.handle('find:next', (e, forward) => { if (typeof forward !== 'boolean') throw new Error('invalid direction'); findOf(e).next(forward); });
+  ipcMain.handle('find:close', (e) => findOf(e).close());
+
   ipcMain.handle('tabs:list', (e) => ctxOf(e).tabs.list());
   ipcMain.handle('tabs:create', (e, url) => {
     if (!isOptString(url)) throw new Error('invalid url');

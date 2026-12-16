@@ -1,0 +1,16 @@
+// Find bar: the field drives the search, the main process owns it and answers with the counter text.
+const q = document.getElementById('q');
+const find = window.guppyFind;
+const select = () => { q.focus(); q.select(); };
+
+q.addEventListener('input', () => find.search(q.value));
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { e.preventDefault(); find.close(); }
+  else if (e.key === 'Enter' && e.target === q) { e.preventDefault(); find.next(!e.shiftKey); }
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); select(); }
+});
+document.getElementById('prev').addEventListener('click', () => find.next(false));
+document.getElementById('next').addEventListener('click', () => find.next(true));
+document.getElementById('close').addEventListener('click', () => find.close());
+find.onResult((text) => { document.getElementById('count').textContent = text; });
+find.onFocus(select);

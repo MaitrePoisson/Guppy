@@ -44,4 +44,5 @@
 16. Settings → Language: choose the other language; the window, the ⋮ menu, the context menus and the open internal pages (bookmarks, history) change at once, without a reload, and a filter typed in History is kept.
 17. Quit and relaunch: the chosen language is still there. Edit `settings.json` to an invalid language (`"xx"`): the welcome page reappears, with the system language preselected.
 18. At 600×400 in French (longer texts): the toolbar, the welcome page ("Continue" visible) and Settings stay usable.
-19. Automated: `npm test` (key parity, no unused or missing key) and `npm run test:e2e` (`welcome`, `i18n`, `i18n-leaks` specs: no text of the other language anywhere).
+19. Find: `Ctrl+F` on a long page → a bar at the top right with the field focused; type a word → matches highlighted and `1 of N`; `Enter` / `Shift+Enter` move between matches (the page scrolls); `Ctrl+F` again selects the text; `Esc` or ✕ closes it and clears the highlight; a click on the page right under the bar works.
+20. Automated: `npm test` (key parity, no unused or missing key) and `npm run test:e2e` (`welcome`, `i18n`, `i18n-leaks` specs: no text of the other language anywhere).

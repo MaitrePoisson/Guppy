@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en" class="i18n-pending">
+<head>
+  <meta charset="utf-8">
+  <title>Find</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <link rel="stylesheet" href="find.css">
+</head>
+<body>
+  <div class="bar" role="search" data-i18n-aria-label="find.label" aria-label="Find in page">
+    <input id="q" type="text" spellcheck="false" autocomplete="off" maxlength="200" data-i18n-placeholder="find.placeholder" data-i18n-aria-label="find.placeholder" placeholder="Find in page" aria-label="Find in page">
+    <span id="count" class="count" aria-live="polite"></span>
+    <button id="prev" type="button" data-i18n-title="find.previous" data-i18n-aria-label="find.previous" title="Previous match" aria-label="Previous match"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 10l5-5 5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button id="next" type="button" data-i18n-title="find.next" data-i18n-aria-label="find.next" title="Next match" aria-label="Next match"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button id="close" type="button" data-i18n-title="find.close" data-i18n-aria-label="find.close" title="Close" aria-label="Close"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+  </div>
+  <script src="../internal/i18n.js"></script>
+  <script src="find.js"></script>
+</body>
+</html>
