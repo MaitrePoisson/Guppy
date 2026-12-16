@@ -9,13 +9,13 @@
 <body>
   <div id="tabbar" class="row"></div>
   <div id="toolbar" class="row">
-    <button id="back" class="nav" title="Back" aria-label="Back"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-    <button id="forward" class="nav" title="Forward" aria-label="Forward"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-    <button id="reload" class="nav" title="Reload" aria-label="Reload"></button>
-    <button id="home" class="nav" title="Home" aria-label="Home"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M2.5 8L8 3l5.5 5M4 7v6h8V7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-    <input id="omnibox" type="text" spellcheck="false" autocomplete="off" placeholder="Search or enter an address" aria-label="Address bar">
+    <button id="back" class="nav" data-i18n-title="toolbar.back" data-i18n-aria-label="toolbar.back" title="Back" aria-label="Back"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button id="forward" class="nav" data-i18n-title="toolbar.forward" data-i18n-aria-label="toolbar.forward" title="Forward" aria-label="Forward"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button id="reload" class="nav" data-i18n-title="toolbar.reload" data-i18n-aria-label="toolbar.reload" title="Reload" aria-label="Reload"></button>
+    <button id="home" class="nav" data-i18n-title="toolbar.home" data-i18n-aria-label="toolbar.home" title="Home" aria-label="Home"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M2.5 8L8 3l5.5 5M4 7v6h8V7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <input id="omnibox" type="text" spellcheck="false" autocomplete="off" data-i18n-placeholder="omnibox.placeholder" data-i18n-aria-label="omnibox.label" placeholder="Search or enter an address" aria-label="Address bar">
     <button id="star" class="nav" title="Add to bookmarks" aria-label="Add to bookmarks" aria-pressed="false"><svg viewBox="0 0 16 16" width="16" height="16"><path d="M8 1.8l1.9 4 4.3.5-3.2 3 .9 4.3L8 11.4l-3.9 2.2.9-4.3-3.2-3 4.3-.5z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
-    <button id="menu" class="nav" title="Menu" aria-label="Menu" aria-haspopup="menu"><svg viewBox="0 0 16 16" width="16" height="16"><circle cx="8" cy="3" r="1.4" fill="currentColor"/><circle cx="8" cy="8" r="1.4" fill="currentColor"/><circle cx="8" cy="13" r="1.4" fill="currentColor"/></svg></button>
+    <button id="menu" class="nav" data-i18n-title="toolbar.menu" data-i18n-aria-label="toolbar.menu" title="Menu" aria-label="Menu" aria-haspopup="menu"><svg viewBox="0 0 16 16" width="16" height="16"><circle cx="8" cy="3" r="1.4" fill="currentColor"/><circle cx="8" cy="8" r="1.4" fill="currentColor"/><circle cx="8" cy="13" r="1.4" fill="currentColor"/></svg></button>
   </div>
   <div id="content"></div>
   <script src="renderer.js"></script>

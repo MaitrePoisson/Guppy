@@ -1,4 +1,6 @@
 // Interface: tab bar and navigation bar with omnibox.
+let msgs = {}; // messages of the current language; until they load, the English text of the HTML/code stays
+const tr = (key, fallback) => msgs[key] ?? fallback;
 const tabbar = document.getElementById('tabbar');
 const tabsEl = Object.assign(document.createElement('div'), { id: 'tabs' });
 const newBtn = Object.assign(document.createElement('button'), { id: 'newtab', title: 'New tab', ariaLabel: 'New tab' });
@@ -9,12 +11,15 @@ tabbar.append(tabsEl, newBtn);
 const CLOSE_SVG = '<svg viewBox="0 0 16 16" width="10" height="10"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
 const els = new Map(); // id → tab element (reused from one update to the next)
 
+const labelClose = (b) => { b.title = b.ariaLabel = tr('tabs.close', 'Close tab'); };
+
 function makeTab(id) {
   const el = document.createElement('div');
   el.className = 'tab';
   el.dataset.id = id;
-  el.innerHTML = '<span class="spinner"></span><img class="favicon" alt=""><span class="title"></span><button class="close" title="Close tab" aria-label="Close tab"></button>';
+  el.innerHTML = '<span class="spinner"></span><img class="favicon" alt=""><span class="title"></span><button class="close"></button>';
   el.querySelector('.close').innerHTML = CLOSE_SVG;
+  labelClose(el.querySelector('.close'));
   el.querySelector('.favicon').onerror = (e) => { e.target.hidden = true; };
   el.addEventListener('click', () => window.guppy.tabs.activate(id));
   el.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); }); // no autoscroll
@@ -56,8 +61,8 @@ function syncToolbar() {
   if (reload.dataset.mode !== mode) {
     reload.dataset.mode = mode;
     reload.innerHTML = mode === 'stop' ? STOP_SVG : RELOAD_SVG;
-    reload.title = reload.ariaLabel = mode === 'stop' ? 'Stop' : 'Reload';
   }
+  reload.title = reload.ariaLabel = mode === 'stop' ? tr('toolbar.stop', 'Stop') : tr('toolbar.reload', 'Reload');
 }
 
 function syncStar() {
@@ -65,7 +70,7 @@ function syncStar() {
   star.disabled = !/^https?:/i.test(active?.url || '');
   star.classList.toggle('on', on);
   star.ariaPressed = String(on);
-  star.title = star.ariaLabel = on ? 'Remove from bookmarks' : 'Add to bookmarks';
+  star.title = star.ariaLabel = on ? tr('toolbar.bookmarkRemove', 'Remove from bookmarks') : tr('toolbar.bookmarkAdd', 'Add to bookmarks');
 }
 
 function restoreOmnibox() { omnibox.value = active?.url || ''; editing = false; }
@@ -101,6 +106,21 @@ omnibox.addEventListener('keydown', (e) => {
     omnibox.blur();
   }
 });
+
+// Translates the static markup (data-i18n-title / -aria-label / -placeholder) and the dynamic labels.
+function applyLanguage({ lang, messages }) {
+  msgs = messages;
+  document.documentElement.lang = lang;
+  for (const attr of ['title', 'aria-label', 'placeholder']) {
+    for (const el of document.querySelectorAll(`[data-i18n-${attr}]`)) el.setAttribute(attr, tr(el.getAttribute(`data-i18n-${attr}`), el.getAttribute(attr)));
+  }
+  newBtn.title = newBtn.ariaLabel = tr('tabs.new', 'New tab');
+  for (const b of tabsEl.querySelectorAll('.close')) labelClose(b);
+  syncToolbar();
+  syncStar();
+}
+window.guppy.i18n.onChange(applyLanguage);
+window.guppy.i18n.get().then(applyLanguage);
 
 window.guppy.tabs.onUpdate(onTabs);
 window.guppy.tabs.list().then(onTabs);
