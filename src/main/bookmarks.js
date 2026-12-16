@@ -9,7 +9,10 @@ const MAX_TITLE = 200;
 const isBookmarkable = (url) => typeof url === 'string' && url.length <= 2048 && /^https?:\/\//i.test(url);
 const cleanTitle = (t) => (typeof t === 'string' ? t.trim().slice(0, MAX_TITLE) : '');
 
-function createBookmarks(store) {
+function createBookmarks(rawStore) {
+  // Every successful write tells the listeners (open guppy://bookmarks pages refresh themselves).
+  const listeners = [];
+  const store = { read: () => rawStore.read(), write: (v) => { rawStore.write(v); listeners.forEach((f) => f()); } };
   // Valid items only, with defaults filled in; a parent that is not a folder, or a chain too deep or cyclic, falls back to the root.
   const load = () => {
     const raw = store.read();
@@ -114,7 +117,7 @@ function createBookmarks(store) {
     store.write(items.filter((i) => !gone.has(i.id)));
     return true;
   };
-  return { list, tree, has, toggle, addFolder, rename, move, remove };
+  return { list, tree, has, toggle, addFolder, rename, move, remove, onChange: (f) => { listeners.push(f); } };
 }
 
 module.exports = { createBookmarks, isBookmarkable };

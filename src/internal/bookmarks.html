@@ -9,7 +9,12 @@
 <body>
   <main>
     <h1 data-i18n="page.bookmarks.title">Bookmarks</h1>
-    <ul class="bm-list" id="list"></ul>
+    <div class="hist-bar">
+      <input id="filter" type="search" data-i18n-placeholder="bookmarks.filterPlaceholder" data-i18n-aria-label="bookmarks.filterLabel" placeholder="Filter by title or address" aria-label="Filter bookmarks" autocomplete="off">
+      <button id="new-folder" type="button" data-i18n="bookmarks.newFolder">New folder</button>
+    </div>
+    <p class="status bad" id="error" role="alert"></p>
+    <ul class="bm-list tree" id="list" role="tree" data-i18n-aria-label="page.bookmarks.title" aria-label="Bookmarks"></ul>
     <p class="empty muted" id="empty" data-i18n="bookmarks.empty" hidden>No bookmarks yet. Click the star in the address bar to add one.</p>
   </main>
   <script src="i18n.js"></script>

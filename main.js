@@ -43,6 +43,7 @@ app.whenReady().then(() => {
   const baseSettings = createSettings(new JsonStore(path.join(app.getPath('userData'), 'settings.json'), {}));
   const i18n = createI18n({ settings: baseSettings, getLocale: () => app.getLocale() });
   const bookmarks = createBookmarks(new JsonStore(path.join(app.getPath('userData'), 'bookmarks.json'), []));
+  bookmarks.onChange(() => webContents.getAllWebContents().filter((w) => !w.isDestroyed() && w.getURL().startsWith('guppy://bookmarks')).forEach((w) => w.send('bookmarks:changed')));
   const history = createHistory(new JsonStore(path.join(app.getPath('userData'), 'history.json'), []));
   const sessionStore = new JsonStore(path.join(app.getPath('userData'), 'session.json'), {});
   const windows = createWindows();

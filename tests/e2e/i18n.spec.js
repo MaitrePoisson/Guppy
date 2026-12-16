@@ -307,7 +307,7 @@ test('I18n: bookmarks and history pages translated live', { timeout: 120000 }, a
     await check('guppy://bookmarks', 'en', ['page.bookmarks.title', 'bookmarks.remove'], 'bookmarks');
     assert.strictEqual(await inPage('guppy://bookmarks', 'window.__same'), true, 'bookmarks not reloaded');
     // Empty state translated
-    await inPage('guppy://bookmarks', 'document.querySelector(".del").click()');
+    await inPage('guppy://bookmarks', 'document.querySelector("[data-act=delete]").click()');
     await until(async () => (await snap('guppy://bookmarks')).text.includes(en['bookmarks.empty']), 'empty en');
     await win.evaluate(() => window.guppy.settings.set({ language: 'fr' }));
     await check('guppy://bookmarks', 'fr', ['page.bookmarks.title', 'bookmarks.empty'], 'bookmarks empty');

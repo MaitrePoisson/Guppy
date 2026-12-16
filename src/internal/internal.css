@@ -68,3 +68,27 @@ button:hover { filter: brightness(1.1); }
 .welcome input[type=radio] { accent-color: var(--accent); margin: 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (max-height: 460px) { .welcome .brand { margin-bottom: 12px; } .welcome .brand svg { display: none; } .welcome .brand h1 { font-size: 24px; } .welcome main, main.welcome { padding-top: 16px; } }
+.bm-list[hidden] { display: none; }
+.tree .bm-list { margin-top: 6px; }
+.tn { padding-right: 6px; gap: 6px; min-height: 44px; border: 2px solid transparent; }
+.tn.dragging { opacity: 0.4; }
+.tn.drop-before { border-top-color: var(--accent); }
+.tn.drop-after { border-bottom-color: var(--accent); }
+.tn.drop-into { border-color: var(--accent); }
+.tn .twisty { flex: none; width: 24px; height: 24px; padding: 0; background: transparent; color: var(--text-2); font-size: 14px; }
+.tn .twisty.blank { visibility: hidden; }
+.tn .ico { flex: none; }
+.tn .rename { flex: 1; min-width: 0; height: 34px; padding: 0 12px; border-radius: 17px; border: 1px solid var(--accent); background: var(--bg); color: var(--text); font-size: 14px; outline: none; }
+.tn .open { cursor: default; }
+.tn a.open { cursor: pointer; }
+.acts { flex: none; display: flex; align-items: center; gap: 2px; }
+.acts .act { width: 28px; height: 28px; padding: 0; border-radius: 50%; background: transparent; color: var(--text-2); font-size: 15px; font-weight: 400; }
+.acts .act:hover:not(:disabled) { background: rgba(255, 255, 255, 0.1); color: var(--text); filter: none; }
+.acts .act:disabled { opacity: 0.3; cursor: default; }
+.acts .act[data-act=confirm], .acts .act[data-act=cancel] { width: auto; padding: 0 12px; border-radius: 15px; font-size: 13px; border: 1px solid #2f343d; }
+.acts .act.danger { background: #b4443c; color: #fff; border-color: transparent; }
+.acts .confirm { font-size: 13px; margin-right: 6px; }
+.acts select { height: 30px; font-size: 13px; max-width: 200px; }
+#error { min-height: 0; margin: 0; }
+#error:not(:empty) { margin: 0 0 10px; }
+@media (max-width: 640px) { .tn { flex-wrap: wrap; } .tn:has(.confirm) .acts { flex: 1 0 100%; justify-content: flex-end; flex-wrap: wrap; } }

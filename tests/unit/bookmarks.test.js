@@ -212,3 +212,17 @@ test('bookmarks: a damaged file (orphan, cycle, too deep, non-folder parent) fal
   assert.strictEqual(bm.list().length, 3);
   assert.ok(roots.includes('c1') && roots.includes('c6')); // the 6th level of the chain is pulled up to the root
 });
+
+test('bookmarks: onChange fires once per successful write, never on a refused one', () => {
+  const { bm } = make();
+  let n = 0;
+  bm.onChange(() => n++);
+  bm.toggle('https://a.test/', 'A');
+  const f = bm.addFolder('F');
+  bm.rename(f.id, 'G');
+  bm.move(bm.list()[0].id, f.id, 0);
+  bm.remove(f.id);
+  assert.strictEqual(n, 5);
+  assert.throws(() => bm.rename('nope', 'x'));
+  assert.strictEqual(n, 5);
+});

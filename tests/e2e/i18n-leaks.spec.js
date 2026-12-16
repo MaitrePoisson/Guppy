@@ -10,7 +10,7 @@ const DICT = { en, fr };
 const WHITELIST = ['Guppy', 'Zoom', 'Menu', 'DuckDuckGo', 'Google', 'English', 'Fran\u00e7ais'];
 
 // Messages this test cannot display (a page being loaded, a history from yesterday): covered by the other i18n tests.
-const UNSEEN_OK = ['toolbar.stop', 'history.yesterday'];
+const UNSEEN_OK = ['toolbar.stop', 'history.yesterday', 'bookmarks.error'];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fn, label, ms = 10000) {
@@ -126,7 +126,16 @@ async function visit(lang, base) {
     }, base + '/page'));
     push('window (bookmarked page)', await win.evaluate(collect));
     await page('home', 'guppy://home');
-    await page('bookmarks', 'guppy://bookmarks');
+    // The manager in its other states: a name being edited, the folder list, a closed folder, the confirmation, an empty filter result.
+    await page('bookmarks', 'guppy://bookmarks', [
+      ['new folder', "document.getElementById('new-folder').click()"],
+      ['folder created', "document.querySelector('.rename').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))"],
+      ['move to', "document.querySelector('[data-act=moveTo]').click()"],
+      ['moved', "const s = document.querySelector('.acts select'); s.value = s.options[1].value; s.dispatchEvent(new Event('change'))"],
+      ['collapsed', "document.querySelector('[data-act=toggle]:not(.blank)').click()"],
+      ['confirmation', "document.querySelector('li[aria-expanded] > .tn [data-act=delete]').click()"],
+      ['no result', "const f = document.getElementById('filter'); f.value = 'zzz-none'; f.dispatchEvent(new Event('input'))"],
+    ]);
     await page('history', 'guppy://history', [
       ['no result', "const f = document.getElementById('filter'); f.value = 'zzzz-none'; f.dispatchEvent(new Event('input'))"],
       ['clear', "const f = document.getElementById('filter'); f.value = ''; f.dispatchEvent(new Event('input')); document.getElementById('clear').click()"],
