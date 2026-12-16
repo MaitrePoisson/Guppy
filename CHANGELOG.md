@@ -48,3 +48,7 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 - Bookmarks and history, persistent and searchable, through `guppy://` pages.
 - Settings page, per-page zoom, session restore, dark theme, keyboard shortcuts.
 - Security basics: context isolation, minimal preload API, navigation allow-list, no Electron token in the user agent.
+
+[1.2.0]: https://github.com/MaitrePoisson/Guppy/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/MaitrePoisson/Guppy/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/MaitrePoisson/Guppy/releases/tag/v1.0.0
