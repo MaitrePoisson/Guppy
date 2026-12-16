@@ -56,5 +56,18 @@
   "error.why.refused": "Le serveur a refusé la connexion.",
   "error.why.timeout": "Le serveur a mis trop de temps à répondre.",
   "error.why.cert": "Le certificat de sécurité du site n'est pas valide.",
-  "error.why.generic": "Le chargement de la page a échoué."
+  "error.why.generic": "Le chargement de la page a échoué.",
+  "page.bookmarks.title": "Favoris",
+  "page.history.title": "Historique",
+  "bookmarks.empty": "Aucun favori pour l'instant. Cliquez sur l'étoile de la barre d'adresse pour en ajouter un.",
+  "bookmarks.remove": "Supprimer ce favori",
+  "history.filterPlaceholder": "Filtrer par titre ou adresse",
+  "history.filterLabel": "Filtrer l'historique",
+  "history.clear": "Effacer l'historique",
+  "history.clearConfirm": "Confirmer : tout effacer ?",
+  "history.today": "Aujourd'hui",
+  "history.yesterday": "Hier",
+  "history.noResults": "Aucun résultat.",
+  "history.empty": "Aucune page visitée.",
+  "history.remove": "Supprimer cette entrée"
 }

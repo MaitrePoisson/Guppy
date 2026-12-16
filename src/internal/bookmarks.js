@@ -8,16 +8,16 @@ function row(b) {
   a.className = 'open';
   a.href = b.url;
   a.title = b.url;
-  const t = document.createElement('span');
-  t.textContent = b.title;
+  const name = document.createElement('span');
+  name.textContent = b.title;
   const u = document.createElement('small');
   u.textContent = b.url;
-  a.append(t, u);
+  a.append(name, u);
   a.addEventListener('click', (e) => { e.preventDefault(); window.guppyInternal.openUrl(b.url); });
   const del = document.createElement('button');
   del.className = 'del';
   del.textContent = '\u00d7';
-  del.title = del.ariaLabel = 'Remove this bookmark';
+  del.title = del.ariaLabel = t('bookmarks.remove');
   del.addEventListener('click', async () => { await window.guppyInternal.bookmarks.remove(b.id); load(); });
   li.append(a, del);
   return li;
@@ -28,4 +28,5 @@ async function load() {
   list.replaceChildren(...items.map(row));
   empty.hidden = items.length > 0;
 }
-load();
+window.i18nReady.then(load);
+window.onLanguage(load);

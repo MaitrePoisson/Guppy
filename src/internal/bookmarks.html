@@ -1,17 +1,18 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="i18n-pending">
 <head>
   <meta charset="utf-8">
-  <title>Bookmarks</title>
+  <title data-i18n="page.bookmarks.title">Bookmarks</title>
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:">
   <link rel="stylesheet" href="internal.css">
 </head>
 <body>
   <main>
-    <h1>Bookmarks</h1>
+    <h1 data-i18n="page.bookmarks.title">Bookmarks</h1>
     <ul class="bm-list" id="list"></ul>
-    <p class="empty muted" id="empty" hidden>No bookmarks yet. Click the star in the address bar to add one.</p>
+    <p class="empty muted" id="empty" data-i18n="bookmarks.empty" hidden>No bookmarks yet. Click the star in the address bar to add one.</p>
   </main>
+  <script src="i18n.js"></script>
   <script src="bookmarks.js"></script>
 </body>
 </html>

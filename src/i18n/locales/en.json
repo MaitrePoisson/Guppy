@@ -56,5 +56,18 @@
   "error.why.refused": "The server refused the connection.",
   "error.why.timeout": "The server took too long to respond.",
   "error.why.cert": "The site's security certificate is invalid.",
-  "error.why.generic": "The page failed to load."
+  "error.why.generic": "The page failed to load.",
+  "page.bookmarks.title": "Bookmarks",
+  "page.history.title": "History",
+  "bookmarks.empty": "No bookmarks yet. Click the star in the address bar to add one.",
+  "bookmarks.remove": "Remove this bookmark",
+  "history.filterPlaceholder": "Filter by title or address",
+  "history.filterLabel": "Filter history",
+  "history.clear": "Clear history",
+  "history.clearConfirm": "Confirm: clear everything?",
+  "history.today": "Today",
+  "history.yesterday": "Yesterday",
+  "history.noResults": "No results.",
+  "history.empty": "No pages visited.",
+  "history.remove": "Remove this entry"
 }

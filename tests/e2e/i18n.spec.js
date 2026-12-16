@@ -253,3 +253,94 @@ test('I18n: home and error pages translated live', { timeout: 120000 }, async ()
     await g.close();
   }
 });
+
+// Bookmarks and history pages: fr only, dates in the current language, hot switch keeping the typed filter.
+test('I18n: bookmarks and history pages translated live', { timeout: 120000 }, async () => {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-'));
+  const now = Date.now();
+  const old = new Date(2024, 2, 5, 14, 30).getTime(); // 5 March 2024, 14:30 local
+  fs.writeFileSync(path.join(dir, 'history.json'), JSON.stringify([
+    { id: 'h1', title: 'Alpha today', url: 'http://localhost/alpha', visitedAt: now },
+    { id: 'h2', title: 'Beta yesterday', url: 'http://localhost/beta', visitedAt: now - 86400000 },
+    { id: 'h3', title: 'Gamma old', url: 'http://localhost/gamma', visitedAt: old },
+  ]));
+  fs.writeFileSync(path.join(dir, 'bookmarks.json'), JSON.stringify([{ id: 'b1', title: 'Fav one', url: 'http://localhost/fav', addedAt: now }]));
+  const g = await launchApp({ userDataDir: dir, language: 'fr' });
+  try {
+    const win = await g.app.firstWindow();
+    await win.waitForLoadState('load');
+    const inPage = (prefix, code) => g.app.evaluate(({ webContents }, [p, c]) => {
+      const wc = webContents.getAllWebContents().find((w) => w.getURL().startsWith(p));
+      return wc ? wc.executeJavaScript(c) : null;
+    }, [prefix, code]);
+    const snap = (prefix) => inPage(prefix, `({ lang: document.documentElement.lang, title: document.title, pending: document.documentElement.classList.contains('i18n-pending'),
+      text: document.body.innerText, attrs: [...document.querySelectorAll('[placeholder],[aria-label],[title]')].map((e) => [e.placeholder, e.getAttribute('aria-label'), e.title].join('|')).join('|'),
+      filter: document.getElementById('filter')?.value, clear: document.getElementById('clear')?.textContent })`);
+    const dict = { fr, en };
+    const goto = async (url, prefix) => {
+      const tab = (await win.evaluate(() => window.guppy.tabs.list()))[0];
+      await win.evaluate(([id, u]) => window.guppy.tabs.navigate(id, u), [tab.id, url]);
+      await until(() => inPage(prefix, '1'), prefix);
+    };
+    const check = async (prefix, lang, keys, label) => {
+      const other = lang === 'fr' ? 'en' : 'fr';
+      await until(async () => (await snap(prefix))?.lang === lang && (await snap(prefix)).title === dict[lang][keys[0]], `${label} in ${lang}`);
+      const s = await snap(prefix);
+      assert.strictEqual(s.pending, false, label + ' shown');
+      const all = s.text + '|' + s.attrs;
+      for (const k of keys.slice(1)) {
+        assert.ok(all.includes(dict[lang][k]), `${label} ${lang}: ${k} in ${JSON.stringify(all)}`);
+        assert.ok(!all.includes(dict[other][k]), `${label} ${lang}: no ${other} text for ${k}`);
+      }
+      return s;
+    };
+
+    // Bookmarks
+    await goto('guppy://bookmarks', 'guppy://bookmarks');
+    await until(async () => (await snap('guppy://bookmarks')).text.includes('Fav one'), 'bookmark listed');
+    await check('guppy://bookmarks', 'fr', ['page.bookmarks.title', 'bookmarks.remove'], 'bookmarks');
+    await inPage('guppy://bookmarks', 'window.__same = true');
+    await win.evaluate(() => window.guppy.settings.set({ language: 'en' }));
+    await check('guppy://bookmarks', 'en', ['page.bookmarks.title', 'bookmarks.remove'], 'bookmarks');
+    assert.strictEqual(await inPage('guppy://bookmarks', 'window.__same'), true, 'bookmarks not reloaded');
+    // Empty state translated
+    await inPage('guppy://bookmarks', 'document.querySelector(".del").click()');
+    await until(async () => (await snap('guppy://bookmarks')).text.includes(en['bookmarks.empty']), 'empty en');
+    await win.evaluate(() => window.guppy.settings.set({ language: 'fr' }));
+    await check('guppy://bookmarks', 'fr', ['page.bookmarks.title', 'bookmarks.empty'], 'bookmarks empty');
+
+    // History
+    await goto('guppy://history', 'guppy://history');
+    const hkeys = ['page.history.title', 'history.today', 'history.yesterday', 'history.clear', 'history.filterPlaceholder', 'history.filterLabel', 'history.remove'];
+    let s = await check('guppy://history', 'fr', hkeys, 'history');
+    const fmt = (lang) => ({
+      day: new Date(old).toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+      time: new Date(old).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' }),
+    });
+    assert.ok(s.text.toLowerCase().includes(fmt('fr').day.toLowerCase()) && s.text.includes(fmt('fr').time), 'fr date: ' + JSON.stringify([fmt('fr'), s.text]));
+    assert.ok(/mars/i.test(fmt('fr').day), 'month in French');
+    await win.screenshot({ path: '.athanor/screenshots/i18n-history-fr.png' }).catch(() => {});
+    await win.waitForTimeout(0);
+    await inPage('guppy://history', 'window.__same = true');
+    // Filter and the confirmation state are kept across a switch.
+    await inPage('guppy://history', `(() => { const f = document.getElementById('filter'); f.value = 'zzz'; f.dispatchEvent(new Event('input')); })()`);
+    await until(async () => (await snap('guppy://history')).text.includes(fr['history.noResults']), 'no results fr');
+    await inPage('guppy://history', `document.getElementById('clear').click()`);
+    assert.strictEqual((await snap('guppy://history')).clear, fr['history.clearConfirm']);
+    await win.evaluate(() => window.guppy.settings.set({ language: 'en' }));
+    await until(async () => (await snap('guppy://history')).lang === 'en' && (await snap('guppy://history')).clear === en['history.clearConfirm'], 'confirm retranslated');
+    s = await snap('guppy://history');
+    assert.strictEqual(s.filter, 'zzz', 'filter kept');
+    assert.ok(s.text.includes(en['history.noResults']) && !s.text.includes(fr['history.noResults']));
+    assert.strictEqual(await inPage('guppy://history', 'window.__same'), true, 'history not reloaded');
+    await inPage('guppy://history', `(() => { const f = document.getElementById('filter'); f.value = ''; f.dispatchEvent(new Event('input')); })()`);
+    s = await until(async () => { const x = await snap('guppy://history'); return x.text.includes('Alpha today') && x; }, 'list back');
+    await check('guppy://history', 'en', hkeys.filter((k) => k !== 'history.clear'), 'history');
+    assert.ok(s.text.toLowerCase().includes(fmt('en').day.toLowerCase()) && s.text.includes(fmt('en').time), 'en date: ' + fmt('en').day);
+  } finally {
+    await g.close();
+  }
+});

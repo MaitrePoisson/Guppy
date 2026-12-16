@@ -3,12 +3,12 @@ const empty = document.getElementById('empty');
 const filter = document.getElementById('filter');
 const clearBtn = document.getElementById('clear');
 
-const dayKey = (t) => { const d = new Date(t); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
-function dayLabel(t) {
+const dayKey = (ts) => { const d = new Date(ts); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
+function dayLabel(ts) {
   const now = Date.now();
-  if (dayKey(t) === dayKey(now)) return 'Today';
-  if (dayKey(t) === dayKey(now - 86400000)) return 'Yesterday'; // shortcut: DST makes a day 23/25 h long, the one-day offset is ignored
-  return new Date(t).toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  if (dayKey(ts) === dayKey(now)) return t('history.today');
+  if (dayKey(ts) === dayKey(now - 86400000)) return t('history.yesterday'); // shortcut: DST makes a day 23/25 h long, the one-day offset is ignored
+  return new Date(ts).toLocaleDateString(document.documentElement.lang, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 }
 
 function row(h) {
@@ -18,16 +18,16 @@ function row(h) {
   a.className = 'open';
   a.href = h.url;
   a.title = h.url;
-  const t = document.createElement('span');
-  t.textContent = h.title;
+  const name = document.createElement('span');
+  name.textContent = h.title;
   const u = document.createElement('small');
-  u.textContent = `${new Date(h.visitedAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })} · ${h.url}`;
-  a.append(t, u);
+  u.textContent = `${new Date(h.visitedAt).toLocaleTimeString(document.documentElement.lang, { hour: '2-digit', minute: '2-digit' })} · ${h.url}`;
+  a.append(name, u);
   a.addEventListener('click', (e) => { e.preventDefault(); window.guppyInternal.history.open(h.id); });
   const del = document.createElement('button');
   del.className = 'del';
   del.textContent = '\u00d7';
-  del.title = del.ariaLabel = 'Remove this entry';
+  del.title = del.ariaLabel = t('history.remove');
   del.addEventListener('click', async () => { await window.guppyInternal.history.remove(h.id); load(); });
   li.append(a, del);
   return li;
@@ -53,23 +53,26 @@ async function load() {
     sections.at(-1).querySelector('ul').append(row(h));
   }
   groups.replaceChildren(...sections);
-  empty.textContent = filter.value.trim() ? 'No results.' : 'No pages visited.';
+  empty.textContent = filter.value.trim() ? t('history.noResults') : t('history.empty');
   empty.hidden = items.length > 0;
 }
 
 filter.addEventListener('input', load);
 // Two clicks (the second confirms): no native dialog in an isolated page.
 let armed;
+const renderClear = () => { clearBtn.textContent = t(armed ? 'history.clearConfirm' : 'history.clear'); };
 clearBtn.addEventListener('click', async () => {
   if (!armed) {
-    clearBtn.textContent = 'Confirm: clear everything?';
-    armed = setTimeout(() => { armed = null; clearBtn.textContent = 'Clear history'; }, 4000);
+    armed = setTimeout(() => { armed = null; renderClear(); }, 4000);
+    renderClear();
     return;
   }
   clearTimeout(armed);
   armed = null;
-  clearBtn.textContent = 'Clear history';
+  renderClear();
   await window.guppyInternal.history.clear();
   load();
 });
-load();
+// The filter field is left alone: the typed text survives a language change.
+window.i18nReady.then(load);
+window.onLanguage(() => { renderClear(); load(); });

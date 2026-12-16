@@ -1,21 +1,22 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="i18n-pending">
 <head>
   <meta charset="utf-8">
-  <title>History</title>
+  <title data-i18n="page.history.title">History</title>
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:">
   <link rel="stylesheet" href="internal.css">
 </head>
 <body>
   <main>
-    <h1>History</h1>
+    <h1 data-i18n="page.history.title">History</h1>
     <div class="hist-bar">
-      <input id="filter" type="search" placeholder="Filter by title or address" aria-label="Filter history" autocomplete="off">
-      <button id="clear" type="button">Clear history</button>
+      <input id="filter" type="search" data-i18n-placeholder="history.filterPlaceholder" data-i18n-aria-label="history.filterLabel" placeholder="Filter by title or address" aria-label="Filter history" autocomplete="off">
+      <button id="clear" type="button" data-i18n="history.clear">Clear history</button>
     </div>
     <div id="groups"></div>
     <p class="empty muted" id="empty" hidden>No pages visited.</p>
   </main>
+  <script src="i18n.js"></script>
   <script src="history.js"></script>
 </body>
 </html>
