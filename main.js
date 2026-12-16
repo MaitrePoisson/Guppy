@@ -5,6 +5,7 @@ const { createSettings } = require('./src/main/settings');
 const { createBookmarks } = require('./src/main/bookmarks');
 const { createHistory } = require('./src/main/history');
 const { createShortcuts } = require('./src/main/shortcuts');
+const { createWindows } = require('./src/main/windows');
 const { createI18n } = require('./src/main/i18n');
 const { registerIpc } = require('./src/main/ipc');
 const { createTabManager } = require('./src/main/tabs');
@@ -43,8 +44,9 @@ app.whenReady().then(() => {
   const bookmarks = createBookmarks(new JsonStore(path.join(app.getPath('userData'), 'bookmarks.json'), []));
   const history = createHistory(new JsonStore(path.join(app.getPath('userData'), 'history.json'), []));
   const sessionStore = new JsonStore(path.join(app.getPath('userData'), 'session.json'), {});
-  const win = createWindow(i18n.t);
-  // Effective language changed: the UI and every guppy:// tab are told, without any reload.
+  const windows = createWindows();
+  const shortcuts = createShortcuts({ windows, t: i18n.t });
+  // Effective language changed: every window's UI and every guppy:// tab are told, without any reload.
   const settings = {
     ...baseSettings,
     set(patch) {
@@ -52,9 +54,10 @@ app.whenReady().then(() => {
       const next = baseSettings.set(patch);
       if (i18n.current() !== before) {
         const data = i18n.get();
-        for (const wc of [win.webContents, ...webContents.getAllWebContents().filter((w) => w.getURL().startsWith('guppy://'))]) if (!wc.isDestroyed()) wc.send('i18n:changed', data);
+        const uis = windows.all().map((c) => c.win.webContents);
+        for (const wc of [...uis, ...webContents.getAllWebContents().filter((w) => w.getURL().startsWith('guppy://'))]) if (!wc.isDestroyed()) wc.send('i18n:changed', data);
         shortcuts.rebuild(); // menu labels
-        tabs.refresh(); // title of empty tabs
+        windows.all().forEach((c) => c.tabs.refresh()); // title of empty tabs
       }
       return next;
     },
@@ -62,18 +65,26 @@ app.whenReady().then(() => {
   const tabSession = createTabSession();
   denyPermissions(tabSession);
   denyPermissions(session.defaultSession);
-  const tabs = createTabManager(win, { settings, bookmarks, history, session: tabSession, t: i18n.t, onUpdate: (list) => win.webContents.send('tabs:update', list) });
-  const shortcuts = createShortcuts(win, { tabs, t: i18n.t });
-  registerIpc(ipcMain, { settings, tabs, bookmarks, history, shortcuts, i18n });
-  // First tab once the renderer has loaded (so it receives the state event).
-  win.webContents.once('did-finish-load', () => {
-    const restored = settings.get().restoreTabs && tabs.restore(sessionStore.read());
-    // No language chosen yet (first launch): the welcome screen replaces the home page, or comes on top of the restored tabs.
-    if (settings.get().language === null) tabs.create('guppy://welcome');
-    else if (!restored) tabs.create();
-  });
-  // Views are still alive at 'close': keep the tabs for the next launch (or nothing if the option is off).
-  win.on('close', () => sessionStore.write(settings.get().restoreTabs ? tabs.snapshot() : {}));
+  registerIpc(ipcMain, { settings, windows, bookmarks, history, shortcuts, i18n });
+
+  // One window = one context { win, tabs }; menu, IPC and broadcasts find it through the `windows` registry.
+  function createWindowContext() {
+    const win = createWindow(i18n.t);
+    const tabs = createTabManager(win, { settings, bookmarks, history, session: tabSession, t: i18n.t, newId: windows.newTabId, onUpdate: (list) => win.webContents.send('tabs:update', list) });
+    const ctx = windows.add({ win, tabs });
+    // First tab once the renderer has loaded (so it receives the state event).
+    win.webContents.once('did-finish-load', () => {
+      const restored = settings.get().restoreTabs && tabs.restore(sessionStore.read());
+      // No language chosen yet (first launch): the welcome screen replaces the home page, or comes on top of the restored tabs.
+      if (settings.get().language === null) tabs.create('guppy://welcome');
+      else if (!restored) tabs.create();
+    });
+    // Views are still alive at 'close': the last window to close keeps its tabs for the next launch (or nothing if the option is off).
+    win.on('close', () => { if (windows.count() === 1) sessionStore.write(settings.get().restoreTabs ? tabs.snapshot() : {}); });
+    win.on('closed', () => windows.remove(ctx));
+    return ctx;
+  }
+  createWindowContext();
 });
 
 // No <webview>: it would bypass the tabs' webPreferences.

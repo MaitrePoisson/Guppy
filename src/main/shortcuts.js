@@ -1,19 +1,21 @@
 // Application menu (accelerators, also active when focus is in a web view) and native three-dot menu.
-const { Menu } = require('electron');
+const { Menu, BrowserWindow } = require('electron');
 
-function createShortcuts(win, { tabs, t }) {
-  const activeId = () => tabs.list().find((t) => t.active)?.id;
-  const onActive = (name) => () => tabs.action(activeId(), name);
-  const open = (name) => () => tabs.openInternal(name);
+// One menu for every window: each action runs on the window that has the focus.
+function createShortcuts({ windows, t }) {
+  const ctx = () => windows.focused(BrowserWindow.getFocusedWindow());
+  const activeId = () => ctx().tabs.list().find((t) => t.active)?.id;
+  const onActive = (name) => () => ctx().tabs.action(activeId(), name);
+  const open = (name) => () => ctx().tabs.openInternal(name);
 
   // Definitions: `label` is a translation key, resolved at each menu build (the language can change).
   const defs = {
-    newTab: { label: 'menu.newTab', accelerator: 'CmdOrCtrl+T', click: () => tabs.create() },
-    closeTab: { label: 'menu.closeTab', accelerator: 'CmdOrCtrl+W', click: () => tabs.close(activeId()) },
-    nextTab: { label: 'menu.nextTab', accelerator: 'Ctrl+Tab', click: () => tabs.cycle(1) },
-    prevTab: { label: 'menu.prevTab', accelerator: 'Ctrl+Shift+Tab', click: () => tabs.cycle(-1) },
-    omnibox: { label: 'menu.omnibox', accelerator: 'CmdOrCtrl+L', click: () => { win.webContents.focus(); win.webContents.send('ui:focus-omnibox'); } },
-    reopen: { label: 'menu.reopen', accelerator: 'CmdOrCtrl+Shift+T', click: () => tabs.reopen() },
+    newTab: { label: 'menu.newTab', accelerator: 'CmdOrCtrl+T', click: () => ctx().tabs.create() },
+    closeTab: { label: 'menu.closeTab', accelerator: 'CmdOrCtrl+W', click: () => ctx().tabs.close(activeId()) },
+    nextTab: { label: 'menu.nextTab', accelerator: 'Ctrl+Tab', click: () => ctx().tabs.cycle(1) },
+    prevTab: { label: 'menu.prevTab', accelerator: 'Ctrl+Shift+Tab', click: () => ctx().tabs.cycle(-1) },
+    omnibox: { label: 'menu.omnibox', accelerator: 'CmdOrCtrl+L', click: () => { const { win } = ctx(); win.webContents.focus(); win.webContents.send('ui:focus-omnibox'); } },
+    reopen: { label: 'menu.reopen', accelerator: 'CmdOrCtrl+Shift+T', click: () => ctx().tabs.reopen() },
     reloadF5: { label: 'menu.reloadF5', accelerator: 'F5', visible: false, click: onActive('reload') },
     reloadHard: { label: 'menu.reloadHard', accelerator: 'CmdOrCtrl+Shift+R', click: onActive('reloadHard') },
     devtools: { label: 'menu.devtools', accelerator: 'F12', click: onActive('devtools') },
@@ -22,11 +24,11 @@ function createShortcuts(win, { tabs, t }) {
     reload: { label: 'toolbar.reload', accelerator: 'CmdOrCtrl+R', click: onActive('reload') },
     back: { label: 'toolbar.back', accelerator: 'Alt+Left', click: onActive('back') },
     forward: { label: 'toolbar.forward', accelerator: 'Alt+Right', click: onActive('forward') },
-    zoomIn: { label: 'menu.zoomIn', accelerator: 'CmdOrCtrl+=', click: () => tabs.zoom(1) },
-    zoomInPlus: { label: 'menu.zoomInPlus', accelerator: 'CmdOrCtrl+Plus', visible: false, click: () => tabs.zoom(1) }, // same action, + key of the AZERTY keyboard
-    zoomOut: { label: 'menu.zoomOut', accelerator: 'CmdOrCtrl+-', click: () => tabs.zoom(-1) },
-    zoomReset: { label: 'menu.zoomReset', accelerator: 'CmdOrCtrl+0', click: () => tabs.zoom(0) },
-    bookmark: { label: 'menu.bookmark', accelerator: 'CmdOrCtrl+D', click: () => tabs.toggleBookmark() },
+    zoomIn: { label: 'menu.zoomIn', accelerator: 'CmdOrCtrl+=', click: () => ctx().tabs.zoom(1) },
+    zoomInPlus: { label: 'menu.zoomInPlus', accelerator: 'CmdOrCtrl+Plus', visible: false, click: () => ctx().tabs.zoom(1) }, // same action, + key of the AZERTY keyboard
+    zoomOut: { label: 'menu.zoomOut', accelerator: 'CmdOrCtrl+-', click: () => ctx().tabs.zoom(-1) },
+    zoomReset: { label: 'menu.zoomReset', accelerator: 'CmdOrCtrl+0', click: () => ctx().tabs.zoom(0) },
+    bookmark: { label: 'menu.bookmark', accelerator: 'CmdOrCtrl+D', click: () => ctx().tabs.toggleBookmark() },
     bookmarks: { label: 'menu.bookmarks', click: open('bookmarks') },
     history: { label: 'menu.history', accelerator: 'CmdOrCtrl+H', click: open('history') },
     settings: { label: 'menu.settings', click: open('settings') },
@@ -38,7 +40,7 @@ function createShortcuts(win, { tabs, t }) {
     const { newTab, closeTab, nextTab, prevTab, reopen, reloadF5, reloadHard, devtools, devtoolsAlt, bookmarksKey, omnibox, reload, back, forward, bookmark, bookmarks, history, zoomIn, zoomInPlus, zoomOut, zoomReset } = items;
     return Menu.buildFromTemplate([
       ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
-      { label: t('menu.tabs'), submenu: [newTab, closeTab, reopen, nextTab, prevTab, ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({ label: n === 9 ? t('tabs.last') : t('tabs.n', { n }), accelerator: `CmdOrCtrl+${n}`, visible: false, click: () => tabs.nth(n) }))] },
+      { label: t('menu.tabs'), submenu: [newTab, closeTab, reopen, nextTab, prevTab, ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({ label: n === 9 ? t('tabs.last') : t('tabs.n', { n }), accelerator: `CmdOrCtrl+${n}`, visible: false, click: () => ctx().tabs.nth(n) }))] },
       { label: t('menu.navigation'), submenu: [omnibox, reload, reloadF5, reloadHard, back, forward] },
       { label: t('menu.bookmarks'), submenu: [bookmark, bookmarks, bookmarksKey, history] },
       { label: t('menu.view'), submenu: [zoomIn, zoomInPlus, zoomOut, zoomReset, devtools, devtoolsAlt] },
@@ -66,7 +68,7 @@ function createShortcuts(win, { tabs, t }) {
 
   const rebuild = () => Menu.setApplicationMenu(applicationMenu());
   rebuild();
-  return { moreMenu, rebuild, popup: (x, y) => moreMenu().popup({ window: win, x, y }) };
+  return { moreMenu, rebuild, popup: (c, x, y) => moreMenu().popup({ window: c.win, x, y }) };
 }
 
 module.exports = { createShortcuts };

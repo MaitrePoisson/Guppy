@@ -7,9 +7,10 @@ const { attachContextMenu } = require('./context-menu');
 const WELCOME = 'guppy://welcome';
 const UI_HEIGHT = 80; // tab bar 36 + navigation bar 44 (DESIGN.md Interface section)
 
-function createTabManager(win, { settings, bookmarks, history, session, onUpdate, t: tr }) {
+function createTabManager(win, { settings, bookmarks, history, session, onUpdate, t: tr, newId }) {
   const tabs = new Map(); // id → { id, view, favicon }
-  let nextId = 1;
+  let localId = 1;
+  const nextId = newId ?? (() => localId++); // shared counter between windows (ids stay unique)
   let activeId = null;
   const closed = []; // URLs of closed tabs (Ctrl+Shift+T), most recent last
 
@@ -65,7 +66,7 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
 
   function create(input) {
     const view = new WebContentsView({ webPreferences: { session, contextIsolation: true, nodeIntegration: false, sandbox: true } });
-    const t = { id: nextId++, view, favicon: null };
+    const t = { id: nextId(), view, favicon: null };
     tabs.set(t.id, t);
     const wc = view.webContents;
     wc.on('page-title-updated', (_e, title) => { history.setTitle(wc.getURL(), title); emit(); });

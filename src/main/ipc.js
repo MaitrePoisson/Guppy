@@ -5,7 +5,15 @@ const { isInternalSender } = require('./protocol');
 const isId = (v) => Number.isInteger(v);
 const isOptString = (v) => v === undefined || v === null || typeof v === 'string';
 
-function registerIpc(ipcMain, { settings, tabs, bookmarks, history, shortcuts, i18n }) {
+function registerIpc(ipcMain, { settings, windows, bookmarks, history, shortcuts, i18n }) {
+  // The window context ({win, tabs}) of the sender: the UI view or one of its tab views.
+  const ctxOf = (e) => {
+    const ctx = windows.contextFor(e.sender);
+    if (!ctx) throw new Error('unknown window');
+    return ctx;
+  };
+  const refreshAll = () => windows.all().forEach((c) => c.tabs.refresh());
+
   ipcMain.handle('settings:get', () => settings.get());
   ipcMain.handle('settings:set', (_e, patch) => settings.set(patch));
   ipcMain.handle('i18n:get', (_e, lang) => i18n.get(lang)); // lang validated by the service
@@ -22,7 +30,7 @@ function registerIpc(ipcMain, { settings, tabs, bookmarks, history, shortcuts, i
   ipcMain.handle('internal:bookmarks:remove', internal((_e, id) => {
     if (typeof id !== 'string') throw new Error('invalid id');
     const done = bookmarks.remove(id);
-    tabs.refresh(); // the active tab's star follows
+    refreshAll(); // the active tab's star follows
     return done;
   }));
   ipcMain.handle('internal:history:list', internal((_e, q) => history.list(q)));
@@ -34,6 +42,7 @@ function registerIpc(ipcMain, { settings, tabs, bookmarks, history, shortcuts, i
   // Opens an entry by its id: the URL comes from the history on the main side (file: allowed here, not via openUrl).
   ipcMain.handle('internal:history:open', internal((e, id) => {
     const entry = typeof id === 'string' ? history.get(id) : undefined;
+    const { tabs } = ctxOf(e);
     const tab = tabs.idOf(e.sender);
     if (!entry || tab === undefined) throw new Error('unknown entry or tab');
     tabs.navigate(tab, entry.url);
@@ -41,34 +50,35 @@ function registerIpc(ipcMain, { settings, tabs, bookmarks, history, shortcuts, i
   ipcMain.handle('internal:openUrl', internal((e, input) => {
     const url = typeof input === 'string' && input.length <= 2048 ? resolveInput(input, settings.get().searchEngine) : null;
     if (!url || !/^(https?|guppy):/i.test(url)) throw new Error('invalid url');
+    const { tabs } = ctxOf(e);
     const id = tabs.idOf(e.sender);
     if (id === undefined) throw new Error('unknown tab');
     tabs.navigate(id, url);
   }));
 
   ipcMain.handle('bookmarks:list', () => bookmarks.list());
-  ipcMain.handle('bookmarks:toggle', () => tabs.toggleBookmark());
+  ipcMain.handle('bookmarks:toggle', (e) => ctxOf(e).tabs.toggleBookmark());
 
   const isCoord = (v) => Number.isInteger(v) && v >= 0 && v < 10000;
-  ipcMain.handle('menu:popup', (_e, x, y) => {
+  ipcMain.handle('menu:popup', (e, x, y) => {
     if (!isCoord(x) || !isCoord(y)) throw new Error('invalid coordinates');
-    shortcuts.popup(x, y);
+    shortcuts.popup(ctxOf(e), x, y);
   });
 
-  ipcMain.handle('tabs:list', () => tabs.list());
-  ipcMain.handle('tabs:create', (_e, url) => {
+  ipcMain.handle('tabs:list', (e) => ctxOf(e).tabs.list());
+  ipcMain.handle('tabs:create', (e, url) => {
     if (!isOptString(url)) throw new Error('invalid url');
-    return tabs.create(url || undefined);
+    return ctxOf(e).tabs.create(url || undefined);
   });
-  ipcMain.handle('tabs:close', (_e, id) => { if (!isId(id)) throw new Error('invalid id'); tabs.close(id); });
-  ipcMain.handle('tabs:activate', (_e, id) => { if (!isId(id)) throw new Error('invalid id'); tabs.activate(id); });
-  ipcMain.handle('tabs:navigate', (_e, id, input) => {
+  ipcMain.handle('tabs:close', (e, id) => { if (!isId(id)) throw new Error('invalid id'); ctxOf(e).tabs.close(id); });
+  ipcMain.handle('tabs:activate', (e, id) => { if (!isId(id)) throw new Error('invalid id'); ctxOf(e).tabs.activate(id); });
+  ipcMain.handle('tabs:navigate', (e, id, input) => {
     if (!isId(id) || typeof input !== 'string') throw new Error('invalid arguments');
-    tabs.navigate(id, input);
+    ctxOf(e).tabs.navigate(id, input);
   });
-  ipcMain.handle('tabs:action', (_e, id, name) => {
+  ipcMain.handle('tabs:action', (e, id, name) => {
     if (!isId(id) || typeof name !== 'string') throw new Error('invalid arguments');
-    tabs.action(id, name);
+    ctxOf(e).tabs.action(id, name);
   });
 }
 
