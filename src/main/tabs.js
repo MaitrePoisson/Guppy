@@ -6,7 +6,7 @@ const { attachContextMenu } = require('./context-menu');
 
 const UI_HEIGHT = 80; // tab bar 36 + navigation bar 44 (DESIGN.md Interface section)
 
-function createTabManager(win, { settings, bookmarks, history, session, onUpdate }) {
+function createTabManager(win, { settings, bookmarks, history, session, onUpdate, t: tr }) {
   const tabs = new Map(); // id → { id, view, favicon }
   let nextId = 1;
   let activeId = null;
@@ -24,7 +24,7 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
     const url = shownUrl(wc);
     return {
       id: t.id,
-      title: (url === wc.getURL() && wc.getTitle()) || url || 'New tab', // error page: the failed address
+      title: (url === wc.getURL() && wc.getTitle()) || url || tr('tabs.new'), // error page: the failed address
       url: url.replace(/^(guppy:\/\/[a-z]+)\/$/, '$1'), // guppy://home/ → guppy://home
       favicon: t.favicon,
       loading: wc.isLoading(),
@@ -92,7 +92,7 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
     wc.on('did-start-navigation', (_e, navUrl, inPlace, isMain) => { if (isMain && !inPlace) { t.favicon = null; t.navUrl = navUrl; if (!navUrl.startsWith('guppy://error')) t.failed = false; emit(); } });
     for (const ev of ['did-start-loading', 'did-stop-loading', 'did-navigate', 'did-navigate-in-page']) wc.on(ev, emit);
     guardTab(wc, { openTab: create });
-    attachContextMenu(wc, win, { openTab: create, reload: () => ACTIONS.reload(wc) });
+    attachContextMenu(wc, win, { openTab: create, reload: () => ACTIONS.reload(wc), t: tr });
     load(t, input || settings.get().homepage);
     activate(t.id);
     return t.id;

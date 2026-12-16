@@ -83,3 +83,48 @@ test('I18n: a not-yet-chosen language follows the system', { timeout: 60000 }, a
     await g.close();
   }
 });
+
+test('I18n: application menu, three-dot menu, context menu follow the language', { timeout: 120000 }, async () => {
+  const g = await launchApp({ language: 'en' });
+  try {
+    const win = await g.app.firstWindow();
+    await win.waitForLoadState('load');
+    await until(async () => (await win.evaluate(() => window.guppy.tabs.list())).length === 1, 'first tab');
+    // Capture the models of the native popups (three-dot menu, context menu) instead of showing them.
+    await g.app.evaluate(({ Menu }) => {
+      globalThis.__popups = [];
+      Menu.prototype.popup = function () { globalThis.__popups.push(this); };
+    });
+    const appLabels = () => g.app.evaluate(({ Menu }) => {
+      const walk = (items) => items.flatMap((i) => [i.label, ...(i.submenu ? walk(i.submenu.items) : [])]).filter(Boolean);
+      return walk(Menu.getApplicationMenu().items);
+    });
+    const moreLabels = async () => {
+      await win.locator('#menu').click();
+      const r = await until(() => g.app.evaluate(() => { const m = globalThis.__popups.pop(); return m && m.items.flatMap((i) => [i.label, ...(i.submenu ? i.submenu.items.map((s) => s.label) : [])]).filter(Boolean); }), 'three-dot popup');
+      return r;
+    };
+    const ctxLabels = async () => {
+      await g.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.emit('context-menu', {}, { isEditable: true, selectionText: '', linkURL: '' }));
+      return g.app.evaluate(() => globalThis.__popups.pop().items.map((i) => i.label).filter(Boolean));
+    };
+    const keys = ['menu.tabs', 'menu.navigation', 'menu.bookmarks', 'menu.view', 'menu.edit', 'menu.newTab', 'menu.omnibox', 'menu.zoomIn', 'menu.history', 'edit.undo', 'edit.redo', 'edit.selectAll', 'toolbar.back', 'tabs.last'];
+    await win.evaluate(() => { window.__updates = 0; window.guppy.tabs.onUpdate(() => window.__updates++); });
+    for (const [lang, dict] of [['fr', fr], ['en', en]]) {
+      const updates = await win.evaluate(() => window.__updates);
+      await win.evaluate((l) => window.guppy.settings.set({ language: l }), lang);
+      await until(async () => (await win.evaluate(() => window.__updates)) > updates, 'tab states refreshed in ' + lang);
+      await until(async () => { const a = await appLabels(); return a.includes(dict['menu.tabs']); }, 'application menu rebuilt in ' + lang);
+      const app = await appLabels();
+      for (const k of keys) assert.ok(app.includes(dict[k]), `${lang} application menu: ${k} = ${dict[k]}`);
+      assert.ok(app.includes(dict['tabs.n'].replace('{n}', '3')), 'tab n');
+      const more = await moreLabels();
+      for (const k of ['menu.newTab', 'menu.bookmarks', 'menu.history', 'menu.settings', 'menu.zoom', 'menu.zoomIn', 'menu.zoomOut', 'menu.zoomReset']) assert.ok(more.includes(dict[k]), `${lang} three-dot menu: ${k}`);
+      const ctx = await ctxLabels();
+      assert.deepStrictEqual(ctx, ['edit.cut', 'edit.copy', 'edit.paste', 'edit.selectAll'].map((k) => dict[k]), lang + ' context menu');
+    }
+    assert.strictEqual(await win.title(), 'Guppy');
+  } finally {
+    await g.close();
+  }
+});

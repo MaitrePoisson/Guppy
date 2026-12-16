@@ -14,7 +14,7 @@ const { attachContextMenu } = require('./src/main/context-menu');
 
 registerSchemes(); // before app.ready
 
-function createWindow() {
+function createWindow(t) {
   const win = new BrowserWindow({
     width: 1100,
     height: 720,
@@ -32,7 +32,7 @@ function createWindow() {
   });
   win.setMenuBarVisibility(false);
   lockUi(win.webContents);
-  attachContextMenu(win.webContents, win); // omnibox : couper/copier/coller
+  attachContextMenu(win.webContents, win, { t }); // omnibox : couper/copier/coller
   win.loadFile('index.html');
   return win;
 }
@@ -43,7 +43,7 @@ app.whenReady().then(() => {
   const bookmarks = createBookmarks(new JsonStore(path.join(app.getPath('userData'), 'bookmarks.json'), []));
   const history = createHistory(new JsonStore(path.join(app.getPath('userData'), 'history.json'), []));
   const sessionStore = new JsonStore(path.join(app.getPath('userData'), 'session.json'), {});
-  const win = createWindow();
+  const win = createWindow(i18n.t);
   // Effective language changed: the UI and every guppy:// tab are told, without any reload.
   const settings = {
     ...baseSettings,
@@ -53,6 +53,8 @@ app.whenReady().then(() => {
       if (i18n.current() !== before) {
         const data = i18n.get();
         for (const wc of [win.webContents, ...webContents.getAllWebContents().filter((w) => w.getURL().startsWith('guppy://'))]) if (!wc.isDestroyed()) wc.send('i18n:changed', data);
+        shortcuts.rebuild(); // menu labels
+        tabs.refresh(); // title of empty tabs
       }
       return next;
     },
@@ -60,8 +62,8 @@ app.whenReady().then(() => {
   const tabSession = createTabSession();
   denyPermissions(tabSession);
   denyPermissions(session.defaultSession);
-  const tabs = createTabManager(win, { settings, bookmarks, history, session: tabSession, onUpdate: (list) => win.webContents.send('tabs:update', list) });
-  const shortcuts = createShortcuts(win, { tabs });
+  const tabs = createTabManager(win, { settings, bookmarks, history, session: tabSession, t: i18n.t, onUpdate: (list) => win.webContents.send('tabs:update', list) });
+  const shortcuts = createShortcuts(win, { tabs, t: i18n.t });
   registerIpc(ipcMain, { settings, tabs, bookmarks, history, shortcuts, i18n });
   // First tab once the renderer has loaded (so it receives the state event).
   win.webContents.once('did-finish-load', () => {
