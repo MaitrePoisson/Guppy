@@ -24,12 +24,20 @@ function makeTab(id) {
   el.querySelector('.favicon').onerror = (e) => { e.target.hidden = true; };
   el.addEventListener('click', () => window.guppy.tabs.activate(id));
   el.addEventListener('dragstart', (e) => {
-    drag = { id, slot: null, cancelled: false };
+    drag = { id, cancelled: false };
     e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData(TAB_MIME, String(id));
+    e.dataTransfer.setData(TAB_MIME, JSON.stringify({ windowId, tabId: id })); // the window that receives the drop needs both
     setTimeout(() => drag?.id === id && el.classList.add('dragging'), 0); // after the browser took the drag image
   });
-  el.addEventListener('dragend', endDrag);
+  el.addEventListener('dragend', (e) => {
+    // Released over nothing (no window took it), away from the bar, and not cancelled: the tab leaves for a new window at the pointer.
+    // shortcut: a real OS drag cancelled with Escape away from the bar also reports dropEffect 'none' (no keydown reaches the page): it detaches too.
+    const r = tabbar.getBoundingClientRect();
+    const away = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    const leave = drag && !drag.cancelled && e.dataTransfer?.dropEffect === 'none' && away && els.size > 1; // a lone tab would only get a twin window
+    endDrag();
+    if (leave) window.guppy.tabs.detach(id, Math.round(e.screenX), Math.round(e.screenY)).catch(() => {});
+  });
   el.addEventListener('contextmenu', (e) => { e.preventDefault(); window.guppy.tabs.menu(id, Math.round(e.clientX), Math.round(e.clientY)); });
   el.addEventListener('keydown', (e) => { // keyboard equivalent (the focused element is the tab's close button): Menu key or Shift+F10
     if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return;
@@ -43,39 +51,60 @@ function makeTab(id) {
   return el;
 }
 
-// Drag and drop reordering: only the order changes (tabs:move); the bar is not redrawn while dragging.
-const TAB_MIME = 'application/x-guppy-tab';
-let drag = null; // { id, slot (insertion position 0..n), cancelled }
+// Drag and drop: reordering inside the bar (tabs:move), leaving for a new window (tabs:detach, see dragend) and joining
+// from another window (tabs:adopt). The bar is not redrawn while dragging.
+const TAB_MIME = 'application/x-guppy-tab'; // JSON { windowId, tabId }
+let windowId = null; // this window's id, known right after startup
+window.guppy.windowId().then((id) => { windowId = id; });
+let drag = null; // { id, cancelled } for a tab of this bar
+let dropSlot = null; // insertion position 0..n shown by the insertion bar
 let pending = null; // update received during a drag, replayed at its end
 
 function showSlot(slot) {
-  drag.slot = slot;
+  dropSlot = slot;
   const kids = [...tabsEl.children];
   kids.forEach((k, i) => { k.classList.toggle('drop-before', i === slot); k.classList.toggle('drop-after', slot === kids.length && i === kids.length - 1); });
+}
+
+function clearSlot() {
+  dropSlot = null;
+  for (const k of tabsEl.children) k.classList.remove('drop-before', 'drop-after');
 }
 
 function endDrag() {
   if (!drag) return;
   drag = null;
-  for (const k of tabsEl.children) k.classList.remove('dragging', 'drop-before', 'drop-after');
+  clearSlot();
+  for (const k of tabsEl.children) k.classList.remove('dragging');
   if (pending) { const l = pending; pending = null; onTabs(l); }
 }
 
-tabsEl.addEventListener('dragover', (e) => {
-  if (!drag || drag.cancelled) return;
+const isTabDrag = (e) => e.dataTransfer?.types.includes(TAB_MIME); // contents are readable at drop only
+// The whole bar takes drops (also the empty space after the last tab).
+tabbar.addEventListener('dragover', (e) => {
+  if (drag ? drag.cancelled : !isTabDrag(e)) return;
   e.preventDefault();
   e.dataTransfer.dropEffect = 'move';
   const kids = [...tabsEl.children];
   const i = kids.findIndex((k) => { const r = k.getBoundingClientRect(); return e.clientX < r.left + r.width / 2; });
   showSlot(i < 0 ? kids.length : i);
 });
-tabsEl.addEventListener('drop', (e) => {
-  if (!drag || drag.cancelled) return;
+tabbar.addEventListener('dragleave', (e) => { if (!tabbar.contains(e.relatedTarget)) clearSlot(); });
+tabbar.addEventListener('drop', (e) => {
+  if (drag ? drag.cancelled : !isTabDrag(e)) return;
   e.preventDefault();
-  const { id, slot } = drag;
-  const from = [...tabsEl.children].findIndex((k) => Number(k.dataset.id) === id);
-  endDrag();
-  if (slot !== null && from >= 0) window.guppy.tabs.move(id, slot > from ? slot - 1 : slot);
+  const slot = dropSlot;
+  if (drag) {
+    const { id } = drag;
+    const from = [...tabsEl.children].findIndex((k) => Number(k.dataset.id) === id);
+    endDrag();
+    if (slot !== null && from >= 0) window.guppy.tabs.move(id, slot > from ? slot - 1 : slot);
+    return;
+  }
+  clearSlot(); // a tab of another window
+  let p;
+  try { p = JSON.parse(e.dataTransfer.getData(TAB_MIME)); } catch { return; }
+  if (Number.isInteger(p?.windowId) && Number.isInteger(p?.tabId) && p.windowId !== windowId) window.guppy.tabs.adopt(p.windowId, p.tabId, slot ?? els.size).catch(() => {});
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drag) { drag.cancelled = true; endDrag(); } });
 

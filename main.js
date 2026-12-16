@@ -135,11 +135,11 @@ app.whenReady().then(() => {
     return ctx;
   }
   // Moves a tab (same webContents, page not reloaded) from `src` to the window `dest`, or to a new window when dest is null or a screen point {x, y}.
-  // The source window closes once it has no tab left.
-  function moveTab(src, id, dest) {
+  // `index`: position in an existing window. The source window closes once it has no tab left.
+  function moveTab(src, id, dest, index) {
     const tab = src.tabs.detach(id);
     let target = dest;
-    if (dest?.tabs) dest.tabs.adopt(tab);
+    if (dest?.tabs) dest.tabs.adopt(tab, index);
     else {
       const pt = dest ?? screen.getCursorScreenPoint();
       const work = screen.getDisplayNearestPoint(pt).workArea;

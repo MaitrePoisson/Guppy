@@ -32,6 +32,17 @@ test('detach removes the tab and its view, the next tab becomes active', () => {
   assert.ok(win.children.has(c.view) && !m.has(2));
 });
 
+test('adopt puts the tab at the given index (clamped), last by default, and activates it', () => {
+  const { m } = manager();
+  for (const t of [fakeTab(1), fakeTab(2), fakeTab(3)]) m.adopt(t);
+  m.adopt(fakeTab(4), 1);
+  assert.deepStrictEqual(m.list().map((t) => [t.id, t.active]), [[1, false], [4, true], [2, false], [3, false]]);
+  m.adopt(fakeTab(5), 99);
+  assert.deepStrictEqual(m.list().map((t) => t.id), [1, 4, 2, 3, 5]);
+  m.adopt(fakeTab(6), 0);
+  assert.strictEqual(m.list()[0].id, 6);
+});
+
 test('detaching the last tab leaves the manager empty (no replacement tab)', () => {
   const { m, win, updates } = manager();
   m.adopt(fakeTab(1));
@@ -98,6 +109,9 @@ test('tabs:detach, tabs:adopt and tabs:menu validate their arguments', async () 
   assert.throws(() => call('tabs:detach', 'a', 6, 1, 1), /Unknown tab/); // not a tab of the sender's window
   await call('tabs:adopt', 'b', 1, 5);
   assert.deepStrictEqual(moves.pop(), [1, 5, B]);
+  await call('tabs:adopt', 'b', 1, 5, 2);
+  assert.deepStrictEqual(moves.pop(), [1, 5, B]);
+  for (const bad of ['1', 1.5, null, NaN]) assert.throws(() => call('tabs:adopt', 'b', 1, 5, bad), /invalid/); // index: an integer, or absent
   assert.throws(() => call('tabs:adopt', 'a', 1, 5), /unknown source/); // own window
   assert.throws(() => call('tabs:adopt', 'b', 1, 6), /unknown source/); // not a tab of that window
   assert.throws(() => call('tabs:adopt', 'b', 7, 5), /unknown source/);

@@ -124,6 +124,7 @@ function registerIpc(ipcMain, { settings, windows, auth, bookmarks, bookmarksMen
   ipcMain.handle('auth:info', authOnly((e) => auth.info(e.sender)));
   ipcMain.handle('auth:answer', authOnly((e, answer) => auth.answer(e.sender, answer)));
 
+  ipcMain.handle('window:id', (e) => ctxOf(e).win.id); // put in the drag payload so another window knows where the tab comes from
   ipcMain.handle('tabs:list', (e) => ctxOf(e).tabs.list());
   ipcMain.handle('tabs:create', (e, url) => {
     if (!isOptString(url)) throw new Error('invalid url');
@@ -143,12 +144,12 @@ function registerIpc(ipcMain, { settings, windows, auth, bookmarks, bookmarksMen
     if (!ctx.tabs.has(id)) throw new Error(`Unknown tab: ${id}`);
     moveTab(ctx, id, { x, y });
   });
-  ipcMain.handle('tabs:adopt', (e, sourceWindowId, id) => {
-    if (!isId(sourceWindowId) || !isId(id)) throw new Error('invalid arguments');
+  ipcMain.handle('tabs:adopt', (e, sourceWindowId, id, index) => {
+    if (!isId(sourceWindowId) || !isId(id) || (index !== undefined && !Number.isInteger(index))) throw new Error('invalid arguments');
     const dest = ctxOf(e);
     const src = windows.all().find((c) => c.win.id === sourceWindowId);
     if (!src || src === dest || !src.tabs.has(id)) throw new Error('unknown source tab');
-    moveTab(src, id, dest);
+    moveTab(src, id, dest, index);
   });
   ipcMain.handle('tabs:menu', (e, id, x, y) => {
     if (!isId(id) || !isCoord(x) || !isCoord(y)) throw new Error('invalid arguments');

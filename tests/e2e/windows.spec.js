@@ -392,3 +392,143 @@ test('A download in progress and an open login dialog do not stop a tab from mov
     await auth.close?.();
   }
 });
+
+// ---- Mouse drag between windows (M65). A real OS drag cannot be automated: DragEvents are played inside the windows (manual check in TEST_GUIDE).
+const MIME = 'application/x-guppy-tab';
+// Plays one DragEvent in a window. The DataTransfer lives in window.__dt (created at 'dragstart' or when `payload` is given);
+// its dropEffect is recorded by hand because a constructed DataTransfer ignores it. `tab`: target of dragstart/dragend; `at`: tab the pointer is over.
+const dragEv = (page, type, o = {}) => page.evaluate(([type, o, MIME]) => {
+  if (o.payload !== undefined || type === 'dragstart') {
+    const dt = new DataTransfer(); let eff = 'none';
+    Object.defineProperty(dt, 'dropEffect', { get: () => eff, set: (v) => { eff = v; } });
+    if (o.payload !== undefined) dt.setData(MIME, o.payload);
+    window.__dt = dt;
+  }
+  if (o.effect) window.__dt.dropEffect = o.effect;
+  const tabs = document.querySelectorAll('#tabs .tab');
+  const target = o.tab !== undefined ? tabs[o.tab] : document.getElementById('tabbar');
+  const r = tabs[o.at ?? o.tab ?? 0].getBoundingClientRect();
+  target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: window.__dt, clientX: r.left + r.width * (o.side ? 0.75 : 0.25), clientY: o.y ?? r.top + 5, screenX: o.sx ?? 0, screenY: o.sy ?? 0 }));
+  return { effect: window.__dt.dropEffect, payload: window.__dt.getData(MIME), marks: [...document.querySelectorAll('#tabs .tab')].map((t) => (t.classList.contains('drop-before') ? 'B' : t.classList.contains('drop-after') ? 'A' : '-')).join('') };
+}, [type, o, MIME]);
+
+// Captures the windows' interface views one under the other (drawn on a canvas of the first page) into the screenshots folder.
+async function captureWindows(g, page, name) {
+  const { SHOTS_DIR } = require('../helpers/launch');
+  const shots = await g.app.evaluate(async ({ BrowserWindow }) => Promise.all(BrowserWindow.getAllWindows().map(async (w) => (await w.webContents.capturePage()).toPNG().toString('base64'))));
+  const b64 = await page.evaluate(async (list) => {
+    const imgs = await Promise.all(list.map((s) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.src = 'data:image/png;base64,' + s; })));
+    const c = document.createElement('canvas');
+    c.width = Math.max(...imgs.map((i) => i.width)); c.height = imgs.reduce((h, i) => h + i.height + 8, 0);
+    const x = c.getContext('2d'); x.fillStyle = '#888'; x.fillRect(0, 0, c.width, c.height);
+    let y = 0; for (const i of imgs) { x.drawImage(i, 0, y); y += i.height + 8; }
+    return c.toDataURL('image/png').split(',')[1];
+  }, shots);
+  require('fs').writeFileSync(require('path').join(SHOTS_DIR, name + '.png'), Buffer.from(b64, 'base64'));
+}
+
+test('Mouse drag between windows: detach, attach at an index, cancel, lone tab', { timeout: 300000 }, async () => {
+  const { base } = await server();
+  const g = await launchApp();
+  const T = tools(g);
+  try {
+    const a = await g.app.firstWindow();
+    await a.waitForLoadState('load');
+    await until(async () => (await T.act(a))?.title === 'Home', 'home A');
+    await T.go(a, `${base}/a`, 'Page a');
+    const X = (await T.act(a)).id;
+    const wcId = await wcOf(g, `${base}/a`);
+    await inWc(g, wcId, 'window.__kept = 11');
+    await a.evaluate(() => window.guppy.tabs.create());
+    await a.evaluate(() => window.guppy.tabs.create());
+    await until(async () => (await T.tabs(a)).length === 3, 'A has 3 tabs');
+    const aId = await winId(T, a);
+    const work = await g.app.evaluate(({ screen }) => screen.getPrimaryDisplay().workArea);
+    const OUT = 300; // clientY below the tab bar
+
+    // The payload names the window and the tab.
+    const start = await dragEv(a, 'dragstart', { tab: 0 });
+    assert.deepStrictEqual(JSON.parse(start.payload), { windowId: aId, tabId: X });
+
+    // Escape cancels: released away from the bar, nothing leaves.
+    await a.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    await dragEv(a, 'dragend', { tab: 0, y: OUT, sx: work.x + 50, sy: work.y + 50 });
+    await sleep(500);
+    assert.strictEqual(await T.windowCount(), 1, 'cancelled drag: no new window');
+    assert.strictEqual((await T.tabs(a)).length, 3);
+
+    // Released on the origin bar (the page accepted the drop: dropEffect move) or inside the bar: nothing leaves.
+    await dragEv(a, 'dragstart', { tab: 0 });
+    assert.strictEqual((await dragEv(a, 'dragover', { at: 2, side: 1 })).effect, 'move');
+    await dragEv(a, 'drop', {});
+    await dragEv(a, 'dragend', { tab: 0, y: OUT, effect: 'move' });
+    await until(async () => (await T.tabs(a)).at(-1).id === X, 'dropped on the origin bar: reordered');
+    await dragEv(a, 'dragstart', { tab: 0 });
+    await dragEv(a, 'dragend', { tab: 0, y: 10 }); // none, but still over the bar
+    await sleep(500);
+    assert.strictEqual(await T.windowCount(), 1, 'released inside the bar: no new window');
+    assert.strictEqual((await T.tabs(a)).at(-1).id, X);
+
+    // Released over nothing and away from the bar: the tab leaves for a new window at the pointer, page not reloaded.
+    await dragEv(a, 'dragstart', { tab: 2 });
+    await dragEv(a, 'dragend', { tab: 2, y: OUT, sx: work.x + 160, sy: work.y + 110 });
+    const c = await until(() => T.uiPages().find((p) => p !== a), 'new window');
+    await c.waitForLoadState('load');
+    await until(async () => (await T.act(c))?.id === X && (await T.act(c)).title === 'Page a', 'tab shown in the new window');
+    const cb = await (await T.bw(c)).evaluate((w) => w.getBounds());
+    assert.deepStrictEqual([cb.x, cb.y], [work.x + 160, work.y + 110]);
+    assert.strictEqual((await T.tabs(c)).length, 1);
+    assert.strictEqual((await T.tabs(a)).length, 2);
+    assert.strictEqual(await inWc(g, wcId, 'window.__kept'), 11, 'page not reloaded');
+
+    // A lone tab released in the void: nothing (no twin window).
+    await dragEv(c, 'dragstart', { tab: 0 });
+    await dragEv(c, 'dragend', { tab: 0, y: OUT, sx: work.x + 300, sy: work.y + 200 });
+    await sleep(600);
+    assert.strictEqual(await T.windowCount(), 2, 'lone tab stays');
+    assert.strictEqual((await T.act(c)).id, X);
+
+    // Attach: a tab of A dropped on C's bar lands at the targeted index, with an insertion bar while hovering.
+    await c.evaluate(() => window.guppy.tabs.create());
+    await until(async () => (await T.tabs(c)).length === 2, 'C has 2 tabs');
+    const cTabs = (await T.tabs(c)).map((t) => t.id);
+    const Y = (await T.tabs(a))[0].id;
+    const payload = (await dragEv(a, 'dragstart', { tab: 0 })).payload;
+    assert.strictEqual(JSON.parse(payload).tabId, Y);
+    const hover = await dragEv(c, 'dragover', { payload, at: 1, side: 0 });
+    assert.strictEqual(hover.effect, 'move');
+    assert.strictEqual(hover.marks, '-B', 'insertion bar before the 2nd tab');
+    await captureWindows(g, a, 'tab-detach');
+    assert.strictEqual((await dragEv(c, 'dragleave', {})).marks, '--', 'insertion bar cleared when the pointer leaves');
+    await dragEv(c, 'dragover', { at: 1, side: 0 });
+    await dragEv(c, 'drop', {});
+    await until(async () => (await T.tabs(c)).map((t) => t.id).join() === [cTabs[0], Y, cTabs[1]].join(), 'tab inserted at index 1');
+    assert.strictEqual((await T.act(c)).id, Y);
+    await dragEv(a, 'dragend', { tab: 0, y: OUT, effect: 'move' }); // the drop was accepted: the source does not detach
+    await until(async () => (await T.tabs(a)).length === 1, 'tab left A');
+    assert.strictEqual(await T.windowCount(), 2);
+
+    // Unusable drops are ignored: broken payload, own window's tab, unknown tab.
+    await dragEv(c, 'dragover', { payload: 'not json', at: 0 });
+    await dragEv(c, 'drop', {});
+    await dragEv(c, 'dragover', { payload: JSON.stringify({ windowId: await winId(T, c), tabId: X }), at: 0 });
+    await dragEv(c, 'drop', {});
+    await dragEv(c, 'dragover', { payload: JSON.stringify({ windowId: aId, tabId: 99999 }), at: 0 });
+    await dragEv(c, 'drop', {});
+    await sleep(500);
+    assert.strictEqual((await T.tabs(c)).length, 3);
+    assert.strictEqual(await T.windowCount(), 2);
+
+    // Dropping the last tab of A on C's bar closes A.
+    const last = (await T.tabs(a))[0].id;
+    const p2 = (await dragEv(a, 'dragstart', { tab: 0 })).payload;
+    await dragEv(c, 'dragover', { payload: p2, at: 2, side: 1 });
+    await dragEv(c, 'drop', {});
+    await until(async () => (await T.tabs(c)).at(-1).id === last, 'tab appended at the end');
+    await dragEv(a, 'dragend', { tab: 0, y: OUT, effect: 'move' }).catch(() => {}); // A may already be closing
+    await until(async () => (await T.windowCount()) === 1, 'A closed with its last tab');
+    assert.strictEqual(await inWc(g, wcId, 'window.__kept'), 11, 'page still not reloaded');
+  } finally {
+    await g.close();
+  }
+});

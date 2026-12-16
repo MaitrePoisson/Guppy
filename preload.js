@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld('guppy', {
     onBookmarksBar: (cb) => ipcRenderer.on('ui:bookmarksBar', (_e, on) => cb(on)), // bar shown or hidden
     onFocusOmnibox: (cb) => ipcRenderer.on('ui:focus-omnibox', () => cb()),
   },
+  windowId: () => ipcRenderer.invoke('window:id'),
   tabs: {
     list: () => ipcRenderer.invoke('tabs:list'),
     create: (url) => ipcRenderer.invoke('tabs:create', url),
@@ -38,7 +39,7 @@ contextBridge.exposeInMainWorld('guppy', {
     activate: (id) => ipcRenderer.invoke('tabs:activate', id),
     move: (id, index) => ipcRenderer.invoke('tabs:move', id, index), // new position (0 = first)
     detach: (id, x, y) => ipcRenderer.invoke('tabs:detach', id, x, y), // new window at screen point (x, y)
-    adopt: (sourceWindowId, id) => ipcRenderer.invoke('tabs:adopt', sourceWindowId, id), // tab of another window joins this one
+    adopt: (sourceWindowId, id, index) => ipcRenderer.invoke('tabs:adopt', sourceWindowId, id, index), // tab of another window joins this one (at index, default last)
     menu: (id, x, y) => ipcRenderer.invoke('tabs:menu', id, x, y), // native tab menu (move to a window)
     navigate: (id, input) => ipcRenderer.invoke('tabs:navigate', id, input),
     action: (id, name) => ipcRenderer.invoke('tabs:action', id, name), // back | forward | reload | stop | home

@@ -32,6 +32,7 @@
 3. Open 3 tabs and switch between them with the mouse and with `Ctrl+Tab`; close the last one → a new tab appears.
 3b. Drag a tab left or right: it dims, a bar shows where it will land, `Esc` cancels; `Ctrl+Shift+PageUp/PageDown` does the same from the keyboard.
 3c. Right-click a tab (or focus its close button and press `Menu` / `Shift+F10`): "Move to new window" and "Move to window ›" move the tab, page intact (play a video or type in a form first: nothing reloads); moving the only tab of a window closes that window.
+3d. Drag a tab with the mouse (a real OS drag; the automated tests only play synthetic events): (a) pull it down out of the tab bar into empty desktop space: a new window opens under the pointer with the tab, page intact; (b) drag a tab of window A onto the bar of window B: an insertion bar shows where it lands, the tab joins B at that spot and becomes active; (c) release a tab back on its own bar: it is only reordered; (d) a window with a single tab released in the void does nothing; (e) known limit: pressing Esc to cancel while the pointer is away from the bar may still open a window (the page does not receive the key during an OS drag); Esc over the bar cancels.
 4. ◀ ▶ ⟳: browse two pages, go back, forward, reload.
 5. Star (or `Ctrl+D`): add a bookmark, find it on `guppy://bookmarks` and on the home page; remove it.
 6. `Ctrl+H`: history grouped by day, filter, delete one entry, "clear all".

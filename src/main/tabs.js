@@ -152,11 +152,12 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
     return t;
   }
 
-  // Attaches a detached tab as the active one; its listeners now report to this manager.
-  function adopt(t) {
+  // Attaches a detached tab as the active one (at `index` when given, else last); its listeners now report to this manager.
+  function adopt(t, index) {
     if (tabs.has(t.id)) throw new Error(`Tab already here: ${t.id}`);
     tabs.set(t.id, t);
     t.owner = self;
+    if (index !== undefined) move(t.id, index);
     activate(t.id);
     return t.id;
   }
