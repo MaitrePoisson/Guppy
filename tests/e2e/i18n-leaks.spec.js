@@ -14,7 +14,7 @@ const DICT = { en, fr };
 const WHITELIST = ['Guppy', 'Zoom', 'Menu', 'DuckDuckGo', 'Google', 'English', 'Fran\u00e7ais'];
 
 // Messages this test cannot display (a page being loaded, a history from yesterday): covered by the other i18n tests.
-const UNSEEN_OK = ['toolbar.stop', 'history.yesterday', 'bookmarks.error', 'bookmarks.fileFilter'];
+const UNSEEN_OK = ['toolbar.stop', 'history.yesterday', 'bookmarks.error', 'bookmarks.fileFilter', 'auth.promptProxy']; // no proxy to ask in a test
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fn, label, ms = 10000) {
@@ -207,6 +207,16 @@ async function visit(lang, base) {
       await inTab(prefix, "window.dispatchEvent(new Event('focus'))");
       await until(async () => { const text = await status(prefix, 'fast.txt'); return [en, fr].some((d) => text.includes(d['downloads.missing'])); }, 'file missing');
     });
+    // HTTP authentication: the modal dialog is read too (a 401 with a Basic challenge), then cancelled.
+    const authSrv = http.createServer((q, res) => { res.writeHead(401, { 'www-authenticate': 'Basic realm="Test zone"' }); res.end('denied'); });
+    await new Promise((r) => authSrv.listen(0, '127.0.0.1', r));
+    servers.push(authSrv);
+    const dialog = (code) => g.app.evaluate(({ webContents }, c) => webContents.getAllWebContents().find((w) => !w.isDestroyed() && w.getURL().endsWith('/auth/auth.html'))?.executeJavaScript(c), code);
+    await win.evaluate(([id, u]) => window.guppy.tabs.navigate(id, u), [(await active()).id, `http://127.0.0.1:${authSrv.address().port}/`]);
+    await until(() => dialog("document.activeElement.id === 'user' && document.getElementById('prompt').textContent !== ''"), 'auth dialog');
+    push('authentication dialog', await dialog(`(${collect})()`));
+    await dialog("document.getElementById('cancel').click()");
+    await until(async () => !(await dialog('1').catch(() => undefined)), 'auth dialog closed'); // the frame may vanish mid-call
     // The language changes while a page is open: the page and the window follow.
     const other = lang === 'fr' ? 'en' : 'fr';
     await win.evaluate((u) => window.guppy.tabs.create(u), 'guppy://settings');

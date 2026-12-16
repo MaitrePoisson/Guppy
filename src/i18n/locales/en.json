@@ -143,5 +143,13 @@
   "downloads.open": "Open file",
   "downloads.showInFolder": "Show in folder",
   "downloads.remove": "Remove from list",
-  "downloads.missing": "File missing"
+  "downloads.missing": "File missing",
+  "auth.title": "Sign in",
+  "auth.prompt": "{site} requires a username and password.",
+  "auth.promptProxy": "The proxy {site} requires a username and password.",
+  "auth.realm": "Realm: {realm}",
+  "auth.username": "Username",
+  "auth.password": "Password",
+  "auth.signIn": "Sign in",
+  "auth.cancel": "Cancel"
 }

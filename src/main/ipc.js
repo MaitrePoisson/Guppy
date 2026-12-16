@@ -5,7 +5,7 @@ const { isInternalSender } = require('./protocol');
 const isId = (v) => Number.isInteger(v);
 const isOptString = (v) => v === undefined || v === null || typeof v === 'string';
 
-function registerIpc(ipcMain, { settings, windows, bookmarks, bookmarksMenu, bookmarksFile, history, downloads, shortcuts, i18n }) {
+function registerIpc(ipcMain, { settings, windows, auth, bookmarks, bookmarksMenu, bookmarksFile, history, downloads, shortcuts, i18n }) {
   // The window context ({win, tabs}) of the sender: the UI view or one of its tab views.
   const ctxOf = (e) => {
     const ctx = windows.contextFor(e.sender);
@@ -115,6 +115,14 @@ function registerIpc(ipcMain, { settings, windows, bookmarks, bookmarksMenu, boo
   ipcMain.handle('find:next', (e, forward) => { if (typeof forward !== 'boolean') throw new Error('invalid direction'); findOf(e).next(forward); });
   ipcMain.handle('find:matchCase', (e, on) => { if (typeof on !== 'boolean') throw new Error('invalid option'); findOf(e).setMatchCase(on); });
   ipcMain.handle('find:close', (e) => findOf(e).close());
+
+  // HTTP authentication dialog: only the open dialog's own renderer may read its request or answer it.
+  const authOnly = (fn) => (e, ...args) => {
+    if (!auth.owns(e.sender)) throw new Error('unauthorized sender');
+    return fn(e, ...args);
+  };
+  ipcMain.handle('auth:info', authOnly((e) => auth.info(e.sender)));
+  ipcMain.handle('auth:answer', authOnly((e, answer) => auth.answer(e.sender, answer)));
 
   ipcMain.handle('tabs:list', (e) => ctxOf(e).tabs.list());
   ipcMain.handle('tabs:create', (e, url) => {

@@ -13,6 +13,7 @@ const { createTabManager, UI_HEIGHT, BOOKMARKS_BAR_HEIGHT } = require('./src/mai
 const { createBookmarksMenu } = require('./src/main/bookmarks-menu');
 const { createBookmarksFile } = require('./src/main/bookmarks-file');
 const { createFind } = require('./src/main/find');
+const { createAuth } = require('./src/main/auth');
 const { registerSchemes, createTabSession } = require('./src/main/protocol');
 const { lockUi, denyPermissions } = require('./src/main/security');
 const { attachContextMenu } = require('./src/main/context-menu');
@@ -84,6 +85,7 @@ app.whenReady().then(() => {
   const bookmarksMenu = createBookmarksMenu({ bookmarks, t: i18n.t, refreshAll: () => windows.all().forEach((c) => c.tabs.refresh()) });
   const bookmarksFile = createBookmarksFile({ bookmarks, dialog, t: i18n.t });
   const tabSession = createTabSession();
+  const auth = createAuth({ i18n });
   // Files go straight to the downloads folder (no dialog); each change refreshes the guppy://downloads pages.
   const downloads = createDownloads({
     store: new JsonStore(path.join(app.getPath('userData'), 'downloads.json'), []),
@@ -95,13 +97,13 @@ app.whenReady().then(() => {
   app.on('before-quit', downloads.stop);
   denyPermissions(tabSession);
   denyPermissions(session.defaultSession);
-  registerIpc(ipcMain, { settings, windows, bookmarks, bookmarksMenu, bookmarksFile, history, downloads, shortcuts, i18n });
+  registerIpc(ipcMain, { settings, windows, auth, bookmarks, bookmarksMenu, bookmarksFile, history, downloads, shortcuts, i18n });
 
   // One window = one context { win, tabs }; menu, IPC and broadcasts find it through the `windows` registry.
   function createWindowContext() {
     const win = createWindow(i18n.t);
     const find = createFind(win, { t: i18n.t, top: UI_HEIGHT });
-    const tabs = createTabManager(win, { onActivate: find.close, settings, bookmarks, history, session: tabSession, t: i18n.t, newId: windows.newTabId, onUpdate: (list) => win.webContents.send('tabs:update', list) });
+    const tabs = createTabManager(win, { onActivate: find.close, settings, bookmarks, history, session: tabSession, t: i18n.t, newId: windows.newTabId, auth, onUpdate: (list) => win.webContents.send('tabs:update', list) });
     const ctx = windows.add({ win, tabs, find });
     applyBar(ctx);
     // First tab once the renderer has loaded (so it receives the state event).

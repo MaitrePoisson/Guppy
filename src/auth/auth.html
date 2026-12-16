@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en" class="i18n-pending">
+<head>
+  <meta charset="utf-8">
+  <title>Sign in</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <link rel="stylesheet" href="auth.css">
+</head>
+<body>
+  <form id="form" role="dialog" aria-labelledby="title" aria-describedby="prompt realm">
+    <h1 id="title" data-i18n="auth.title">Sign in</h1>
+    <p id="prompt" class="prompt"></p>
+    <p id="realm" class="realm" hidden></p>
+    <label for="user" data-i18n="auth.username">Username</label>
+    <input id="user" type="text" autocomplete="off" spellcheck="false" maxlength="1000">
+    <label for="pass" data-i18n="auth.password">Password</label>
+    <input id="pass" type="password" autocomplete="off" spellcheck="false" maxlength="1000">
+    <div class="buttons">
+      <button id="cancel" type="button" data-i18n="auth.cancel">Cancel</button>
+      <button id="signin" type="submit" class="primary" data-i18n="auth.signIn">Sign in</button>
+    </div>
+  </form>
+  <script src="../internal/i18n.js"></script>
+  <script src="auth.js"></script>
+</body>
+</html>

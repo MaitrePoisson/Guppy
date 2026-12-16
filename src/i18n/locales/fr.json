@@ -143,5 +143,13 @@
   "downloads.open": "Ouvrir le fichier",
   "downloads.showInFolder": "Afficher dans le dossier",
   "downloads.remove": "Retirer de la liste",
-  "downloads.missing": "Fichier introuvable"
+  "downloads.missing": "Fichier introuvable",
+  "auth.title": "Connexion",
+  "auth.prompt": "{site} demande un nom d'utilisateur et un mot de passe.",
+  "auth.promptProxy": "Le proxy {site} demande un nom d'utilisateur et un mot de passe.",
+  "auth.realm": "Domaine : {realm}",
+  "auth.username": "Nom d'utilisateur",
+  "auth.password": "Mot de passe",
+  "auth.signIn": "Se connecter",
+  "auth.cancel": "Annuler"
 }

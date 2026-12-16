@@ -8,7 +8,7 @@ const WELCOME = 'guppy://welcome';
 const UI_HEIGHT = 80; // tab bar 36 + navigation bar 44 (DESIGN.md Interface section)
 const BOOKMARKS_BAR_HEIGHT = 32; // added under the navigation bar when the bookmarks bar is shown
 
-function createTabManager(win, { settings, bookmarks, history, session, onUpdate, t: tr, newId, onActivate }) {
+function createTabManager(win, { settings, bookmarks, history, session, onUpdate, t: tr, newId, onActivate, auth }) {
   const tabs = new Map(); // id → { id, view, favicon }
   let localId = 1;
   const nextId = newId ?? (() => localId++); // shared counter between windows (ids stay unique)
@@ -98,6 +98,8 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
     wc.on('did-redirect-navigation', (_e, redirected, _inPlace, isMain) => { if (isMain) t.navUrl = redirected; }); // the failure may concern a redirect target
     wc.on('did-start-navigation', (_e, navUrl, inPlace, isMain) => { if (isMain && !inPlace) { t.favicon = null; t.navUrl = navUrl; if (!navUrl.startsWith('guppy://error')) t.failed = false; emit(); } });
     for (const ev of ['did-start-loading', 'did-stop-loading', 'did-navigate', 'did-navigate-in-page']) wc.on(ev, emit);
+    // 401/407 with a challenge: the modal dialog answers; without `auth` Chromium's default (cancel) applies.
+    if (auth) wc.on('login', (e, details, authInfo, callback) => { e.preventDefault(); auth.request(win, wc, details, authInfo, callback); });
     guardTab(wc, { openTab: create });
     attachContextMenu(wc, win, { openTab: create, reload: () => ACTIONS.reload(wc), t: tr });
     load(t, input || settings.get().homepage);
@@ -114,6 +116,7 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
     if (url && url !== WELCOME) closed.push(url); // Ctrl+Shift+T never brings the language screen back
     if (closed.length > 20) closed.shift();
     tabs.delete(id);
+    auth?.closeFor(t.view.webContents); // a login dialog of this tab goes with it
     if (!win.isDestroyed()) win.contentView.removeChildView(t.view);
     t.view.webContents.close(); // destroys the webContents (no leak)
     if (tabs.size === 0) create(); // never zero tabs: a new home tab
