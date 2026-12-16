@@ -1,0 +1,12 @@
+{
+  "tabs.new": "Nouvel onglet",
+  "tabs.close": "Fermer l'onglet",
+  "tabs.last": "Dernier onglet",
+  "tabs.n": "Onglet {n}",
+  "toolbar.back": "Précédent",
+  "toolbar.forward": "Suivant",
+  "toolbar.reload": "Actualiser",
+  "toolbar.home": "Accueil",
+  "toolbar.menu": "Menu",
+  "omnibox.placeholder": "Rechercher ou saisir une adresse"
+}

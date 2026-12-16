@@ -1,0 +1,12 @@
+{
+  "tabs.new": "New tab",
+  "tabs.close": "Close tab",
+  "tabs.last": "Tab last",
+  "tabs.n": "Tab {n}",
+  "toolbar.back": "Back",
+  "toolbar.forward": "Forward",
+  "toolbar.reload": "Reload",
+  "toolbar.home": "Home",
+  "toolbar.menu": "Menu",
+  "omnibox.placeholder": "Search or enter an address"
+}

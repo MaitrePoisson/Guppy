@@ -4,7 +4,7 @@ const { execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-const SKIP_FILES = new Set(['package-lock.json', 'tools/check-english.js']); // this script lists the forbidden words itself
+const SKIP_FILES = new Set(['package-lock.json', 'tools/check-english.js', 'src/i18n/locales/fr.json']); // this script lists the forbidden words itself; fr.json is the French translation
 const SKIP_EXT = /\.(png|ico|svg|zip|jpe?g|gif|webp|woff2?|ttf|exe|dll|asar)$/i;
 // French letters (build/ cases, escapes keep this file ASCII) and guillemets.
 const ACCENTS = /[àâçéèêëîïôùûüœÀÂÇÉÈÊËÎÏÔÙÛÜŒ«»]/;
