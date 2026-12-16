@@ -91,7 +91,7 @@ Packaging uses [electron-builder](https://www.electron.build/) (configuration: `
 | `npm run deliver` | runs `installer`, then fills `deliverable/` with `GuppySetup.exe` and `Guppy-win-x64.zip` (neither is versioned) | Windows |
 
 Notes:
-- Builds are not code-signed (no certificate): Windows SmartScreen and macOS Gatekeeper will show a warning. The Windows executables still carry their product name, version and publisher (`signAndEditExecutable: true`).
+- Windows builds are unsigned unless `CSC_LINK` and `CSC_KEY_PASSWORD` are set; `npm run dist:signed` refuses to build without them (see [docs/SIGNING.md](docs/SIGNING.md)). Unsigned builds, and macOS Gatekeeper, show a warning. The Windows executables still carry their product name, version and publisher (`signAndEditExecutable: true`).
 - The first run downloads Electron and NSIS (network required, cached afterwards).
 - `dist:mac` and `dist:linux` are provided as configuration but have only been built on Windows so far.
 
@@ -106,7 +106,7 @@ Notes:
 - **Test**: `node tools/test-installer.js` installs silently into a temporary folder, checks files, shortcuts and registry entry, launches Guppy, reinstalls over it, uninstalls and checks that nothing is left. `--wizard` drives the real wizard and captures its pages. It refuses to run if Guppy is already installed on the PC.
 
 Troubleshooting:
-- *SmartScreen "Windows protected your PC"*: the installer is not signed. Click "More info" → "Run anyway".
+- *SmartScreen "Windows protected your PC"*: the installer is not signed (see docs/SIGNING.md). Click "More info" → "Run anyway".
 - *Not enough disk space*: the folder page shows "Space required" and "Space available"; the Install button stays disabled until the chosen drive has enough room.
 - *Cancel or close the wizard before the copy*: nothing is created (tested).
 - *Guppy is running during an update or uninstall*: the installer asks to close it ("Guppy cannot be closed. Please close it manually and click Retry"); close Guppy and retry.

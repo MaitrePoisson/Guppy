@@ -12,3 +12,10 @@ coverage/
 *.tmp
 deliverable/*.zip
 deliverable/*.exe
+# Code signing: certificates and keys never go in the repository; .signing-test/ holds the throwaway test certificate and build
+*.pfx
+*.p12
+*.cer
+*.pem
+*.key
+.signing-test/

@@ -10,8 +10,9 @@
     "test:e2e": "node --test --test-concurrency=1 \"tests/e2e/*.spec.js\"",
     "dist": "electron-builder",
     "dist:dir": "electron-builder --dir --win",
-    "dist:win": "electron-builder --win nsis",
-    "installer": "electron-builder --win nsis",
+    "dist:win": "node tools/require-signing-env.js --warn && electron-builder --win nsis",
+    "dist:signed": "node tools/require-signing-env.js && electron-builder --win nsis",
+    "installer": "node tools/require-signing-env.js --warn && electron-builder --win nsis",
     "dist:mac": "electron-builder --mac",
     "dist:linux": "electron-builder --linux",
     "deliver": "npm run installer && node tools/make-deliverable.js"
