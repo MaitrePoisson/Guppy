@@ -23,6 +23,8 @@
   "menu.closeTab": "Close Tab",
   "menu.nextTab": "Next Tab",
   "menu.prevTab": "Previous Tab",
+  "menu.moveTabLeft": "Move Tab Left",
+  "menu.moveTabRight": "Move Tab Right",
   "menu.omnibox": "Address Bar",
   "menu.reopen": "Reopen Closed Tab",
   "menu.reloadF5": "Reload (F5)",

@@ -124,6 +124,17 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
     else emit();
   }
 
+  // Moves a tab to `index` (clamped); only the Map order changes: the view, the active tab and the page stay as they are.
+  function move(id, index) {
+    if (!tabs.has(id)) throw new Error(`Unknown tab: ${id}`);
+    const ids = [...tabs.keys()].filter((x) => x !== id);
+    ids.splice(Math.max(0, Math.min(ids.length, Math.trunc(index) || 0)), 0, id);
+    const entries = ids.map((x) => [x, tabs.get(x)]);
+    tabs.clear();
+    for (const [k, v] of entries) tabs.set(k, v);
+    emit();
+  }
+
   function navigate(id, input) {
     const t = tabs.get(id);
     if (!t) throw new Error(`Unknown tab: ${id}`);
@@ -197,7 +208,7 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
 
   const idOf = (wc) => [...tabs.values()].find((t) => t.view.webContents === wc)?.id;
 
-  return { create, close, activate, navigate, action, list, idOf, activeWebContents: () => tabs.get(activeId)?.view.webContents, refresh: emit, setChromeHeight, openInternal, cycle, reopen, nth, zoom, toggleBookmark, snapshot, restore };
+  return { create, close, activate, move, navigate, action, list, idOf, activeWebContents: () => tabs.get(activeId)?.view.webContents, refresh: emit, setChromeHeight, openInternal, cycle, reopen, nth, zoom, toggleBookmark, snapshot, restore };
 }
 
 module.exports = { createTabManager, UI_HEIGHT, BOOKMARKS_BAR_HEIGHT };

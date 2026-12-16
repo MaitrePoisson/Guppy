@@ -16,17 +16,61 @@ const labelClose = (b) => { b.title = b.ariaLabel = tr('tabs.close', 'Close tab'
 function makeTab(id) {
   const el = document.createElement('div');
   el.className = 'tab';
+  el.draggable = true;
   el.dataset.id = id;
   el.innerHTML = '<span class="spinner"></span><img class="favicon" alt=""><span class="title"></span><button class="close"></button>';
   el.querySelector('.close').innerHTML = CLOSE_SVG;
   labelClose(el.querySelector('.close'));
   el.querySelector('.favicon').onerror = (e) => { e.target.hidden = true; };
   el.addEventListener('click', () => window.guppy.tabs.activate(id));
+  el.addEventListener('dragstart', (e) => {
+    drag = { id, slot: null, cancelled: false };
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData(TAB_MIME, String(id));
+    setTimeout(() => drag?.id === id && el.classList.add('dragging'), 0); // after the browser took the drag image
+  });
+  el.addEventListener('dragend', endDrag);
   el.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); }); // no autoscroll
   el.addEventListener('auxclick', (e) => { if (e.button === 1) window.guppy.tabs.close(id); });
   el.querySelector('.close').addEventListener('click', (e) => { e.stopPropagation(); window.guppy.tabs.close(id); });
   return el;
 }
+
+// Drag and drop reordering: only the order changes (tabs:move); the bar is not redrawn while dragging.
+const TAB_MIME = 'application/x-guppy-tab';
+let drag = null; // { id, slot (insertion position 0..n), cancelled }
+let pending = null; // update received during a drag, replayed at its end
+
+function showSlot(slot) {
+  drag.slot = slot;
+  const kids = [...tabsEl.children];
+  kids.forEach((k, i) => { k.classList.toggle('drop-before', i === slot); k.classList.toggle('drop-after', slot === kids.length && i === kids.length - 1); });
+}
+
+function endDrag() {
+  if (!drag) return;
+  drag = null;
+  for (const k of tabsEl.children) k.classList.remove('dragging', 'drop-before', 'drop-after');
+  if (pending) { const l = pending; pending = null; onTabs(l); }
+}
+
+tabsEl.addEventListener('dragover', (e) => {
+  if (!drag || drag.cancelled) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  const kids = [...tabsEl.children];
+  const i = kids.findIndex((k) => { const r = k.getBoundingClientRect(); return e.clientX < r.left + r.width / 2; });
+  showSlot(i < 0 ? kids.length : i);
+});
+tabsEl.addEventListener('drop', (e) => {
+  if (!drag || drag.cancelled) return;
+  e.preventDefault();
+  const { id, slot } = drag;
+  const from = [...tabsEl.children].findIndex((k) => Number(k.dataset.id) === id);
+  endDrag();
+  if (slot !== null && from >= 0) window.guppy.tabs.move(id, slot > from ? slot - 1 : slot);
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drag) { drag.cancelled = true; endDrag(); } });
 
 function render(list) {
   const ids = new Set(list.map((t) => t.id));
@@ -76,6 +120,7 @@ function syncStar() {
 function restoreOmnibox() { omnibox.value = active?.url || ''; editing = false; }
 
 const onTabs = (list) => {
+  if (drag) { pending = list; return; }
   const prev = active;
   render(list);
   active = list.find((t) => t.active) || null;

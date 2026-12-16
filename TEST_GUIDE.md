@@ -16,6 +16,7 @@
 |---|---|
 | New tab / close / reopen the last closed | `Ctrl+T` / `Ctrl+W` / `Ctrl+Shift+T` |
 | Next / previous / tab 1–8 / last tab | `Ctrl+Tab` / `Ctrl+Shift+Tab` / `Ctrl+1`…`8` / `Ctrl+9` |
+| Move the active tab left / right | `Ctrl+Shift+PageUp` / `Ctrl+Shift+PageDown` (or drag a tab) |
 | Address bar | `Ctrl+L` |
 | Reload / without cache | `Ctrl+R` or `F5` / `Ctrl+Shift+R` |
 | Back / forward | `Alt+←` / `Alt+→` |
@@ -28,6 +29,7 @@
 1. At launch: a dark window with one tab on `guppy://home` (search field, bookmarks).
 2. Type `example.com` → opens `https://example.com`; type `goldfish` → web search on DuckDuckGo; `localhost:3000` → `http`.
 3. Open 3 tabs and switch between them with the mouse and with `Ctrl+Tab`; close the last one → a new tab appears.
+3b. Drag a tab left or right: it dims, a bar shows where it will land, `Esc` cancels; `Ctrl+Shift+PageUp/PageDown` does the same from the keyboard.
 4. ◀ ▶ ⟳: browse two pages, go back, forward, reload.
 5. Star (or `Ctrl+D`): add a bookmark, find it on `guppy://bookmarks` and on the home page; remove it.
 6. `Ctrl+H`: history grouped by day, filter, delete one entry, "clear all".

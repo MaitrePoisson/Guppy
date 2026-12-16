@@ -131,6 +131,10 @@ function registerIpc(ipcMain, { settings, windows, auth, bookmarks, bookmarksMen
   });
   ipcMain.handle('tabs:close', (e, id) => { if (!isId(id)) throw new Error('invalid id'); ctxOf(e).tabs.close(id); });
   ipcMain.handle('tabs:activate', (e, id) => { if (!isId(id)) throw new Error('invalid id'); ctxOf(e).tabs.activate(id); });
+  ipcMain.handle('tabs:move', (e, id, index) => {
+    if (!isId(id) || !Number.isInteger(index)) throw new Error('invalid arguments');
+    ctxOf(e).tabs.move(id, index);
+  });
   ipcMain.handle('tabs:navigate', (e, id, input) => {
     if (!isId(id) || typeof input !== 'string') throw new Error('invalid arguments');
     ctxOf(e).tabs.navigate(id, input);

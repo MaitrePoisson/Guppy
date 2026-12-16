@@ -23,6 +23,8 @@
   "menu.closeTab": "Fermer l'onglet",
   "menu.nextTab": "Onglet suivant",
   "menu.prevTab": "Onglet précédent",
+  "menu.moveTabLeft": "Déplacer l'onglet à gauche",
+  "menu.moveTabRight": "Déplacer l'onglet à droite",
   "menu.omnibox": "Barre d'adresse",
   "menu.reopen": "Rouvrir l'onglet fermé",
   "menu.reloadF5": "Actualiser (F5)",
