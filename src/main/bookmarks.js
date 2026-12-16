@@ -117,7 +117,34 @@ function createBookmarks(rawStore) {
     store.write(items.filter((i) => !gone.has(i.id)));
     return true;
   };
-  return { list, tree, has, toggle, addFolder, rename, move, remove, onChange: (f) => { listeners.push(f); } };
+  // Merges parsed items ([{type, title, url?, addedAt?, children?}], see bookmarks-io.js) into the store: a folder is reused when
+  // a sibling has the same title, a URL already in the same folder is a duplicate; new items go last. One write, one change event.
+  const importTree = (nodes) => {
+    const items = load();
+    const before = items.length;
+    const res = { added: 0, duplicates: 0, skipped: 0 };
+    const walk = (list, parentId, depth) => {
+      for (const n of list) {
+        const folder = n && n.type === 'folder';
+        const title = folder ? cleanTitle(n.title) : '';
+        if (folder ? !title : !isBookmarkable(n && n.url)) { res.skipped++; continue; }
+        if (!folder && items.some((i) => i.parentId === parentId && i.url === n.url)) { res.duplicates++; continue; }
+        let it = folder && items.find((i) => i.type === 'folder' && i.parentId === parentId && i.title === title);
+        if (!it) {
+          if (depth + 1 > MAX_DEPTH || items.length >= MAX_ITEMS) { res.skipped++; continue; }
+          const at = Number.isFinite(n.addedAt) ? n.addedAt : Date.now();
+          it = folder ? { id: crypto.randomUUID(), type: 'folder', title, parentId, addedAt: at } : { id: crypto.randomUUID(), type: 'bookmark', title: cleanTitle(n.title) || n.url, url: n.url, parentId, addedAt: at };
+          items.push(it);
+          if (!folder) res.added++;
+        }
+        if (folder) walk(Array.isArray(n.children) ? n.children : [], it.id, depth + 1);
+      }
+    };
+    walk(Array.isArray(nodes) ? nodes : [], null, 0);
+    if (items.length > before) store.write(items);
+    return res;
+  };
+  return { list, tree, has, toggle, addFolder, rename, move, remove, importTree, onChange: (f) => { listeners.push(f); } };
 }
 
 module.exports = { createBookmarks, isBookmarkable };
