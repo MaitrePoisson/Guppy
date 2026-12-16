@@ -1,9 +1,10 @@
-const { app, BrowserWindow, dialog, ipcMain, session, webContents } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, session, shell, webContents } = require('electron');
 const path = require('path');
 const { JsonStore } = require('./src/main/store');
 const { createSettings } = require('./src/main/settings');
 const { createBookmarks } = require('./src/main/bookmarks');
 const { createHistory } = require('./src/main/history');
+const { createDownloads, resolveDir } = require('./src/main/downloads');
 const { createShortcuts } = require('./src/main/shortcuts');
 const { createWindows } = require('./src/main/windows');
 const { createI18n } = require('./src/main/i18n');
@@ -83,9 +84,18 @@ app.whenReady().then(() => {
   const bookmarksMenu = createBookmarksMenu({ bookmarks, t: i18n.t, refreshAll: () => windows.all().forEach((c) => c.tabs.refresh()) });
   const bookmarksFile = createBookmarksFile({ bookmarks, dialog, t: i18n.t });
   const tabSession = createTabSession();
+  // Files go straight to the downloads folder (no dialog); each change refreshes the guppy://downloads pages.
+  const downloads = createDownloads({
+    store: new JsonStore(path.join(app.getPath('userData'), 'downloads.json'), []),
+    getDir: () => resolveDir({ env: process.env, userData: app.getPath('userData'), fallback: app.getPath('downloads') }),
+    shell,
+    onChange: () => { for (const w of webContents.getAllWebContents()) if (!w.isDestroyed() && w.getURL().startsWith('guppy://downloads')) w.send('downloads:changed'); },
+  });
+  downloads.attach(tabSession);
+  app.on('before-quit', downloads.stop);
   denyPermissions(tabSession);
   denyPermissions(session.defaultSession);
-  registerIpc(ipcMain, { settings, windows, bookmarks, bookmarksMenu, bookmarksFile, history, shortcuts, i18n });
+  registerIpc(ipcMain, { settings, windows, bookmarks, bookmarksMenu, bookmarksFile, history, downloads, shortcuts, i18n });
 
   // One window = one context { win, tabs }; menu, IPC and broadcasts find it through the `windows` registry.
   function createWindowContext() {

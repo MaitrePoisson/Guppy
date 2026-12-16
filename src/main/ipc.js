@@ -5,7 +5,7 @@ const { isInternalSender } = require('./protocol');
 const isId = (v) => Number.isInteger(v);
 const isOptString = (v) => v === undefined || v === null || typeof v === 'string';
 
-function registerIpc(ipcMain, { settings, windows, bookmarks, bookmarksMenu, bookmarksFile, history, shortcuts, i18n }) {
+function registerIpc(ipcMain, { settings, windows, bookmarks, bookmarksMenu, bookmarksFile, history, downloads, shortcuts, i18n }) {
   // The window context ({win, tabs}) of the sender: the UI view or one of its tab views.
   const ctxOf = (e) => {
     const ctx = windows.contextFor(e.sender);
@@ -51,6 +51,15 @@ function registerIpc(ipcMain, { settings, windows, bookmarks, bookmarksMenu, boo
   // Dialogs and files stay on the main side: no argument, so the page can never name a path.
   ipcMain.handle('internal:bookmarks:import', internal((e) => bookmarksFile.import(ctxOf(e).win).then((r) => { if (r.status === 'ok') refreshAll(); return r; })));
   ipcMain.handle('internal:bookmarks:export', internal((e) => bookmarksFile.export(ctxOf(e).win)));
+  // Downloads are named by id only; the paths stay on the main side.
+  ipcMain.handle('internal:downloads:list', internal(() => downloads.list()));
+  for (const action of ['pause', 'resume', 'cancel', 'open', 'showInFolder', 'remove']) {
+    ipcMain.handle(`internal:downloads:${action}`, internal((_e, id) => {
+      if (typeof id !== 'string' || id.length > 100) throw new Error('invalid id');
+      return downloads[action](id);
+    }));
+  }
+  ipcMain.handle('internal:downloads:clearFinished', internal(() => downloads.clearFinished()));
   ipcMain.handle('internal:history:list', internal((_e, q) => history.list(q)));
   ipcMain.handle('internal:history:remove', internal((_e, id) => {
     if (typeof id !== 'string') throw new Error('invalid id');

@@ -10,8 +10,8 @@ const SHOTS_DIR = process.env.SHOTS_DIR || path.join(os.tmpdir(), 'guppy-shots')
 
 // Launches Guppy with a temporary profile; close() kills the process tree if the clean shutdown fails.
 // language: written into the profile's settings.json (other settings kept). Omitted: 'en' unless the profile already
-// holds a choice (relaunches keep it); null: nothing written (first launch). locale: system locale (--lang).
-async function launchApp({ userDataDir, language, locale = 'en-US' } = {}) {
+// holds a choice (relaunches keep it); null: nothing written (first launch). locale: system locale (--lang). env: extra variables.
+async function launchApp({ userDataDir, language, locale = 'en-US', env: extraEnv } = {}) {
   const dir = userDataDir || fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-'));
   if (language !== null) {
     const file = path.join(dir, 'settings.json');
@@ -19,7 +19,7 @@ async function launchApp({ userDataDir, language, locale = 'en-US' } = {}) {
     try { stored = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
     if (language !== undefined || stored.language === undefined) fs.writeFileSync(file, JSON.stringify({ ...stored, language: language ?? 'en' }));
   }
-  const env = { ...process.env };
+  const env = { ...process.env, ...extraEnv };
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({ args: [ROOT, `--user-data-dir=${dir}`, `--lang=${locale}`], env, timeout: 30000 });
   const pid = app.process().pid;

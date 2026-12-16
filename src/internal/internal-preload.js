@@ -32,6 +32,12 @@ if (location.protocol === 'guppy:') {
       clear: () => ipcRenderer.invoke('internal:history:clear'),
       open: (id) => ipcRenderer.invoke('internal:history:open', id),
     },
+    downloads: {
+      list: () => ipcRenderer.invoke('internal:downloads:list'),
+      ...Object.fromEntries(['pause', 'resume', 'cancel', 'open', 'showInFolder', 'remove'].map((a) => [a, (id) => ipcRenderer.invoke(`internal:downloads:${a}`, id)])),
+      clearFinished: () => ipcRenderer.invoke('internal:downloads:clearFinished'),
+      onChange: (cb) => { ipcRenderer.on('downloads:changed', () => cb()); },
+    },
     // Navigates the current tab; the input is resolved and validated in main (same rule as the omnibox).
     openUrl: (url) => ipcRenderer.invoke('internal:openUrl', url),
   });

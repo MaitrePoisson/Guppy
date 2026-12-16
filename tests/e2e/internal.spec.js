@@ -35,7 +35,7 @@ test('Internal guppy:// pages: home, limited preload, validated openUrl', { time
     assert.strictEqual(await win.locator('#omnibox').inputValue(), 'guppy://home');
     assert.strictEqual(await inTab('guppy://home', 'document.querySelectorAll("#favorites .fav").length'), 0);
     assert.strictEqual(await inTab('guppy://home', 'document.getElementById("q") !== null && !!document.querySelector("svg")'), true);
-    assert.deepStrictEqual(await inTab('guppy://home', 'Object.keys(window.guppyInternal).sort()'), ['bookmarks', 'history', 'i18n', 'openUrl', 'settings']);
+    assert.deepStrictEqual(await inTab('guppy://home', 'Object.keys(window.guppyInternal).sort()'), ['bookmarks', 'downloads', 'history', 'i18n', 'openUrl', 'settings']);
     assert.strictEqual(await inTab('guppy://home', 'typeof require + typeof process'), 'undefinedundefined');
     assert.strictEqual(await inTab('guppy://home', 'window.guppy === undefined'), true); // not the UI API
     await capture(g, 'm7-home');
