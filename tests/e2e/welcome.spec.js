@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('node:fs');
 const { launchApp } = require('../helpers/launch');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -63,5 +64,67 @@ test('First launch: welcome screen until a language is validated (4 launches, Fr
     const l = await until(a.settled, 'restored');
     assert.deepStrictEqual(l.map((t) => t.url), ['guppy://settings']);
     assert.strictEqual((await a.settings()).language, 'fr');
+  } finally { await a.g.close(); }
+});
+
+test('Welcome page: keyboard-only choice, instant preview, nothing stored before Continue (2 launches)', { timeout: 120000 }, async () => {
+  let dir;
+  const launch = async () => {
+    const g = await launchApp({ userDataDir: dir, language: null, locale: 'fr' });
+    dir = g.dir;
+    const win = await g.app.firstWindow();
+    await win.waitForLoadState('load');
+    return { g, win };
+  };
+  const wcs = (g) => g.app.evaluate(({ webContents }) => webContents.getAllWebContents().map((w) => w.getURL()));
+  const inWelcome = (g, code) => g.app.evaluate(({ webContents }, c) => webContents.getAllWebContents().find((w) => w.getURL().startsWith('guppy://welcome')).executeJavaScript(c), code);
+  const key = (g, keyCode) => g.app.evaluate(({ webContents }, k) => {
+    const wc = webContents.getAllWebContents().find((w) => w.getURL().startsWith('guppy://welcome'));
+    for (const type of ['keyDown', 'char', 'keyUp']) if (type !== 'char' || k === 'Return') wc.sendInputEvent({ type, keyCode: type === 'char' ? '\x0d' : k }); // a real Enter also sends a char event
+  }, keyCode);
+  const state = (g) => inWelcome(g, `({ lang: document.documentElement.lang, btn: document.getElementById('continue').textContent, checked: document.querySelector('input:checked')?.value, focus: document.activeElement.value, names: [...document.querySelectorAll('#langs label')].map((l) => l.textContent), ready: !document.documentElement.classList.contains('i18n-pending') })`);
+
+  let a = await launch();
+  try {
+    const s = await until(async () => { try { const x = await state(a.g); return x.names.length && x.ready ? x : null; } catch { return null; } }, 'welcome rendered');
+    // System language preselected and focused; native names
+    assert.deepStrictEqual(s.names, ['English', 'Fran\u00e7ais']);
+    assert.strictEqual(s.checked, 'fr');
+    assert.strictEqual(s.focus, 'fr');
+    assert.strictEqual(s.btn, 'Continuer');
+    // Arrow key: the page switches at once, nothing stored, the window stays in French
+    await key(a.g, 'Up');
+    await until(async () => (await state(a.g)).btn === 'Continue', 'preview in English');
+    const p = await state(a.g);
+    assert.strictEqual(p.lang, 'en');
+    assert.strictEqual(p.checked, 'en');
+    assert.strictEqual((await a.win.evaluate(() => window.guppy.settings.get())).language, null);
+    assert.strictEqual((await a.win.evaluate(() => window.guppy.i18n.get())).lang, 'fr');
+    // Captures of the page itself (normal size, then 600x400 window): everything stays reachable, nothing overflows
+    const shot = async (name) => {
+      let b64;
+      await until(async () => { try { b64 = await a.g.app.evaluate(async ({ webContents }) => (await webContents.getAllWebContents().find((w) => w.getURL().startsWith('guppy://welcome')).capturePage()).toPNG().toString('base64')); return b64.length > 8000; } catch { return false; } }, 'capture ' + name);
+      fs.mkdirSync('.athanor/screenshots', { recursive: true });
+      fs.writeFileSync(`.athanor/screenshots/${name}.png`, Buffer.from(b64, 'base64'));
+    };
+    await shot('i18n-welcome');
+    await a.g.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(600, 400));
+    await until(async () => (await a.win.evaluate(() => innerWidth)) <= 600, 'window resized');
+    await sleep(300);
+    const fit = await inWelcome(a.g, `(() => { const r = document.getElementById('continue').getBoundingClientRect(); return { bottom: r.bottom, h: innerHeight, scroll: document.documentElement.scrollHeight > innerHeight }; })()`);
+    assert.ok(fit.bottom <= fit.h && !fit.scroll, 'Continue visible without scrolling at 600x400: ' + JSON.stringify(fit));
+    await shot('i18n-welcome-small');
+    // Enter validates: the language is stored, the window switches, the tab goes to the home page
+    await key(a.g, 'Return');
+    await until(async () => (await a.win.evaluate(() => window.guppy.settings.get())).language === 'en', 'language stored');
+    await until(async () => (await wcs(a.g)).some((u) => u.startsWith('guppy://home')), 'home page');
+    assert.strictEqual((await a.win.evaluate(() => window.guppy.i18n.get())).lang, 'en');
+  } finally { await a.g.close(); }
+
+  a = await launch();
+  try {
+    await until(async () => (await a.win.evaluate(() => window.guppy.tabs.list())).some((t) => t.url === 'guppy://home'), 'home after relaunch');
+    assert.strictEqual((await a.win.evaluate(() => window.guppy.settings.get())).language, 'en');
+    assert.ok(!(await wcs(a.g)).some((u) => u.startsWith('guppy://welcome')));
   } finally { await a.g.close(); }
 });

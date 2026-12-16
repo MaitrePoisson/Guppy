@@ -73,6 +73,7 @@
   "page.welcome.title": "Welcome",
   "welcome.title": "Welcome to Guppy",
   "welcome.continue": "Continue",
+  "welcome.choose": "Choose your language",
   "page.settings.title": "Settings",
   "settings.engine.title": "Search engine",
   "settings.engine.hint": "Used by the address bar and the home page.",

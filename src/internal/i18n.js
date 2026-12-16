@@ -22,6 +22,7 @@
   }
 
   window.t = t;
+  window.i18nPreview = apply; // shows another language's messages in this page only (nothing stored, no event)
   window.onLanguage = (cb) => { callbacks.push(cb); };
   // Failure of the service: the English markup stays, the page is shown anyway.
   window.i18nReady = window.guppyInternal.i18n.get().then(apply, () => {}).finally(() => root.classList.remove('i18n-pending'));
