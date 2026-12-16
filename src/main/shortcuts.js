@@ -2,7 +2,7 @@
 const { Menu, BrowserWindow } = require('electron');
 
 // One menu for every window: each action runs on the window that has the focus.
-function createShortcuts({ windows, t, settings }) {
+function createShortcuts({ windows, t, settings, newWindow }) {
   const ctx = () => windows.focused(BrowserWindow.getFocusedWindow());
   const activeId = () => ctx().tabs.list().find((t) => t.active)?.id;
   const onActive = (name) => () => ctx().tabs.action(activeId(), name);
@@ -12,6 +12,7 @@ function createShortcuts({ windows, t, settings }) {
   // Definitions: `label` is a translation key, resolved at each menu build (the language can change).
   const defs = {
     newTab: { label: 'menu.newTab', accelerator: 'CmdOrCtrl+T', click: () => ctx().tabs.create() },
+    newWindow: { label: 'menu.newWindow', accelerator: 'CmdOrCtrl+N', click: () => newWindow() },
     closeTab: { label: 'menu.closeTab', accelerator: 'CmdOrCtrl+W', click: () => ctx().tabs.close(activeId()) },
     nextTab: { label: 'menu.nextTab', accelerator: 'Ctrl+Tab', click: () => ctx().tabs.cycle(1) },
     prevTab: { label: 'menu.prevTab', accelerator: 'Ctrl+Shift+Tab', click: () => ctx().tabs.cycle(-1) },
@@ -43,10 +44,10 @@ function createShortcuts({ windows, t, settings }) {
 
   function applicationMenu() {
     const items = resolved();
-    const { newTab, closeTab, nextTab, prevTab, moveTabLeft, moveTabRight, reopen, reloadF5, reloadHard, devtools, devtoolsAlt, bookmarksKey, omnibox, reload, back, forward, bookmark, bookmarks, history, downloads, zoomIn, zoomInPlus, zoomOut, zoomReset, find, bookmarksBar } = items;
+    const { newTab, newWindow, closeTab, nextTab, prevTab, moveTabLeft, moveTabRight, reopen, reloadF5, reloadHard, devtools, devtoolsAlt, bookmarksKey, omnibox, reload, back, forward, bookmark, bookmarks, history, downloads, zoomIn, zoomInPlus, zoomOut, zoomReset, find, bookmarksBar } = items;
     return Menu.buildFromTemplate([
       ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
-      { label: t('menu.tabs'), submenu: [newTab, closeTab, reopen, nextTab, prevTab, moveTabLeft, moveTabRight, ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({ label: n === 9 ? t('tabs.last') : t('tabs.n', { n }), accelerator: `CmdOrCtrl+${n}`, visible: false, click: () => ctx().tabs.nth(n) }))] },
+      { label: t('menu.tabs'), submenu: [newTab, newWindow, closeTab, reopen, nextTab, prevTab, moveTabLeft, moveTabRight, ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({ label: n === 9 ? t('tabs.last') : t('tabs.n', { n }), accelerator: `CmdOrCtrl+${n}`, visible: false, click: () => ctx().tabs.nth(n) }))] },
       { label: t('menu.navigation'), submenu: [omnibox, reload, reloadF5, reloadHard, back, forward] },
       { label: t('menu.bookmarks'), submenu: [bookmark, bookmarks, bookmarksKey, bookmarksBar, history, downloads] },
       { label: t('menu.view'), submenu: [zoomIn, zoomInPlus, zoomOut, zoomReset, devtools, devtoolsAlt] },
@@ -62,7 +63,7 @@ function createShortcuts({ windows, t, settings }) {
     const items = resolved();
     const shown = (k) => ({ ...items[k], registerAccelerator: false });
     return Menu.buildFromTemplate([
-      shown('newTab'), { type: 'separator' },
+      shown('newTab'), shown('newWindow'), { type: 'separator' },
       shown('bookmarksBar'), shown('bookmarks'), shown('history'), shown('downloads'), shown('settings'), { type: 'separator' },
       { label: t('menu.zoom'), submenu: [
         shown('zoomIn'),

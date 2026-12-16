@@ -51,6 +51,7 @@ Guppy speaks English and French. Every text of the interface (window, menus, con
 | Action | Shortcut |
 |---|---|
 | New tab / close tab | `Ctrl+T` / `Ctrl+W` |
+| New window | `Ctrl+N` |
 | Next / previous tab | `Ctrl+Tab` / `Ctrl+Shift+Tab` |
 | Move the active tab | `Ctrl+Shift+PageUp` / `Ctrl+Shift+PageDown` |
 | Reopen the closed tab | `Ctrl+Shift+T` |

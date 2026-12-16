@@ -15,6 +15,7 @@
 | Action | Shortcut |
 |---|---|
 | New tab / close / reopen the last closed | `Ctrl+T` / `Ctrl+W` / `Ctrl+Shift+T` |
+| New window | `Ctrl+N` |
 | Next / previous / tab 1–8 / last tab | `Ctrl+Tab` / `Ctrl+Shift+Tab` / `Ctrl+1`…`8` / `Ctrl+9` |
 | Move the active tab left / right | `Ctrl+Shift+PageUp` / `Ctrl+Shift+PageDown` (or drag a tab) |
 | Address bar | `Ctrl+L` |

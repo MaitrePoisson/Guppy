@@ -81,7 +81,7 @@ app.whenReady().then(() => {
       return next;
     },
   };
-  const shortcuts = createShortcuts({ windows, t: i18n.t, settings });
+  const shortcuts = createShortcuts({ windows, t: i18n.t, settings, newWindow: () => createWindowContext() });
   const bookmarksMenu = createBookmarksMenu({ bookmarks, t: i18n.t, refreshAll: () => windows.all().forEach((c) => c.tabs.refresh()) });
   const bookmarksFile = createBookmarksFile({ bookmarks, dialog, t: i18n.t });
   const tabSession = createTabSession();
@@ -94,13 +94,24 @@ app.whenReady().then(() => {
     onChange: () => { for (const w of webContents.getAllWebContents()) if (!w.isDestroyed() && w.getURL().startsWith('guppy://downloads')) w.send('downloads:changed'); },
   });
   downloads.attach(tabSession);
-  app.on('before-quit', () => { downloads.stop(); auth.forget(); });
+  // Quit with several windows open (app.quit): the focused window's tabs are the saved session, never an empty leftover window.
+  // The last window closed by hand already saved its own (window-all-closed → quit finds no window left).
+  let quitting = false;
+  const saveSession = (ctx) => sessionStore.write(settings.get().restoreTabs ? ctx.tabs.snapshot() : {});
+  app.on('before-quit', () => {
+    quitting = true;
+    if (windows.count() > 0) saveSession(windows.focused(BrowserWindow.getFocusedWindow()));
+    downloads.stop(); auth.forget();
+  });
   denyPermissions(tabSession);
   denyPermissions(session.defaultSession);
   registerIpc(ipcMain, { settings, windows, auth, bookmarks, bookmarksMenu, bookmarksFile, history, downloads, shortcuts, i18n });
 
   // One window = one context { win, tabs }; menu, IPC and broadcasts find it through the `windows` registry.
+  let firstWindow = true; // session restore and the welcome screen concern the first window only
   function createWindowContext() {
+    const isFirst = firstWindow;
+    firstWindow = false;
     const win = createWindow(i18n.t);
     const find = createFind(win, { t: i18n.t, top: UI_HEIGHT });
     const tabs = createTabManager(win, { onActivate: find.close, settings, bookmarks, history, session: tabSession, t: i18n.t, newId: windows.newTabId, auth, onUpdate: (list) => win.webContents.send('tabs:update', list) });
@@ -108,14 +119,15 @@ app.whenReady().then(() => {
     applyBar(ctx);
     // First tab once the renderer has loaded (so it receives the state event).
     win.webContents.once('did-finish-load', () => {
-      const restored = settings.get().restoreTabs && tabs.restore(sessionStore.read());
+      const restored = isFirst && settings.get().restoreTabs && tabs.restore(sessionStore.read());
       // No language chosen yet (first launch): the welcome screen replaces the home page, or comes on top of the restored tabs.
-      if (settings.get().language === null) tabs.create('guppy://welcome');
+      if (isFirst && settings.get().language === null) tabs.create('guppy://welcome');
       else if (!restored) tabs.create();
     });
     // Views are still alive at 'close': the last window to close keeps its tabs for the next launch (or nothing if the option is off).
-    win.on('close', () => { if (windows.count() === 1) sessionStore.write(settings.get().restoreTabs ? tabs.snapshot() : {}); });
-    win.on('closed', () => windows.remove(ctx));
+    // shortcut: the saved session is the last window closed's alone, other windows' tabs are not kept.
+    win.on('close', () => { if (!quitting && windows.count() === 1) saveSession(ctx); });
+    win.on('closed', () => { windows.remove(ctx); find.close(); tabs.dispose(); });
     return ctx;
   }
   createWindowContext();

@@ -204,11 +204,21 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
     return on;
   }
 
+  // Window closed: Chromium does not destroy the views of a destroyed window, so each tab's webContents is closed here (no leak).
+  function dispose() {
+    for (const t of tabs.values()) {
+      auth?.closeFor(t.view.webContents);
+      if (!t.view.webContents.isDestroyed()) t.view.webContents.close();
+    }
+    tabs.clear();
+    activeId = null;
+  }
+
   for (const ev of ['resize', 'maximize', 'unmaximize', 'restore', 'enter-full-screen', 'leave-full-screen']) win.on(ev, layout);
 
   const idOf = (wc) => [...tabs.values()].find((t) => t.view.webContents === wc)?.id;
 
-  return { create, close, activate, move, navigate, action, list, idOf, activeWebContents: () => tabs.get(activeId)?.view.webContents, refresh: emit, setChromeHeight, openInternal, cycle, reopen, nth, zoom, toggleBookmark, snapshot, restore };
+  return { create, close, activate, move, navigate, action, list, idOf, activeWebContents: () => tabs.get(activeId)?.view.webContents, refresh: emit, setChromeHeight, openInternal, cycle, reopen, nth, zoom, toggleBookmark, snapshot, restore, dispose };
 }
 
 module.exports = { createTabManager, UI_HEIGHT, BOOKMARKS_BAR_HEIGHT };
