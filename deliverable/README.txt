@@ -1,4 +1,4 @@
-Guppy 1.0.0 — a minimalist web browser (Electron)
+Guppy 1.1.0 — a minimalist web browser (Electron)
 
 Windows (64-bit) — installer (recommended)
   1. Run GuppySetup.exe (the wizard is in French; no administrator rights needed).
