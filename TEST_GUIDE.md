@@ -37,3 +37,11 @@
 11. A `target="_blank"` link opens in a new tab; `Ctrl+Shift+T` reopens a closed tab; `Ctrl+=` zooms in.
 12. Resize to 600×400: the toolbar does not overflow, the address bar stays visible, tabs shrink.
 13. Security: a web page cannot open `file:`, `javascript:` or `guppy://` URLs; camera, microphone and geolocation are denied.
+
+## Language checks
+14. First launch on a fresh profile (delete `%APPDATA%\Guppy`): a `guppy://welcome` tab opens with the language preselected from the system. Press the Down/Up arrow: the page switches language, the window does not. Press `Enter` (or click Continue): the home page opens in that language.
+15. Relaunch: no welcome page, same language. A profile that already has a `settings.json` without `language` sees the welcome page once, with its tabs kept.
+16. Settings → Language: choose the other language; the window, the ⋮ menu, the context menus and the open internal pages (bookmarks, history) change at once, without a reload, and a filter typed in History is kept.
+17. Quit and relaunch: the chosen language is still there. Edit `settings.json` to an invalid language (`"xx"`): Guppy starts in the system language.
+18. At 600×400 in French (longer texts): the toolbar, the welcome page ("Continue" visible) and Settings stay usable.
+19. Automated: `npm test` (key parity, no unused or missing key) and `npm run test:e2e` (`welcome`, `i18n`, `i18n-leaks` specs: no text of the other language anywhere).

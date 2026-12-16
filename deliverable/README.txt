@@ -11,5 +11,6 @@ Windows (64-bit) — installer (recommended)
 Windows (64-bit) — no installation
   Unzip Guppy-win-x64.zip into any folder and run Guppy.exe.
 
+Language: English or French, asked at first launch; change it in Settings > Language (stored in settings.json).
 Data: %APPDATA%\Guppy (bookmarks, history, settings, tabs). Delete this folder to start from scratch.
 Shortcuts and test checklist: TEST_GUIDE.md at the project root. macOS and Linux: see README.md (npm run dist:mac / dist:linux).

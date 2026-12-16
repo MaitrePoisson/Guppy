@@ -16,7 +16,8 @@ Paste these on the GitHub repository page (About → description and topics).
 - **Omnibox** — one field for addresses and searches: `example.com` opens `https://example.com`, `localhost:3000` opens over `http`, anything else is a web search (DuckDuckGo by default, Google optional).
 - **Bookmarks** — star a page or press `Ctrl+D`; browse them on `guppy://bookmarks` and on the home page.
 - **History** — pages grouped by day, with a filter, per-entry deletion and "clear all".
-- **Settings** — search engine, home page and tab restoration (`guppy://settings`).
+- **Settings** — language, search engine, home page and tab restoration (`guppy://settings`).
+- **Languages** — English and French, chosen at first launch and changeable at any time (see [Language](#language)).
 - **Zoom** — in, out and reset, per tab.
 - **Session restore** — open tabs come back at the next launch (can be turned off).
 - **Dark theme** — the interface and the internal pages are dark.
@@ -32,6 +33,15 @@ Requirements: Node.js 20 or later and npm.
 npm install
 npm start
 ```
+
+## Language
+
+Guppy speaks English and French. Every text of the interface (window, menus, context menus) and of the internal pages (`guppy://`) is translated.
+
+- **First launch**: a welcome page (`guppy://welcome`) asks for the language. It is preselected from the system language (French if the system is French, English otherwise) and the page changes as you move through the choices, but nothing is saved until you click **Continue** (or press `Enter`). The welcome page comes back at each launch until a language is chosen. An existing profile without a language sees it once.
+- **Change it later**: `guppy://settings` (⋮ menu → Settings) → **Language**. The window, the menus and every open `guppy://` page switch at once, with no restart.
+- **Where it is stored**: the `language` field of `settings.json` in the `userData` folder (`%APPDATA%\Guppy` on Windows); `null` means "not chosen yet". An invalid value or a corrupted file falls back to the system language.
+- **Limits**: web content is never translated; Chromium's own error pages and the macOS application menu (`appMenu`) stay in English; only two languages exist. To add one, see [CONTRIBUTING.md](CONTRIBUTING.md#adding-a-language).
 
 ## Keyboard shortcuts
 
@@ -51,7 +61,7 @@ npm start
 | History / bookmarks | `Ctrl+H` / `Ctrl+Shift+O` |
 | Developer tools | `F12` or `Ctrl+Shift+I` |
 
-Internal pages: `guppy://home`, `guppy://bookmarks`, `guppy://history` and `guppy://settings`.
+Internal pages: `guppy://home`, `guppy://bookmarks`, `guppy://history`, `guppy://settings` and `guppy://welcome` (language choice).
 
 ## Tests
 
@@ -102,7 +112,8 @@ Troubleshooting:
 main.js  preload.js  index.html  renderer.js  styles.css    # window and interface (tab bar, toolbar)
 src/main/      tabs.js (tabs) · ipc.js (validated IPC) · url.js (omnibox) · store.js (atomic JSON)
                bookmarks.js · history.js · settings.js · protocol.js (guppy://) · security.js · shortcuts.js (menus)
-src/internal/  guppy:// pages (home, bookmarks, history, settings, error)
+src/internal/  guppy:// pages (home, bookmarks, history, settings, error, welcome)
+src/i18n/      i18n.js (languages, translator) · locales/en.json, fr.json (all texts)
 tools/         make-icons.js (icons), make-deliverable.js (Windows zip), check-commits.js (commit convention)
 tests/         unit/ · e2e/ · fixtures/
 ```

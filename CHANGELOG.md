@@ -2,6 +2,13 @@
 
 All notable changes to Guppy are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Language selection at first launch (`guppy://welcome`, preselected from the system language) and in Settings, applied at once to the window, the menus and every internal page; stored in `settings.json`.
+- Centralised translations: every interface text lives in `src/i18n/locales/*.json`, with unit tests for key parity and key usage and an end-to-end test that detects text of the wrong language.
+- English and French.
+
 ## [1.1.0] - 2026-12-16
 
 ### Added
