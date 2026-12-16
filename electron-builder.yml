@@ -13,16 +13,25 @@ files:
   - src/**/*
   - build/icon.png
   - package.json
-# No signing or exe editing through rcedit: avoids winCodeSign (symbolic links on Windows).
+# rcedit stamps the icon and version info on Guppy.exe (needs the winCodeSign cache, extracted without symlink errors on this PC).
 win:
-  signAndEditExecutable: false
+  signAndEditExecutable: true
   icon: build/icon.ico
-  target:
-    - nsis
-    - portable
+  target: nsis
 nsis:
+  artifactName: GuppySetup.${ext}
   oneClick: false
+  perMachine: false
   allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: Guppy
+  runAfterFinish: true
+  deleteAppDataOnUninstall: false
+  language: 1036
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
 mac:
   category: public.app-category.productivity
   target: dmg
