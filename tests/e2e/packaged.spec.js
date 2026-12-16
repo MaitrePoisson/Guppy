@@ -24,6 +24,12 @@ test('packaged binary: Guppy.exe launches and stays alive, isolated profile', { 
     assert.strictEqual(exited, null, 'Guppy.exe exited prematurely (code ' + exited + ')');
     assert.ok(fs.existsSync(path.join(dir, 'Network')), 'the profile was not initialized');
     assert.ok(fs.existsSync(path.join(ROOT, 'dist', 'win-unpacked', 'resources', 'app.asar')), 'app.asar missing');
+    // Update feed written by electron-builder (read by electron-updater) and the library itself packed.
+    const res = path.join(ROOT, 'dist', 'win-unpacked', 'resources');
+    const feed = fs.readFileSync(path.join(res, 'app-update.yml'), 'utf8');
+    assert.match(feed, /provider: github/);
+    assert.match(feed, /owner: MaitrePoisson/);
+    assert.ok(fs.readFileSync(path.join(res, 'app.asar')).includes('electron-updater'), 'electron-updater not packed');
   } finally {
     try { execSync(`taskkill /PID ${child.pid} /T /F`, { stdio: 'ignore' }); } catch {}
   }

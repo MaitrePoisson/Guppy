@@ -29,3 +29,12 @@ test('bookmarksBar: false by default, booleans only, invalid stored value ignore
   assert.equal(s.get().bookmarksBar, true);
   assert.equal(createSettings(make({ bookmarksBar: 'yes' })).get().bookmarksBar, false);
 });
+
+test('autoUpdate: true by default, booleans only, invalid stored value ignored', () => {
+  const s = createSettings(make({}));
+  assert.equal(s.get().autoUpdate, true);
+  assert.equal(s.set({ autoUpdate: false }).autoUpdate, false);
+  assert.equal(s.get().autoUpdate, false);
+  for (const bad of ['false', 0, null, undefined]) assert.throws(() => s.set({ autoUpdate: bad }), /invalid value for autoUpdate/);
+  assert.equal(createSettings(make({ autoUpdate: 'no' })).get().autoUpdate, true);
+});

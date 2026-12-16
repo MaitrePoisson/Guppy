@@ -88,7 +88,7 @@ test('Settings: engine and home, immediate effect, persistence', { timeout: 1500
     await win.waitForLoadState('load');
     const act = async () => (await win.evaluate(() => window.guppy.tabs.list())).find((t) => t.active);
     await until(async () => (await act())?.title === 'My home', 'persistent home at startup');
-    assert.deepStrictEqual(await win.evaluate(() => window.guppy.settings.get()), { searchEngine: 'google', homepage: site, restoreTabs: true, bookmarksBar: false, language: 'en' });
+    assert.deepStrictEqual(await win.evaluate(() => window.guppy.settings.get()), { searchEngine: 'google', homepage: site, restoreTabs: true, bookmarksBar: false, autoUpdate: true, language: 'en' });
     await spyEngines(g);
     await until(async () => (await win.locator('#omnibox').inputValue()) === site, 'omnibox synced');
     await win.locator('#omnibox').fill('red fish');

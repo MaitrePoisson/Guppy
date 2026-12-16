@@ -5,7 +5,7 @@ const { isInternalSender } = require('./protocol');
 const isId = (v) => Number.isInteger(v);
 const isOptString = (v) => v === undefined || v === null || typeof v === 'string';
 
-function registerIpc(ipcMain, { settings, windows, auth, bookmarks, bookmarksMenu, bookmarksFile, history, downloads, shortcuts, i18n, moveTab }) {
+function registerIpc(ipcMain, { settings, windows, auth, bookmarks, bookmarksMenu, bookmarksFile, history, downloads, shortcuts, i18n, updater, moveTab }) {
   // The window context ({win, tabs}) of the sender: the UI view or one of its tab views.
   const ctxOf = (e) => {
     const ctx = windows.contextFor(e.sender);
@@ -123,6 +123,15 @@ function registerIpc(ipcMain, { settings, windows, auth, bookmarks, bookmarksMen
   };
   ipcMain.handle('auth:info', authOnly((e) => auth.info(e.sender)));
   ipcMain.handle('auth:answer', authOnly((e, answer) => auth.answer(e.sender, answer)));
+
+  // Updates: only a window's own UI (never a page, a tab view or the find bar) reads the state or drives the update; no argument to validate.
+  const uiOnly = (fn) => (e) => {
+    if (!windows.all().some((c) => c.win.webContents === e.sender)) throw new Error('unauthorized sender');
+    return fn();
+  };
+  ipcMain.handle('update:get', uiOnly(() => updater.getState()));
+  ipcMain.handle('update:check', uiOnly(async () => { await updater.check(); return updater.getState(); }));
+  ipcMain.handle('update:install', uiOnly(() => updater.installNow()));
 
   ipcMain.handle('window:id', (e) => ctxOf(e).win.id); // put in the drag payload so another window knows where the tab comes from
   ipcMain.handle('tabs:list', (e) => ctxOf(e).tabs.list());

@@ -39,5 +39,8 @@
   "homepage": "https://github.com/MaitrePoisson/Guppy#readme",
   "bugs": {
     "url": "https://github.com/MaitrePoisson/Guppy/issues"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   }
 }

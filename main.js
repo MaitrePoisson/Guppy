@@ -17,6 +17,7 @@ const { createAuth } = require('./src/main/auth');
 const { registerSchemes, createTabSession } = require('./src/main/protocol');
 const { lockUi, denyPermissions } = require('./src/main/security');
 const { attachContextMenu } = require('./src/main/context-menu');
+const { createUpdater } = require('./src/main/updater');
 
 registerSchemes(); // before app.ready
 
@@ -71,6 +72,7 @@ app.whenReady().then(() => {
       const before = i18n.current();
       const barBefore = baseSettings.get().bookmarksBar;
       const next = baseSettings.set(patch);
+      if (patch.autoUpdate !== undefined) updater.refresh();
       if (next.bookmarksBar !== barBefore) { windows.all().forEach(applyBar); shortcuts.rebuild(); } // menu label Show/Hide
       if (i18n.current() !== before) {
         const data = i18n.get();
@@ -82,6 +84,14 @@ app.whenReady().then(() => {
       return next;
     },
   };
+  // Updates: electron-updater is loaded lazily (never in the unit tests); the state is pushed to every window's UI.
+  const updater = createUpdater({
+    autoUpdater: require('electron-updater').autoUpdater,
+    settings: baseSettings,
+    isPackaged: app.isPackaged,
+    env: process.env,
+    notify: (state) => windows.all().forEach((c) => { if (!c.win.isDestroyed()) c.win.webContents.send('update:state', state); }),
+  });
   const shortcuts = createShortcuts({ windows, t: i18n.t, settings, newWindow: () => createWindowContext(), moveTab: (...a) => moveTab(...a) });
   const bookmarksMenu = createBookmarksMenu({ bookmarks, t: i18n.t, refreshAll: () => windows.all().forEach((c) => c.tabs.refresh()) });
   const bookmarksFile = createBookmarksFile({ bookmarks, dialog, t: i18n.t });
@@ -102,11 +112,11 @@ app.whenReady().then(() => {
   app.on('before-quit', () => {
     quitting = true;
     if (windows.count() > 0) saveSession(windows.focused(BrowserWindow.getFocusedWindow()));
-    downloads.stop(); auth.forget();
+    downloads.stop(); auth.forget(); updater.dispose();
   });
   denyPermissions(tabSession);
   denyPermissions(session.defaultSession);
-  registerIpc(ipcMain, { settings, windows, auth, bookmarks, bookmarksMenu, bookmarksFile, history, downloads, shortcuts, i18n, moveTab: (...a) => moveTab(...a) });
+  registerIpc(ipcMain, { settings, windows, auth, bookmarks, bookmarksMenu, bookmarksFile, history, downloads, shortcuts, i18n, updater, moveTab: (...a) => moveTab(...a) });
 
   // One window = one context { win, tabs }; menu, IPC and broadcasts find it through the `windows` registry.
   let firstWindow = true; // session restore and the welcome screen concern the first window only
@@ -152,6 +162,7 @@ app.whenReady().then(() => {
   }
 
   createWindowContext();
+  updater.start();
 });
 
 // No <webview>: it would bypass the tabs' webPreferences.

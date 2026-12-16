@@ -13,6 +13,12 @@ files:
   - src/**/*
   - build/icon.png
   - package.json
+# Update feed written into resources/app-update.yml (read by electron-updater at run time; GUPPY_UPDATE_URL overrides it).
+publish:
+  provider: github
+  owner: MaitrePoisson
+  repo: Guppy
+afterPack: tools/write-update-config.js # app-update.yml also for `dist:dir`
 # rcedit stamps the icon and version info on Guppy.exe (needs the winCodeSign cache, extracted without symlink errors on this PC).
 win:
   signAndEditExecutable: true

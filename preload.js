@@ -31,6 +31,16 @@ contextBridge.exposeInMainWorld('guppy', {
     onBookmarksBar: (cb) => ipcRenderer.on('ui:bookmarksBar', (_e, on) => cb(on)), // bar shown or hidden
     onFocusOmnibox: (cb) => ipcRenderer.on('ui:focus-omnibox', () => cb()),
   },
+  update: {
+    get: () => ipcRenderer.invoke('update:get'), // {status, progress?, version?, error?}
+    check: () => ipcRenderer.invoke('update:check'),
+    install: () => ipcRenderer.invoke('update:install'), // true when an update was ready (the app restarts)
+    onState: (cb) => {
+      const h = (_e, state) => cb(state);
+      ipcRenderer.on('update:state', h);
+      return () => ipcRenderer.removeListener('update:state', h);
+    },
+  },
   windowId: () => ipcRenderer.invoke('window:id'),
   tabs: {
     list: () => ipcRenderer.invoke('tabs:list'),
