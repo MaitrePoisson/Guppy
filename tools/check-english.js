@@ -22,6 +22,7 @@ for (const f of files) {
   const buf = fs.readFileSync(f);
   if (buf.includes(0)) continue; // binary
   buf.toString('utf8').split('\n').forEach((line, i) => {
+    if (line.includes('check-english: allow')) return; // French installer UI text the wizard test must match
     const why = ACCENTS.test(line) ? 'accented letter' : WORDS.test(line) ? `French word "${line.match(WORDS)[0]}"` : null;
     if (why) bad.push(`${rel}:${i + 1}: ${why}: ${line.trim().slice(0, 100)}`);
   });

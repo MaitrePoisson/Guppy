@@ -13,6 +13,8 @@ const setup = path.join(root, 'dist', 'GuppySetup.exe');
 const appId = /^appId:\s*(\S+)/m.exec(fs.readFileSync(path.join(root, 'electron-builder.yml'), 'utf8'))[1];
 const guid = UUID.v5(appId, UUID.parse('50e065bc-3134-11e6-9bab-38c9862bdaf3'));
 const regKey = `HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\${guid}`;
+const wizard = process.argv.includes('--wizard');
+const defaultDir = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Guppy');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const ps = (cmd) => execFileSync('powershell', ['-NoProfile', '-Command', cmd], { encoding: 'utf8' }).trim();
@@ -67,6 +69,46 @@ function checkInstalled(dir, lnks) {
   }
 }
 
+// Drives the real wizard (tools/wizard-capture.ps1): French pages with screenshots, then cancellation leaves nothing behind.
+async function wizardTest(tmp, dir, lnks) {
+  const shots = path.join(root, '.athanor', 'screenshots', 'installer');
+  const drive = (extra, dirArg) => execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'wizard-capture.ps1'),
+    '-Setup', setup, '-Dir', dirArg, '-Out', shots, ...extra], { encoding: 'utf8', timeout: 240000 });
+  const nothingLeft = (what) => {
+    check(!regExists(), `${what}: uninstall key created`);
+    check(!fs.existsSync(defaultDir), `${what}: ${defaultDir} was created`);
+    for (const l of lnks) check(!fs.existsSync(l), `${what}: shortcut created: ${l}`);
+  };
+  check(!fs.existsSync(defaultDir), `${defaultDir} already exists: remove it first`);
+
+  // Cancel button on the folder page, default folder (no /D): nothing is created.
+  let out = drive(['-CancelAt', 'directory'], '');
+  check(/CANCELLED exit=1/.test(out), 'Cancel did not end the installer with exit code 1');
+  nothingLeft('Cancel button');
+  // Installer killed before the copy: nothing is created either.
+  const p = spawn(setup, [], { stdio: 'ignore' });
+  await sleep(4000);
+  execFileSync('taskkill', ['/PID', String(p.pid), '/T', '/F'], { stdio: 'ignore' });
+  await sleep(1000);
+  nothingLeft('taskkill before the copy');
+  console.log('WIZARD (cancel + kill leave nothing): OK');
+
+  // Full run: every page in French, folder field editable, "Lancer Guppy" ticked by default (the script unticks it). // check-english: allow
+  out = drive([], dir);
+  const has = (re, msg) => check(re.test(out), `wizard: ${msg}`);
+  has(/PAGE welcome \| title=Installation de Guppy .*Annuler/, 'welcome page not in French');
+  has(/PAGE directory .*Choisissez le dossier d'installation.*Espace requis.*Edit\|.*Guppy\s+\(enabled=True, readonly=False\)/, 'folder page: French text, required space or editable folder field missing'); // check-english: allow
+  has(/PAGE progress .*Installation en cours/, 'progress page not in French');
+  has(/PAGE finish .*Fin de l'installation de Guppy.*Lancer Guppy/s, 'finish page: title or "Lancer Guppy" box missing'); // check-english: allow
+  has(/RUNBOX checked=1/, '"Lancer Guppy" box not ticked by default'); // check-english: allow
+  has(/FINISHED exit=0/, 'wizard did not finish cleanly');
+  checkInstalled(dir, lnks);
+  await run(path.join(dir, 'Uninstall Guppy.exe'), ['/S'], 'uninstaller', 120000);
+  for (let i = 0; i < 60 && regExists(); i++) await sleep(1000);
+  check(!regExists(), 'uninstall key still present after uninstall');
+  console.log('WIZARD (pages + install): OK, screenshots in .athanor/screenshots/installer-*.png');
+}
+
 async function main() {
   check(process.platform === 'win32', 'Windows only');
   check(fs.existsSync(setup), 'dist/GuppySetup.exe missing: run npm run installer');
@@ -80,6 +122,7 @@ async function main() {
   // Before the try: the finally block must never delete shortcuts that were not made by this test.
   check(!lnks.some(fs.existsSync), 'a Guppy.lnk shortcut already exists on the Desktop or Start Menu: remove it first');
   try {
+    if (wizard) return await wizardTest(tmp, dir, lnks);
     const exe = path.join(dir, 'Guppy.exe');
     const profile = path.join(tmp, 'userdata');
 

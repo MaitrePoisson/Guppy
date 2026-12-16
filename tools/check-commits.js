@@ -1,7 +1,7 @@
 // Checks the commit convention: `[TYPE] Scope - Description` (TYPE ∈ FEAT|FIX|STYLE|REFACTOR|CHORE|DOCS).
 const { execSync } = require('child_process');
 
-const IGNORED = ['8ddf8be', '8423bd5', '726eb37', '8b69933', 'a0213cd', '3f1f95c', '5907558', '80fcc8d', 'b30a65f', '0022a0e']; // "Initial commit", .gitattributes addition and over-long subjects (> 72), a LICENSE edit and the installer-build commit without a type: outside the convention, never rewritten.
+const IGNORED = ['8ddf8be', '8423bd5', '726eb37', '8b69933', 'a0213cd', '3f1f95c', '5907558', '80fcc8d', 'b30a65f', '0022a0e', '0f5dff7']; // "Initial commit", .gitattributes addition and over-long subjects (> 72), a LICENSE edit and the installer-build commit without a type and a 73-character subject: outside the convention, never rewritten.
 const RE = /^\[(FEAT|FIX|STYLE|REFACTOR|CHORE|DOCS)\] [^\s-][^-]* - \S.*$/;
 // Forbidden words, assembled so they never appear in clear in the repository.
 const FORBIDDEN = [['co', 'authored', 'by'].join('-'), ['generated', 'with'].join(' '), ['cla', 'ude'].join(''), ['anthro', 'pic'].join(''), ['open', 'ai'].join(''), '[.]athanor'].map((w) => new RegExp(w, 'i'));
