@@ -18,10 +18,18 @@ function copyDir(from, to) {
   }
 }
 
+function allowTauriIpc(file) {
+  const html = fs.readFileSync(file, 'utf8');
+  const patched = html.replace("frame-src 'none'", "frame-src 'none'; connect-src ipc: http://ipc.localhost");
+  if (patched === html) throw new Error('index.html: CSP frame-src directive not found');
+  fs.writeFileSync(file, patched);
+}
+
 function build() {
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(out, { recursive: true });
   for (const f of FILES) fs.copyFileSync(path.join(root, f), path.join(out, f));
+  allowTauriIpc(path.join(out, 'index.html'));
   for (const d of DIRS) copyDir(path.join(root, d), path.join(out, d));
   return out;
 }

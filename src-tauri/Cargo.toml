@@ -19,6 +19,9 @@ tauri = { version = "2", features = ["unstable", "devtools"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
+[features]
+e2e = []
+
 [profile.release]
 codegen-units = 1
 lto = true
