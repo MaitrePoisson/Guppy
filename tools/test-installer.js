@@ -52,6 +52,21 @@ async function checkLaunch(exe, profile) {
   check(!/Uncaught|FATAL|Error:/.test(err), `Guppy.exe wrote an error: ${err.slice(0, 300)}`);
 }
 
+// Files, shortcuts and uninstall key of a complete install.
+function checkInstalled(dir, lnks) {
+  const exe = path.join(dir, 'Guppy.exe');
+  check(fs.existsSync(exe), 'Guppy.exe missing from the install folder');
+  check(fs.existsSync(path.join(dir, 'Uninstall Guppy.exe')), 'Uninstall Guppy.exe missing from the install folder');
+  for (const l of lnks) {
+    check(fs.existsSync(l), `shortcut not created: ${l}`);
+    check(path.resolve(shortcutTarget(l)).toLowerCase() === exe.toLowerCase(), `shortcut ${l} does not point to ${exe}`);
+  }
+  check(regExists(), `uninstall key missing: ${regKey}`);
+  for (const [k, v] of [['DisplayName', 'Guppy'], ['DisplayVersion', pkg.version], ['Publisher', 'Kyllian']]) {
+    check(regValue(k) === v, `uninstall key ${k} = "${regValue(k)}", expected "${v}"`);
+  }
+}
+
 async function main() {
   check(process.platform === 'win32', 'Windows only');
   check(fs.existsSync(setup), 'dist/GuppySetup.exe missing: run npm run installer');
@@ -65,29 +80,43 @@ async function main() {
   // Before the try: the finally block must never delete shortcuts that were not made by this test.
   check(!lnks.some(fs.existsSync), 'a Guppy.lnk shortcut already exists on the Desktop or Start Menu: remove it first');
   try {
+    const exe = path.join(dir, 'Guppy.exe');
+    const profile = path.join(tmp, 'userdata');
+
     await run(setup, ['/S', `/D=${dir}`], 'installer');
     console.log('installed in', dir);
-
-    const exe = path.join(dir, 'Guppy.exe');
-    check(fs.existsSync(exe), 'Guppy.exe missing from the install folder');
-    check(fs.existsSync(path.join(dir, 'Uninstall Guppy.exe')), 'Uninstall Guppy.exe missing from the install folder');
-    for (const l of lnks) {
-      check(fs.existsSync(l), `shortcut not created: ${l}`);
-      check(path.resolve(shortcutTarget(l)).toLowerCase() === exe.toLowerCase(), `shortcut ${l} does not point to ${exe}`);
-    }
-    check(regExists(), `uninstall key missing: ${regKey}`);
-    for (const [k, v] of [['DisplayName', 'Guppy'], ['DisplayVersion', pkg.version], ['Publisher', 'Kyllian']]) {
-      check(regValue(k) === v, `uninstall key ${k} = "${regValue(k)}", expected "${v}"`);
-    }
-
-    await checkLaunch(exe, path.join(tmp, 'userdata'));
+    checkInstalled(dir, lnks);
+    await checkLaunch(exe, profile);
     console.log('INSTALLER TEST (install + launch): OK');
+
+    // Update simulation: reinstall over the same folder; the profile (--user-data-dir, never the real one) must survive.
+    const marker = path.join(profile, 'installer-test-marker.txt');
+    fs.mkdirSync(profile, { recursive: true });
+    fs.writeFileSync(marker, 'keep me');
+    await run(setup, ['/S', `/D=${dir}`], 'installer (update)');
+    checkInstalled(dir, lnks);
+    check(fs.existsSync(marker) && fs.readFileSync(marker, 'utf8') === 'keep me', 'profile marker lost or changed by the update');
+    const keys = ps("@(Get-ChildItem 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Uninstall' | Where-Object { (Get-ItemProperty $_.PSPath).DisplayName -eq 'Guppy' }).Count");
+    check(keys === '1', `expected one Guppy uninstall key after the update, found ${keys}`);
+    await checkLaunch(exe, profile);
+    console.log('INSTALLER TEST (update over existing install): OK');
+
+    // Uninstall: the uninstaller relaunches itself from %TEMP% and returns early, so poll for the end.
+    await run(path.join(dir, 'Uninstall Guppy.exe'), ['/S'], 'uninstaller', 120000);
+    for (let i = 0; i < 60 && (regExists() || fs.existsSync(path.join(dir, 'Guppy.exe'))); i++) await sleep(1000);
+    check(!regExists(), 'uninstall key still present after uninstall');
+    check(!fs.existsSync(exe), 'Guppy.exe still present after uninstall');
+    check(!fs.existsSync(dir) || fs.readdirSync(dir).length === 0, `install folder not empty after uninstall: ${fs.existsSync(dir) ? fs.readdirSync(dir).join(', ') : ''}`);
+    for (const l of lnks) check(!fs.existsSync(l), `shortcut still present after uninstall: ${l}`);
+    check(fs.existsSync(marker), 'profile marker deleted by the uninstaller');
+    console.log('INSTALLER TEST (uninstall): OK');
+    console.log('INSTALLER TEST: OK');
   } finally {
     await cleanup(dir, lnks, tmp);
   }
 }
 
-// Uninstalls (silent) and waits until the folder and the key are gone; M32 turns this into a checked step.
+// Safety net after a failure: uninstalls if anything is left, then removes shortcuts and the temp folder.
 async function cleanup(dir, lnks, tmp) {
   const un = path.join(dir, 'Uninstall Guppy.exe');
   if (fs.existsSync(un)) {
