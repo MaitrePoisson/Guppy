@@ -26,6 +26,7 @@ nsis:
   createDesktopShortcut: always
   createStartMenuShortcut: true
   shortcutName: Guppy
+  uninstallDisplayName: Guppy
   runAfterFinish: true
   deleteAppDataOnUninstall: false
   language: 1036
