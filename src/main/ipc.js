@@ -74,6 +74,7 @@ function registerIpc(ipcMain, { settings, windows, bookmarks, history, shortcuts
   ipcMain.handle('find:i18n', (e) => { findOf(e); return i18n.get(); });
   ipcMain.handle('find:search', (e, text) => { if (typeof text !== 'string') throw new Error('invalid text'); findOf(e).search(text); });
   ipcMain.handle('find:next', (e, forward) => { if (typeof forward !== 'boolean') throw new Error('invalid direction'); findOf(e).next(forward); });
+  ipcMain.handle('find:matchCase', (e, on) => { if (typeof on !== 'boolean') throw new Error('invalid option'); findOf(e).setMatchCase(on); });
   ipcMain.handle('find:close', (e) => findOf(e).close());
 
   ipcMain.handle('tabs:list', (e) => ctxOf(e).tabs.list());

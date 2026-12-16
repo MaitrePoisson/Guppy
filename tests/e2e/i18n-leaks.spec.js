@@ -10,7 +10,6 @@ const DICT = { en, fr };
 const WHITELIST = ['Guppy', 'Zoom', 'Menu', 'DuckDuckGo', 'Google', 'English', 'Fran\u00e7ais'];
 
 // Messages this test cannot display (a page being loaded, a history from yesterday): covered by the other i18n tests.
-// find.*: the find bar is added to this test in the next milestone.
 const UNSEEN_OK = ['toolbar.stop', 'history.yesterday'];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -137,10 +136,17 @@ async function visit(lang, base) {
     await win.evaluate((u) => window.guppy.tabs.create(u), 'guppy://settings');
     await until(async () => (await active())?.url === 'guppy://settings', 'settings tab');
     await until(() => inTab('guppy://settings', "window.i18nReady.then(() => !document.documentElement.classList.contains('i18n-pending'))"), 'settings translated');
+    // The find bar open on that page (with a result) is read too, and follows the switch.
+    const overlay = (code) => g.app.evaluate(({ webContents }, c) => webContents.getAllWebContents().find((w) => w.getURL().endsWith('/find/find.html'))?.executeJavaScript(c), code);
+    await g.app.evaluate(({ webContents }) => { const wc = webContents.getAllWebContents().find((w) => w.getURL().startsWith('guppy://settings')); wc.focus(); for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode: 'F', modifiers: ['control'] }); });
+    await until(() => overlay("document.activeElement.id === 'q'"), 'find bar open');
+    await g.app.evaluate(({ webContents }) => webContents.getAllWebContents().find((w) => w.getURL().endsWith('/find/find.html')).insertText('a'));
+    await until(() => overlay("/\\d/.test(document.getElementById('count').textContent)"), 'find bar counter');
+    push('find bar', await overlay(`(${collect})()`));
     await win.evaluate((l) => window.guppy.settings.set({ language: l }), other);
     await until(async () => (await win.evaluate(() => window.guppy.i18n.get())).lang === other, 'language switched');
     await sleep(500);
-    const switched = [...await inTab('guppy://settings', `(${collect})()`), ...await win.evaluate(collect)].map((text) => ({ where: 'after the live switch', text }));
+    const switched = [...await inTab('guppy://settings', `(${collect})()`), ...await win.evaluate(collect), ...await overlay(`(${collect})()`)].map((text) => ({ where: 'after the live switch', text }));
     return { texts, switched, other };
   } finally {
     await g.close();
@@ -164,7 +170,7 @@ test('I18n: no text of the other language leaks in the window, the menus and the
       assert.deepStrictEqual(leaks(texts, lang), [], `${lang}: leaks`);
       // Not a vacuous test: nearly every message of the language was really displayed somewhere.
       const all = texts.map((t) => t.text);
-      const unseen = Object.keys(en).filter((k) => !UNSEEN_OK.includes(k) && !k.startsWith('find.') && !all.some((s) => pattern(DICT[lang][k]).test(s)));
+      const unseen = Object.keys(en).filter((k) => !UNSEEN_OK.includes(k) && !all.some((s) => pattern(DICT[lang][k]).test(s)));
       assert.deepStrictEqual(unseen, [], `${lang}: messages never displayed: ${unseen.join(', ')}`);
       // The page and the window opened before the switch show only the new language.
       assert.deepStrictEqual(leaks(switched, other), [], `${lang} -> ${other}: leaks after the live switch`);

@@ -12,8 +12,10 @@ contextBridge.exposeInMainWorld('guppyInternal', {
 });
 contextBridge.exposeInMainWorld('guppyFind', {
   search: (text) => ipcRenderer.invoke('find:search', text),
+  matchCase: (on) => ipcRenderer.invoke('find:matchCase', on),
   next: (forward) => ipcRenderer.invoke('find:next', forward),
   close: () => ipcRenderer.invoke('find:close'),
   onResult: (cb) => on('find:result', cb), // counter text, already translated
+  onOptions: (cb) => on('find:options', cb), // { matchCase } when the bar opens
   onFocus: (cb) => on('find:focus', cb), // focus and select the field
 });

@@ -47,6 +47,7 @@
   "find.label": "Find in page",
   "find.placeholder": "Find in page",
   "find.previous": "Previous match",
+  "find.matchCase": "Match case",
   "find.next": "Next match",
   "find.close": "Close",
   "find.count": "{n} of {total}",

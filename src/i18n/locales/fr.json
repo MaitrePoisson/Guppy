@@ -47,6 +47,7 @@
   "find.label": "Rechercher dans la page",
   "find.placeholder": "Rechercher dans la page",
   "find.previous": "Occurrence précédente",
+  "find.matchCase": "Respecter la casse",
   "find.next": "Occurrence suivante",
   "find.close": "Fermer",
   "find.count": "{n} sur {total}",

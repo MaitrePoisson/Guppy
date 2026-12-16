@@ -9,8 +9,12 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'Enter' && e.target === q) { e.preventDefault(); find.next(!e.shiftKey); }
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); select(); }
 });
+const toggle = document.getElementById('case');
+const setCase = (on) => { toggle.setAttribute('aria-pressed', String(on)); find.matchCase(on); };
+toggle.addEventListener('click', () => setCase(toggle.getAttribute('aria-pressed') !== 'true'));
 document.getElementById('prev').addEventListener('click', () => find.next(false));
 document.getElementById('next').addEventListener('click', () => find.next(true));
 document.getElementById('close').addEventListener('click', () => find.close());
 find.onResult((text) => { document.getElementById('count').textContent = text; });
+find.onOptions((o) => toggle.setAttribute('aria-pressed', String(o.matchCase)));
 find.onFocus(select);
