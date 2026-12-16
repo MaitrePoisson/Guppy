@@ -1,10 +1,10 @@
-Guppy 1.1.0 — a minimalist web browser (Electron)
+Guppy 1.2.0 — a minimalist web browser (Electron)
 
 Windows (64-bit) — installer (recommended)
   1. Run GuppySetup.exe (the wizard is in French; no administrator rights needed).
   2. Choose the folder (default: %LOCALAPPDATA%\Programs\Guppy), click Install, keep "Run Guppy" ticked.
   3. Shortcuts named "Guppy" are created on the Desktop and in the Start Menu.
-  Update: run a newer GuppySetup.exe, it installs over the old version.
+  Update: from 1.2.0 on, Guppy updates itself; moving from 1.1.0 is manual (run this GuppySetup.exe, it installs over the old version).
   Uninstall: Settings > Apps > Installed apps > Guppy > Uninstall. Your data is kept.
   Windows SmartScreen may show a warning while the installer is not digitally signed ("More info" > "Run anyway"); see docs/SIGNING.md.
 

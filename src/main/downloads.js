@@ -130,7 +130,12 @@ function createDownloads({ store, getDir, shell, onChange = () => {}, exists = f
     return e && e.state === 'completed' && exists(e.savePath) ? fn(e) : false;
   };
   // Opens the file with the system's default program; false if it is not a finished download still on disk.
-  const open = (id) => withFile(id, async (e) => (await shell.openPath(e.savePath)) === '');
+  // A program or script is never run from here: it is shown in its folder instead.
+  const RUNNABLE = /\.(exe|msi|msix|appx|bat|cmd|com|scr|pif|lnk|ps1|vbs|vbe|wsf|js|jse|jar|hta|reg|cpl|msc|dll|sh|url)$/i;
+  const open = (id) => withFile(id, async (e) => {
+    if (RUNNABLE.test(e.savePath)) { shell.showItemInFolder(e.savePath); return true; }
+    return (await shell.openPath(e.savePath)) === '';
+  });
   const showInFolder = (id) => withFile(id, (e) => { shell.showItemInFolder(e.savePath); return true; });
   // Takes an entry off the list, never the file; a running download must be cancelled first.
   const remove = (id) => {

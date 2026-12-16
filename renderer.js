@@ -3,6 +3,7 @@ let msgs = {}; // messages of the current language; until they load, the English
 const tr = (key, fallback) => msgs[key] ?? fallback;
 const tabbar = document.getElementById('tabbar');
 const tabsEl = Object.assign(document.createElement('div'), { id: 'tabs' });
+tabsEl.addEventListener('wheel', (e) => { tabsEl.scrollLeft += e.deltaY || e.deltaX; }, { passive: true }); // wheel reaches the tabs beyond the bar
 const newBtn = Object.assign(document.createElement('button'), { id: 'newtab', title: 'New tab', ariaLabel: 'New tab' });
 newBtn.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
 newBtn.onclick = () => window.guppy.tabs.create();

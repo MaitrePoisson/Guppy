@@ -278,3 +278,16 @@ test('stop: what Chromium cancels while the app quits is recorded as interrupted
   a.cancel(); // Chromium at shutdown
   assert.deepStrictEqual(d.list().map((e) => e.state), ['cancelled', 'interrupted']);
 });
+
+test('open never runs a program or script: it shows it in its folder', async () => {
+  const { d, calls } = setup();
+  for (const name of ['setup.exe', 'run.BAT', 'x.lnk', 'a.js']) {
+    const item = new FakeItem(name);
+    const id = d.track(item);
+    fs.writeFileSync(item.savePath, 'data');
+    item.finish();
+    assert.strictEqual(await d.open(id), true);
+  }
+  assert.deepStrictEqual(calls.open, []);
+  assert.strictEqual(calls.show.length, 4);
+});

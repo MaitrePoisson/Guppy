@@ -37,6 +37,8 @@ function createUpdater({ autoUpdater, settings, isPackaged, env = {}, notify = (
     try { notify(state); } catch { /* a closed window must not break the update */ }
   }
   function fail(err) {
+    // No release published yet (HTTP 404 on latest.yml) is not a failure the user should see: nothing to update.
+    if (/\b404\b|Cannot find channel/i.test(String(err?.message ?? err))) { set({ status: enabled() ? 'idle' : 'disabled' }); return; }
     if (state.status === 'error') return; // the event and the rejected promise both report the same failure
     set({ status: 'error', error: shortError(err) });
     timers.clearTimeout(errorTimer);

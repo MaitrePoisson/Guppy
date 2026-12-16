@@ -106,6 +106,8 @@ When a site (Basic or Digest) or a proxy asks for a login, Guppy shows a modal d
 ## Updates and signing
 
 - **Updates**: Guppy checks for a new release 30 seconds after start and every 6 hours, downloads it in the background, and installs it when it quits. A discreet toolbar button appears only when something is happening (*Update available*, *Downloading N%*, *Restart to update*, *Update failed*). Turn it all off with **Settings → Updates**. Packaged builds only. See [docs/UPDATES.md](docs/UPDATES.md).
+- **Update integrity**: the downloaded package is always checked against the SHA-512 in `latest.yml`; the publisher's signature is checked too only for a signed build with `GUPPY_PUBLISHER_NAME` set. An unsigned build therefore trusts whoever controls the update server or repository. No published release (HTTP 404) simply counts as "up to date".
+- **From 1.1.0**: that version has no updater, so moving to 1.2.0 is manual (run the new `GuppySetup.exe` over it); later versions update themselves.
 - **Signing**: `CSC_LINK` and `CSC_KEY_PASSWORD` sign `Guppy.exe` and the installer; without them the build is unsigned and says so. See [docs/SIGNING.md](docs/SIGNING.md).
 
 ## Tests

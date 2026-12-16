@@ -2,7 +2,7 @@
 
 All notable changes to Guppy are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.2.0] - 2026-12-16
 
 ### Added
 - Find in page (`Ctrl+F`, Edit menu): a floating bar with highlighted matches, an `n of N` counter, `Enter` / `Shift+Enter` and `Esc`.
@@ -16,6 +16,11 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 - HTTP authentication (Basic and Digest, also proxies): a modal sign-in dialog with an optional "Remember for this session" kept in memory only; no password is ever written to disk.
 - Windows builds are signed when `CSC_LINK` and `CSC_KEY_PASSWORD` are set (`npm run dist:signed` requires them); unsigned otherwise. Documented in `docs/SIGNING.md`, with `tools/test-signing.js` and `tools/verify-signature.js`.
 - Automatic updates with `electron-updater` (GitHub Releases by default, `GUPPY_UPDATE_URL` for another server, sha512 and `publisherName` checks), a discreet toolbar button and a setting to turn them off. Documented in `docs/UPDATES.md`, tested with `tools/test-update.js`.
+
+### Fixed
+- `guppy://bookmarks` no longer overflows a 600×400 window; long unbroken addresses wrap on the error page; a legacy bookmark with an empty title shows its address; the tab bar scrolls with the mouse wheel.
+- A missing update release (HTTP 404) is no longer shown as a failed update.
+- Downloaded programs and scripts (`.exe`, `.bat`, `.lnk`, `.js`…) are shown in their folder instead of being run by "Open file".
 
 ### Changed
 - The bookmarks file is now a tree of folders and bookmarks; the previous flat format is read and converted without loss.

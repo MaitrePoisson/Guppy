@@ -259,3 +259,12 @@ test('test run (feed + short delay): whole package, no blockmap; a normal feed k
   assert.strictEqual(setup({ env: { GUPPY_UPDATE_URL: 'https://example.org/up/' } }).au.disableDifferentialDownload, undefined);
   assert.strictEqual(setup().au.disableDifferentialDownload, undefined);
 });
+
+test('no release published (404 / missing channel) is "up to date", never an error', async () => {
+  for (const msg of ['Cannot find channel "latest.yml" update info: Error: 404', 'HttpError: 404 Not Found']) {
+    const { u, pushed } = setup({ onCheck: (a) => { a.emit('error', new Error(msg)); throw new Error(msg); } });
+    await u.check();
+    assert.strictEqual(u.getState().status, 'idle');
+    assert.ok(!pushed.some((p) => p.status === 'error'));
+  }
+});

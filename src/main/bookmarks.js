@@ -22,7 +22,7 @@ function createBookmarks(rawStore) {
       if (!b || typeof b.id !== 'string') continue;
       const folder = b.type === 'folder';
       if (folder ? !cleanTitle(b.title) : !isBookmarkable(b.url)) continue;
-      const item = { id: b.id, type: folder ? 'folder' : 'bookmark', title: folder ? cleanTitle(b.title) : (typeof b.title === 'string' ? b.title : b.url), parentId: typeof b.parentId === 'string' ? b.parentId : null, addedAt: b.addedAt };
+      const item = { id: b.id, type: folder ? 'folder' : 'bookmark', title: folder ? cleanTitle(b.title) : (typeof b.title === 'string' && b.title.trim() ? b.title : b.url), parentId: typeof b.parentId === 'string' ? b.parentId : null, addedAt: b.addedAt };
       if (!folder) item.url = b.url;
       items.push(item);
     }
