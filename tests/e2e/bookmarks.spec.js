@@ -73,8 +73,8 @@ test('Bookmarks: star, sync, guppy:// pages, persistence across two launches', {
     await win.locator('#home').click();
     await until(async () => (await act()).title === 'Home', 'home');
     await until(() => inTab('guppy://home', 'document.querySelectorAll("#favorites .fav").length === 2'), 'grid of 2 bookmarks');
-    assert.deepStrictEqual(await inTab('guppy://home', '[...document.querySelectorAll("#favorites .fav .t")].map(e => e.textContent)'), ['Page b', 'Page a']);
-    await inTab('guppy://home', 'document.querySelectorAll("#favorites .fav")[1].click()');
+    assert.deepStrictEqual(await inTab('guppy://home', '[...document.querySelectorAll("#favorites .fav .t")].map(e => e.textContent)'), ['Page a', 'Page b']);
+    await inTab('guppy://home', 'document.querySelectorAll("#favorites .fav")[0].click()');
     await until(async () => (await act()).url === `${base}/a` && (await starOn()), 'home click -> page a');
 
     // guppy://bookmarks: list, click, removal synced with the star
@@ -85,11 +85,11 @@ test('Bookmarks: star, sync, guppy:// pages, persistence across two launches', {
     const b64 = await g.app.evaluate(async ({ webContents }) => (await webContents.getAllWebContents().find((w) => w.getURL().startsWith('guppy://bookmarks')).capturePage()).toPNG().toString('base64'));
     fs.mkdirSync(SHOTS_DIR, { recursive: true });
     fs.writeFileSync(path.join(SHOTS_DIR, 'm9-bookmarks-page.png'), Buffer.from(b64, 'base64'));
-    await fs_('document.querySelectorAll(".bm .open")[1].click()');
+    await fs_('document.querySelectorAll(".bm .open")[0].click()');
     await until(async () => (await act()).url === `${base}/a`, 'list click -> page a');
     await go('guppy://bookmarks', 'Bookmarks');
     await until(() => inTab('guppy://bookmarks', 'document.querySelectorAll(".bm").length === 2'), 'list (2)');
-    await fs_('document.querySelectorAll(".bm .del")[0].click()'); // deletes b (the newest)
+    await fs_('document.querySelectorAll(".bm .del")[1].click()'); // deletes b (the last added)
     await until(() => inTab('guppy://bookmarks', 'document.querySelectorAll(".bm").length === 1'), 'removal');
     assert.deepStrictEqual((await win.evaluate(() => window.guppy.bookmarks.list())).map((b) => b.url), [`${base}/a`]);
     await go(`${base}/b`, 'Page b');
@@ -97,6 +97,24 @@ test('Bookmarks: star, sync, guppy:// pages, persistence across two launches', {
     await go(`${base}/a`, 'Page a');
     await capture(g, 'm9-star');
     assert.strictEqual(await starOn(), true);
+
+    // v2 channels from the guppy:// page: tree, folder, rename, move, validation of the arguments
+    await go('guppy://bookmarks', 'Bookmarks');
+    const api = (code) => inTab('guppy://bookmarks', `(async () => { const b = window.guppyInternal.bookmarks; ${code} })()`);
+    const shape = 'const sh = (ns) => ns.map((n) => n.children ? [n.title, sh(n.children)] : n.title);';
+    const folder = await api('return await b.addFolder("  Reading  ")');
+    assert.strictEqual(folder.title, 'Reading');
+    assert.deepStrictEqual(await api(`${shape} return sh(await b.tree())`), ['Page a', ['Reading', []]]);
+    await api(`await b.rename("${folder.id}", "Read"); await b.move((await b.list())[0].id, "${folder.id}", 0)`);
+    assert.deepStrictEqual(await api(`${shape} return sh(await b.tree())`), [['Read', ['Page a']]]);
+    for (const bad of ['b.rename("", "x")', 'b.rename("' + folder.id + '", "  ")', 'b.move("' + folder.id + '", "' + folder.id + '", 0)', 'b.move("x", null, 1.5)', 'b.move("x", null, 99999)', 'b.addFolder(5)', 'b.addFolder("x", 7)'])
+      assert.strictEqual(await api(`try { await ${bad}; return 'ok'; } catch { return 'refused'; }`), 'refused', bad);
+    assert.deepStrictEqual(await api(`${shape} return sh(await b.tree())`), [['Read', ['Page a']]]);
+    assert.strictEqual(await api('return typeof window.guppyInternal.bookmarks.tree'), 'function');
+    await api(`await b.move((await b.list())[0].id, null, 0); await b.remove("${folder.id}")`); // back to the earlier state
+    assert.deepStrictEqual((await win.evaluate(() => window.guppy.bookmarks.list())).map((b) => b.url), [`${base}/a`]);
+    // the main-window API does not expose the v2 channels
+    assert.strictEqual(await win.evaluate(() => typeof window.guppy.bookmarks.tree), 'undefined');
 
     // Persistence: second launch with the same profile
     await win.evaluate(() => window.guppy.settings.set({ restoreTabs: false })); // this test expects the home page on relaunch

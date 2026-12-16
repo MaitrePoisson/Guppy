@@ -17,6 +17,10 @@ if (location.protocol === 'guppy:') {
     },
     bookmarks: {
       list: () => ipcRenderer.invoke('internal:bookmarks:list'),
+      tree: () => ipcRenderer.invoke('internal:bookmarks:tree'),
+      addFolder: (title, parentId) => ipcRenderer.invoke('internal:bookmarks:addFolder', title, parentId ?? null),
+      rename: (id, title) => ipcRenderer.invoke('internal:bookmarks:rename', id, title),
+      move: (id, parentId, index) => ipcRenderer.invoke('internal:bookmarks:move', id, parentId ?? null, index),
       remove: (id) => ipcRenderer.invoke('internal:bookmarks:remove', id),
     },
     history: {

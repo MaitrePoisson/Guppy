@@ -27,6 +27,21 @@ function registerIpc(ipcMain, { settings, windows, bookmarks, history, shortcuts
   ipcMain.handle('internal:settings:get', internal(() => settings.get()));
   ipcMain.handle('internal:settings:set', internal((_e, patch) => settings.set(patch)));
   ipcMain.handle('internal:bookmarks:list', internal(() => bookmarks.list()));
+  const isStr = (v) => typeof v === 'string' && v.length > 0 && v.length <= 100;
+  const isParent = (v) => v === null || isStr(v);
+  ipcMain.handle('internal:bookmarks:tree', internal(() => bookmarks.tree()));
+  ipcMain.handle('internal:bookmarks:rename', internal((_e, id, title) => {
+    if (!isStr(id) || typeof title !== 'string') throw new Error('invalid arguments');
+    return bookmarks.rename(id, title);
+  }));
+  ipcMain.handle('internal:bookmarks:addFolder', internal((_e, title, parentId = null) => {
+    if (typeof title !== 'string' || !isParent(parentId)) throw new Error('invalid arguments');
+    return bookmarks.addFolder(title, parentId);
+  }));
+  ipcMain.handle('internal:bookmarks:move', internal((_e, id, parentId, index) => {
+    if (!isStr(id) || !isParent(parentId) || !Number.isInteger(index) || index < 0 || index > 5000) throw new Error('invalid arguments');
+    return bookmarks.move(id, parentId, index);
+  }));
   ipcMain.handle('internal:bookmarks:remove', internal((_e, id) => {
     if (typeof id !== 'string') throw new Error('invalid id');
     const done = bookmarks.remove(id);
