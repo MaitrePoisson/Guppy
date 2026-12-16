@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 
 const INTERNAL_DIR = path.join(__dirname, '..', 'internal');
-const PAGES = ['home', 'history', 'bookmarks', 'settings', 'error'];
+const PAGES = ['home', 'history', 'bookmarks', 'settings', 'error', 'welcome'];
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
 const ASSET = /^[\w-]+\.(js|css|svg|png)$/; // flat name: no "/" or ".." possible
 

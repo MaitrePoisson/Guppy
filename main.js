@@ -67,7 +67,10 @@ app.whenReady().then(() => {
   registerIpc(ipcMain, { settings, tabs, bookmarks, history, shortcuts, i18n });
   // First tab once the renderer has loaded (so it receives the state event).
   win.webContents.once('did-finish-load', () => {
-    if (!(settings.get().restoreTabs && tabs.restore(sessionStore.read()))) tabs.create();
+    const restored = settings.get().restoreTabs && tabs.restore(sessionStore.read());
+    // No language chosen yet (first launch): the welcome screen replaces the home page, or comes on top of the restored tabs.
+    if (settings.get().language === null) tabs.create('guppy://welcome');
+    else if (!restored) tabs.create();
   });
   // Views are still alive at 'close': keep the tabs for the next launch (or nothing if the option is off).
   win.on('close', () => sessionStore.write(settings.get().restoreTabs ? tabs.snapshot() : {}));

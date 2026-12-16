@@ -4,6 +4,7 @@ const { resolveInput } = require('./url');
 const { guardTab } = require('./security');
 const { attachContextMenu } = require('./context-menu');
 
+const WELCOME = 'guppy://welcome';
 const UI_HEIGHT = 80; // tab bar 36 + navigation bar 44 (DESIGN.md Interface section)
 
 function createTabManager(win, { settings, bookmarks, history, session, onUpdate, t: tr }) {
@@ -104,7 +105,7 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
     const ids = [...tabs.keys()];
     const neighbour = ids[ids.indexOf(id) + 1] ?? ids[ids.indexOf(id) - 1];
     const url = state(t).url;
-    if (url) closed.push(url);
+    if (url && url !== WELCOME) closed.push(url); // Ctrl+Shift+T never brings the language screen back
     if (closed.length > 20) closed.shift();
     tabs.delete(id);
     if (!win.isDestroyed()) win.contentView.removeChildView(t.view);
@@ -162,7 +163,7 @@ function createTabManager(win, { settings, bookmarks, history, session, onUpdate
 
   // Tabs to reopen at next launch: everything except home and empty tabs; `active` = rank among the kept ones.
   function snapshot() {
-    const kept = list().filter((t) => t.url && t.url !== 'guppy://home');
+    const kept = list().filter((t) => t.url && t.url !== 'guppy://home' && t.url !== WELCOME); // first-launch screen: never restored
     return { urls: kept.map((t) => t.url), active: kept.findIndex((t) => t.active) };
   }
 
