@@ -11,3 +11,13 @@ File formats are unchanged: old bookmarks (no type, no folders) and old history 
 - Cookies and site storage (`localStorage`, `IndexedDB`): they belong to the web engine and cannot be converted, so you have to sign in to sites again.
 
 The `GUPPY_USER_DATA` environment variable replaces the data folder (tests, isolated profiles); no migration happens then.
+
+## WebView2 spikes (decisions)
+
+Five risks of the move to Tauri/WebView2 were tested with `tests/tauri/spikes.spec.js` before the rest of the port. None removes a feature.
+
+1. **Keyboard shortcuts with the focus in a tab.** Shortcuts are caught by `AcceleratorKeyPressed` on each tab's WebView2 controller (`webview2::watch_accelerators`), so they do not depend on a native menu. The test sends the keys with `SendInput`; on a locked Windows session `SendInput` is refused and the test only reports it, so physical delivery has to be re-run on an unlocked desktop (listed in the known limits of the project).
+2. **Find bar above the page.** A webview added after a tab's webview is above it, but a tab created later covers it: the find bar is raised (`webview2::raise`, `SetWindowPos` to the top) and focused after each tab creation.
+3. **Moving a tab to another window.** `Webview::reparent` keeps the page alive: a JavaScript variable and `performance.timeOrigin` survive the move and the move back.
+4. **Downloads.** `DownloadStarting` gives a forced path, progress, cancel, and real pause and resume (the paused download reports `canResume`, a cancelled one does not; the resumed file has the same hash). The pause button stays.
+5. **HTTP authentication and full screen.** `BasicAuthenticationRequested` gives the realm and scheme (Basic and Digest). Its deferral is ignored by WebView2, so credentials are answered synchronously from a per-realm store: an unknown realm cancels the request and raises a prompt, the typed credentials are stored and the page is loaded again; a second challenge on the same URL means they were wrong and the prompt returns. WebErrorStatus 17 (credentials required) is not an error and must not open the error page. After a cancelled prompt the tab stays on the address with an empty page (the 401 body is not shown). `ContainsFullScreenElementChanged` switches the window to full screen and back.

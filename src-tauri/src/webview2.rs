@@ -1,17 +1,31 @@
 use crate::tabs;
+use serde_json::{json, Value};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 use tauri::{AppHandle, Webview};
 use webview2_com::take_pwstr;
-use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2, ICoreWebView2_15};
-use webview2_com::{
-    CallDevToolsProtocolMethodCompletedHandler, FaviconChangedEventHandler, HistoryChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler, SourceChangedEventHandler,
+use webview2_com::Microsoft::Web::WebView2::Win32::{
+    ICoreWebView2, ICoreWebView2DownloadOperation, ICoreWebView2_10, ICoreWebView2_15, ICoreWebView2_4,
 };
-use windows_core::{w, Interface, BOOL, PWSTR};
+use webview2_com::{
+    AcceleratorKeyPressedEventHandler, CallDevToolsProtocolMethodCompletedHandler, BasicAuthenticationRequestedEventHandler, ContainsFullScreenElementChangedEventHandler, DownloadStartingEventHandler,
+    FaviconChangedEventHandler, HistoryChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler, SourceChangedEventHandler,
+};
+use windows::Win32::Foundation::HWND;
+use std::cell::Cell;
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
+use windows::Win32::UI::WindowsAndMessaging::{IsChild, SetWindowPos, HWND_TOP, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE};
+use windows_core::{w, Interface, BOOL, HSTRING, PWSTR};
 
 const OPERATION_CANCELED: i32 = 14;
+const VALID_AUTHENTICATION_CREDENTIALS_REQUIRED: i32 = 17;
 
 pub fn error_code(status: i32) -> Option<&'static str> {
     match status {
-        OPERATION_CANCELED => None,
+        OPERATION_CANCELED | VALID_AUTHENTICATION_CREDENTIALS_REQUIRED => None,
         1..=5 => Some("net::ERR_CERT_COMMON_NAME_INVALID"),
         6 => Some("net::ERR_ADDRESS_UNREACHABLE"),
         7 => Some("net::ERR_CONNECTION_TIMED_OUT"),
@@ -235,9 +249,329 @@ pub fn attach(webview: &Webview, app: AppHandle, id: u64) {
     });
 }
 
+static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+
+thread_local! {
+    static DOWNLOADS: RefCell<HashMap<u64, ICoreWebView2DownloadOperation>> = RefCell::default();
+}
+
+fn on_main<T: Send + 'static>(webview: &Webview, work: impl FnOnce(&tauri::webview::PlatformWebview) -> T + Send + 'static) -> Option<T> {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    webview
+        .with_webview(move |platform| {
+            let _ = sender.send(work(&platform));
+        })
+        .ok()?;
+    receiver.recv_timeout(std::time::Duration::from_secs(5)).ok()
+}
+
+fn download_state(operation: &ICoreWebView2DownloadOperation) -> (&'static str, bool, String) {
+    let mut state = Default::default();
+    let mut resumable = BOOL(0);
+    unsafe {
+        let _ = operation.State(&mut state);
+        let _ = operation.CanResume(&mut resumable);
+    }
+    let path = text(|v| unsafe { operation.ResultFilePath(v) }).unwrap_or_default();
+    let name = match state.0 {
+        0 => "progressing",
+        1 => "interrupted",
+        _ => "completed",
+    };
+    (name, resumable.as_bool(), path)
+}
+
+fn download_counts(operation: &ICoreWebView2DownloadOperation) -> (i64, i64) {
+    let (mut received, mut total) = (0i64, 0i64);
+    unsafe {
+        let _ = operation.BytesReceived(&mut received);
+        let _ = operation.TotalBytesToReceive(&mut total);
+    }
+    (received, total)
+}
+
+fn poll_download(webview: Webview, id: u64, sink: Arc<impl Fn(Value) + Send + Sync + 'static>) {
+    std::thread::spawn(move || {
+        let (mut last_received, mut last_state) = (-1i64, String::new());
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(150));
+            let read = on_main(&webview, move |_| {
+                DOWNLOADS.with(|all| all.borrow().get(&id).map(|operation| (download_state(operation), download_counts(operation))))
+            });
+            let Some(Some(((state, resumable, path), (received, total)))) = read else { return };
+            if received != last_received {
+                last_received = received;
+                sink(json!({"event": "progress", "id": id, "received": received, "total": total}));
+            }
+            let key = format!("{state}{resumable}");
+            if key != last_state {
+                last_state = key;
+                sink(json!({"event": "state", "id": id, "state": state, "canResume": resumable, "path": path, "received": received, "total": total}));
+            }
+            if state == "completed" || (state == "interrupted" && !resumable) {
+                return;
+            }
+        }
+    });
+}
+
+pub fn watch_downloads<D, S>(webview: &Webview, destination: D, sink: S) -> Result<(), String>
+where
+    D: Fn(&str) -> PathBuf + Send + Sync + 'static,
+    S: Fn(Value) + Send + Sync + 'static,
+{
+    let (destination, sink) = (Arc::new(destination), Arc::new(sink));
+    let webview = webview.clone();
+    let owner = webview.clone();
+    on_main(&owner, move |platform| unsafe {
+        let core = platform.controller().CoreWebView2().map_err(|e| e.to_string())?;
+        let core = core.cast::<ICoreWebView2_4>().map_err(|e| e.to_string())?;
+        core.add_DownloadStarting(
+            &DownloadStartingEventHandler::create(Box::new(move |_, args| {
+                let Some(args) = args else { return Ok(()) };
+                let failed = sink.clone();
+                let started = (|| -> windows_core::Result<()> {
+                let operation = args.DownloadOperation()?;
+                let url = text(|v| operation.Uri(v)).unwrap_or_default();
+                let mime = text(|v| operation.MimeType(v)).unwrap_or_default();
+                let path = destination(&url);
+                args.SetResultFilePath(&HSTRING::from(path.to_string_lossy().as_ref()))?;
+                args.SetHandled(true)?;
+                let id = NEXT_ID.fetch_add(1, Ordering::SeqCst);
+                DOWNLOADS.with(|all| all.borrow_mut().insert(id, operation.clone()));
+                let (_, total) = download_counts(&operation);
+                sink(json!({"event": "started", "id": id, "url": url, "mime": mime, "total": total, "path": path.to_string_lossy()}));
+                poll_download(webview.clone(), id, sink.clone());
+                Ok(())
+                })();
+                if let Err(error) = started {
+                    failed(json!({"event": "error", "message": error.to_string()}));
+                }
+                Ok(())
+            })),
+            &mut Default::default(),
+        )
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+    })
+    .ok_or("webview unavailable")?
+}
+
+pub fn control_download(webview: &Webview, id: u64, action: &'static str) -> Option<bool> {
+    on_main(webview, move |_| {
+        let operation = DOWNLOADS.with(|all| all.borrow().get(&id).cloned())?;
+        unsafe {
+            match action {
+                "cancel" => operation.Cancel(),
+                "pause" => operation.Pause(),
+                _ => operation.Resume(),
+            }
+        }
+        .ok()
+        .map(|_| true)
+    })
+    .flatten()
+}
+
+type Credentials = (String, String);
+static KNOWN: std::sync::LazyLock<std::sync::Mutex<HashMap<String, (Credentials, bool, String, String)>>> = std::sync::LazyLock::new(Default::default);
+static ASK: std::sync::OnceLock<Box<dyn Fn(Value) + Send + Sync>> = std::sync::OnceLock::new();
+static PENDING: std::sync::LazyLock<std::sync::Mutex<HashMap<u64, (String, String, String)>>> = std::sync::LazyLock::new(Default::default);
+
+fn realm_key(uri: &str, challenge: &str) -> String {
+    let origin = uri.splitn(4, '/').take(3).collect::<Vec<_>>().join("/");
+    format!("{origin} {} {}", challenge_scheme(challenge), challenge_field(challenge, "realm").unwrap_or_default())
+}
+
+fn raise_challenge(key: String, uri: &str, challenge: &str) {
+    let id = NEXT_ID.fetch_add(1, Ordering::SeqCst);
+    PENDING.lock().unwrap_or_else(|e| e.into_inner()).insert(id, (key, uri.to_string(), challenge.to_string()));
+    if let Some(ask) = ASK.get() {
+        ask(json!({"id": id, "uri": uri, "challenge": challenge, "scheme": challenge_scheme(challenge), "realm": challenge_field(challenge, "realm")}));
+    }
+}
+
+pub fn watch_auth<A>(webview: &Webview, ask: A)
+where
+    A: Fn(Value) + Send + Sync + 'static,
+{
+    let _ = ASK.set(Box::new(ask));
+    let _ = webview.with_webview(move |platform| unsafe {
+        let Ok(core) = platform.controller().CoreWebView2() else { return };
+        let Ok(core) = core.cast::<ICoreWebView2_10>() else { return };
+        let _ = core.add_BasicAuthenticationRequested(
+            &BasicAuthenticationRequestedEventHandler::create(Box::new(move |_, args| {
+                let Some(args) = args else { return Ok(()) };
+                let uri = text(|v| args.Uri(v)).unwrap_or_default();
+                let challenge = text(|v| args.Challenge(v)).unwrap_or_default();
+                let key = realm_key(&uri, &challenge);
+                let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some(((user, password), tried, asked, _)) = known.get_mut(&key) {
+                    if !*tried || *asked != uri {
+                        *tried = true;
+                        let response = args.Response()?;
+                        response.SetUserName(&HSTRING::from(user.as_str()))?;
+                        response.SetPassword(&HSTRING::from(password.as_str()))?;
+                        return Ok(());
+                    }
+                    known.remove(&key);
+                }
+                drop(known);
+                raise_challenge(key, &uri, &challenge);
+                args.SetCancel(true)
+            })),
+            &mut Default::default(),
+        );
+    });
+}
+
+pub fn answer_auth(webview: &Webview, id: u64, credentials: Option<Credentials>) -> Option<bool> {
+    let (key, uri, challenge) = PENDING.lock().unwrap_or_else(|e| e.into_inner()).remove(&id)?;
+    if let Some(credentials) = credentials {
+        KNOWN.lock().unwrap_or_else(|e| e.into_inner()).insert(key, (credentials, false, uri.clone(), challenge));
+        let _ = webview.with_webview(move |platform| unsafe {
+            if let Ok(core) = platform.controller().CoreWebView2() {
+                let _ = core.Navigate(&HSTRING::from(uri));
+            }
+        });
+    }
+    Some(true)
+}
+
+pub fn challenge_field(challenge: &str, name: &str) -> Option<String> {
+    let lower = challenge.to_ascii_lowercase();
+    let start = lower.find(&format!("{name}="))? + name.len() + 1;
+    let rest = &challenge[start..];
+    match rest.strip_prefix('"') {
+        Some(quoted) => quoted.split('"').next().map(str::to_string),
+        None => Some(rest.split([',', ' ']).next().unwrap_or_default().to_string()),
+    }
+}
+
+pub fn challenge_scheme(challenge: &str) -> String {
+    challenge.split_whitespace().next().unwrap_or_default().to_ascii_lowercase()
+}
+
+pub fn watch_fullscreen<F>(webview: &Webview, changed: F)
+where
+    F: Fn(bool) + Send + Sync + 'static,
+{
+    let _ = webview.with_webview(move |platform| unsafe {
+        let Ok(core) = platform.controller().CoreWebView2() else { return };
+        let _ = core.add_ContainsFullScreenElementChanged(
+            &ContainsFullScreenElementChangedEventHandler::create(Box::new(move |sender, _| {
+                if let Some(core) = sender {
+                    let mut contains = BOOL(0);
+                    let _ = core.ContainsFullScreenElement(&mut contains);
+                    changed(contains.as_bool());
+                }
+                Ok(())
+            })),
+            &mut Default::default(),
+        );
+    });
+}
+
+pub fn chord_name(key: u32, ctrl: bool, shift: bool, alt: bool) -> Option<String> {
+    let name = match key {
+        0x30..=0x39 | 0x41..=0x5A => char::from_u32(key)?.to_ascii_lowercase().to_string(),
+        0x70..=0x87 => format!("f{}", key - 0x6F),
+        0x1B => "escape".to_string(),
+        0x09 => "tab".to_string(),
+        0x21 => "pageup".to_string(),
+        0x22 => "pagedown".to_string(),
+        0x25 => "left".to_string(),
+        0x27 => "right".to_string(),
+        0xBB | 0x6B => "plus".to_string(),
+        0xBD | 0x6D => "minus".to_string(),
+        _ => return None,
+    };
+    let held = [(ctrl, "ctrl"), (alt, "alt"), (shift, "shift")].iter().filter(|(on, _)| *on).map(|(_, n)| *n).collect::<Vec<_>>();
+    Some(held.into_iter().chain([name.as_str()]).collect::<Vec<_>>().join("+"))
+}
+
+pub fn watch_accelerators<F>(webview: &Webview, handle: F)
+where
+    F: Fn(&str) -> bool + Send + Sync + 'static,
+{
+    let _ = webview.with_webview(move |platform| unsafe {
+        let held = Cell::new((false, false, false));
+        let _ = platform.controller().add_AcceleratorKeyPressed(
+            &AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
+                let Some(args) = args else { return Ok(()) };
+                let (mut kind, mut key) = (Default::default(), 0u32);
+                args.KeyEventKind(&mut kind)?;
+                args.VirtualKey(&mut key)?;
+                let down = matches!(kind.0, 0 | 2);
+                let (ctrl, shift, alt) = held.get();
+                let flag = |known: bool, vk: u16| GetKeyState(vk as i32) < 0 || known;
+                match key {
+                    0x11 => held.set((down, shift, alt)),
+                    0x10 => held.set((ctrl, down, alt)),
+                    0x12 => held.set((ctrl, shift, down)),
+                    _ => {}
+                }
+                if down {
+                    if let Some(chord) = chord_name(key, flag(ctrl, VK_CONTROL.0), flag(shift, VK_SHIFT.0), flag(alt, VK_MENU.0)) {
+                        if handle(&chord) {
+                            args.SetHandled(true)?;
+                        }
+                    }
+                }
+                Ok(())
+            })),
+            &mut Default::default(),
+        );
+    });
+}
+
+pub fn container(webview: &Webview) -> Option<isize> {
+    on_main(webview, |platform| unsafe {
+        let mut parent = HWND::default();
+        platform.controller().ParentWindow(&mut parent).ok()?;
+        Some(parent.0 as isize)
+    })
+    .flatten()
+}
+
+pub fn raise(webview: &Webview) -> Option<bool> {
+    let parent = HWND(container(webview)? as _);
+    unsafe { SetWindowPos(parent, Some(HWND_TOP), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) }.ok().map(|_| true)
+}
+
+pub fn has_focus(webview: &Webview) -> Option<bool> {
+    let parent = container(webview)?;
+    on_main(webview, move |_| unsafe {
+        let (parent, focus) = (HWND(parent as _), GetFocus());
+        !focus.0.is_null() && (focus == parent || IsChild(parent, focus).as_bool())
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_challenge_gives_its_scheme_and_realm() {
+        let basic = "Basic realm=\"Guppy Test Realm\"";
+        assert_eq!(challenge_scheme(basic), "basic");
+        assert_eq!(challenge_field(basic, "realm").as_deref(), Some("Guppy Test Realm"));
+        let digest = "Digest realm=\"Zone, privee\", qop=\"auth\", nonce=\"abc\", algorithm=MD5";
+        assert_eq!(challenge_scheme(digest), "digest");
+        assert_eq!(challenge_field(digest, "realm").as_deref(), Some("Zone, privee"));
+        assert_eq!(challenge_field(digest, "algorithm").as_deref(), Some("MD5"));
+        assert_eq!(challenge_field("Negotiate", "realm"), None);
+    }
+
+    #[test]
+    fn keys_are_named_with_their_modifiers() {
+        assert_eq!(chord_name(0x54, true, false, false).as_deref(), Some("ctrl+t"));
+        assert_eq!(chord_name(0x54, true, true, false).as_deref(), Some("ctrl+shift+t"));
+        assert_eq!(chord_name(0x74, false, false, false).as_deref(), Some("f5"));
+        assert_eq!(chord_name(0x25, false, false, true).as_deref(), Some("alt+left"));
+        assert_eq!(chord_name(0xBB, true, false, false).as_deref(), Some("ctrl+plus"));
+        assert_eq!(chord_name(0x11, true, false, false), None);
+    }
 
     #[test]
     fn web_errors_map_to_chromium_codes() {

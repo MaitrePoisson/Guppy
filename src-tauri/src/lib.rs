@@ -54,6 +54,8 @@ pub fn run() {
         let changed = app.handle().clone();
         app.state::<state::AppState>().bookmarks.on_change(move || tabs::emit_update(&changed));
         open_main_window(app.handle())?;
+        #[cfg(feature = "e2e")]
+        e2e::setup(app)?;
         let handle = app.handle().clone();
         tauri::async_runtime::spawn(async move {
             let _ = tabs::create(&handle, None);
@@ -88,6 +90,18 @@ pub fn run() {
         commands::nav_action,
         commands::nav_zoom,
         e2e::test_nav,
+        e2e::test_keys,
+        e2e::test_foreground,
+        e2e::test_focus,
+        e2e::test_hit,
+        e2e::test_has_focus,
+        e2e::test_spike_webview,
+        e2e::test_raise,
+        e2e::test_reparent,
+        e2e::test_watch,
+        e2e::test_download,
+        e2e::test_auth_answer,
+        e2e::test_log,
         e2e::test_state,
         e2e::test_window,
         e2e::test_quit

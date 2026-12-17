@@ -23,6 +23,7 @@ sys-locale = "0.3"
 uuid = { version = "1", features = ["v4"] }
 webview2-com = "0.39"
 windows-core = "0.62"
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 
 [features]
 e2e = []
