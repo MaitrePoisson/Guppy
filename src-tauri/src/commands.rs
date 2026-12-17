@@ -16,6 +16,7 @@ pub fn settings_get(state: State<AppState>) -> Settings {
 pub fn settings_set(app: AppHandle, state: State<AppState>, patch: Value) -> Result<Settings, String> {
     let (settings, changed) = state.set_settings(&patch)?;
     tabs::sync(&app);
+    let _ = app.emit("settings:changed", &settings);
     if let Some(data) = changed {
         app.emit("i18n:changed", data).map_err(|e| e.to_string())?;
     }
@@ -57,6 +58,16 @@ pub async fn history_open(app: AppHandle, state: State<'_, AppState>, webview: W
 #[tauri::command]
 pub fn bookmarks_list(state: State<AppState>) -> Vec<Item> {
     state.bookmarks.list()
+}
+
+#[tauri::command]
+pub fn bookmarks_toggle(state: State<AppState>) -> Result<bool, String> {
+    let (url, title) = {
+        let list = state.tabs.lock().unwrap_or_else(|e| e.into_inner());
+        let tab = list.active().and_then(|id| list.get(id)).ok_or("no active tab")?;
+        (tabs::shown_url(&tab.url), tab.title.clone())
+    };
+    state.bookmarks.toggle(&url, title.as_deref())
 }
 
 #[tauri::command]

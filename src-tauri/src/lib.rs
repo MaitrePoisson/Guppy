@@ -16,7 +16,7 @@ mod webview2;
 
 use std::path::PathBuf;
 use tauri::webview::WebviewBuilder;
-use tauri::{LogicalPosition, LogicalSize, Manager, RunEvent, WebviewUrl, WindowBuilder, WindowEvent};
+use tauri::{Emitter, LogicalPosition, LogicalSize, Manager, RunEvent, WebviewUrl, WindowBuilder, WindowEvent};
 
 const WINDOW_WIDTH: f64 = 1200.0;
 const WINDOW_HEIGHT: f64 = 800.0;
@@ -70,7 +70,10 @@ pub fn run() {
         }
         app.manage(state);
         let changed = app.handle().clone();
-        app.state::<state::AppState>().bookmarks.on_change(move || tabs::emit_update(&changed));
+        app.state::<state::AppState>().bookmarks.on_change(move || {
+            let _ = changed.emit("bookmarks:changed", ());
+            tabs::emit_update(&changed);
+        });
         open_main_window(app.handle())?;
         #[cfg(feature = "e2e")]
         e2e::setup(app)?;
@@ -95,6 +98,7 @@ pub fn run() {
         commands::history_clear,
         commands::history_open,
         commands::bookmarks_list,
+        commands::bookmarks_toggle,
         commands::bookmarks_tree,
         commands::bookmarks_add_folder,
         commands::bookmarks_rename,
@@ -136,6 +140,7 @@ pub fn run() {
         commands::history_clear,
         commands::history_open,
         commands::bookmarks_list,
+        commands::bookmarks_toggle,
         commands::bookmarks_tree,
         commands::bookmarks_add_folder,
         commands::bookmarks_rename,
