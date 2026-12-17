@@ -22,7 +22,10 @@ fn strip_prefix_ignore_case<'a>(text: &'a str, prefix: &str) -> Option<&'a str> 
 
 pub fn to_webview_url(url: &str) -> String {
     match strip_prefix_ignore_case(url, "guppy://") {
-        Some(rest) => format!("{WEBVIEW_PREFIX}{rest}"),
+        Some(rest) => {
+            let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+            format!("{WEBVIEW_PREFIX}{}{}", rest[..end].to_ascii_lowercase(), &rest[end..])
+        }
         None => url.to_string(),
     }
 }
@@ -178,6 +181,8 @@ mod tests {
     fn url_mapping_both_ways() {
         assert_eq!(to_webview_url("guppy://home"), "http://guppy.localhost/home");
         assert_eq!(to_webview_url("GUPPY://error?u=x&d=y"), "http://guppy.localhost/error?u=x&d=y");
+        assert_eq!(to_webview_url("guppy://HISTORY"), "http://guppy.localhost/history");
+        assert_eq!(to_webview_url("guppy://Error?u=X"), "http://guppy.localhost/error?u=X");
         assert_eq!(to_webview_url("https://example.com/"), "https://example.com/");
         assert_eq!(from_webview_url("http://guppy.localhost/home"), "guppy://home");
         assert_eq!(from_webview_url("http://guppy.localhost/error?u=x"), "guppy://error?u=x");

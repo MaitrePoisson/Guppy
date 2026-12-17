@@ -1,17 +1,18 @@
 use crate::tabs;
 use serde_json::{json, Value};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Mutex;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use tauri::{AppHandle, Webview};
 use webview2_com::take_pwstr;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2, ICoreWebView2DownloadOperation, ICoreWebView2_10, ICoreWebView2_15, ICoreWebView2_4,
+    ICoreWebView2, ICoreWebView2DownloadOperation, ICoreWebView2NavigationCompletedEventArgs2, ICoreWebView2_10, ICoreWebView2_15, ICoreWebView2_4,
 };
 use webview2_com::{
-    AcceleratorKeyPressedEventHandler, CallDevToolsProtocolMethodCompletedHandler, BasicAuthenticationRequestedEventHandler, ContainsFullScreenElementChangedEventHandler, DownloadStartingEventHandler,
+    AcceleratorKeyPressedEventHandler, CallDevToolsProtocolMethodCompletedHandler, BasicAuthenticationRequestedEventHandler, ContainsFullScreenElementChangedEventHandler, DevToolsProtocolEventReceivedEventHandler, DownloadStartingEventHandler,
     FaviconChangedEventHandler, HistoryChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler, SourceChangedEventHandler,
 };
 use windows::Win32::Foundation::HWND;
@@ -26,7 +27,11 @@ const VALID_AUTHENTICATION_CREDENTIALS_REQUIRED: i32 = 17;
 pub fn error_code(status: i32) -> Option<&'static str> {
     match status {
         OPERATION_CANCELED | VALID_AUTHENTICATION_CREDENTIALS_REQUIRED => None,
-        1..=5 => Some("net::ERR_CERT_COMMON_NAME_INVALID"),
+        1 => Some("net::ERR_CERT_COMMON_NAME_INVALID"),
+        2 => Some("net::ERR_CERT_DATE_INVALID"),
+        3 => Some("net::ERR_BAD_SSL_CLIENT_AUTH_CERT"),
+        4 => Some("net::ERR_CERT_REVOKED"),
+        5 => Some("net::ERR_CERT_INVALID"),
         6 => Some("net::ERR_ADDRESS_UNREACHABLE"),
         7 => Some("net::ERR_CONNECTION_TIMED_OUT"),
         8 => Some("net::ERR_INVALID_HTTP_RESPONSE"),
@@ -36,7 +41,35 @@ pub fn error_code(status: i32) -> Option<&'static str> {
         0 | 12 => Some("net::ERR_CONNECTION_REFUSED"),
         13 => Some("net::ERR_NAME_NOT_RESOLVED"),
         15 => Some("net::ERR_TOO_MANY_REDIRECTS"),
+        16 => Some("net::ERR_UNEXPECTED"),
+        18 => Some("net::ERR_PROXY_AUTH_REQUESTED"),
         _ => Some("net::ERR_FAILED"),
+    }
+}
+
+static FAILURES: Mutex<BTreeMap<u64, String>> = Mutex::new(BTreeMap::new());
+
+pub fn failure_text(json: &str) -> Option<String> {
+    let event: Value = serde_json::from_str(json).ok()?;
+    let text = event["errorText"].as_str()?;
+    (event["type"] == "Document" && text.starts_with("net::") && !text.contains("ERR_ABORTED")).then(|| text.to_string())
+}
+
+fn note_failure(id: u64, json: &str) {
+    if let Some(text) = failure_text(json) {
+        FAILURES.lock().unwrap_or_else(|e| e.into_inner()).insert(id, text);
+    }
+}
+
+fn take_failure(id: u64) -> Option<String> {
+    FAILURES.lock().unwrap_or_else(|e| e.into_inner()).remove(&id)
+}
+
+pub fn load_error(success: bool, status: i32, http_status: i32) -> Option<&'static str> {
+    if success || http_status >= 400 {
+        None
+    } else {
+        error_code(status)
     }
 }
 
@@ -179,6 +212,9 @@ pub fn attach(webview: &Webview, app: AppHandle, id: u64) {
         let _ = core.add_NavigationStarting(
             &NavigationStartingEventHandler::create(Box::new(move |_, args| {
                 let Some(args) = args else { return Ok(()) };
+                let mut nav = 0u64;
+                let _ = args.NavigationId(&mut nav);
+                tabs::update(&handle, id, |tab| tab.nav_id = nav);
                 let mut uri = PWSTR::null();
                 if args.Uri(&mut uri).is_ok() {
                     let target = crate::protocol::from_webview_url(&take_pwstr(uri));
@@ -221,9 +257,19 @@ pub fn attach(webview: &Webview, app: AppHandle, id: u64) {
                 let (mut success, mut status) = (BOOL(0), Default::default());
                 let _ = args.IsSuccess(&mut success);
                 let _ = args.WebErrorStatus(&mut status);
+                let mut http = 0;
+                if let Ok(extra) = args.cast::<ICoreWebView2NavigationCompletedEventArgs2>() {
+                    let _ = extra.HttpStatusCode(&mut http);
+                }
+                let mut nav = 0u64;
+                let _ = args.NavigationId(&mut nav);
+                if !success.as_bool() && tabs::is_superseded(&handle, id, nav) {
+                    return Ok(());
+                }
+                let reported = take_failure(id);
                 tabs::untrust(&handle, id);
                 tabs::update(&handle, id, |tab| tab.loading = false);
-                if success.as_bool() {
+                if success.as_bool() || http >= 400 {
                     if let Some(core) = sender {
                         record(&handle, &core);
                     }
@@ -235,8 +281,8 @@ pub fn attach(webview: &Webview, app: AppHandle, id: u64) {
                             go_before(&core, failed);
                         }
                     }
-                } else if let Some(code) = error_code(status.0) {
-                    tabs::load_failed(&handle, id, code);
+                } else if let Some(code) = load_error(false, status.0, http) {
+                    tabs::load_failed(&handle, id, reported.as_deref().unwrap_or(code));
                 } else if let Some(core) = sender {
                     if let Some(url) = text(|v| core.Source(v)) {
                         tabs::update(&handle, id, |tab| tab.url = tabs::tidy_url(&crate::protocol::from_webview_url(&url)));
@@ -246,6 +292,19 @@ pub fn attach(webview: &Webview, app: AppHandle, id: u64) {
             })),
             &mut token,
         );
+        let enabled = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(())));
+        let _ = core.CallDevToolsProtocolMethod(w!("Network.enable"), w!("{}"), &enabled);
+        if let Ok(receiver) = core.GetDevToolsProtocolEventReceiver(w!("Network.loadingFailed")) {
+            let _ = receiver.add_DevToolsProtocolEventReceived(
+                &DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |_, args| {
+                    if let Some(json) = args.and_then(|a| text(|v| a.ParameterObjectAsJson(v))) {
+                        note_failure(id, &json);
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            );
+        }
     });
 }
 
@@ -574,13 +633,38 @@ mod tests {
     }
 
     #[test]
+    fn http_statuses_and_cancellations_are_not_load_errors() {
+        assert_eq!(load_error(false, 0, 404), None);
+        assert_eq!(load_error(false, 0, 503), None);
+        assert_eq!(load_error(true, 0, 200), None);
+        assert_eq!(load_error(false, 14, 0), None);
+        assert_eq!(load_error(false, 0, 0), Some("net::ERR_CONNECTION_REFUSED"));
+        assert_eq!(load_error(false, 13, 0), Some("net::ERR_NAME_NOT_RESOLVED"));
+        assert_eq!(load_error(false, 16, 0), Some("net::ERR_UNEXPECTED"));
+        assert_eq!(load_error(false, 2, 0), Some("net::ERR_CERT_DATE_INVALID"));
+        assert_eq!(load_error(false, 4, 0), Some("net::ERR_CERT_REVOKED"));
+        assert_eq!(load_error(false, 99, 0), Some("net::ERR_FAILED"));
+    }
+
+    #[test]
+    fn the_browser_reported_failure_of_a_document_gives_its_exact_code() {
+        let event = |kind: &str, text: &str| format!("{{\"type\":\"{kind}\",\"errorText\":\"{text}\"}}");
+        assert_eq!(failure_text(&event("Document", "net::ERR_SSL_PROTOCOL_ERROR")).as_deref(), Some("net::ERR_SSL_PROTOCOL_ERROR"));
+        assert_eq!(failure_text(&event("Image", "net::ERR_CONNECTION_REFUSED")), None);
+        assert_eq!(failure_text(&event("Document", "net::ERR_ABORTED")), None);
+        assert_eq!(failure_text(&event("Document", "boom")), None);
+        assert_eq!(failure_text("not json"), None);
+    }
+
+    #[test]
     fn web_errors_map_to_chromium_codes() {
         assert_eq!(error_code(13), Some("net::ERR_NAME_NOT_RESOLVED"));
         assert_eq!(error_code(12), Some("net::ERR_CONNECTION_REFUSED"));
-        assert_eq!(error_code(2), Some("net::ERR_CERT_COMMON_NAME_INVALID"));
+        assert_eq!(error_code(1), Some("net::ERR_CERT_COMMON_NAME_INVALID"));
         assert_eq!(error_code(7), Some("net::ERR_CONNECTION_TIMED_OUT"));
         assert_eq!(error_code(0), Some("net::ERR_CONNECTION_REFUSED"));
-        assert_eq!(error_code(16), Some("net::ERR_FAILED"));
+        assert_eq!(error_code(16), Some("net::ERR_UNEXPECTED"));
+        assert_eq!(error_code(99), Some("net::ERR_FAILED"));
     }
 
     #[test]

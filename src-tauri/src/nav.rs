@@ -26,6 +26,7 @@ fn open(app: &AppHandle, id: u64, url: &str) -> Result<(), String> {
     let webview = webview_of(app, id)?;
     let target = to_webview_url(url).parse().map_err(|e| format!("invalid url: {e}"))?;
     crate::tabs::trust(app, id);
+    crate::tabs::supersede(app, id);
     if let Err(error) = webview.navigate(target) {
         crate::tabs::untrust(app, id);
         return Err(error.to_string());

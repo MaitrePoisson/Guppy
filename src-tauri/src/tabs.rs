@@ -31,6 +31,8 @@ pub struct Tab {
     pub zoom: f64,
     pub trusted: bool,
     pub stopped: bool,
+    pub nav_id: u64,
+    pub superseded: u64,
     pub downloading: bool,
     pub inactive_since: Option<Instant>,
 }
@@ -50,6 +52,8 @@ impl Tab {
             zoom: 1.0,
             trusted: true,
             stopped: false,
+            nav_id: 0,
+            superseded: 0,
             downloading: false,
             inactive_since: None,
         }
@@ -347,6 +351,18 @@ pub fn take_stopped(app: &AppHandle, id: u64) -> Option<String> {
         }
     });
     failed
+}
+
+pub fn supersede(app: &AppHandle, id: u64) {
+    app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).update(id, |tab| {
+        if tab.loading {
+            tab.superseded = tab.nav_id;
+        }
+    });
+}
+
+pub fn is_superseded(app: &AppHandle, id: u64, nav: u64) -> bool {
+    app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).get(id).is_some_and(|tab| tab.superseded != 0 && tab.superseded == nav)
 }
 
 pub fn untrust(app: &AppHandle, id: u64) {
