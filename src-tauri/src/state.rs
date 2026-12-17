@@ -14,6 +14,7 @@ pub struct AppState {
     pub history: History,
     pub bookmarks: Bookmarks,
     pub tabs: Mutex<TabList>,
+    pub session: JsonStore,
     pub locale: Option<String>,
 }
 
@@ -28,6 +29,7 @@ impl AppState {
             history: History::new(JsonStore::new(dir.join("history.json"), json!([]))),
             bookmarks: Bookmarks::new(JsonStore::new(dir.join("bookmarks.json"), json!([]))),
             tabs: new_list(),
+            session: JsonStore::new(dir.join("session.json"), json!({})),
             locale: sys_locale::get_locale(),
         })
     }

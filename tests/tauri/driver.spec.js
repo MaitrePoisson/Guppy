@@ -35,7 +35,18 @@ test('tauri-driver opens the application and reads the interface', { skip: !fs.e
       if (!handles.length) await sleep(250);
     }
     assert.ok(handles.length > 0, 'at least one window handle');
-    const count = await call('POST', `/session/${session}/execute/sync`, { script: 'return document.querySelectorAll("button").length', args: [] });
+    let count = 0;
+    for (let i = 0; i < 40 && !count; i++) {
+      for (const handle of handles) {
+        await call('POST', `/session/${session}/window`, { handle }).catch(() => {});
+        count = await call('POST', `/session/${session}/execute/sync`, { script: 'return location.hostname === "tauri.localhost" ? document.querySelectorAll("button").length : 0', args: [] }).catch(() => 0);
+        if (count) break;
+      }
+      if (!count) {
+        await sleep(250);
+        handles = await call('GET', `/session/${session}/window/handles`).catch(() => handles);
+      }
+    }
     assert.ok(count > 0, 'the interface has buttons');
   } finally {
     if (session) await call('DELETE', `/session/${session}`).catch(() => {});

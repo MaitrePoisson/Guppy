@@ -5,7 +5,7 @@ use crate::settings::Settings;
 use crate::state::AppState;
 use crate::{nav, tabs};
 use serde_json::Value;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, State, Webview};
 
 #[tauri::command]
 pub fn settings_get(state: State<AppState>) -> Settings {
@@ -113,4 +113,10 @@ pub async fn nav_action(app: AppHandle, id: u64, name: String) -> Result<(), Str
 #[tauri::command]
 pub async fn nav_zoom(app: AppHandle, dir: i32) -> Result<f64, String> {
     nav::zoom(&app, dir)
+}
+
+#[tauri::command]
+pub async fn nav_open_url(app: AppHandle, webview: Webview, url: String) -> Result<(), String> {
+    let id = tabs::id_of_label(webview.label()).ok_or("not a tab")?;
+    nav::go(&app, id, &url)
 }

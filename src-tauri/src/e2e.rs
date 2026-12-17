@@ -231,6 +231,7 @@ pub async fn test_state(app: AppHandle) -> Value {
         "webviews": webviews,
         "windows": windows,
         "mainSize": size.map(|s| json!({ "width": s.width, "height": s.height })),
+        "title": main.as_ref().and_then(|w| w.title().ok()),
         "fullscreen": main.as_ref().and_then(|w| w.is_fullscreen().ok()),
         "scale": scale,
     })

@@ -16,7 +16,7 @@ mod webview2;
 
 use std::path::PathBuf;
 use tauri::webview::WebviewBuilder;
-use tauri::{LogicalPosition, LogicalSize, Manager, WebviewUrl, WindowBuilder, WindowEvent};
+use tauri::{LogicalPosition, LogicalSize, Manager, RunEvent, WebviewUrl, WindowBuilder, WindowEvent};
 
 const WINDOW_WIDTH: f64 = 1200.0;
 const WINDOW_HEIGHT: f64 = 800.0;
@@ -46,11 +46,29 @@ fn open_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+fn focus_main(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_window(tabs::MAIN_WINDOW) {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
 pub fn run() {
-    let builder = tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    if std::env::var_os("GUPPY_USER_DATA").is_none() {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| focus_main(app)));
+    }
+    let builder = builder
         .register_uri_scheme_protocol(protocol::SCHEME, |ctx, request| protocol::handle(ctx.app_handle(), &request))
         .setup(|app| {
-        app.manage(open_state(app.handle())?);
+        #[allow(unused_mut)]
+        let mut state = open_state(app.handle())?;
+        #[cfg(feature = "e2e")]
+        if let Some(locale) = std::env::var_os("GUPPY_LOCALE") {
+            state.locale = locale.into_string().ok();
+        }
+        app.manage(state);
         let changed = app.handle().clone();
         app.state::<state::AppState>().bookmarks.on_change(move || tabs::emit_update(&changed));
         open_main_window(app.handle())?;
@@ -58,7 +76,7 @@ pub fn run() {
         e2e::setup(app)?;
         let handle = app.handle().clone();
         tauri::async_runtime::spawn(async move {
-            let _ = tabs::create(&handle, None);
+            tabs::open_session(&handle);
         });
         Ok(())
     })
@@ -89,6 +107,7 @@ pub fn run() {
         commands::nav_go,
         commands::nav_action,
         commands::nav_zoom,
+        commands::nav_open_url,
         e2e::test_nav,
         e2e::test_keys,
         e2e::test_foreground,
@@ -127,9 +146,15 @@ pub fn run() {
         commands::tabs_reopen,
         commands::nav_go,
         commands::nav_action,
-        commands::nav_zoom
+        commands::nav_zoom,
+        commands::nav_open_url
     ]);
     builder
-        .run(tauri::generate_context!())
-        .expect("erreur au lancement de Guppy");
+        .build(tauri::generate_context!())
+        .expect("erreur au lancement de Guppy")
+        .run(|app, event| {
+            if let RunEvent::Exit = event {
+                tabs::save_session(app);
+            }
+        });
 }

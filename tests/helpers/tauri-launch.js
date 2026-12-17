@@ -16,7 +16,12 @@ let built = false;
 function ensureBuilt() {
   if (built) return;
   buildUi();
-  const result = spawnSync('cargo', ['build', '--manifest-path', path.join(ROOT, 'src-tauri', 'Cargo.toml'), '--features', 'e2e', '--quiet'], { cwd: ROOT, stdio: 'inherit', timeout: 840000 });
+  let result;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    result = spawnSync('cargo', ['build', '--manifest-path', path.join(ROOT, 'src-tauri', 'Cargo.toml'), '--features', 'e2e', '--quiet'], { cwd: ROOT, stdio: 'inherit', timeout: 840000 });
+    if (result.status === 0 && fs.existsSync(EXE)) break;
+    spawnSync(process.execPath, ['-e', 'setTimeout(() => {}, 4000)']);
+  }
   if (result.status !== 0 || !fs.existsSync(EXE)) throw new Error('cargo build --features e2e failed');
   built = true;
 }
@@ -84,7 +89,7 @@ async function until(fn, timeout, message) {
   }
 }
 
-async function launchApp({ userDataDir, language, env: extraEnv, timeout = 30000 } = {}) {
+async function launchApp({ userDataDir, language, locale, env: extraEnv, timeout = 30000 } = {}) {
   ensureBuilt();
   const dir = userDataDir || fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-tauri-'));
   fs.mkdirSync(dir, { recursive: true });
@@ -99,6 +104,7 @@ async function launchApp({ userDataDir, language, env: extraEnv, timeout = 30000
   const port = await freePort();
   const env = {
     ...process.env,
+    ...(locale ? { GUPPY_LOCALE: locale } : {}),
     ...extraEnv,
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
     WEBVIEW2_USER_DATA_FOLDER: webviewDir,
@@ -126,7 +132,7 @@ async function launchApp({ userDataDir, language, env: extraEnv, timeout = 30000
         return file;
       },
       async close() {
-        try { await ui.evaluate(() => window.__TAURI__.core.invoke('test_quit')); } catch {}
+        await Promise.race([ui.evaluate(() => window.__TAURI__.core.invoke('test_quit')).catch(() => {}), sleep(4000)]);
         const stopped = await Promise.race([exited.then(() => true), sleep(5000).then(() => false)]);
         if (!stopped) kill();
         await browser.close().catch(() => {});

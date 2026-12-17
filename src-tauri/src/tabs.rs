@@ -124,6 +124,12 @@ impl TabList {
         &self.tabs
     }
 
+    pub fn snapshot(&self) -> Value {
+        let kept: Vec<&Tab> = self.tabs.iter().filter(|t| restorable(&t.url)).collect();
+        let active = kept.iter().position(|t| self.active == Some(t.id)).map_or(-1, |i| i as i64);
+        json!({ "urls": kept.iter().map(|t| t.url.as_str()).collect::<Vec<_>>(), "active": active })
+    }
+
     fn index_of(&self, id: u64) -> Result<usize, String> {
         self.tabs.iter().position(|t| t.id == id).ok_or_else(|| format!("Unknown tab: {id}"))
     }
@@ -149,6 +155,40 @@ pub fn layout(width: f64, height: f64, chrome: f64) -> (Area, Area) {
     let ui = Area { x: 0.0, y: 0.0, width, height: chrome.min(height) };
     let page = Area { x: 0.0, y: ui.height, width, height: (height - chrome).max(0.0) };
     (ui, page)
+}
+
+fn restorable(url: &str) -> bool {
+    !url.is_empty() && !["guppy://home", WELCOME, "guppy://downloads"].contains(&url)
+}
+
+pub fn saved_session(saved: &Value) -> (Vec<String>, Option<usize>) {
+    let urls: Vec<String> = saved
+        .get("urls")
+        .and_then(Value::as_array)
+        .map(|list| {
+            list.iter()
+                .filter_map(Value::as_str)
+                .filter(|u| u.len() <= 2048 && ["http:", "https:", "file:", "guppy:"].iter().any(|p| u.to_ascii_lowercase().starts_with(p)))
+                .take(50)
+                .map(String::from)
+                .collect()
+        })
+        .unwrap_or_default();
+    let active = saved.get("active").and_then(Value::as_u64).map(|i| i as usize).filter(|i| *i < urls.len());
+    (urls, active)
+}
+
+pub fn window_title(state: &AppState) -> String {
+    let list = state.tabs.lock().unwrap_or_else(|e| e.into_inner());
+    let language = state.language();
+    match list.active().and_then(|id| list.get(id)) {
+        Some(tab) => format!("{} - Guppy", display_title(&tab.url, &shown_url(&tab.url), tab.title.as_deref(), language)),
+        None => "Guppy".into(),
+    }
+}
+
+pub fn id_of_label(label: &str) -> Option<u64> {
+    label.strip_prefix("tab-")?.parse().ok()
 }
 
 pub fn tab_label(id: u64) -> String {
@@ -338,7 +378,35 @@ pub fn sync(app: &AppHandle) {
 }
 
 pub fn emit_update(app: &AppHandle) {
-    let _ = app.emit_to(UI_LABEL, "tabs:update", states(&app.state::<AppState>()));
+    let state = app.state::<AppState>();
+    if let Some(window) = app.get_window(MAIN_WINDOW) {
+        let _ = window.set_title(&window_title(&state));
+    }
+    let _ = app.emit_to(UI_LABEL, "tabs:update", states(&state));
+}
+
+pub fn save_session(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let data = if state.settings.get().restore_tabs {
+        state.tabs.lock().unwrap_or_else(|e| e.into_inner()).snapshot()
+    } else {
+        json!({})
+    };
+    let _ = state.session.write(&data);
+}
+
+pub fn open_session(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let (urls, active) = if state.settings.get().restore_tabs { saved_session(&state.session.read()) } else { (Vec::new(), None) };
+    let ids: Vec<u64> = urls.into_iter().filter_map(|url| create(app, Some(url)).ok()).collect();
+    if let Some(id) = active.and_then(|i| ids.get(i)) {
+        let _ = activate(app, *id);
+    }
+    if state.settings.get().language.is_none() {
+        let _ = create(app, Some(WELCOME.into()));
+    } else if ids.is_empty() {
+        let _ = create(app, None);
+    }
 }
 
 pub fn create(app: &AppHandle, input: Option<String>) -> Result<u64, String> {
@@ -573,6 +641,42 @@ mod tests {
         assert_eq!(list.reopen().as_deref(), Some("http://a.org/"));
         assert_eq!(list.reopen().as_deref(), Some("guppy://home"));
         assert_eq!(list.reopen(), None);
+    }
+
+    #[test]
+    fn the_snapshot_keeps_the_pages_and_the_active_rank_among_them() {
+        let mut list = TabList::default();
+        list.add("https://a.example/");
+        list.add("guppy://home");
+        let b = list.add("guppy://settings");
+        list.add(WELCOME);
+        list.add("guppy://downloads");
+        list.add("");
+        list.activate(b).unwrap();
+        assert_eq!(list.snapshot(), json!({ "urls": ["https://a.example/", "guppy://settings"], "active": 1 }));
+        list.activate(list.ids()[1]).unwrap();
+        assert_eq!(list.snapshot()["active"], -1);
+    }
+
+    #[test]
+    fn a_saved_session_is_rechecked_before_it_is_reopened() {
+        let long = format!("https://x.example/{}", "a".repeat(2048));
+        let saved = json!({ "urls": ["https://a.example", 4, "javascript:alert(1)", "ftp://x", long, "GUPPY://settings", "file:///c:/x"], "active": 2 });
+        let (urls, active) = saved_session(&saved);
+        assert_eq!(urls, ["https://a.example", "GUPPY://settings", "file:///c:/x"]);
+        assert_eq!(active, Some(2));
+        assert_eq!(saved_session(&json!({ "urls": ["https://a.example"], "active": 5 })).1, None);
+        assert_eq!(saved_session(&json!({ "urls": ["https://a.example"], "active": -1 })).1, None);
+        assert_eq!(saved_session(&json!({})), (Vec::new(), None));
+        let many: Vec<String> = (0..80).map(|i| format!("https://a.example/{i}")).collect();
+        assert_eq!(saved_session(&json!({ "urls": many })).0.len(), 50);
+    }
+
+    #[test]
+    fn labels_map_back_to_ids() {
+        assert_eq!(id_of_label("tab-12"), Some(12));
+        assert_eq!(id_of_label("ui"), None);
+        assert_eq!(id_of_label("tab-x"), None);
     }
 
     #[test]

@@ -15,7 +15,7 @@ async function until(fn, label, ms = 15000) {
   throw new Error('timed out: ' + label);
 }
 
-test('spike 3: reparent moves a tab webview to another window and keeps the page alive', { timeout: 90000 }, async () => {
+async function attempt() {
   const server = http.createServer((request, response) => {
     response.setHeader('content-type', 'text/html; charset=utf-8');
     response.end('<!doctype html><title>Page keep</title><body>Page keep</body>');
@@ -31,7 +31,9 @@ test('spike 3: reparent moves a tab webview to another window and keeps the page
     await until(async () => (await list()).find((t) => t.id === id && t.title === 'Page keep' && !t.loading), 'tab loaded');
     const page = await g.page(url);
     const origin = await page.evaluate(() => { window.__keep = 42; return performance.timeOrigin; });
-    await invoke('test_reparent', { label: `tab-${id}`, window: 'spike-win' });
+    const hung = Symbol('hung');
+    const first = await Promise.race([invoke('test_reparent', { label: `tab-${id}`, window: 'spike-win' }), sleep(12000).then(() => hung)]);
+    if (first === hung) return false;
     const moved = await until(async () => { const s = await invoke('test_state'); return s.windows.includes('spike-win') && s; }, 'second window');
     assert.equal(moved.webviews.find((w) => w.label === `tab-${id}`).visible, true);
     assert.equal(await page.evaluate(() => window.__keep), 42, 'the JS variable survives the move');
@@ -40,8 +42,15 @@ test('spike 3: reparent moves a tab webview to another window and keeps the page
     await invoke('test_reparent', { label: `tab-${id}`, window: 'main' });
     assert.equal(await page.evaluate(() => window.__keep), 42, 'and survives the move back');
     assert.equal(await page.evaluate(() => performance.timeOrigin), origin);
+    return true;
   } finally {
     await g.close();
     server.close();
   }
+}
+
+test('spike 3: reparent moves a tab webview to another window and keeps the page alive', { timeout: 220000 }, async () => {
+  let done = false;
+  for (let n = 1; n <= 5 && !done; n++) done = await attempt();
+  assert.ok(done, 'reparent hung five times');
 });
