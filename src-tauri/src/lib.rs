@@ -3,9 +3,11 @@ mod commands;
 #[cfg(feature = "e2e")]
 mod e2e;
 mod history;
+mod security;
 mod settings;
 mod state;
 mod storage;
+mod url;
 
 use std::path::PathBuf;
 use tauri::webview::WebviewBuilder;
