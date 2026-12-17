@@ -1,5 +1,11 @@
 # Migrating from Electron to Tauri
 
+## Parity status (end of stage 1)
+
+Ported and covered by `tests/tauri/` and `cargo test`: tabs (create, close, activate, reorder, reopen, states and favicons), navigation (omnibox, back, forward, reload, zoom, load-error page), history (live list, filter, delete, clear), bookmarks (star, manager, folders), settings (engine, home page, language, restoration, updates, sleep delay), the `guppy://` pages (home, history, bookmarks, settings, error, welcome), first-launch language choice, tab restoration, sleeping inactive tabs, command isolation, and the full user journey (`tests/tauri/full-journey.spec.js`: three local sites, bookmark, history, settings, French, sleep, relaunch and restore).
+
+Not ported yet (later stages): find in page, native menus and keyboard shortcuts, downloads page and manager, HTTP authentication dialog, bookmarks bar, bookmark import and export, several windows and moving tabs between them, automatic updates, installer and signing, web permission prompts. The Electron build remains the shipped one until these are done.
+
 ## User data
 
 On first launch, Guppy copies `bookmarks.json`, `history.json`, `settings.json`, `downloads.json` and `session.json` from the old Electron folder (`%APPDATA%\Guppy`) to the application data folder (`%APPDATA%\org.guppy.browser`). A file already present in the new folder is never overwritten.

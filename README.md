@@ -110,6 +110,17 @@ When a site (Basic or Digest) or a proxy asks for a login, Guppy shows a modal d
 - **From 1.1.0**: that version has no updater, so moving to 1.2.0 is manual (run the new `GuppySetup.exe` over it); later versions update themselves.
 - **Signing**: `CSC_LINK` and `CSC_KEY_PASSWORD` sign `Guppy.exe` and the installer; without them the build is unsigned and says so. See [docs/SIGNING.md](docs/SIGNING.md).
 
+## Tauri port (in progress)
+
+Guppy is being moved from Electron to Tauri 2 with WebView2 (Rust back end in `src-tauri/`, same interface in `src/`). Electron is still the shipped build and the reference the port is compared with; the Tauri build is not released yet.
+
+Stage 1 is done: tabs, navigation, history, bookmarks, settings, the French language, the `guppy://` pages, tab restoration, sleeping inactive tabs and the isolation of commands are ported and tested end to end (`tests/tauri/`, including `full-journey.spec.js`). Stages 2 to 4 (find bar, native menus and shortcuts, downloads, authentication, several windows, updates, installer, removal of Electron) are still to do. [docs/MIGRATION.md](docs/MIGRATION.md) lists what is ported, what is not, and the user data that moves.
+
+```
+cargo test --manifest-path src-tauri/Cargo.toml                 # Rust unit tests
+node --test --test-concurrency=1 tests/tauri/*.spec.js          # end-to-end tests of the Tauri build
+```
+
 ## Tests
 
 ```

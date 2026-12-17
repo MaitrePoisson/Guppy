@@ -153,6 +153,7 @@ test('bookmarks: a web page cannot reach the bookmarks API or toggle', { timeout
   const g = await launchApp({ language: 'en' });
   try {
     const url = `http://127.0.0.1:${srv.address().port}/`;
+    await until(async () => (await g.ui.evaluate(() => window.guppy.tabs.list())).find((t) => t.active)?.title === 'Home', 'home');
     const id = (await g.ui.evaluate(() => window.guppy.tabs.list())).find((t) => t.active).id;
     await g.ui.evaluate(([i, u]) => window.guppy.tabs.navigate(i, u), [id, url]);
     const page = await until(() => g.pages().find((p) => p.url().startsWith(url)), 'web page');
