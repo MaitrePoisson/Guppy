@@ -4,6 +4,7 @@ mod commands;
 mod e2e;
 mod history;
 mod i18n;
+mod nav;
 mod protocol;
 mod security;
 mod settings;
@@ -50,6 +51,8 @@ pub fn run() {
         .register_uri_scheme_protocol(protocol::SCHEME, |ctx, request| protocol::handle(ctx.app_handle(), &request))
         .setup(|app| {
         app.manage(open_state(app.handle())?);
+        let changed = app.handle().clone();
+        app.state::<state::AppState>().bookmarks.on_change(move || tabs::emit_update(&changed));
         open_main_window(app.handle())?;
         let handle = app.handle().clone();
         tauri::async_runtime::spawn(async move {
@@ -80,6 +83,11 @@ pub fn run() {
         commands::tabs_create,
         commands::tabs_close,
         commands::tabs_activate,
+        commands::tabs_reopen,
+        commands::nav_go,
+        commands::nav_action,
+        commands::nav_zoom,
+        e2e::test_nav,
         e2e::test_state,
         e2e::test_window,
         e2e::test_quit
@@ -101,7 +109,11 @@ pub fn run() {
         commands::tabs_list,
         commands::tabs_create,
         commands::tabs_close,
-        commands::tabs_activate
+        commands::tabs_activate,
+        commands::tabs_reopen,
+        commands::nav_go,
+        commands::nav_action,
+        commands::nav_zoom
     ]);
     builder
         .run(tauri::generate_context!())

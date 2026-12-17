@@ -3,7 +3,7 @@ use crate::history::Entry;
 use crate::i18n::I18nData;
 use crate::settings::Settings;
 use crate::state::AppState;
-use crate::tabs;
+use crate::{nav, tabs};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, State};
 
@@ -90,4 +90,27 @@ pub async fn tabs_close(app: AppHandle, id: u64) -> Result<(), String> {
 #[tauri::command]
 pub fn tabs_activate(app: AppHandle, id: u64) -> Result<(), String> {
     tabs::activate(&app, id)
+}
+
+#[tauri::command]
+pub async fn tabs_reopen(app: AppHandle) -> Result<Option<u64>, String> {
+    tabs::reopen(&app)
+}
+
+#[tauri::command]
+pub async fn nav_go(app: AppHandle, id: u64, input: String) -> Result<(), String> {
+    nav::go(&app, id, &input)
+}
+
+#[tauri::command]
+pub async fn nav_action(app: AppHandle, id: u64, name: String) -> Result<(), String> {
+    match name.as_str() {
+        "reloadHard" | "devtools" => Err(format!("Unknown action: {name}")),
+        _ => nav::action(&app, id, &name),
+    }
+}
+
+#[tauri::command]
+pub async fn nav_zoom(app: AppHandle, dir: i32) -> Result<f64, String> {
+    nav::zoom(&app, dir)
 }

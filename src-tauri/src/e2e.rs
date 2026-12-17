@@ -66,3 +66,8 @@ pub fn test_window(app: AppHandle, action: String, width: Option<f64>, height: O
 pub fn test_quit(app: AppHandle) {
     app.exit(0);
 }
+
+#[tauri::command]
+pub async fn test_nav(app: AppHandle, id: u64, name: String) -> Result<(), String> {
+    crate::nav::action(&app, id, &name)
+}

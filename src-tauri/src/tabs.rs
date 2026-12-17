@@ -13,6 +13,8 @@ pub const MAIN_WINDOW: &str = "main";
 pub const UI_LABEL: &str = "ui";
 pub const UI_HEIGHT: f64 = 80.0;
 pub const BOOKMARKS_BAR_HEIGHT: f64 = 32.0;
+pub const WELCOME: &str = "guppy://welcome";
+const MAX_CLOSED: usize = 20;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Tab {
@@ -25,6 +27,9 @@ pub struct Tab {
     pub can_go_forward: bool,
     pub discarded: bool,
     pub nav_url: Option<String>,
+    pub zoom: f64,
+    pub trusted: bool,
+    pub stopped: bool,
 }
 
 impl Tab {
@@ -39,6 +44,9 @@ impl Tab {
             can_go_forward: false,
             discarded: false,
             nav_url: None,
+            zoom: 1.0,
+            trusted: true,
+            stopped: false,
         }
     }
 }
@@ -48,6 +56,7 @@ pub struct TabList {
     last_id: u64,
     tabs: Vec<Tab>,
     active: Option<u64>,
+    closed: Vec<String>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -65,7 +74,14 @@ impl TabList {
 
     pub fn remove(&mut self, id: u64) -> Result<Removal, String> {
         let index = self.index_of(id)?;
-        self.tabs.remove(index);
+        let gone = self.tabs.remove(index);
+        let url = tidy_url(&shown_url(&gone.url));
+        if !url.is_empty() && url != WELCOME {
+            self.closed.push(url);
+            if self.closed.len() > MAX_CLOSED {
+                self.closed.remove(0);
+            }
+        }
         if self.active == Some(id) {
             self.active = self.tabs.get(index).or_else(|| self.tabs.get(index.wrapping_sub(1))).map(|t| t.id);
         }
@@ -86,6 +102,14 @@ impl TabList {
             }
             None => false,
         }
+    }
+
+    pub fn reopen(&mut self) -> Option<String> {
+        self.closed.pop()
+    }
+
+    pub fn get(&self, id: u64) -> Option<&Tab> {
+        self.tabs.iter().find(|t| t.id == id)
     }
 
     pub fn ids(&self) -> Vec<u64> {
@@ -215,8 +239,63 @@ pub fn load_failed(app: &AppHandle, id: u64, code: &str) {
     let Some(target) = failed.and_then(|f| error_url(&f, code)) else { return };
     let Some(webview) = app.get_webview(&tab_label(id)) else { return };
     if let Ok(parsed) = to_webview_url(&target).parse() {
+        trust(app, id);
         let _ = webview.navigate(parsed);
     }
+}
+
+pub fn trust(app: &AppHandle, id: u64) {
+    app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).update(id, |tab| tab.trusted = true);
+}
+
+fn allow_navigation(app: &AppHandle, id: u64, target: &str) -> bool {
+    let target = from_webview_url(target);
+    let state = app.state::<AppState>();
+    let mut list = state.tabs.lock().unwrap_or_else(|e| e.into_inner());
+    let (mut trusted, mut from) = (false, String::new());
+    list.update(id, |tab| {
+        trusted = std::mem::take(&mut tab.trusted);
+        from = tab.url.clone();
+    });
+    if trusted {
+        security::is_navigation_allowed(&target, true)
+    } else {
+        security::page_navigation(&target, &from) == security::Verdict::Allow
+    }
+}
+
+pub fn mark_stopped(app: &AppHandle, id: u64) {
+    app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).update(id, |tab| tab.stopped = tab.loading);
+}
+
+pub fn take_stopped(app: &AppHandle, id: u64) -> Option<String> {
+    let mut failed = None;
+    app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).update(id, |tab| {
+        if std::mem::take(&mut tab.stopped) {
+            failed = Some(tab.nav_url.clone().unwrap_or_default());
+        }
+    });
+    failed
+}
+
+pub fn untrust(app: &AppHandle, id: u64) {
+    app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).update(id, |tab| tab.trusted = false);
+}
+
+pub fn visited(app: &AppHandle, url: &str, title: Option<&str>) {
+    app.state::<AppState>().history.record(url, title, crate::history::now_ms());
+}
+
+pub fn apply_zoom(app: &AppHandle, webview: &tauri::Webview, id: u64) {
+    let zoom = app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).get(id).map_or(1.0, |t| t.zoom);
+    if zoom != 1.0 {
+        let _ = webview.set_zoom(zoom);
+    }
+}
+
+pub fn reopen(app: &AppHandle) -> Result<Option<u64>, String> {
+    let url = app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).reopen();
+    url.map(|url| create(app, Some(url))).transpose()
 }
 
 pub fn new_list() -> Mutex<TabList> {
@@ -271,10 +350,16 @@ pub fn create(app: &AppHandle, input: Option<String>) -> Result<u64, String> {
     let (_, page) = areas(app).ok_or("no window size")?;
     let id = state.tabs.lock().unwrap_or_else(|e| e.into_inner()).add(&url);
     let opener = app.clone();
+    let guard = app.clone();
     let titled = app.clone();
     let loaded = app.clone();
     let builder = WebviewBuilder::new(tab_label(id), WebviewUrl::External(target))
-        .on_document_title_changed(move |_, title| update(&titled, id, |tab| tab.title = Some(title)))
+        .on_navigation(move |target| allow_navigation(&guard, id, target.as_str()))
+        .on_document_title_changed(move |webview, title| {
+            let url = webview.url().map(|u| from_webview_url(u.as_str())).unwrap_or_default();
+            titled.state::<AppState>().history.set_title(&url, Some(&title));
+            update(&titled, id, |tab| tab.title = Some(title));
+        })
         .on_page_load(move |webview, payload| {
             let url = from_webview_url(payload.url().as_str());
             let started = matches!(payload.event(), PageLoadEvent::Started);
@@ -286,6 +371,7 @@ pub fn create(app: &AppHandle, input: Option<String>) -> Result<u64, String> {
                     tab.title = None;
                 }
             });
+            apply_zoom(&loaded, &webview, id);
             if !started {
                 webview2::refresh(&webview, loaded.clone(), id);
             }
@@ -455,6 +541,38 @@ mod tests {
         assert!(list.update(1, |tab| tab.loading = true));
         assert!(list.tabs()[0].loading);
         assert!(!list.update(9, |tab| tab.loading = false));
+    }
+
+    #[test]
+    fn closed_tabs_are_reopened_latest_first_with_a_cap_of_twenty() {
+        let mut list = TabList::default();
+        for n in 0..25 {
+            list.add(&format!("https://a.org/{n}"));
+        }
+        for id in list.ids() {
+            list.remove(id).unwrap();
+        }
+        assert_eq!(list.reopen().as_deref(), Some("https://a.org/24"));
+        let mut left = 1;
+        while list.reopen().is_some() {
+            left += 1;
+        }
+        assert_eq!(left, 20);
+    }
+
+    #[test]
+    fn the_welcome_screen_and_blank_tabs_are_never_reopened() {
+        let mut list = TabList::default();
+        let welcome = list.add(WELCOME);
+        let blank = list.add("");
+        let home = list.add("guppy://home/");
+        let failed = list.add("guppy://error?u=http%3A%2F%2Fa.org%2F&d=x");
+        for id in [welcome, blank, home, failed] {
+            list.remove(id).unwrap();
+        }
+        assert_eq!(list.reopen().as_deref(), Some("http://a.org/"));
+        assert_eq!(list.reopen().as_deref(), Some("guppy://home"));
+        assert_eq!(list.reopen(), None);
     }
 
     #[test]
