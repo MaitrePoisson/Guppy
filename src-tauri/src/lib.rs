@@ -40,11 +40,12 @@ fn open_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
         .min_inner_size(600.0, 400.0)
         .build()?;
     let size = window.inner_size()?.to_logical::<f64>(window.scale_factor()?);
-    window.add_child(
+    let ui = window.add_child(
         WebviewBuilder::new(labels::ui(labels::MAIN_ID), WebviewUrl::App("index.html".into())),
         LogicalPosition::new(0.0, 0.0),
         LogicalSize::new(size.width, tabs::UI_HEIGHT.min(size.height)),
     )?;
+    webview2::lock_down(&ui, false);
     Ok(())
 }
 

@@ -9,11 +9,13 @@ use std::sync::Arc;
 use tauri::{AppHandle, Webview};
 use webview2_com::take_pwstr;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2, ICoreWebView2DownloadOperation, ICoreWebView2NavigationCompletedEventArgs2, ICoreWebView2_10, ICoreWebView2_15, ICoreWebView2_4,
+    ICoreWebView2, ICoreWebView2DownloadOperation, ICoreWebView2NavigationCompletedEventArgs2, ICoreWebView2Settings3, ICoreWebView2Settings4, ICoreWebView2_10, ICoreWebView2_15, ICoreWebView2_4,
+    COREWEBVIEW2_PERMISSION_STATE_ALLOW, COREWEBVIEW2_PERMISSION_STATE_DENY,
 };
 use webview2_com::{
     AcceleratorKeyPressedEventHandler, CallDevToolsProtocolMethodCompletedHandler, BasicAuthenticationRequestedEventHandler, ContainsFullScreenElementChangedEventHandler, DevToolsProtocolEventReceivedEventHandler, DownloadStartingEventHandler,
-    FaviconChangedEventHandler, HistoryChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler, SourceChangedEventHandler,
+    FaviconChangedEventHandler, HistoryChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler, PermissionRequestedEventHandler,
+    SourceChangedEventHandler,
 };
 use windows::Win32::Foundation::HWND;
 use std::cell::Cell;
@@ -180,6 +182,84 @@ fn record(app: &AppHandle, core: &ICoreWebView2) {
     let Some(url) = text(|v| unsafe { core.Source(v) }) else { return };
     let title = text(|v| unsafe { core.DocumentTitle(v) });
     tabs::visited(app, &crate::protocol::from_webview_url(&url), title.as_deref());
+}
+
+pub fn permission_name(kind: i32) -> &'static str {
+    match kind {
+        1 => "microphone",
+        2 => "camera",
+        3 => "geolocation",
+        4 => "notifications",
+        5 => "sensors",
+        6 => "clipboard-read",
+        7 => "multiple-downloads",
+        8 => "file-system",
+        9 => "autoplay",
+        10 => "local-fonts",
+        11 => "midi-sysex",
+        12 => "window-management",
+        _ => "unknown",
+    }
+}
+
+pub const DENIED_QUERIES: &str = "(()=>{const names=new Set(['geolocation','camera','microphone','notifications','clipboard-read']);const query=Permissions.prototype.query;Permissions.prototype.query=function(descriptor){return query.call(this,descriptor).then((status)=>{if(descriptor&&names.has(descriptor.name))Object.defineProperty(status,'state',{value:'denied'});return status;});};})();";
+
+fn watch_permissions(core: &ICoreWebView2) {
+    unsafe {
+        let _ = core.add_PermissionRequested(
+            &PermissionRequestedEventHandler::create(Box::new(|_, args| {
+                let Some(args) = args else { return Ok(()) };
+                let mut kind = Default::default();
+                args.PermissionKind(&mut kind)?;
+                let allowed = crate::security::is_permission_allowed(permission_name(kind.0));
+                args.SetState(if allowed { COREWEBVIEW2_PERMISSION_STATE_ALLOW } else { COREWEBVIEW2_PERMISSION_STATE_DENY })
+            })),
+            &mut Default::default(),
+        );
+    }
+}
+
+pub fn lock_down(webview: &Webview, tab: bool) {
+    let _ = webview.with_webview(move |platform| unsafe {
+        let Ok(core) = platform.controller().CoreWebView2() else { return };
+        if let Ok(settings) = core.Settings() {
+            let _ = settings.SetAreDefaultContextMenusEnabled(false);
+            let _ = settings.SetIsStatusBarEnabled(false);
+            let _ = settings.SetIsZoomControlEnabled(false);
+            if let Ok(settings) = settings.cast::<ICoreWebView2Settings4>() {
+                let _ = settings.SetIsGeneralAutofillEnabled(false);
+                let _ = settings.SetIsPasswordAutosaveEnabled(false);
+            }
+            if tab {
+                if let Ok(settings) = settings.cast::<ICoreWebView2Settings3>() {
+                    let _ = settings.SetAreBrowserAcceleratorKeysEnabled(false);
+                }
+            }
+        }
+        watch_permissions(&core);
+    });
+}
+
+#[cfg(feature = "e2e")]
+pub fn lock_down_state(webview: &Webview) -> Option<Value> {
+    on_main(webview, |platform| unsafe {
+        let settings = platform.controller().CoreWebView2().ok()?.Settings().ok()?;
+        let read = |get: &dyn Fn(&mut BOOL) -> windows_core::Result<()>| {
+            let mut value = BOOL(1);
+            get(&mut value).ok().map(|_| value.as_bool())
+        };
+        let accelerators = settings.cast::<ICoreWebView2Settings3>().ok()?;
+        let autofill = settings.cast::<ICoreWebView2Settings4>().ok()?;
+        Some(json!({
+            "contextMenus": read(&|v| settings.AreDefaultContextMenusEnabled(v)),
+            "statusBar": read(&|v| settings.IsStatusBarEnabled(v)),
+            "zoomControl": read(&|v| settings.IsZoomControlEnabled(v)),
+            "acceleratorKeys": read(&|v| accelerators.AreBrowserAcceleratorKeysEnabled(v)),
+            "autofill": read(&|v| autofill.IsGeneralAutofillEnabled(v)),
+            "passwordAutosave": read(&|v| autofill.IsPasswordAutosaveEnabled(v)),
+        }))
+    })
+    .flatten()
 }
 
 pub fn attach(webview: &Webview, app: AppHandle, id: u64) {
@@ -620,6 +700,18 @@ mod tests {
         assert_eq!(challenge_field(digest, "realm").as_deref(), Some("Zone, privee"));
         assert_eq!(challenge_field(digest, "algorithm").as_deref(), Some("MD5"));
         assert_eq!(challenge_field("Negotiate", "realm"), None);
+    }
+
+    #[test]
+    fn every_webview2_permission_kind_is_named_and_none_is_allowed() {
+        for kind in 0..=13 {
+            let name = permission_name(kind);
+            assert!(!name.is_empty());
+            assert!(!crate::security::is_permission_allowed(name), "{kind} {name}");
+        }
+        assert_eq!(permission_name(3), "geolocation");
+        assert_eq!(permission_name(6), "clipboard-read");
+        assert_eq!(permission_name(99), "unknown");
     }
 
     #[test]

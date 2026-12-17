@@ -483,6 +483,7 @@ fn build(app: &AppHandle, id: u64, target: tauri::Url) -> Result<(), String> {
     let titled = app.clone();
     let loaded = app.clone();
     let builder = WebviewBuilder::new(tab_label(id), WebviewUrl::External(target))
+        .initialization_script(webview2::DENIED_QUERIES)
         .on_navigation(move |target| allow_navigation(&guard, id, target.as_str()))
         .on_document_title_changed(move |webview, title| {
             let url = webview.url().map(|u| from_webview_url(u.as_str())).unwrap_or_default();
@@ -519,6 +520,7 @@ fn build(app: &AppHandle, id: u64, target: tauri::Url) -> Result<(), String> {
     });
     window.add_child(builder, LogicalPosition::new(page.x, page.y), LogicalSize::new(page.width, page.height)).map_err(|e| e.to_string())?;
     if let Some(webview) = app.get_webview(&tab_label(id)) {
+        webview2::lock_down(&webview, true);
         webview2::attach(&webview, app.clone(), id);
     }
     Ok(())

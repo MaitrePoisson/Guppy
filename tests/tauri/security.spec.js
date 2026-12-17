@@ -98,3 +98,45 @@ test('isolation: http://guppy.localhost is refused from a web page, an iframe an
     srv.close();
   }
 });
+
+test('web permissions: everything denied, native browser features locked down', { timeout: 240000 }, async () => {
+  const srv = await serve();
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const g = await launchApp({ language: 'en' });
+  try {
+    await g.ui.evaluate((u) => window.guppy.tabs.create(u), base + '/');
+    const web = await g.page(`${base}/`);
+    await until(async () => (await g.ui.evaluate(() => window.guppy.tabs.list())).some((t) => t.title === 'Web page' && !t.loading), 'web page loaded');
+
+    const queried = await web.evaluate(`Promise.all(['geolocation', 'camera', 'microphone', 'notifications', 'clipboard-read'].map((name) => navigator.permissions.query({ name }).then((s) => s.state, (e) => 'error ' + e.name)))`);
+    assert.deepEqual(queried, ['denied', 'denied', 'denied', 'denied', 'denied']);
+
+    const asked = await web.evaluate(`new Promise((resolve) => {
+      navigator.geolocation.getCurrentPosition(() => resolve(['granted']), (e) => Notification.requestPermission().then((n) => resolve([e.code, n])));
+    })`);
+    assert.deepEqual(asked, [1, 'denied']);
+    assert.equal(await web.evaluate(`navigator.mediaDevices.getUserMedia({ video: true, audio: true }).then(() => 'granted', (e) => e.name)`), 'NotAllowedError');
+    assert.equal(await web.evaluate(`navigator.clipboard.readText().then(() => 'granted', (e) => e.name)`), 'NotAllowedError');
+
+    await web.evaluate(() => {
+      const button = (id, action) => Object.assign(document.body.appendChild(document.createElement('button')), { id, onclick: action });
+      button('fs', () => { window.fsResult = document.body.requestFullscreen().then(() => document.fullscreenElement !== null, () => false); });
+      button('copy', () => { window.copyResult = navigator.clipboard.writeText('guppy').then(() => 'copied', (e) => e.name); });
+    });
+    await web.click('#fs');
+    assert.equal(await web.evaluate('window.fsResult'), true, 'fullscreen still granted');
+    await web.evaluate('document.exitFullscreen()');
+    await web.click('#copy');
+    assert.equal(await web.evaluate('window.copyResult'), 'copied', 'clipboard copy still granted');
+
+    const state = await g.ui.evaluate(() => window.__TAURI__.core.invoke('test_state'));
+    const off = { contextMenus: false, statusBar: false, zoomControl: false, autofill: false, passwordAutosave: false };
+    const locked = (label) => state.webviews.find((w) => w.label === label)?.lockDown;
+    const tab = state.webviews.find((w) => w.label.startsWith('tab-') && w.url.startsWith(base)).label;
+    assert.deepEqual(locked(tab), { ...off, acceleratorKeys: false }, 'tab webview settings');
+    assert.deepEqual(locked('ui-1'), { ...off, acceleratorKeys: true }, 'interface webview settings');
+  } finally {
+    await g.close();
+    srv.close();
+  }
+});

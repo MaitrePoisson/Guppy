@@ -216,6 +216,7 @@ pub async fn test_state(app: AppHandle) -> Value {
                 "width": size.map(|s| s.width),
                 "height": size.map(|s| s.height),
                 "visible": is_visible(&webview),
+                "lockDown": crate::webview2::lock_down_state(&webview),
             })
         })
         .collect();
