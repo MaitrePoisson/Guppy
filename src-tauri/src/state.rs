@@ -1,3 +1,4 @@
+use crate::bookmarks::Bookmarks;
 use crate::history::History;
 use crate::settings::SettingsStore;
 use crate::storage::{migrate_legacy, JsonStore};
@@ -8,6 +9,7 @@ use std::path::Path;
 pub struct AppState {
     pub settings: SettingsStore,
     pub history: History,
+    pub bookmarks: Bookmarks,
 }
 
 impl AppState {
@@ -19,6 +21,7 @@ impl AppState {
         Ok(Self {
             settings: SettingsStore::new(JsonStore::new(dir.join("settings.json"), json!({}))),
             history: History::new(JsonStore::new(dir.join("history.json"), json!([]))),
+            bookmarks: Bookmarks::new(JsonStore::new(dir.join("bookmarks.json"), json!([]))),
         })
     }
 }
@@ -37,6 +40,7 @@ mod tests {
         assert_eq!(settings.language.as_deref(), Some("fr"));
         assert_eq!(settings.search_engine, "google");
         assert_eq!(state.history.list(None).len(), 3);
+        assert_eq!(state.bookmarks.list().len(), 2);
         assert!(dir.join("bookmarks.json").is_file() && dir.join("session.json").is_file() && dir.join("downloads.json").is_file());
     }
 

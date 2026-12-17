@@ -1,3 +1,4 @@
+mod bookmarks;
 mod commands;
 #[cfg(feature = "e2e")]
 mod e2e;
@@ -52,6 +53,12 @@ pub fn run() {
         commands::history_list,
         commands::history_remove,
         commands::history_clear,
+        commands::bookmarks_list,
+        commands::bookmarks_tree,
+        commands::bookmarks_add_folder,
+        commands::bookmarks_rename,
+        commands::bookmarks_move,
+        commands::bookmarks_remove,
         e2e::test_state,
         e2e::test_quit
     ]);
@@ -61,7 +68,13 @@ pub fn run() {
         commands::settings_set,
         commands::history_list,
         commands::history_remove,
-        commands::history_clear
+        commands::history_clear,
+        commands::bookmarks_list,
+        commands::bookmarks_tree,
+        commands::bookmarks_add_folder,
+        commands::bookmarks_rename,
+        commands::bookmarks_move,
+        commands::bookmarks_remove
     ]);
     builder
         .run(tauri::generate_context!())
