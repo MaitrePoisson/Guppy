@@ -1,5 +1,10 @@
+mod commands;
 #[cfg(feature = "e2e")]
 mod e2e;
+mod history;
+mod settings;
+mod state;
+mod storage;
 
 use std::path::PathBuf;
 use tauri::webview::WebviewBuilder;
@@ -9,12 +14,13 @@ const WINDOW_WIDTH: f64 = 1200.0;
 const WINDOW_HEIGHT: f64 = 800.0;
 const UI_HEIGHT: f64 = 112.0;
 
-pub struct ProfileDir(pub PathBuf);
-
-fn profile_dir(app: &tauri::AppHandle) -> tauri::Result<PathBuf> {
+fn open_state(app: &tauri::AppHandle) -> Result<state::AppState, Box<dyn std::error::Error>> {
     match std::env::var_os("GUPPY_USER_DATA") {
-        Some(dir) if !dir.is_empty() => Ok(PathBuf::from(dir)),
-        _ => app.path().app_data_dir(),
+        Some(dir) if !dir.is_empty() => Ok(state::AppState::open(&PathBuf::from(dir), None)?),
+        _ => {
+            let legacy = app.path().data_dir()?.join("Guppy");
+            Ok(state::AppState::open(&app.path().app_data_dir()?, Some(&legacy))?)
+        }
     }
 }
 
@@ -35,14 +41,28 @@ fn open_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
 
 pub fn run() {
     let builder = tauri::Builder::default().setup(|app| {
-        let dir = profile_dir(app.handle())?;
-        std::fs::create_dir_all(&dir)?;
-        app.manage(ProfileDir(dir));
+        app.manage(open_state(app.handle())?);
         open_main_window(app.handle())?;
         Ok(())
     });
     #[cfg(feature = "e2e")]
-    let builder = builder.invoke_handler(tauri::generate_handler![e2e::test_state, e2e::test_quit]);
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        commands::settings_get,
+        commands::settings_set,
+        commands::history_list,
+        commands::history_remove,
+        commands::history_clear,
+        e2e::test_state,
+        e2e::test_quit
+    ]);
+    #[cfg(not(feature = "e2e"))]
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        commands::settings_get,
+        commands::settings_set,
+        commands::history_list,
+        commands::history_remove,
+        commands::history_clear
+    ]);
     builder
         .run(tauri::generate_context!())
         .expect("erreur au lancement de Guppy");

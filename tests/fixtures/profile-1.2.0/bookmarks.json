@@ -1,0 +1,4 @@
+[
+  { "id": "b1", "title": "Guppy", "url": "https://example.com/", "addedAt": 1700000000000 },
+  { "id": "b2", "title": "Docs", "url": "https://example.org/docs", "addedAt": 1700000001000 }
+]

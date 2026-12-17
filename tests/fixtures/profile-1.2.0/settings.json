@@ -1,0 +1,8 @@
+{
+  "searchEngine": "google",
+  "homepage": "https://example.com/",
+  "restoreTabs": false,
+  "bookmarksBar": true,
+  "autoUpdate": true,
+  "language": "fr"
+}

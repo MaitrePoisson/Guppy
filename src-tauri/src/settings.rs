@@ -1,0 +1,282 @@
+use crate::storage::JsonStore;
+use serde::Serialize;
+use serde_json::{json, Map, Value};
+
+pub const ENGINES: [&str; 2] = ["duckduckgo", "google"];
+pub const LANGUAGES: [&str; 2] = ["en", "fr"];
+pub const HOME: &str = "guppy://home";
+pub const MAX_DISCARD_MINUTES: i64 = 1440;
+pub const DEFAULT_DISCARD_MINUTES: i64 = 30;
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+    pub search_engine: String,
+    pub homepage: String,
+    pub restore_tabs: bool,
+    pub bookmarks_bar: bool,
+    pub auto_update: bool,
+    pub language: Option<String>,
+    pub discard_after_minutes: i64,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            search_engine: ENGINES[0].into(),
+            homepage: HOME.into(),
+            restore_tabs: true,
+            bookmarks_bar: false,
+            auto_update: true,
+            language: None,
+            discard_after_minutes: DEFAULT_DISCARD_MINUTES,
+        }
+    }
+}
+
+fn is_valid_homepage(v: &Value) -> bool {
+    match v.as_str() {
+        Some(HOME) => true,
+        Some(s) => url::Url::parse(s).is_ok_and(|u| matches!(u.scheme(), "http" | "https")),
+        None => false,
+    }
+}
+
+fn whole_minutes(v: &Value) -> Option<i64> {
+    let n = v.as_i64().or_else(|| v.as_f64().filter(|f| f.fract() == 0.0).map(|f| f as i64))?;
+    (0..=MAX_DISCARD_MINUTES).contains(&n).then_some(n)
+}
+
+fn valid(key: &str, v: &Value) -> Option<bool> {
+    Some(match key {
+        "searchEngine" => v.as_str().is_some_and(|s| ENGINES.contains(&s)),
+        "homepage" => is_valid_homepage(v),
+        "restoreTabs" | "bookmarksBar" | "autoUpdate" => v.is_boolean(),
+        "language" => v.is_null() || v.as_str().is_some_and(|s| LANGUAGES.contains(&s)),
+        "discardAfterMinutes" => whole_minutes(v).is_some(),
+        _ => return None,
+    })
+}
+
+fn apply(settings: &mut Settings, key: &str, v: &Value) {
+    match key {
+        "searchEngine" => settings.search_engine = v.as_str().unwrap_or_default().into(),
+        "homepage" => settings.homepage = v.as_str().unwrap_or_default().into(),
+        "restoreTabs" => settings.restore_tabs = v.as_bool().unwrap_or_default(),
+        "bookmarksBar" => settings.bookmarks_bar = v.as_bool().unwrap_or_default(),
+        "autoUpdate" => settings.auto_update = v.as_bool().unwrap_or_default(),
+        "language" => settings.language = v.as_str().map(String::from),
+        "discardAfterMinutes" => settings.discard_after_minutes = whole_minutes(v).unwrap_or_default(),
+        _ => {}
+    }
+}
+
+const KEYS: [&str; 7] = [
+    "searchEngine",
+    "homepage",
+    "restoreTabs",
+    "bookmarksBar",
+    "autoUpdate",
+    "language",
+    "discardAfterMinutes",
+];
+
+pub fn from_value(stored: &Value) -> Settings {
+    let mut out = Settings::default();
+    for key in KEYS {
+        if let Some(v) = stored.get(key).filter(|v| valid(key, v) == Some(true)) {
+            apply(&mut out, key, v);
+        }
+    }
+    out
+}
+
+pub fn validate(patch: &Value) -> Result<&Map<String, Value>, String> {
+    let patch = patch.as_object().ok_or("invalid settings")?;
+    for (key, v) in patch {
+        match valid(key, v) {
+            None => return Err(format!("unknown setting: {key}")),
+            Some(false) => return Err(format!("invalid value for {key}")),
+            Some(true) => {}
+        }
+    }
+    Ok(patch)
+}
+
+pub struct SettingsStore {
+    store: JsonStore,
+}
+
+impl SettingsStore {
+    pub fn new(store: JsonStore) -> Self {
+        Self { store }
+    }
+
+    pub fn get(&self) -> Settings {
+        from_value(&self.store.read())
+    }
+
+    pub fn set(&self, patch: &Value) -> Result<Settings, String> {
+        let patch = validate(patch)?;
+        self.store
+            .update(|stored| {
+                let mut next = from_value(&stored);
+                for (key, v) in patch {
+                    apply(&mut next, key, v);
+                }
+                let value = serde_json::to_value(&next).unwrap_or_else(|_| json!({}));
+                (Some(value), next)
+            })
+            .map_err(|e| e.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::storage::testutil::tmp;
+    use std::fs;
+
+    fn make(initial: Option<Value>) -> (SettingsStore, std::path::PathBuf) {
+        let file = tmp().join("s.json");
+        if let Some(v) = initial {
+            fs::write(&file, v.to_string()).unwrap();
+        }
+        (SettingsStore::new(JsonStore::new(&file, json!({}))), file)
+    }
+
+    fn base() -> Settings {
+        Settings::default()
+    }
+
+    #[test]
+    fn defaults_and_a_valid_set_persists() {
+        let (s, file) = make(None);
+        assert_eq!(s.get(), base());
+        s.set(&json!({"searchEngine": "google"})).unwrap();
+        s.set(&json!({"homepage": "https://example.com/"})).unwrap();
+        let again = SettingsStore::new(JsonStore::new(&file, json!({}))).get();
+        assert_eq!(
+            again,
+            Settings {
+                search_engine: "google".into(),
+                homepage: "https://example.com/".into(),
+                ..base()
+            }
+        );
+    }
+
+    #[test]
+    fn invalid_values_and_keys_are_rejected_and_nothing_is_written() {
+        let (s, file) = make(None);
+        let bad = [
+            json!({"searchEngine": "bing"}),
+            json!({"homepage": "javascript:alert(1)"}),
+            json!({"homepage": "file:///c:/"}),
+            json!({"homepage": "abc"}),
+            json!({"homepage": 42}),
+            json!({"unknown": 1}),
+            json!({"restoreTabs": "yes"}),
+            json!(null),
+            json!("x"),
+            json!([]),
+            json!({"searchEngine": "google", "homepage": "ftp://x"}),
+        ];
+        for b in bad {
+            assert!(s.set(&b).is_err(), "{b}");
+        }
+        assert!(!file.exists());
+        assert_eq!(s.set(&json!({"unknown": 1})).unwrap_err(), "unknown setting: unknown");
+        assert_eq!(s.set(&json!({"homepage": 1})).unwrap_err(), "invalid value for homepage");
+        assert_eq!(s.set(&json!(null)).unwrap_err(), "invalid settings");
+    }
+
+    #[test]
+    fn an_invalid_stored_value_is_ignored_in_favor_of_the_default() {
+        let (s, _) = make(Some(json!({"searchEngine": "bing", "homepage": "https://a.b"})));
+        assert_eq!(s.get(), Settings { homepage: "https://a.b".into(), ..base() });
+    }
+
+    #[test]
+    fn null_wrong_type_and_corrupt_files_give_the_defaults() {
+        for text in ["null", "[1,2]", "7", "{broken"] {
+            let file = tmp().join("s.json");
+            fs::write(&file, text).unwrap();
+            assert_eq!(SettingsStore::new(JsonStore::new(&file, json!({}))).get(), base(), "{text}");
+        }
+    }
+
+    #[test]
+    fn language_is_null_by_default_valid_values_accepted_invalid_refused() {
+        let (s, _) = make(None);
+        assert_eq!(s.get().language, None);
+        assert_eq!(s.set(&json!({"language": "fr"})).unwrap().language.as_deref(), Some("fr"));
+        assert_eq!(s.get().language.as_deref(), Some("fr"));
+        assert_eq!(s.set(&json!({"language": null})).unwrap().language, None);
+        for bad in [json!("xx"), json!(""), json!(5)] {
+            assert_eq!(s.set(&json!({"language": bad})).unwrap_err(), "invalid value for language");
+        }
+        assert_eq!(s.get().language, None);
+    }
+
+    #[test]
+    fn an_invalid_stored_language_is_ignored_and_other_settings_kept() {
+        let (s, _) = make(Some(json!({"language": "klingon", "searchEngine": "google"})));
+        assert_eq!(s.get().language, None);
+        assert_eq!(s.get().search_engine, "google");
+        let (s, _) = make(Some(json!({"language": "fr"})));
+        assert_eq!(s.get().language.as_deref(), Some("fr"));
+    }
+
+    #[test]
+    fn booleans_only_with_defaults_and_invalid_stored_values_ignored() {
+        let (s, _) = make(None);
+        assert!(!s.get().bookmarks_bar);
+        assert!(s.get().auto_update);
+        assert!(s.set(&json!({"bookmarksBar": true})).unwrap().bookmarks_bar);
+        assert!(!s.set(&json!({"autoUpdate": false})).unwrap().auto_update);
+        for key in ["bookmarksBar", "autoUpdate", "restoreTabs"] {
+            for bad in [json!("true"), json!(1), json!(null)] {
+                assert_eq!(s.set(&json!({key: bad})).unwrap_err(), format!("invalid value for {key}"));
+            }
+        }
+        let (s, _) = make(Some(json!({"bookmarksBar": "yes", "autoUpdate": "no"})));
+        assert!(!s.get().bookmarks_bar);
+        assert!(s.get().auto_update);
+    }
+
+    #[test]
+    fn discard_after_minutes_defaults_to_30_and_accepts_0_to_1440() {
+        let (s, _) = make(None);
+        assert_eq!(s.get().discard_after_minutes, 30);
+        for ok in [0, 1, 30, 1440] {
+            assert_eq!(s.set(&json!({"discardAfterMinutes": ok})).unwrap().discard_after_minutes, ok);
+        }
+        assert_eq!(s.set(&json!({"discardAfterMinutes": 60.0})).unwrap().discard_after_minutes, 60);
+        for bad in [json!(-1), json!(1441), json!(1.5), json!("30"), json!(null), json!(true)] {
+            assert_eq!(s.set(&json!({"discardAfterMinutes": bad})).unwrap_err(), "invalid value for discardAfterMinutes");
+        }
+        assert_eq!(s.get().discard_after_minutes, 60);
+        let (s, _) = make(Some(json!({"discardAfterMinutes": 5000})));
+        assert_eq!(s.get().discard_after_minutes, 30);
+    }
+
+    #[test]
+    fn serialization_uses_the_camel_case_contract() {
+        let v = serde_json::to_value(base()).unwrap();
+        assert_eq!(
+            v,
+            json!({"searchEngine": "duckduckgo", "homepage": "guppy://home", "restoreTabs": true, "bookmarksBar": false, "autoUpdate": true, "language": null, "discardAfterMinutes": 30})
+        );
+    }
+
+    #[test]
+    fn the_1_2_0_profile_settings_are_read_unchanged() {
+        let text = fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/profile-1.2.0/settings.json")).unwrap();
+        let s = from_value(&serde_json::from_str(&text).unwrap());
+        assert_eq!(s.search_engine, "google");
+        assert_eq!(s.language.as_deref(), Some("fr"));
+        assert!(!s.restore_tabs && s.bookmarks_bar);
+        assert_eq!(s.discard_after_minutes, 30);
+    }
+}

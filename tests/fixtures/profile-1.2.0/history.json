@@ -1,0 +1,6 @@
+[
+  { "id": "h3", "title": "Docs", "url": "https://example.org/docs", "visitedAt": 1700000300000 },
+  { "id": "h2", "url": "https://example.com/", "visitedAt": 1700000200000 },
+  { "id": "h1", "title": "Local", "url": "file:///C:/page.html", "visitedAt": 1700000100000 },
+  { "id": "h0", "title": "Interne", "url": "guppy://home", "visitedAt": 1700000000000 }
+]
