@@ -67,3 +67,7 @@ electron-builder timestamps every signature with `http://timestamp.digicert.com`
 ## Getting a real certificate (for the owner)
 
 A certificate issued by a public authority (OV or EV code-signing certificate) is required to remove the SmartScreen warning. Export it as `.pfx`, then set `CSC_LINK` and `CSC_KEY_PASSWORD` and run `npm run dist:signed`.
+
+## Without a certificate for now
+
+The owner will not share a certificate in the project. Builds stay unsigned during development (SmartScreen warning at first launch). Signing is to be set up later in the CI secrets, either with SignPath (free for open source) or Azure Artifact Signing; `npm run dist:signed` stays available for a local `.pfx`.
