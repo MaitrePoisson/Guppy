@@ -1,7 +1,7 @@
 const { isLanguage } = require('../i18n/i18n');
 
 const ENGINES = ['duckduckgo', 'google'];
-const DEFAULTS = { searchEngine: 'duckduckgo', homepage: 'guppy://home', restoreTabs: true, bookmarksBar: false, autoUpdate: true, language: null }; // language null = not chosen yet (first launch)
+const DEFAULTS = { searchEngine: 'duckduckgo', homepage: 'guppy://home', restoreTabs: true, bookmarksBar: false, autoUpdate: true, language: null, discardAfterMinutes: 30 }; // language null = not chosen yet (first launch)
 
 function isValidHomepage(v) {
   if (v === 'guppy://home') return true;
@@ -19,6 +19,7 @@ const VALIDATORS = {
   bookmarksBar: (v) => typeof v === 'boolean',
   autoUpdate: (v) => typeof v === 'boolean',
   language: (v) => v === null || isLanguage(v),
+  discardAfterMinutes: (v) => Number.isInteger(v) && v >= 0 && v <= 1440,
 };
 
 // Settings on top of a JsonStore (defaults: DEFAULTS). set(patch) validates everything before writing.

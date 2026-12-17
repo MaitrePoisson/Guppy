@@ -166,5 +166,8 @@
   "update.confirm": "Guppy will restart to install the update. Continue?",
   "settings.update.title": "Updates",
   "settings.update.hint": "Updates download in the background and install when Guppy closes.",
-  "settings.update.auto": "Check for updates automatically"
+  "settings.update.auto": "Check for updates automatically",
+  "settings.discard.title": "Inactive tabs",
+  "settings.discard.hint": "Free the memory of tabs you have not used for a while. They stay in the bar and reload when you open them.",
+  "settings.discard.label": "Put inactive tabs to sleep after (minutes, 0 = never)"
 }

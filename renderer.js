@@ -119,6 +119,7 @@ function render(list) {
     el.classList.toggle('active', t.active);
     if (t.active) el.scrollIntoView({ inline: 'nearest' }); // the bar overflows beyond ~20 tabs
     el.classList.toggle('loading', t.loading);
+    el.classList.toggle('discarded', !!t.discarded);
     el.title = t.title;
     el.querySelector('.title').textContent = t.title;
     const img = el.querySelector('.favicon');

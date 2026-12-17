@@ -31,6 +31,7 @@ body { display: flex; flex-direction: column; }
 }
 .tab { position: relative; }
 .tab.dragging { opacity: 0.4; }
+.tab.discarded:not(.active) { opacity: 0.55; font-style: italic; }
 .tab.drop-before::before, .tab.drop-after::after { content: ''; position: absolute; top: 4px; bottom: 0; width: 3px; border-radius: 2px; background: var(--accent); }
 .tab.drop-before::before { left: 0; }
 .tab.drop-after::after { right: 0; }

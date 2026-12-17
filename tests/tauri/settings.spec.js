@@ -74,7 +74,7 @@ test('settings: engine, home page, language, restore, auto update, settings:chan
     await inSettings('document.getElementById("restore").click()');
     await until(async () => (await g.ui.evaluate(() => window.guppy.settings.get())).restoreTabs === false, 'restore off');
     await inSettings('(() => { const l = document.getElementById("language"); l.value = "fr"; l.dispatchEvent(new Event("change")); })()');
-    await until(async () => (await act()).title === 'Paramètres', 'language fr applied live');
+    await until(async () => (await act()).title === 'Param\u00e8tres', 'language fr applied live');
     await g.ui.evaluate(() => window.guppy.settings.set({ bookmarksBar: true }));
     await until(async () => (await events()).some((s) => s.bookmarksBar === true), 'bookmarksBar change announced');
 

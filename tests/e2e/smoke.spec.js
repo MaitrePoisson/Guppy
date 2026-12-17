@@ -24,7 +24,7 @@ test('smoke: the window opens, secured, no console error', { timeout: 60000 }, a
 
     // M3: settings API exposed by the preload, validated on the main side
     assert.strictEqual(await win.evaluate(() => typeof window.guppy.settings.get), 'function');
-    assert.deepStrictEqual(await win.evaluate(() => window.guppy.settings.get()), { searchEngine: 'duckduckgo', homepage: 'guppy://home', restoreTabs: true, bookmarksBar: false, autoUpdate: true, language: 'en' });
+    assert.deepStrictEqual(await win.evaluate(() => window.guppy.settings.get()), { searchEngine: 'duckduckgo', homepage: 'guppy://home', restoreTabs: true, bookmarksBar: false, autoUpdate: true, language: 'en', discardAfterMinutes: 30 });
     assert.strictEqual(await win.evaluate(() => window.guppy.settings.set({ searchEngine: 'bing' }).then(() => 'ok', () => 'rejected')), 'rejected');
     assert.strictEqual((await win.evaluate(() => window.guppy.settings.set({ searchEngine: 'google' }))).searchEngine, 'google');
 

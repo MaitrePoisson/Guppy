@@ -6,6 +6,7 @@ use crate::url::resolve_input;
 use crate::webview2;
 use serde_json::{json, Value};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use tauri::webview::{NewWindowResponse, PageLoadEvent, WebviewBuilder};
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, WebviewUrl};
 
@@ -30,6 +31,8 @@ pub struct Tab {
     pub zoom: f64,
     pub trusted: bool,
     pub stopped: bool,
+    pub downloading: bool,
+    pub inactive_since: Option<Instant>,
 }
 
 impl Tab {
@@ -47,6 +50,8 @@ impl Tab {
             zoom: 1.0,
             trusted: true,
             stopped: false,
+            downloading: false,
+            inactive_since: None,
         }
     }
 }
@@ -66,6 +71,7 @@ pub struct Removal {
 
 impl TabList {
     pub fn add(&mut self, url: &str) -> u64 {
+        self.leave_active();
         self.last_id += 1;
         self.tabs.push(Tab::new(self.last_id, url));
         self.active = Some(self.last_id);
@@ -84,14 +90,39 @@ impl TabList {
         }
         if self.active == Some(id) {
             self.active = self.tabs.get(index).or_else(|| self.tabs.get(index.wrapping_sub(1))).map(|t| t.id);
+            self.enter_active();
         }
         Ok(Removal { next_active: self.active })
     }
 
     pub fn activate(&mut self, id: u64) -> Result<(), String> {
         self.index_of(id)?;
-        self.active = Some(id);
+        if self.active != Some(id) {
+            self.leave_active();
+            self.active = Some(id);
+            self.enter_active();
+        }
         Ok(())
+    }
+
+    fn leave_active(&mut self) {
+        let active = self.active;
+        self.update(active.unwrap_or_default(), |tab| tab.inactive_since = Some(Instant::now()));
+    }
+
+    fn enter_active(&mut self) {
+        let active = self.active;
+        self.update(active.unwrap_or_default(), |tab| tab.inactive_since = None);
+    }
+
+    pub fn sleepers(&self, now: Instant, delay: Duration) -> Vec<u64> {
+        let idle = |since: Instant| now.checked_duration_since(since).is_some_and(|d| d > delay);
+        self.tabs
+            .iter()
+            .filter(|t| self.active != Some(t.id) && !t.discarded && !t.loading && !t.downloading)
+            .filter(|t| t.inactive_since.is_some_and(idle))
+            .map(|t| t.id)
+            .collect()
     }
 
     pub fn update(&mut self, id: u64, change: impl FnOnce(&mut Tab)) -> bool {
@@ -416,9 +447,21 @@ pub fn create(app: &AppHandle, input: Option<String>) -> Result<u64, String> {
     let settings = state.settings.get();
     let url = start_url(input.as_deref(), &settings.search_engine, &settings.homepage);
     let target = to_webview_url(&url).parse().map_err(|e| format!("invalid url: {e}"))?;
+    let id = state.tabs.lock().unwrap_or_else(|e| e.into_inner()).add(&url);
+    if let Err(error) = build(app, id, target) {
+        let _ = state.tabs.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
+        sync(app);
+        emit_update(app);
+        return Err(error);
+    }
+    sync(app);
+    emit_update(app);
+    Ok(id)
+}
+
+fn build(app: &AppHandle, id: u64, target: tauri::Url) -> Result<(), String> {
     let window = app.get_window(MAIN_WINDOW).ok_or("no main window")?;
     let (_, page) = areas(app).ok_or("no window size")?;
-    let id = state.tabs.lock().unwrap_or_else(|e| e.into_inner()).add(&url);
     let opener = app.clone();
     let guard = app.clone();
     let titled = app.clone();
@@ -458,19 +501,27 @@ pub fn create(app: &AppHandle, input: Option<String>) -> Result<u64, String> {
         }
         NewWindowResponse::Deny
     });
-    let added = window.add_child(builder, LogicalPosition::new(page.x, page.y), LogicalSize::new(page.width, page.height));
-    if let Err(error) = added {
-        let _ = state.tabs.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
-        sync(app);
-        emit_update(app);
-        return Err(error.to_string());
-    }
+    window.add_child(builder, LogicalPosition::new(page.x, page.y), LogicalSize::new(page.width, page.height)).map_err(|e| e.to_string())?;
     if let Some(webview) = app.get_webview(&tab_label(id)) {
         webview2::attach(&webview, app.clone(), id);
     }
-    sync(app);
-    emit_update(app);
-    Ok(id)
+    Ok(())
+}
+
+fn revive(app: &AppHandle, id: u64) -> Result<(), String> {
+    let url = {
+        let state = app.state::<AppState>();
+        let list = state.tabs.lock().unwrap_or_else(|e| e.into_inner());
+        list.get(id).filter(|t| t.discarded).map(|t| t.url.clone())
+    };
+    let Some(url) = url else { return Ok(()) };
+    trust(app, id);
+    build(app, id, to_webview_url(&url).parse().map_err(|e| format!("invalid url: {e}"))?)?;
+    update(app, id, |tab| {
+        tab.discarded = false;
+        tab.loading = true;
+    });
+    Ok(())
 }
 
 pub fn close(app: &AppHandle, id: u64) -> Result<(), String> {
@@ -494,6 +545,7 @@ pub fn close(app: &AppHandle, id: u64) -> Result<(), String> {
 
 pub fn activate(app: &AppHandle, id: u64) -> Result<(), String> {
     app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).activate(id)?;
+    revive(app, id)?;
     sync(app);
     if let Some(webview) = app.get_webview(&tab_label(id)) {
         let _ = webview.set_focus();
@@ -512,6 +564,32 @@ mod tests {
             list.add("guppy://home");
         }
         list
+    }
+
+    #[test]
+    fn only_idle_background_tabs_are_chosen_to_sleep() {
+        let mut list = list(5);
+        let later = Instant::now() + Duration::from_secs(120);
+        let minute = Duration::from_secs(60);
+        assert_eq!(list.sleepers(later, minute), vec![1, 2, 3, 4]);
+        list.update(1, |t| t.loading = true);
+        list.update(2, |t| t.downloading = true);
+        list.update(3, |t| t.discarded = true);
+        assert_eq!(list.sleepers(later, minute), vec![4]);
+        assert!(list.sleepers(later, Duration::from_secs(600)).is_empty());
+        list.activate(4).unwrap();
+        assert_eq!(list.sleepers(later, minute), vec![5]);
+        list.activate(5).unwrap();
+        assert_eq!(list.get(4).unwrap().inactive_since.is_some(), true);
+        assert_eq!(list.get(5).unwrap().inactive_since, None);
+    }
+
+    #[test]
+    fn closing_the_active_tab_wakes_the_neighbour_clock() {
+        let mut list = list(3);
+        list.remove(3).unwrap();
+        assert_eq!(list.get(2).unwrap().inactive_since, None);
+        assert!(list.get(1).unwrap().inactive_since.is_some());
     }
 
     #[test]

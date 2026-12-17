@@ -111,7 +111,7 @@ pub async fn tabs_close(app: AppHandle, id: u64) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn tabs_activate(app: AppHandle, id: u64) -> Result<(), String> {
+pub async fn tabs_activate(app: AppHandle, id: u64) -> Result<(), String> {
     tabs::activate(&app, id)
 }
 

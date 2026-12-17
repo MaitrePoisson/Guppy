@@ -38,3 +38,11 @@ test('autoUpdate: true by default, booleans only, invalid stored value ignored',
   for (const bad of ['false', 0, null, undefined]) assert.throws(() => s.set({ autoUpdate: bad }), /invalid value for autoUpdate/);
   assert.equal(createSettings(make({ autoUpdate: 'no' })).get().autoUpdate, true);
 });
+
+test('discardAfterMinutes: 30 by default, integers from 0 to 1440, invalid stored value ignored', () => {
+  const s = createSettings(make({}));
+  assert.equal(s.get().discardAfterMinutes, 30);
+  for (const ok of [0, 1, 1440]) assert.equal(s.set({ discardAfterMinutes: ok }).discardAfterMinutes, ok);
+  for (const bad of [-1, 1441, 1.5, '5', null, NaN]) assert.throws(() => s.set({ discardAfterMinutes: bad }), /invalid value for discardAfterMinutes/);
+  assert.equal(createSettings(make({ discardAfterMinutes: 5000 })).get().discardAfterMinutes, 30);
+});

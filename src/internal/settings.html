@@ -34,6 +34,11 @@
       <label class="opt"><input type="checkbox" id="autoUpdate"> <span data-i18n="settings.update.auto">Check for updates automatically</span></label>
     </section>
     <section class="card">
+      <h2 data-i18n="settings.discard.title">Inactive tabs</h2>
+      <p class="muted" data-i18n="settings.discard.hint">Free the memory of tabs you have not used for a while. They stay in the bar and reload when you open them.</p>
+      <label class="opt"><span data-i18n="settings.discard.label">Put inactive tabs to sleep after (minutes, 0 = never)</span> <input type="number" id="discard" min="0" max="1440" step="1" data-i18n-aria-label="settings.discard.label" aria-label="Minutes"></label>
+    </section>
+    <section class="card">
       <h2 data-i18n="settings.language.title">Language</h2>
       <p class="muted" data-i18n="settings.language.hint">Applies at once to the window, the menus and every guppy:// page.</p>
       <select id="language" data-i18n-aria-label="settings.language.title" aria-label="Language"></select>

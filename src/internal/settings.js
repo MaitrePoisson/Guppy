@@ -4,6 +4,7 @@ const restore = document.getElementById('restore');
 const status = document.getElementById('status');
 
 const autoUpdate = document.getElementById('autoUpdate');
+const discard = document.getElementById('discard');
 const language = document.getElementById('language');
 let last = null; // [key, bad]: the status message is retranslated when the language changes
 
@@ -29,6 +30,7 @@ function render(s) {
   home.value = s.homepage;
   restore.checked = s.restoreTabs;
   autoUpdate.checked = s.autoUpdate;
+  discard.value = s.discardAfterMinutes;
 }
 
 for (const r of document.querySelectorAll('input[name=engine]')) {
@@ -41,6 +43,7 @@ document.getElementById('home-form').addEventListener('submit', (e) => {
   save({ homepage: home.value.trim() });
 });
 document.getElementById('home-reset').addEventListener('click', () => save({ homepage: 'guppy://home' }));
+discard.addEventListener('change', () => save({ discardAfterMinutes: discard.valueAsNumber }));
 language.addEventListener('change', () => save({ language: language.value }));
 api.get().then(render);
 // The select lists the languages by native name; its value follows the effective language.

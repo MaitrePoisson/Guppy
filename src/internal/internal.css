@@ -41,6 +41,7 @@ a { color: var(--accent); }
 .card p { margin: 0 0 12px; font-size: 13px; }
 .opt { display: flex; align-items: center; gap: 10px; padding: 8px 0; font-size: 14px; cursor: pointer; }
 .opt input { accent-color: var(--accent); width: 16px; height: 16px; }
+.opt input[type=number] { width: 84px; height: 32px; padding: 0 10px; border-radius: 16px; border: 1px solid #2f343d; background: var(--bg); color: var(--text); font-size: 14px; }
 .row { display: flex; gap: 10px; }
 .row input { flex: 1; height: 38px; padding: 0 14px; border-radius: 19px; border: 1px solid #2f343d; background: var(--bg); color: var(--text); font-size: 14px; outline: none; transition: border-color 120ms; }
 .row input:focus { border-color: var(--accent); }

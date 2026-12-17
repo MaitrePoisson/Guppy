@@ -1,5 +1,6 @@
 mod bookmarks;
 mod commands;
+mod discard;
 #[cfg(feature = "e2e")]
 mod e2e;
 mod history;
@@ -81,6 +82,7 @@ pub fn run() {
         tauri::async_runtime::spawn(async move {
             tabs::open_session(&handle);
         });
+        discard::spawn(app.handle().clone());
         Ok(())
     })
     .on_window_event(|window, event| {

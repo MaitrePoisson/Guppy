@@ -6,6 +6,8 @@ On first launch, Guppy copies `bookmarks.json`, `history.json`, `settings.json`,
 
 File formats are unchanged: old bookmarks (no type, no folders) and old history entries (no title) are normalized when read. `settings.json` gains `discardAfterMinutes` (0 = never, 1440 at most, 30 by default).
 
+Inactive tabs are put to sleep: after `discardAfterMinutes` without being the active tab (never while loading or downloading), the page is closed to free its memory, the tab stays in the bar (dimmed) and reloads the same address when selected. On five loaded tabs this took the WebView2 process family from 12 to 7 processes and from about 830 MB to 430 MB of working set.
+
 ## What is not migrated
 
 - Cookies and site storage (`localStorage`, `IndexedDB`): they belong to the web engine and cannot be converted, so you have to sign in to sites again.
