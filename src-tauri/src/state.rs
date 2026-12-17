@@ -1,8 +1,9 @@
 use crate::bookmarks::Bookmarks;
 use crate::history::History;
-use crate::settings::SettingsStore;
+use crate::i18n::{self, I18nData};
+use crate::settings::{Settings, SettingsStore};
 use crate::storage::{migrate_legacy, JsonStore};
-use serde_json::json;
+use serde_json::{json, Value};
 use std::io;
 use std::path::Path;
 
@@ -10,6 +11,7 @@ pub struct AppState {
     pub settings: SettingsStore,
     pub history: History,
     pub bookmarks: Bookmarks,
+    pub locale: Option<String>,
 }
 
 impl AppState {
@@ -22,7 +24,24 @@ impl AppState {
             settings: SettingsStore::new(JsonStore::new(dir.join("settings.json"), json!({}))),
             history: History::new(JsonStore::new(dir.join("history.json"), json!([]))),
             bookmarks: Bookmarks::new(JsonStore::new(dir.join("bookmarks.json"), json!([]))),
+            locale: sys_locale::get_locale(),
         })
+    }
+
+    pub fn language(&self) -> &'static str {
+        i18n::effective_language(self.settings.get().language.as_deref(), self.locale.as_deref())
+    }
+
+    pub fn i18n_get(&self, lang: Option<&str>) -> Result<I18nData, String> {
+        i18n::data(lang, self.language())
+    }
+
+    pub fn set_settings(&self, patch: &Value) -> Result<(Settings, Option<I18nData>), String> {
+        let before = self.language();
+        let next = self.settings.set(patch)?;
+        let after = self.language();
+        let changed = if after != before { self.i18n_get(None).ok() } else { None };
+        Ok((next, changed))
     }
 }
 
@@ -42,6 +61,23 @@ mod tests {
         assert_eq!(state.history.list(None).len(), 3);
         assert_eq!(state.bookmarks.list().len(), 2);
         assert!(dir.join("bookmarks.json").is_file() && dir.join("session.json").is_file() && dir.join("downloads.json").is_file());
+    }
+
+    #[test]
+    fn the_language_is_the_chosen_one_else_the_system_one_and_a_change_is_reported() {
+        let mut state = AppState::open(&tmp().join("data"), None).unwrap();
+        state.locale = Some("fr-FR".into());
+        assert_eq!(state.language(), "fr");
+        assert_eq!(state.i18n_get(None).unwrap().lang, "fr");
+        let (_, changed) = state.set_settings(&json!({"searchEngine": "google"})).unwrap();
+        assert!(changed.is_none());
+        let (s, changed) = state.set_settings(&json!({"language": "en"})).unwrap();
+        assert_eq!(s.language.as_deref(), Some("en"));
+        assert_eq!(changed.unwrap().lang, "en");
+        assert_eq!(state.set_settings(&json!({"language": null})).unwrap().1.unwrap().lang, "fr");
+        assert!(state.set_settings(&json!({"language": "klingon"})).is_err());
+        state.set_settings(&json!({"language": "fr"})).unwrap();
+        assert!(state.set_settings(&json!({"language": null})).unwrap().1.is_none());
     }
 
     #[test]

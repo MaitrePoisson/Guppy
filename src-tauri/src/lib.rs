@@ -3,6 +3,7 @@ mod commands;
 #[cfg(feature = "e2e")]
 mod e2e;
 mod history;
+mod i18n;
 mod security;
 mod settings;
 mod state;
@@ -52,6 +53,7 @@ pub fn run() {
     let builder = builder.invoke_handler(tauri::generate_handler![
         commands::settings_get,
         commands::settings_set,
+        commands::i18n_get,
         commands::history_list,
         commands::history_remove,
         commands::history_clear,
@@ -68,6 +70,7 @@ pub fn run() {
     let builder = builder.invoke_handler(tauri::generate_handler![
         commands::settings_get,
         commands::settings_set,
+        commands::i18n_get,
         commands::history_list,
         commands::history_remove,
         commands::history_clear,

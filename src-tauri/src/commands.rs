@@ -1,9 +1,10 @@
 use crate::bookmarks::Item;
 use crate::history::Entry;
+use crate::i18n::I18nData;
 use crate::settings::Settings;
 use crate::state::AppState;
 use serde_json::Value;
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
 
 #[tauri::command]
 pub fn settings_get(state: State<AppState>) -> Settings {
@@ -11,8 +12,17 @@ pub fn settings_get(state: State<AppState>) -> Settings {
 }
 
 #[tauri::command]
-pub fn settings_set(state: State<AppState>, patch: Value) -> Result<Settings, String> {
-    state.settings.set(&patch)
+pub fn settings_set(app: AppHandle, state: State<AppState>, patch: Value) -> Result<Settings, String> {
+    let (settings, changed) = state.set_settings(&patch)?;
+    if let Some(data) = changed {
+        app.emit("i18n:changed", data).map_err(|e| e.to_string())?;
+    }
+    Ok(settings)
+}
+
+#[tauri::command]
+pub fn i18n_get(state: State<AppState>, lang: Option<String>) -> Result<I18nData, String> {
+    state.i18n_get(lang.as_deref())
 }
 
 #[tauri::command]
