@@ -1,10 +1,12 @@
+use crate::i18n::translate;
 use crate::protocol::{from_webview_url, to_webview_url};
 use crate::security;
 use crate::state::AppState;
 use crate::url::resolve_input;
+use crate::webview2;
 use serde_json::{json, Value};
 use std::sync::Mutex;
-use tauri::webview::{NewWindowResponse, WebviewBuilder};
+use tauri::webview::{NewWindowResponse, PageLoadEvent, WebviewBuilder};
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, WebviewUrl};
 
 pub const MAIN_WINDOW: &str = "main";
@@ -16,6 +18,29 @@ pub const BOOKMARKS_BAR_HEIGHT: f64 = 32.0;
 pub struct Tab {
     pub id: u64,
     pub url: String,
+    pub title: Option<String>,
+    pub favicon: Option<String>,
+    pub loading: bool,
+    pub can_go_back: bool,
+    pub can_go_forward: bool,
+    pub discarded: bool,
+    pub nav_url: Option<String>,
+}
+
+impl Tab {
+    fn new(id: u64, url: &str) -> Self {
+        Tab {
+            id,
+            url: tidy_url(url),
+            title: None,
+            favicon: None,
+            loading: false,
+            can_go_back: false,
+            can_go_forward: false,
+            discarded: false,
+            nav_url: None,
+        }
+    }
 }
 
 #[derive(Debug, Default)]
@@ -33,7 +58,7 @@ pub struct Removal {
 impl TabList {
     pub fn add(&mut self, url: &str) -> u64 {
         self.last_id += 1;
-        self.tabs.push(Tab { id: self.last_id, url: url.to_string() });
+        self.tabs.push(Tab::new(self.last_id, url));
         self.active = Some(self.last_id);
         self.last_id
     }
@@ -51,6 +76,16 @@ impl TabList {
         self.index_of(id)?;
         self.active = Some(id);
         Ok(())
+    }
+
+    pub fn update(&mut self, id: u64, change: impl FnOnce(&mut Tab)) -> bool {
+        match self.tabs.iter_mut().find(|t| t.id == id) {
+            Some(tab) => {
+                change(tab);
+                true
+            }
+            None => false,
+        }
     }
 
     pub fn ids(&self) -> Vec<u64> {
@@ -103,25 +138,85 @@ pub fn start_url(input: Option<&str>, engine: &str, homepage: &str) -> String {
         .unwrap_or_else(|| homepage.to_string())
 }
 
+pub fn tidy_url(url: &str) -> String {
+    match url.strip_prefix("guppy://").and_then(|rest| rest.strip_suffix('/')) {
+        Some(name) if !name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase()) => format!("guppy://{name}"),
+        _ => url.to_string(),
+    }
+}
+
+pub fn shown_url(url: &str) -> String {
+    if let Ok(parsed) = url::Url::parse(url) {
+        if parsed.scheme() == "guppy" && parsed.host_str() == Some("error") {
+            let failed = parsed.query_pairs().find(|(key, _)| key == "u").map(|(_, value)| value.into_owned());
+            if let Some(failed) = failed.filter(|u| ["http:", "https:", "file:"].iter().any(|p| u.to_ascii_lowercase().starts_with(p))) {
+                return failed;
+            }
+        }
+    }
+    url.to_string()
+}
+
+pub fn display_title(url: &str, shown: &str, title: Option<&str>, language: &str) -> String {
+    let own = if shown == url { title.filter(|t| !t.is_empty()) } else { None };
+    match own {
+        Some(title) => title.to_string(),
+        None if !shown.is_empty() => shown.to_string(),
+        None => translate(language, "tabs.new", &[]),
+    }
+}
+
+pub fn error_url(failed: &str, code: &str) -> Option<String> {
+    let lower = failed.to_ascii_lowercase();
+    if !["http:", "https:", "file:"].iter().any(|p| lower.starts_with(p)) {
+        return None;
+    }
+    let query = url::form_urlencoded::Serializer::new(String::new()).append_pair("u", failed).append_pair("d", code).finish();
+    Some(format!("guppy://error?{query}"))
+}
+
 pub fn states(state: &AppState) -> Vec<Value> {
     let list = state.tabs.lock().unwrap_or_else(|e| e.into_inner());
     let active = list.active();
+    let language = state.language();
     list.tabs()
         .iter()
         .map(|tab| {
+            let shown = shown_url(&tab.url);
             json!({
                 "id": tab.id,
-                "title": tab.url,
-                "url": tab.url,
-                "favicon": Value::Null,
-                "loading": false,
-                "canGoBack": false,
-                "canGoForward": false,
+                "title": display_title(&tab.url, &shown, tab.title.as_deref(), language),
+                "url": shown,
+                "favicon": tab.favicon,
+                "loading": tab.loading,
+                "canGoBack": tab.can_go_back,
+                "canGoForward": tab.can_go_forward,
                 "active": active == Some(tab.id),
-                "bookmarked": state.bookmarks.has(&tab.url),
+                "bookmarked": state.bookmarks.has(&shown),
+                "discarded": tab.discarded,
             })
         })
         .collect()
+}
+
+pub fn update(app: &AppHandle, id: u64, change: impl FnOnce(&mut Tab)) {
+    let changed = app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).update(id, change);
+    if changed {
+        emit_update(app);
+    }
+}
+
+pub fn load_failed(app: &AppHandle, id: u64, code: &str) {
+    let state = app.state::<AppState>();
+    let failed = {
+        let list = state.tabs.lock().unwrap_or_else(|e| e.into_inner());
+        list.tabs().iter().find(|t| t.id == id).and_then(|t| t.nav_url.clone())
+    };
+    let Some(target) = failed.and_then(|f| error_url(&f, code)) else { return };
+    let Some(webview) = app.get_webview(&tab_label(id)) else { return };
+    if let Ok(parsed) = to_webview_url(&target).parse() {
+        let _ = webview.navigate(parsed);
+    }
 }
 
 pub fn new_list() -> Mutex<TabList> {
@@ -176,7 +271,26 @@ pub fn create(app: &AppHandle, input: Option<String>) -> Result<u64, String> {
     let (_, page) = areas(app).ok_or("no window size")?;
     let id = state.tabs.lock().unwrap_or_else(|e| e.into_inner()).add(&url);
     let opener = app.clone();
-    let builder = WebviewBuilder::new(tab_label(id), WebviewUrl::External(target)).on_new_window(move |opened, _| {
+    let titled = app.clone();
+    let loaded = app.clone();
+    let builder = WebviewBuilder::new(tab_label(id), WebviewUrl::External(target))
+        .on_document_title_changed(move |_, title| update(&titled, id, |tab| tab.title = Some(title)))
+        .on_page_load(move |webview, payload| {
+            let url = from_webview_url(payload.url().as_str());
+            let started = matches!(payload.event(), PageLoadEvent::Started);
+            update(&loaded, id, |tab| {
+                tab.url = tidy_url(&url);
+                tab.loading = started;
+                if started {
+                    tab.favicon = None;
+                    tab.title = None;
+                }
+            });
+            if !started {
+                webview2::refresh(&webview, loaded.clone(), id);
+            }
+        })
+        .on_new_window(move |opened, _| {
         let opened = from_webview_url(opened.as_str());
         if security::is_navigation_allowed(&opened, false) {
             let app = opener.clone();
@@ -192,6 +306,9 @@ pub fn create(app: &AppHandle, input: Option<String>) -> Result<u64, String> {
         sync(app);
         emit_update(app);
         return Err(error.to_string());
+    }
+    if let Some(webview) = app.get_webview(&tab_label(id)) {
+        webview2::attach(&webview, app.clone(), id);
     }
     sync(app);
     emit_update(app);
@@ -305,6 +422,39 @@ mod tests {
         assert_eq!(start_url(None, "google", "guppy://home"), "guppy://home");
         assert_eq!(start_url(Some("  "), "google", "https://h.org"), "https://h.org");
         assert!(start_url(Some("hello world"), "duckduckgo", "guppy://home").starts_with("https://duckduckgo.com/"));
+    }
+
+    #[test]
+    fn internal_addresses_lose_their_trailing_slash() {
+        assert_eq!(tidy_url("guppy://home/"), "guppy://home");
+        assert_eq!(tidy_url("guppy://home"), "guppy://home");
+        assert_eq!(tidy_url("https://a.org/"), "https://a.org/");
+    }
+
+    #[test]
+    fn the_error_page_shows_the_failed_address() {
+        let page = error_url("http://127.0.0.1:9/x?a=1&b=2", "net::ERR_CONNECTION_REFUSED").unwrap();
+        assert_eq!(shown_url(&page), "http://127.0.0.1:9/x?a=1&b=2");
+        assert_eq!(display_title(&page, &shown_url(&page), Some("Error"), "en"), "http://127.0.0.1:9/x?a=1&b=2");
+        assert_eq!(shown_url("guppy://error?u=javascript%3Aalert(1)"), "guppy://error?u=javascript%3Aalert(1)");
+        assert_eq!(error_url("guppy://home", "x"), None);
+        assert_eq!(error_url("javascript:1", "x"), None);
+    }
+
+    #[test]
+    fn the_title_falls_back_to_the_address_then_to_a_localized_name() {
+        assert_eq!(display_title("https://a.org/", "https://a.org/", Some("Page A"), "en"), "Page A");
+        assert_eq!(display_title("https://a.org/", "https://a.org/", Some(""), "en"), "https://a.org/");
+        assert_eq!(display_title("", "", None, "en"), "New tab");
+        assert_eq!(display_title("", "", None, "fr"), "Nouvel onglet");
+    }
+
+    #[test]
+    fn updating_a_tab_reports_whether_it_exists() {
+        let mut list = list(1);
+        assert!(list.update(1, |tab| tab.loading = true));
+        assert!(list.tabs()[0].loading);
+        assert!(!list.update(9, |tab| tab.loading = false));
     }
 
     #[test]
