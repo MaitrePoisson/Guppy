@@ -139,7 +139,7 @@ test('spike 4: WebView2 downloads give a forced path, progress, cancel, pause an
   const g = await launchRaw();
   const t = {
     invoke: g.invoke,
-    list: () => g.evaluate('window.guppy.tabs.list()'),
+    list: () => g.evaluate('window.guppy.tabs.list()').catch(() => []),
     log: (kind, clear = false) => g.invoke('test_log', { kind, clear }),
   };
   try {

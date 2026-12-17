@@ -1,8 +1,30 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "internal",
-  "description": "Permissions of the guppy:// pages shown in tabs",
-  "webviews": ["tab-*"],
-  "remote": { "urls": ["http://guppy.localhost/*"] },
-  "permissions": ["core:default"]
+  "description": "Commands of the guppy:// pages shown in tabs",
+  "webviews": [
+    "tab-*"
+  ],
+  "remote": {
+    "urls": [
+      "http://guppy.localhost/*"
+    ]
+  },
+  "permissions": [
+    "core:event:default",
+    "allow-settings-get",
+    "allow-settings-set",
+    "allow-i18n-get",
+    "allow-history-list",
+    "allow-history-remove",
+    "allow-history-clear",
+    "allow-history-open",
+    "allow-bookmarks-list",
+    "allow-bookmarks-tree",
+    "allow-bookmarks-add-folder",
+    "allow-bookmarks-rename",
+    "allow-bookmarks-move",
+    "allow-bookmarks-remove",
+    "allow-nav-open-url"
+  ]
 }

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-test-raise"
+description = "Enables the test_raise command without any pre-configured scope."
+commands.allow = ["test_raise"]
+
+[[permission]]
+identifier = "deny-test-raise"
+description = "Denies the test_raise command without any pre-configured scope."
+commands.deny = ["test_raise"]

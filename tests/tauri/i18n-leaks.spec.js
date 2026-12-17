@@ -1,0 +1,141 @@
+const test = require('node:test');
+const http = require('http');
+const assert = require('node:assert');
+const { launchApp } = require('../helpers/tauri-launch');
+const en = require('../../src/i18n/locales/en.json');
+const fr = require('../../src/i18n/locales/fr.json');
+
+const DICT = { en, fr };
+const WHITELIST = ['Guppy', 'Zoom', 'Menu', 'DuckDuckGo', 'Google', 'English', 'Fran\u00e7ais'];
+
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(fn, label, ms = 10000) {
+  const end = Date.now() + ms;
+  let v;
+  while (Date.now() < end) { v = await fn(); if (v) return v; await sleep(100); }
+  throw new Error('timeout: ' + label);
+}
+
+function collect() {
+  const out = [];
+  const add = (s) => { s = String(s ?? '').replace(/\s+/g, ' ').trim(); if (s) out.push(s); };
+  add(document.title);
+  for (const line of document.body.innerText.split('\n')) add(line);
+  for (const el of document.querySelectorAll('*')) for (const a of ['title', 'aria-label', 'placeholder', 'alt']) add(el.getAttribute(a));
+  return out;
+}
+
+const pattern = (text) => new RegExp(`(?<!\\p{L})${text.replace(/\s+/g, ' ').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\{\w+\\\}/g, '.+?')}(?!\\p{L})`, 'u');
+const clean = (s) => WHITELIST.reduce((acc, w) => acc.split(w).join(' '), s);
+
+function leaks(texts, lang) {
+  const other = lang === 'fr' ? 'en' : 'fr';
+  const forbidden = Object.keys(en).filter((k) => DICT[other][k] !== DICT[lang][k]).map((k) => ({ k, re: pattern(DICT[other][k]) }));
+  const found = [];
+  for (const { where, text } of texts) {
+    const c = clean(text);
+    for (const { k, re } of forbidden) if (re.test(c)) found.push(`${where}: "${text}" contains ${other}:${k}`);
+  }
+  return found;
+}
+
+const SHOWN = ['home.', 'error.', 'welcome.', 'settings.', 'history.', 'bookmarks.'];
+const UNSEEN_OK = ['history.yesterday', 'bookmarks.error', 'bookmarks.fileFilter', 'bookmarks.importResult', 'bookmarks.exportDone', 'bookmarks.importInvalid', 'bookmarks.exportFailed'];
+
+async function visit(lang, base) {
+  const g = await launchApp({ language: lang });
+  const texts = [];
+  try {
+    const win = g.ui;
+    const tabs = () => win.evaluate(() => window.guppy.tabs.list());
+    const active = async () => (await tabs()).find((t) => t.active);
+    await until(async () => (await tabs()).length === 1, 'first tab');
+    const push = (where, list) => list.forEach((text) => texts.push({ where, text }));
+    const inTab = async (prefix, code) => g.pages().filter((p) => p.url().includes(prefix)).at(-1).evaluate(code);
+    const page = async (name, url, steps = []) => {
+      await win.evaluate((u) => window.guppy.tabs.create(u), url);
+      const prefix = url.replace('guppy://', 'guppy.localhost/').split('?')[0];
+      await g.page(prefix);
+      await until(() => inTab(prefix, "window.i18nReady.then(() => !document.documentElement.classList.contains('i18n-pending'))").catch(() => false), `${url} translated`);
+      await sleep(300);
+      const read = async (state) => {
+        push(`${name}${state}`, await inTab(prefix, collect));
+        push(`window with ${name}${state}`, await win.evaluate(collect));
+      };
+      await read('');
+      for (const [state, code] of steps) { await inTab(prefix, `(() => { ${code} })()`); await sleep(300); await read(` (${state})`); }
+      await win.evaluate((id) => window.guppy.tabs.close(id), (await active()).id);
+    };
+
+    push('window', await win.evaluate(collect));
+    await page('home (empty)', 'guppy://home');
+    await page('bookmarks (empty)', 'guppy://bookmarks');
+    await page('history (empty)', 'guppy://history');
+    await page('welcome', 'guppy://welcome');
+    for (const d of ['ERR_NAME_NOT_RESOLVED', 'ERR_INTERNET_DISCONNECTED', 'ERR_CONNECTION_REFUSED', 'ERR_CONNECTION_TIMED_OUT', 'ERR_CERT_AUTHORITY_INVALID', 'ERR_FAILED']) {
+      await page(`error ${d}`, `guppy://error?u=${encodeURIComponent(base + '/x')}&d=net::${d}`);
+    }
+    await page('settings', 'guppy://settings', [
+      ['saved', "document.getElementById('restore').click()"],
+      ['rejected', "const h = document.getElementById('homepage'); h.value = 'nope'; document.getElementById('home-form').requestSubmit()"],
+    ]);
+
+    await win.evaluate(([id, u]) => window.guppy.tabs.navigate(id, u), [(await active()).id, base + '/page']);
+    await until(async () => { const t = await active(); return t.url === base + '/page' && t.title === 'Page' && !t.loading; }, 'visited page');
+    await win.evaluate(() => window.guppy.bookmarks.toggle());
+    await until(() => win.evaluate(() => window.guppy.bookmarks.list().then((l) => l.length === 1)), 'bookmark saved');
+    push('window (bookmarked page)', await win.evaluate(collect));
+    await page('home', 'guppy://home');
+    await page('bookmarks', 'guppy://bookmarks', [
+      ['new folder', "document.getElementById('new-folder').click()"],
+      ['folder created', "document.querySelector('.rename').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))"],
+      ['move to', "document.querySelector('[data-act=moveTo]').click()"],
+      ['moved', "const s = document.querySelector('.acts select'); s.value = s.options[1].value; s.dispatchEvent(new Event('change'))"],
+      ['collapsed', "document.querySelector('[data-act=toggle]:not(.blank)').click()"],
+      ['confirmation', "document.querySelector('li[aria-expanded] > .tn [data-act=delete]').click()"],
+      ['no result', "const f = document.getElementById('filter'); f.value = 'zzz-none'; f.dispatchEvent(new Event('input'))"],
+    ]);
+    await page('history', 'guppy://history', [
+      ['no result', "const f = document.getElementById('filter'); f.value = 'zzzz-none'; f.dispatchEvent(new Event('input'))"],
+      ['clear', "const f = document.getElementById('filter'); f.value = ''; f.dispatchEvent(new Event('input')); document.getElementById('clear').click()"],
+    ]);
+
+    const other = lang === 'fr' ? 'en' : 'fr';
+    await win.evaluate((u) => window.guppy.tabs.create(u), 'guppy://settings');
+    await until(async () => (await active())?.url === 'guppy://settings', 'settings tab');
+    await until(() => inTab('guppy.localhost/settings', "window.i18nReady.then(() => !document.documentElement.classList.contains('i18n-pending'))").catch(() => false), 'settings translated');
+    await win.evaluate((l) => window.guppy.settings.set({ language: l }), other);
+    await until(async () => (await win.evaluate(() => window.guppy.i18n.get())).lang === other, 'language switched');
+    await sleep(500);
+    const switched = [...await inTab('guppy.localhost/settings', collect), ...await win.evaluate(collect)].map((text) => ({ where: 'after the live switch', text }));
+    return { texts, switched, other };
+  } finally {
+    await g.close();
+  }
+}
+
+test('I18n: the leak detector sees a leak and tolerates the whitelist', () => {
+  assert.strictEqual(leaks([{ where: 'x', text: 'Page: Retry' }], 'fr').length, 1);
+  assert.strictEqual(leaks([{ where: 'x', text: 'Tab 3' }], 'fr').length, 1);
+  assert.strictEqual(leaks([{ where: 'x', text: 'R\u00e9essayer' }], 'en').length, 1);
+  assert.deepStrictEqual(leaks([{ where: 'x', text: 'Guppy — Zoom' }, { where: 'x', text: 'Accueil' }], 'fr'), []);
+});
+
+test('I18n: no text of the other language leaks in the window and the guppy:// pages', { timeout: 600000 }, async () => {
+  const srv = http.createServer((q, res) => { res.setHeader('content-type', 'text/html'); res.end('<title>Page</title>page'); });
+  await new Promise((r) => srv.listen(0, r));
+  const base = `http://localhost:${srv.address().port}`;
+  try {
+    for (const lang of ['fr', 'en']) {
+      const { texts, switched, other } = await visit(lang, base);
+      assert.deepStrictEqual(leaks(texts, lang), [], `${lang}: leaks`);
+      const all = texts.map((t) => t.text);
+      const unseen = Object.keys(en).filter((k) => SHOWN.some((p) => k.startsWith(p)) && !UNSEEN_OK.includes(k) && !all.some((s) => pattern(DICT[lang][k]).test(s)));
+      assert.deepStrictEqual(unseen, [], `${lang}: messages never displayed: ${unseen.join(', ')}`);
+      assert.deepStrictEqual(leaks(switched, other), [], `${lang} -> ${other}: leaks after the live switch`);
+    }
+  } finally {
+    srv.close();
+  }
+});

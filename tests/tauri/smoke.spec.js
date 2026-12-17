@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { launchApp } = require('../helpers/tauri-launch');
 
-const TOLERATED_UNTIL_COMMANDS = /Command [a-z0-9_]+ not found|Cannot read properties of undefined/;
+const TOLERATED_UNTIL_COMMANDS = /Command [a-z0-9_]+ not found|[a-z0-9_]+ not allowed. Command not found|Cannot read properties of undefined/;
 
 test('Guppy starts and shows the interface', async () => {
   const g = await launchApp({ language: 'en' });

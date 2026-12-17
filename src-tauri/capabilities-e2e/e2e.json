@@ -1,0 +1,26 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "e2e",
+  "description": "Test commands, present only in e2e builds",
+  "webviews": [
+    "ui"
+  ],
+  "permissions": [
+    "allow-test-nav",
+    "allow-test-keys",
+    "allow-test-foreground",
+    "allow-test-focus",
+    "allow-test-hit",
+    "allow-test-has-focus",
+    "allow-test-spike-webview",
+    "allow-test-raise",
+    "allow-test-reparent",
+    "allow-test-watch",
+    "allow-test-download",
+    "allow-test-auth-answer",
+    "allow-test-log",
+    "allow-test-state",
+    "allow-test-window",
+    "allow-test-quit"
+  ]
+}

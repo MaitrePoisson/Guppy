@@ -91,7 +91,7 @@ pub fn run() {
         }
     });
     #[cfg(feature = "e2e")]
-    let builder = builder.invoke_handler(tauri::generate_handler![
+    let builder = builder.invoke_handler(security::guard(tauri::generate_handler![
         commands::settings_get,
         commands::settings_set,
         commands::i18n_get,
@@ -131,9 +131,9 @@ pub fn run() {
         e2e::test_state,
         e2e::test_window,
         e2e::test_quit
-    ]);
+    ]));
     #[cfg(not(feature = "e2e"))]
-    let builder = builder.invoke_handler(tauri::generate_handler![
+    let builder = builder.invoke_handler(security::guard(tauri::generate_handler![
         commands::settings_get,
         commands::settings_set,
         commands::i18n_get,
@@ -157,7 +157,7 @@ pub fn run() {
         commands::nav_action,
         commands::nav_zoom,
         commands::nav_open_url
-    ]);
+    ]));
     builder
         .build(tauri::generate_context!())
         .expect("erreur au lancement de Guppy")

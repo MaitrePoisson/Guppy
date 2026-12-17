@@ -1,0 +1,100 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('http');
+const { launchApp } = require('../helpers/tauri-launch');
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function until(fn, label, ms = 15000) {
+  const end = Date.now() + ms;
+  let value;
+  while (Date.now() < end) {
+    value = await fn();
+    if (value) return value;
+    await sleep(100);
+  }
+  throw new Error('timed out: ' + label);
+}
+
+const serve = () => new Promise((resolve) => {
+  const server = http.createServer((_request, response) => {
+    response.setHeader('content-type', 'text/html');
+    response.end('<title>Web page</title><body>web</body>');
+  });
+  server.listen(0, '127.0.0.1', () => resolve(server));
+});
+
+const TRY = (command, args) => `(async () => {
+  if (!window.__TAURI__) return 'no-bridge';
+  try { await window.__TAURI__.core.invoke(${JSON.stringify(command)}, ${JSON.stringify(args || {})}); return 'ok'; } catch (e) { return 'refused'; }
+})()`;
+
+const PAGE_COMMANDS = ['settings_get', 'i18n_get', 'history_list', 'bookmarks_list', 'bookmarks_tree'];
+const TAB_COMMANDS = [['tabs_list'], ['tabs_create', { url: 'https://example.org/' }], ['tabs_close', { id: 1 }], ['tabs_activate', { id: 1 }], ['tabs_reopen'], ['nav_go', { id: 1, input: 'x.org' }], ['nav_action', { id: 1, name: 'reload' }], ['nav_zoom', { dir: 1 }], ['bookmarks_toggle'], ['test_quit'], ['test_state'], ['test_window', { action: 'close' }]];
+
+test('isolation: a web page invokes nothing, a guppy:// page only its own commands', { timeout: 240000 }, async () => {
+  const srv = await serve();
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const g = await launchApp({ language: 'en' });
+  try {
+    const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
+    const act = async () => (await tabs()).find((t) => t.active);
+    await until(async () => (await act())?.title === 'Home', 'home loaded');
+    const home = await g.page('guppy.localhost/home');
+
+    for (const command of [...PAGE_COMMANDS, 'history_clear', 'bookmarks_toggle']) {
+      assert.equal(await home.evaluate(TRY(command, command === 'i18n_get' ? {} : undefined)), command === 'bookmarks_toggle' ? 'refused' : 'ok', `guppy page ${command}`);
+    }
+    const before = (await tabs()).length;
+    for (const [command, args] of TAB_COMMANDS) assert.equal(await home.evaluate(TRY(command, args)), 'refused', `guppy page ${command}`);
+    assert.equal((await tabs()).length, before, 'no tab opened or closed by a guppy:// page');
+
+    await g.ui.evaluate((u) => window.guppy.tabs.create(u), base + '/');
+    const web = await g.page(`${base}/`);
+    await until(async () => (await act())?.title === 'Web page', 'web page loaded');
+    for (const command of [...PAGE_COMMANDS, 'settings_set', 'history_clear', 'history_open', 'nav_open_url', 'bookmarks_add_folder']) {
+      assert.equal(await web.evaluate(TRY(command, { patch: { searchEngine: 'google' }, title: 'x', id: 'x', url: 'https://example.org/' })), 'refused', `web page ${command}`);
+    }
+    for (const [command, args] of TAB_COMMANDS) assert.equal(await web.evaluate(TRY(command, args)), 'refused', `web page ${command}`);
+    assert.equal(await web.evaluate(`(async () => { try { await window.__TAURI__.core.invoke('plugin:event|listen', { event: 'tabs:update', target: { kind: 'Any' }, handler: 1 }); return 'ok'; } catch (e) { return 'refused'; } })()`), 'refused', 'web page event listen');
+    assert.equal(await web.evaluate(`typeof window.guppy + typeof window.guppyInternal`), 'undefinedundefined');
+    assert.equal((await g.ui.evaluate(() => window.guppy.settings.get())).searchEngine !== 'google', true, 'settings untouched');
+
+    assert.equal(await g.ui.evaluate(() => window.__TAURI__.core.invoke('settings_get').then(() => 'ok', () => 'refused')), 'ok', 'the interface keeps its commands');
+  } finally {
+    await g.close();
+    srv.close();
+  }
+});
+
+test('isolation: http://guppy.localhost is refused from a web page, an iframe and a script tag', { timeout: 240000 }, async () => {
+  const srv = await serve();
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const g = await launchApp({ language: 'en' });
+  try {
+    await g.ui.evaluate((u) => window.guppy.tabs.create(u), base + '/');
+    const web = await g.page(`${base}/`);
+    await until(async () => (await g.ui.evaluate(() => window.guppy.tabs.list())).some((t) => t.title === 'Web page' && !t.loading), 'web page loaded');
+
+    assert.equal(await web.evaluate(`fetch('http://guppy.localhost/internal.css').then((r) => 'status ' + r.status, () => 'blocked')`), 'blocked');
+    assert.equal(await web.evaluate(`fetch('http://guppy.localhost/home', { mode: 'no-cors' }).then((r) => r.type, () => 'blocked')`) !== 'basic', true);
+    const asStyle = (u) => web.evaluate(`new Promise((resolve) => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = ${JSON.stringify(u)}; l.onload = () => resolve(l.sheet.cssRules.length > 0 ? 'loaded' : 'empty'); l.onerror = () => resolve('error'); document.head.append(l); })`);
+    assert.notEqual(await asStyle('http://guppy.localhost/internal.css'), 'loaded');
+    const asScript = (u) => web.evaluate(`new Promise((resolve) => { window.__ran = false; const s = document.createElement('script'); s.src = ${JSON.stringify(u)}; s.onload = () => resolve('loaded'); s.onerror = () => resolve('error'); document.head.append(s); })`);
+    assert.equal(await asScript('http://guppy.localhost/home.js'), 'error');
+
+    await web.evaluate(`(() => { const f = document.createElement('iframe'); f.id = 'probe'; f.src = 'http://guppy.localhost/settings'; document.body.append(f); })()`);
+    await sleep(2500);
+    const frames = web.frames().filter((f) => f.url().includes('guppy.localhost'));
+    for (const frame of frames) {
+      assert.equal(await frame.evaluate(`typeof window.guppyInternal + typeof (window.__TAURI__ && window.__TAURI__.core)`), 'undefinedundefined', 'no bridge in a framed guppy.localhost');
+      assert.doesNotMatch(await frame.evaluate('document.body.innerText'), /Settings|Search engine/);
+    }
+    const sandbox = await web.evaluate(`document.getElementById('probe').contentDocument === null`);
+    assert.equal(sandbox, true, 'the frame is cross-origin');
+    assert.equal(await web.evaluate(`new Promise((resolve) => { const i = new Image(); i.onload = () => resolve('loaded'); i.onerror = () => resolve('error'); i.src = 'http://guppy.localhost/home.html'; })`), 'error');
+  } finally {
+    await g.close();
+    srv.close();
+  }
+});

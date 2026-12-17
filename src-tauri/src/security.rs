@@ -1,6 +1,13 @@
 #![allow(dead_code)]
 
+use tauri::ipc::Invoke;
+use tauri::{Runtime, Webview};
 use url::Url;
+
+const LISTING: &str = include_str!("../commands.txt");
+const UI_HOST: &str = "tauri.localhost";
+const PAGE_HOST: &str = "guppy.localhost";
+const UI_LABELS: [&str; 2] = ["ui", "find"];
 
 pub const USER_SCHEMES: [&str; 4] = ["http", "https", "guppy", "file"];
 pub const EXTERNAL_SCHEMES: [&str; 2] = ["mailto", "tel"];
@@ -42,6 +49,56 @@ pub fn is_redirect_allowed(url: &str) -> bool {
 
 pub fn is_frame_navigation_allowed(url: &str, is_main_frame: bool) -> bool {
     is_main_frame || !url.to_ascii_lowercase().starts_with("guppy:")
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Access {
+    Page,
+    Ui,
+}
+
+pub fn access_of(command: &str) -> Option<Access> {
+    LISTING.lines().filter_map(|line| line.split_once(' ')).find(|(name, _)| *name == command).map(|(_, kind)| match kind {
+        "page" => Access::Page,
+        _ => Access::Ui,
+    })
+}
+
+fn host_is(url: &str, host: &str) -> bool {
+    Url::parse(url).ok().is_some_and(|u| u.scheme() == "http" && u.host_str() == Some(host))
+}
+
+pub fn is_authorized(command: &str, window: &str, label: &str, url: &str) -> bool {
+    if window != "main" {
+        return false;
+    }
+    match access_of(command) {
+        None => false,
+        Some(access) => {
+            let ui = UI_LABELS.contains(&label) && host_is(url, UI_HOST);
+            let page = access == Access::Page && label.strip_prefix("tab-").is_some_and(|id| id.parse::<u64>().is_ok()) && host_is(url, PAGE_HOST);
+            ui || page
+        }
+    }
+}
+
+pub fn authorize<R: Runtime>(webview: &Webview<R>, command: &str) -> Result<(), String> {
+    let url = webview.url().map(|u| u.to_string()).unwrap_or_default();
+    if is_authorized(command, webview.window().label(), webview.label(), &url) {
+        Ok(())
+    } else {
+        Err(format!("{command} is not allowed from this page"))
+    }
+}
+
+pub fn guard<R: Runtime>(handler: impl Fn(Invoke<R>) -> bool + Send + Sync + 'static) -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static {
+    move |invoke| match authorize(invoke.message.webview_ref(), invoke.message.command()) {
+        Ok(()) => handler(invoke),
+        Err(error) => {
+            invoke.resolver.reject(error);
+            true
+        }
+    }
 }
 
 pub fn is_permission_allowed(permission: &str) -> bool {
@@ -99,5 +156,64 @@ mod tests {
         for p in ["geolocation", "notifications", "media", "clipboard-read", ""] {
             assert!(!is_permission_allowed(p), "{p}");
         }
+    }
+
+    fn names(text: &str, prefixes: &[&str]) -> Vec<String> {
+        let mut found = Vec::new();
+        for prefix in prefixes {
+            for part in text.split(prefix).skip(1) {
+                let name: String = part.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+                found.push(name);
+            }
+        }
+        found.sort();
+        found.dedup();
+        found
+    }
+
+    #[test]
+    fn every_registered_command_has_a_policy_and_a_permission() {
+        let lib = include_str!("lib.rs");
+        let handlers = lib.split("generate_handler![").skip(1).map(|chunk| chunk.split(']').next().unwrap_or("")).collect::<Vec<_>>().join(",");
+        let registered = names(&handlers, &["commands::", "e2e::"]);
+        let listed: Vec<String> = {
+            let mut all: Vec<String> = LISTING.lines().filter_map(|l| l.split_once(' ')).map(|(n, _)| n.to_string()).collect();
+            all.sort();
+            all
+        };
+        assert!(registered.len() > 30);
+        assert_eq!(registered, listed);
+        let default = include_str!("../capabilities/default.json");
+        let internal = include_str!("../capabilities/internal.json");
+        let e2e = include_str!("../capabilities-e2e/e2e.json");
+        for line in LISTING.lines() {
+            let (name, kind) = line.split_once(' ').unwrap();
+            let permission = format!("\"allow-{}\"", name.replace('_', "-"));
+            assert_eq!(default.contains(&permission), kind != "e2e", "default {name}");
+            assert_eq!(internal.contains(&permission), kind == "page", "internal {name}");
+            assert_eq!(e2e.contains(&permission), kind == "e2e", "e2e {name}");
+        }
+    }
+
+    #[test]
+    fn only_the_interface_and_guppy_pages_may_call_commands() {
+        let ui = "http://tauri.localhost/index.html";
+        let page = "http://guppy.localhost/settings";
+        assert!(is_authorized("tabs_create", "main", "ui", ui));
+        assert!(is_authorized("settings_get", "main", "ui", ui));
+        assert!(is_authorized("settings_get", "main", "tab-3", page));
+        assert!(is_authorized("history_open", "main", "tab-12", "http://guppy.localhost/error?u=x"));
+        for command in ["tabs_create", "tabs_close", "tabs_activate", "tabs_list", "nav_go", "nav_action", "nav_zoom", "bookmarks_toggle", "test_quit"] {
+            assert!(!is_authorized(command, "main", "tab-3", page), "{command}");
+        }
+        assert!(!is_authorized("settings_get", "main", "tab-3", "https://example.org/"));
+        assert!(!is_authorized("settings_get", "main", "tab-3", "http://guppy.localhost.evil.example/"));
+        assert!(!is_authorized("settings_get", "main", "tab-3", "http://example.org/http://guppy.localhost/"));
+        assert!(!is_authorized("settings_get", "main", "tab-x", page));
+        assert!(!is_authorized("settings_get", "main", "ui", "https://example.org/"));
+        assert!(!is_authorized("settings_get", "main", "other", ui));
+        assert!(!is_authorized("settings_get", "second", "ui", ui));
+        assert!(!is_authorized("unknown_command", "main", "ui", ui));
+        assert!(!is_authorized("settings_get", "main", "tab-3", ""));
     }
 }

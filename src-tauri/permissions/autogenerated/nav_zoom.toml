@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-nav-zoom"
+description = "Enables the nav_zoom command without any pre-configured scope."
+commands.allow = ["nav_zoom"]
+
+[[permission]]
+identifier = "deny-nav-zoom"
+description = "Denies the nav_zoom command without any pre-configured scope."
+commands.deny = ["nav_zoom"]

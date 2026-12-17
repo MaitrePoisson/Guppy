@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-tabs-reopen"
+description = "Enables the tabs_reopen command without any pre-configured scope."
+commands.allow = ["tabs_reopen"]
+
+[[permission]]
+identifier = "deny-tabs-reopen"
+description = "Denies the tabs_reopen command without any pre-configured scope."
+commands.deny = ["tabs_reopen"]

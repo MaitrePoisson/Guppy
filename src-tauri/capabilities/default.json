@@ -1,7 +1,35 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permissions of the interface",
-  "webviews": ["ui"],
-  "permissions": ["core:default"]
+  "description": "Commands of the interface webviews of the main window",
+  "webviews": [
+    "ui",
+    "find"
+  ],
+  "permissions": [
+    "core:default",
+    "allow-settings-get",
+    "allow-settings-set",
+    "allow-i18n-get",
+    "allow-history-list",
+    "allow-history-remove",
+    "allow-history-clear",
+    "allow-history-open",
+    "allow-bookmarks-list",
+    "allow-bookmarks-tree",
+    "allow-bookmarks-add-folder",
+    "allow-bookmarks-rename",
+    "allow-bookmarks-move",
+    "allow-bookmarks-remove",
+    "allow-nav-open-url",
+    "allow-bookmarks-toggle",
+    "allow-tabs-list",
+    "allow-tabs-create",
+    "allow-tabs-close",
+    "allow-tabs-activate",
+    "allow-tabs-reopen",
+    "allow-nav-go",
+    "allow-nav-action",
+    "allow-nav-zoom"
+  ]
 }
