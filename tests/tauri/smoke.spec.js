@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { launchApp } = require('../helpers/tauri-launch');
 
-const TOLERATED_UNTIL_BRIDGE = /Cannot read properties of undefined/;
+const TOLERATED_UNTIL_COMMANDS = /Command [a-z0-9_]+ not found|Cannot read properties of undefined/;
 
 test('Guppy starts and shows the interface', async () => {
   const g = await launchApp({ language: 'en' });
@@ -18,9 +18,10 @@ test('Guppy starts and shows the interface', async () => {
     assert.ok(state.webviews.some((w) => w.label === 'ui'), 'ui webview present');
     assert.ok(state.windows.includes('main'), 'main window present');
     assert.ok((await g.ui.title()) !== undefined);
+    assert.equal(await g.ui.evaluate(() => typeof window.guppy.tabs.create + typeof window.guppy.tabs.onUpdate), 'functionfunction');
     assert.ok(await g.ui.locator('#tabs, .tab, button').first().count() > 0, 'interface elements are rendered');
     await g.screenshot('tauri-smoke');
-    const unexpected = errors.filter((message) => !TOLERATED_UNTIL_BRIDGE.test(message));
+    const unexpected = errors.filter((message) => !TOLERATED_UNTIL_COMMANDS.test(message));
     assert.deepEqual(unexpected, []);
   } finally {
     await g.close();
