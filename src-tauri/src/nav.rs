@@ -42,6 +42,17 @@ pub fn go(app: &AppHandle, id: u64, input: &str) -> Result<(), String> {
     open(app, id, &start_url(Some(input), &settings.search_engine, &settings.homepage))
 }
 
+pub fn page_target(input: &str, engine: &str) -> Option<String> {
+    let url = (input.encode_utf16().count() <= 2048).then(|| crate::url::resolve_input(input, engine)).flatten()?;
+    let lower = url.to_ascii_lowercase();
+    ["http:", "https:", "guppy:"].iter().any(|scheme| lower.starts_with(scheme)).then_some(url)
+}
+
+pub fn open_from_page(app: &AppHandle, id: u64, input: &str) -> Result<(), String> {
+    let url = page_target(input, &app.state::<AppState>().settings.get().search_engine).ok_or("invalid url")?;
+    open(app, id, &url)
+}
+
 pub fn action(app: &AppHandle, id: u64, name: &str) -> Result<(), String> {
     let state = app.state::<AppState>();
     let tab = state.tabs.lock().unwrap_or_else(|e| e.into_inner()).get(id).cloned().ok_or_else(|| format!("Unknown tab: {id}"))?;
@@ -101,6 +112,17 @@ pub fn zoom(app: &AppHandle, dir: i32) -> Result<f64, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pages_open_only_short_web_or_internal_addresses() {
+        assert!(page_target("javascript:alert(1)", "duckduckgo").unwrap().starts_with("https://duckduckgo.com/"));
+        assert_eq!(page_target("guppy://settings", "duckduckgo").as_deref(), Some("guppy://settings"));
+        assert_eq!(page_target("a.org/x", "duckduckgo").as_deref(), Some("https://a.org/x"));
+        assert_eq!(page_target("", "duckduckgo"), None);
+        assert_eq!(page_target("   ", "duckduckgo"), None);
+        assert_eq!(page_target(&"x".repeat(3000), "duckduckgo"), None);
+        assert_eq!(page_target("file:///C:/x.html", "duckduckgo"), None);
+    }
 
     #[test]
     fn zoom_moves_by_a_tenth_within_bounds_and_resets() {

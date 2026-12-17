@@ -33,13 +33,25 @@ pub fn history_list(state: State<AppState>, q: Option<String>) -> Vec<Entry> {
 }
 
 #[tauri::command]
-pub fn history_remove(state: State<AppState>, id: String) -> bool {
-    state.history.remove(&id)
+pub fn history_remove(app: AppHandle, state: State<AppState>, id: String) -> bool {
+    let removed = state.history.remove(&id);
+    if removed {
+        let _ = app.emit("history:changed", ());
+    }
+    removed
 }
 
 #[tauri::command]
-pub fn history_clear(state: State<AppState>) {
+pub fn history_clear(app: AppHandle, state: State<AppState>) {
     state.history.clear();
+    let _ = app.emit("history:changed", ());
+}
+
+#[tauri::command]
+pub async fn history_open(app: AppHandle, state: State<'_, AppState>, webview: Webview, id: String) -> Result<(), String> {
+    let entry = state.history.get(&id).ok_or("unknown entry")?;
+    let tab = tabs::id_of_label(webview.label()).ok_or("not a tab")?;
+    nav::go(&app, tab, &entry.url)
 }
 
 #[tauri::command]
@@ -118,5 +130,5 @@ pub async fn nav_zoom(app: AppHandle, dir: i32) -> Result<f64, String> {
 #[tauri::command]
 pub async fn nav_open_url(app: AppHandle, webview: Webview, url: String) -> Result<(), String> {
     let id = tabs::id_of_label(webview.label()).ok_or("not a tab")?;
-    nav::go(&app, id, &url)
+    nav::open_from_page(&app, id, &url)
 }

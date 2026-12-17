@@ -31,6 +31,7 @@ if (location.protocol === 'guppy:') {
       remove: (id) => ipcRenderer.invoke('internal:history:remove', id),
       clear: () => ipcRenderer.invoke('internal:history:clear'),
       open: (id) => ipcRenderer.invoke('internal:history:open', id),
+      onChange: (cb) => { ipcRenderer.on('history:changed', () => cb()); },
     },
     downloads: {
       list: () => ipcRenderer.invoke('internal:downloads:list'),

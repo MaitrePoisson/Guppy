@@ -75,4 +75,5 @@ clearBtn.addEventListener('click', async () => {
 });
 // The filter field is left alone: the typed text survives a language change.
 window.i18nReady.then(load);
+window.guppyInternal.history.onChange(load);
 window.onLanguage(() => { renderClear(); load(); });

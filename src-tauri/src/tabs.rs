@@ -323,7 +323,9 @@ pub fn untrust(app: &AppHandle, id: u64) {
 }
 
 pub fn visited(app: &AppHandle, url: &str, title: Option<&str>) {
-    app.state::<AppState>().history.record(url, title, crate::history::now_ms());
+    if app.state::<AppState>().history.record(url, title, crate::history::now_ms()) {
+        let _ = app.emit("history:changed", ());
+    }
 }
 
 pub fn apply_zoom(app: &AppHandle, webview: &tauri::Webview, id: u64) {
@@ -425,7 +427,9 @@ pub fn create(app: &AppHandle, input: Option<String>) -> Result<u64, String> {
         .on_navigation(move |target| allow_navigation(&guard, id, target.as_str()))
         .on_document_title_changed(move |webview, title| {
             let url = webview.url().map(|u| from_webview_url(u.as_str())).unwrap_or_default();
-            titled.state::<AppState>().history.set_title(&url, Some(&title));
+            if titled.state::<AppState>().history.set_title(&url, Some(&title)) {
+                let _ = titled.emit("history:changed", ());
+            }
             update(&titled, id, |tab| tab.title = Some(title));
         })
         .on_page_load(move |webview, payload| {
