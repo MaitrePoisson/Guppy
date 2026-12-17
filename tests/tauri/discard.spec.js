@@ -89,6 +89,34 @@ test('inactive tabs sleep and wake up on the same page with the same title, the 
   }
 });
 
+test('closing the active tab wakes the sleeping neighbour that becomes active', { timeout: 120000 }, async () => {
+  const port = await serve();
+  const g = await launchApp({ language: 'en', env: { GUPPY_DISCARD_MS: '1500' } });
+  try {
+    const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
+    const urlOf = (name) => `http://127.0.0.1:${port}/${name}`;
+    await until(async () => (await tabs()).find((t) => t.active)?.title === 'Home', 'home');
+    assert.deepEqual(await g.ui.evaluate(() => window.guppy.update.get()), { status: 'disabled' });
+    assert.equal(await g.ui.evaluate(() => window.guppy.windowId()), 1);
+    const first = (await tabs())[0].id;
+    await g.ui.evaluate(([id, u]) => window.guppy.tabs.navigate(id, u), [first, urlOf('a')]);
+    for (const name of ['b', 'c']) {
+      await until(async () => (await tabs()).some((t) => t.title === `Page ${name === 'b' ? 'a' : 'b'}`), 'previous page loaded');
+      await g.ui.evaluate((u) => window.guppy.tabs.create(u), urlOf(name));
+    }
+    await until(async () => (await tabs()).filter((t) => t.discarded).length === 2, 'two tabs asleep');
+    const list = await tabs();
+    await g.ui.evaluate((id) => window.guppy.tabs.close(id), list[2].id);
+    await until(async () => { const t = (await tabs()).find((x) => x.id === list[1].id); return t && t.active && !t.discarded && t.title === 'Page b'; }, 'neighbour awake and active');
+    const page = await g.page(urlOf('b'));
+    assert.equal(await page.evaluate(() => document.querySelector('h1').textContent), 'b');
+    await g.ui.evaluate(([id, u]) => window.guppy.tabs.navigate(id, u), [list[1].id, urlOf('d')]);
+    await until(async () => (await tabs()).find((t) => t.id === list[1].id)?.title === 'Page d', 'omnibox works on the woken tab');
+  } finally {
+    await g.close();
+  }
+});
+
 test('memory: five loaded tabs, then asleep (processes and memory of the WebView2 family before and after)', { timeout: 180000 }, async () => {
   const port = await serve();
   const g = await launchApp({ language: 'en', env: { GUPPY_DISCARD_MS: '1500' } });

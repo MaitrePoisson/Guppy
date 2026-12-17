@@ -5,6 +5,7 @@ mod discard;
 mod e2e;
 mod history;
 mod i18n;
+mod labels;
 mod nav;
 mod protocol;
 mod security;
@@ -36,11 +37,11 @@ fn open_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
     let window = WindowBuilder::new(app, "main")
         .title("Guppy")
         .inner_size(WINDOW_WIDTH, WINDOW_HEIGHT)
-        .min_inner_size(480.0, 320.0)
+        .min_inner_size(600.0, 400.0)
         .build()?;
     let size = window.inner_size()?.to_logical::<f64>(window.scale_factor()?);
     window.add_child(
-        WebviewBuilder::new("ui", WebviewUrl::App("index.html".into())),
+        WebviewBuilder::new(labels::ui(labels::MAIN_ID), WebviewUrl::App("index.html".into())),
         LogicalPosition::new(0.0, 0.0),
         LogicalSize::new(size.width, tabs::UI_HEIGHT.min(size.height)),
     )?;
@@ -114,6 +115,8 @@ pub fn run() {
         commands::nav_go,
         commands::nav_action,
         commands::nav_zoom,
+        commands::update_get,
+        commands::window_id,
         commands::nav_open_url,
         e2e::test_nav,
         e2e::test_keys,
@@ -156,6 +159,8 @@ pub fn run() {
         commands::nav_go,
         commands::nav_action,
         commands::nav_zoom,
+        commands::update_get,
+        commands::window_id,
         commands::nav_open_url
     ]));
     builder

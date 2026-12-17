@@ -21,6 +21,8 @@ tabs_reopen ui
 nav_go ui
 nav_action ui
 nav_zoom ui
+update_get ui
+window_id ui
 test_nav e2e
 test_keys e2e
 test_foreground e2e

@@ -1,4 +1,5 @@
 use crate::i18n::translate;
+use crate::labels;
 use crate::protocol::{from_webview_url, to_webview_url};
 use crate::security;
 use crate::state::AppState;
@@ -11,7 +12,6 @@ use tauri::webview::{NewWindowResponse, PageLoadEvent, WebviewBuilder};
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, WebviewUrl};
 
 pub const MAIN_WINDOW: &str = "main";
-pub const UI_LABEL: &str = "ui";
 pub const UI_HEIGHT: f64 = 80.0;
 pub const BOOKMARKS_BAR_HEIGHT: f64 = 32.0;
 pub const WELCOME: &str = "guppy://welcome";
@@ -407,7 +407,7 @@ fn areas(app: &AppHandle) -> Option<(Area, Area)> {
 
 pub fn sync(app: &AppHandle) {
     let Some((ui, page)) = areas(app) else { return };
-    if let Some(webview) = app.get_webview(UI_LABEL) {
+    if let Some(webview) = app.get_webview(&labels::ui(labels::MAIN_ID)) {
         let _ = webview.set_bounds(rect(ui));
     }
     let (ids, active) = {
@@ -431,7 +431,7 @@ pub fn emit_update(app: &AppHandle) {
     if let Some(window) = app.get_window(MAIN_WINDOW) {
         let _ = window.set_title(&window_title(&state));
     }
-    let _ = app.emit_to(UI_LABEL, "tabs:update", states(&state));
+    let _ = app.emit_to(labels::ui(labels::MAIN_ID), "tabs:update", states(&state));
 }
 
 pub fn save_session(app: &AppHandle) {
@@ -553,6 +553,10 @@ pub fn close(app: &AppHandle, id: u64) -> Result<(), String> {
     if empty {
         create(app, None)?;
     } else {
+        let active = state.tabs.lock().unwrap_or_else(|e| e.into_inner()).active();
+        if let Some(id) = active {
+            revive(app, id)?;
+        }
         sync(app);
         emit_update(app);
     }
@@ -773,7 +777,7 @@ mod tests {
     #[test]
     fn labels_map_back_to_ids() {
         assert_eq!(id_of_label("tab-12"), Some(12));
-        assert_eq!(id_of_label("ui"), None);
+        assert_eq!(id_of_label(&labels::ui(labels::MAIN_ID)), None);
         assert_eq!(id_of_label("tab-x"), None);
     }
 

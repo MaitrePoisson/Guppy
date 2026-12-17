@@ -49,7 +49,7 @@ function fits(state, chromeLogical, label) {
   const chrome = Math.round(chromeLogical * s);
   const { width, height } = state.mainSize;
   const near = (a, b) => Math.abs(a - b) <= 2;
-  const ui = state.webviews.find((w) => w.label === 'ui');
+  const ui = state.webviews.find((w) => w.label === 'ui-1');
   const tabs = state.webviews.filter((w) => w.label.startsWith('tab-'));
   assert.ok(near(ui.width, width) && near(ui.height, chrome) && ui.x === 0 && ui.y === 0, `${label}: ui bounds ${JSON.stringify(ui)} in ${width}x${height}`);
   return tabs.map((t) => near(t.x, 0) && near(t.y, chrome) && near(t.width, width) && near(t.height, height - chrome) ? t.label : null).filter(Boolean);
@@ -165,7 +165,7 @@ test('new windows open as tabs and an ordinary web page cannot call any command'
       const defined = { __TAURI__: typeof window.__TAURI__, __TAURI_INTERNALS__: typeof window.__TAURI_INTERNALS__ };
       if (!invoke) return { defined, outcome: 'no invoke' };
       const outcomes = {};
-      for (const command of ['settings_get', 'tabs_list', 'tabs_create', 'tabs_close', 'history_clear', 'bookmarks_list']) {
+      for (const command of ['settings_get', 'tabs_list', 'tabs_create', 'tabs_close', 'history_clear', 'bookmarks_list', 'update_get', 'window_id']) {
         outcomes[command] = await invoke(command, command === 'tabs_close' ? { id: 1 } : {}).then(() => 'resolved', (e) => 'rejected: ' + String(e).slice(0, 80));
       }
       return { defined, outcomes };

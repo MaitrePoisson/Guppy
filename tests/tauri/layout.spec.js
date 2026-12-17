@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('path');
+const { execFileSync } = require('child_process');
 const { pathToFileURL } = require('url');
 const { launchApp, ROOT } = require('../helpers/tauri-launch');
 
@@ -56,6 +57,10 @@ test('layout at 600x400: toolbar without overflow, omnibox visible, tabs without
     assert.ok(m.tabs.every((t) => t.w >= 48 && t.w < 220), 'shrunk tabs: ' + m.tabs.map((t) => Math.round(t.w)));
     assert.ok(m.tabs[m.tabs.length - 1].r <= m.newtab.l + 0.5 && m.newtab.r <= m.width, '"+" visible, after the tabs');
     await g.screenshot('tauri-m91-many-tabs');
+    const [, minX, minY, dpi] = execFileSync('powershell', ['-NoProfile', '-File', path.join(ROOT, 'tests', 'helpers', 'min-track-size.ps1')], { encoding: 'utf8' }).match(/MIN (\d+) x (\d+) dpi (\d+)/).map(Number);
+    const scale = dpi / 96;
+    assert.ok(minX >= 600 * scale && minX < 640 * scale, `native minimum width ${minX} px is 600 logical px (scale ${scale})`);
+    assert.ok(minY >= 400 * scale && minY < 460 * scale, `native minimum height ${minY} px is 400 logical px`);
   } finally {
     await g.close();
   }

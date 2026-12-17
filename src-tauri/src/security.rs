@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::labels;
 use tauri::ipc::Invoke;
 use tauri::{Runtime, Webview};
 use url::Url;
@@ -7,7 +8,6 @@ use url::Url;
 const LISTING: &str = include_str!("../commands.txt");
 const UI_HOST: &str = "tauri.localhost";
 const PAGE_HOST: &str = "guppy.localhost";
-const UI_LABELS: [&str; 2] = ["ui", "find"];
 
 pub const USER_SCHEMES: [&str; 4] = ["http", "https", "guppy", "file"];
 pub const EXTERNAL_SCHEMES: [&str; 2] = ["mailto", "tel"];
@@ -75,7 +75,7 @@ pub fn is_authorized(command: &str, window: &str, label: &str, url: &str) -> boo
     match access_of(command) {
         None => false,
         Some(access) => {
-            let ui = UI_LABELS.contains(&label) && host_is(url, UI_HOST);
+            let ui = labels::is_ui(label) && host_is(url, UI_HOST);
             let page = access == Access::Page && label.strip_prefix("tab-").is_some_and(|id| id.parse::<u64>().is_ok()) && host_is(url, PAGE_HOST);
             ui || page
         }
@@ -199,8 +199,8 @@ mod tests {
     fn only_the_interface_and_guppy_pages_may_call_commands() {
         let ui = "http://tauri.localhost/index.html";
         let page = "http://guppy.localhost/settings";
-        assert!(is_authorized("tabs_create", "main", "ui", ui));
-        assert!(is_authorized("settings_get", "main", "ui", ui));
+        assert!(is_authorized("tabs_create", "main", &labels::ui(labels::MAIN_ID), ui));
+        assert!(is_authorized("settings_get", "main", &labels::ui(labels::MAIN_ID), ui));
         assert!(is_authorized("settings_get", "main", "tab-3", page));
         assert!(is_authorized("history_open", "main", "tab-12", "http://guppy.localhost/error?u=x"));
         for command in ["tabs_create", "tabs_close", "tabs_activate", "tabs_list", "nav_go", "nav_action", "nav_zoom", "bookmarks_toggle", "test_quit"] {
@@ -210,10 +210,11 @@ mod tests {
         assert!(!is_authorized("settings_get", "main", "tab-3", "http://guppy.localhost.evil.example/"));
         assert!(!is_authorized("settings_get", "main", "tab-3", "http://example.org/http://guppy.localhost/"));
         assert!(!is_authorized("settings_get", "main", "tab-x", page));
-        assert!(!is_authorized("settings_get", "main", "ui", "https://example.org/"));
+        assert!(is_authorized("settings_get", "main", &labels::find(labels::MAIN_ID), ui));
+        assert!(!is_authorized("settings_get", "main", &labels::ui(labels::MAIN_ID), "https://example.org/"));
         assert!(!is_authorized("settings_get", "main", "other", ui));
-        assert!(!is_authorized("settings_get", "second", "ui", ui));
-        assert!(!is_authorized("unknown_command", "main", "ui", ui));
+        assert!(!is_authorized("settings_get", "second", &labels::ui(labels::MAIN_ID), ui));
+        assert!(!is_authorized("unknown_command", "main", &labels::ui(labels::MAIN_ID), ui));
         assert!(!is_authorized("settings_get", "main", "tab-3", ""));
     }
 }

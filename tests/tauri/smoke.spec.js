@@ -15,7 +15,7 @@ test('Guppy starts and shows the interface', async () => {
     await g.ui.reload();
     await g.ui.waitForLoadState('load');
     const state = await g.ui.evaluate(() => window.__TAURI__.core.invoke('test_state'));
-    assert.ok(state.webviews.some((w) => w.label === 'ui'), 'ui webview present');
+    assert.ok(state.webviews.some((w) => w.label === 'ui-1'), 'ui webview present');
     assert.ok(state.windows.includes('main'), 'main window present');
     assert.ok((await g.ui.title()) !== undefined);
     assert.equal(await g.ui.evaluate(() => typeof window.guppy.tabs.create + typeof window.guppy.tabs.onUpdate), 'functionfunction');

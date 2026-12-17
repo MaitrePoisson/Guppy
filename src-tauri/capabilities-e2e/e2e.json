@@ -3,7 +3,7 @@
   "identifier": "e2e",
   "description": "Test commands, present only in e2e builds",
   "webviews": [
-    "ui"
+    "ui-*"
   ],
   "permissions": [
     "allow-test-nav",

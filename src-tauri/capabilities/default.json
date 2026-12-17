@@ -3,8 +3,8 @@
   "identifier": "default",
   "description": "Commands of the interface webviews of the main window",
   "webviews": [
-    "ui",
-    "find"
+    "ui-*",
+    "find-*"
   ],
   "permissions": [
     "core:default",
@@ -30,6 +30,8 @@
     "allow-tabs-reopen",
     "allow-nav-go",
     "allow-nav-action",
-    "allow-nav-zoom"
+    "allow-nav-zoom",
+    "allow-update-get",
+    "allow-window-id"
   ]
 }

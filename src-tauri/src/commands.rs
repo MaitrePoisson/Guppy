@@ -145,3 +145,13 @@ pub async fn nav_open_url(app: AppHandle, webview: Webview, url: String) -> Resu
     let id = tabs::id_of_label(webview.label()).ok_or("not a tab")?;
     nav::open_from_page(&app, id, &url)
 }
+
+#[tauri::command]
+pub fn update_get() -> Value {
+    serde_json::json!({ "status": "disabled" })
+}
+
+#[tauri::command]
+pub fn window_id() -> u64 {
+    crate::labels::MAIN_ID
+}
