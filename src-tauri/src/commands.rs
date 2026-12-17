@@ -3,6 +3,7 @@ use crate::history::Entry;
 use crate::i18n::I18nData;
 use crate::settings::Settings;
 use crate::state::AppState;
+use crate::tabs;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, State};
 
@@ -14,6 +15,7 @@ pub fn settings_get(state: State<AppState>) -> Settings {
 #[tauri::command]
 pub fn settings_set(app: AppHandle, state: State<AppState>, patch: Value) -> Result<Settings, String> {
     let (settings, changed) = state.set_settings(&patch)?;
+    tabs::sync(&app);
     if let Some(data) = changed {
         app.emit("i18n:changed", data).map_err(|e| e.to_string())?;
     }
@@ -68,4 +70,24 @@ pub fn bookmarks_move(state: State<AppState>, id: String, parent_id: Option<Stri
 #[tauri::command]
 pub fn bookmarks_remove(state: State<AppState>, id: String) -> Result<bool, String> {
     state.bookmarks.remove(&id)
+}
+
+#[tauri::command]
+pub fn tabs_list(state: State<AppState>) -> Vec<Value> {
+    tabs::states(&state)
+}
+
+#[tauri::command]
+pub async fn tabs_create(app: AppHandle, url: Option<String>) -> Result<u64, String> {
+    tabs::create(&app, url)
+}
+
+#[tauri::command]
+pub async fn tabs_close(app: AppHandle, id: u64) -> Result<(), String> {
+    tabs::close(&app, id)
+}
+
+#[tauri::command]
+pub fn tabs_activate(app: AppHandle, id: u64) -> Result<(), String> {
+    tabs::activate(&app, id)
 }

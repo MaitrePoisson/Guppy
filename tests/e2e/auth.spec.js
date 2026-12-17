@@ -9,8 +9,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fn, label, ms = 15000) {
   const end = Date.now() + ms;
   let v;
-  while (Date.now() < end) { v = await fn(); if (v) return v; await sleep(100); }
-  throw new Error('timed out: ' + label);
+  let failure;
+  while (Date.now() < end) {
+    try { v = await fn(); if (v) return v; failure = undefined; } catch (error) { if (!/disposed|destroyed/i.test(String(error))) throw error; failure = error; }
+    await sleep(100);
+  }
+  throw new Error('timed out: ' + label + (failure ? ' (' + failure.message + ')' : ''));
 }
 
 const dialogs = (g) => g.app.evaluate(({ webContents }) => webContents.getAllWebContents().filter((w) => !w.isDestroyed() && w.getURL().endsWith('/auth/auth.html')).length);

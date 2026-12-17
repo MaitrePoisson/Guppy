@@ -3,14 +3,17 @@ use crate::history::History;
 use crate::i18n::{self, I18nData};
 use crate::settings::{Settings, SettingsStore};
 use crate::storage::{migrate_legacy, JsonStore};
+use crate::tabs::{new_list, TabList};
 use serde_json::{json, Value};
 use std::io;
 use std::path::Path;
+use std::sync::Mutex;
 
 pub struct AppState {
     pub settings: SettingsStore,
     pub history: History,
     pub bookmarks: Bookmarks,
+    pub tabs: Mutex<TabList>,
     pub locale: Option<String>,
 }
 
@@ -24,6 +27,7 @@ impl AppState {
             settings: SettingsStore::new(JsonStore::new(dir.join("settings.json"), json!({}))),
             history: History::new(JsonStore::new(dir.join("history.json"), json!([]))),
             bookmarks: Bookmarks::new(JsonStore::new(dir.join("bookmarks.json"), json!([]))),
+            tabs: new_list(),
             locale: sys_locale::get_locale(),
         })
     }

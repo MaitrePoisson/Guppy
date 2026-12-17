@@ -9,15 +9,15 @@ mod security;
 mod settings;
 mod state;
 mod storage;
+mod tabs;
 mod url;
 
 use std::path::PathBuf;
 use tauri::webview::WebviewBuilder;
-use tauri::{Manager, LogicalPosition, LogicalSize, WebviewUrl, WindowBuilder};
+use tauri::{LogicalPosition, LogicalSize, Manager, WebviewUrl, WindowBuilder, WindowEvent};
 
 const WINDOW_WIDTH: f64 = 1200.0;
 const WINDOW_HEIGHT: f64 = 800.0;
-const UI_HEIGHT: f64 = 112.0;
 
 fn open_state(app: &tauri::AppHandle) -> Result<state::AppState, Box<dyn std::error::Error>> {
     match std::env::var_os("GUPPY_USER_DATA") {
@@ -39,7 +39,7 @@ fn open_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
     window.add_child(
         WebviewBuilder::new("ui", WebviewUrl::App("index.html".into())),
         LogicalPosition::new(0.0, 0.0),
-        LogicalSize::new(size.width, UI_HEIGHT.min(size.height)),
+        LogicalSize::new(size.width, tabs::UI_HEIGHT.min(size.height)),
     )?;
     Ok(())
 }
@@ -50,7 +50,16 @@ pub fn run() {
         .setup(|app| {
         app.manage(open_state(app.handle())?);
         open_main_window(app.handle())?;
+        let handle = app.handle().clone();
+        tauri::async_runtime::spawn(async move {
+            let _ = tabs::create(&handle, None);
+        });
         Ok(())
+    })
+    .on_window_event(|window, event| {
+        if window.label() == tabs::MAIN_WINDOW && matches!(event, WindowEvent::Resized(_)) {
+            tabs::sync(window.app_handle());
+        }
     });
     #[cfg(feature = "e2e")]
     let builder = builder.invoke_handler(tauri::generate_handler![
@@ -66,7 +75,12 @@ pub fn run() {
         commands::bookmarks_rename,
         commands::bookmarks_move,
         commands::bookmarks_remove,
+        commands::tabs_list,
+        commands::tabs_create,
+        commands::tabs_close,
+        commands::tabs_activate,
         e2e::test_state,
+        e2e::test_window,
         e2e::test_quit
     ]);
     #[cfg(not(feature = "e2e"))]
@@ -82,7 +96,11 @@ pub fn run() {
         commands::bookmarks_add_folder,
         commands::bookmarks_rename,
         commands::bookmarks_move,
-        commands::bookmarks_remove
+        commands::bookmarks_remove,
+        commands::tabs_list,
+        commands::tabs_create,
+        commands::tabs_close,
+        commands::tabs_activate
     ]);
     builder
         .run(tauri::generate_context!())
