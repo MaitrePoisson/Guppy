@@ -4,6 +4,7 @@ mod commands;
 mod e2e;
 mod history;
 mod i18n;
+mod protocol;
 mod security;
 mod settings;
 mod state;
@@ -44,7 +45,9 @@ fn open_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
 }
 
 pub fn run() {
-    let builder = tauri::Builder::default().setup(|app| {
+    let builder = tauri::Builder::default()
+        .register_uri_scheme_protocol(protocol::SCHEME, |ctx, request| protocol::handle(ctx.app_handle(), &request))
+        .setup(|app| {
         app.manage(open_state(app.handle())?);
         open_main_window(app.handle())?;
         Ok(())
