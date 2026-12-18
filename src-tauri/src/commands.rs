@@ -5,7 +5,7 @@ use crate::settings::Settings;
 use crate::state::AppState;
 use crate::{nav, tabs};
 use serde_json::Value;
-use tauri::{AppHandle, Emitter, State, Webview};
+use tauri::{AppHandle, Emitter, Manager, State, Webview, Window};
 
 #[tauri::command]
 pub fn settings_get(state: State<AppState>) -> Settings {
@@ -13,9 +13,13 @@ pub fn settings_get(state: State<AppState>) -> Settings {
 }
 
 #[tauri::command]
-pub fn settings_set(app: AppHandle, state: State<AppState>, patch: Value) -> Result<Settings, String> {
-    let (settings, changed) = state.set_settings(&patch)?;
-    tabs::sync(&app);
+pub fn settings_set(app: AppHandle, patch: Value) -> Result<Settings, String> {
+    apply_settings(&app, &patch)
+}
+
+pub fn apply_settings(app: &AppHandle, patch: &Value) -> Result<Settings, String> {
+    let (settings, changed) = app.state::<AppState>().set_settings(patch)?;
+    tabs::sync(app);
     let _ = app.emit("settings:changed", &settings);
     if let Some(data) = changed {
         app.emit("i18n:changed", data).map_err(|e| e.to_string())?;
@@ -147,4 +151,9 @@ pub fn update_get() -> Value {
 #[tauri::command]
 pub fn window_id() -> u64 {
     crate::labels::MAIN_ID
+}
+
+#[tauri::command]
+pub async fn menu_popup(app: AppHandle, window: Window, x: f64, y: f64) -> Result<(), String> {
+    crate::shortcuts::popup_menu(&app, window, x, y)
 }

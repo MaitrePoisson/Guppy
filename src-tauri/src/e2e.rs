@@ -1,3 +1,4 @@
+use crate::state::AppState;
 use crate::{tabs, webview2};
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -9,7 +10,7 @@ use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CONTROL, VK_F5, VK_MENU, VK_SHIFT,
 };
-use windows::Win32::UI::WindowsAndMessaging::{ChildWindowFromPointEx, SetForegroundWindow, CWP_SKIPINVISIBLE};
+use windows::Win32::UI::WindowsAndMessaging::{ChildWindowFromPointEx, EndMenu, SetForegroundWindow, CWP_SKIPINVISIBLE};
 
 static LOG: Mutex<Vec<Value>> = Mutex::new(Vec::new());
 
@@ -163,6 +164,24 @@ pub async fn test_watch(app: AppHandle, id: u64, what: String, folder: Option<St
 #[tauri::command]
 pub fn test_shortcut(app: AppHandle, chord: String) -> bool {
     crate::shortcuts::dispatch(&app, &chord)
+}
+
+#[tauri::command]
+pub fn test_menu(app: AppHandle) -> Value {
+    let state = app.state::<AppState>();
+    serde_json::to_value(crate::shortcuts::menu_entries(state.language(), state.settings.get().bookmarks_bar)).unwrap_or_default()
+}
+
+#[tauri::command]
+pub fn test_menu_pick(app: AppHandle, id: String) -> bool {
+    crate::shortcuts::on_menu(&app, &id)
+}
+
+#[tauri::command]
+pub fn test_menu_close(app: AppHandle) {
+    let _ = app.run_on_main_thread(|| unsafe {
+        let _ = EndMenu();
+    });
 }
 
 #[tauri::command]

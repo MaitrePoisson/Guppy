@@ -420,6 +420,16 @@ pub fn nth(app: &AppHandle, n: usize) -> Result<(), String> {
     nth_id(&ids, n).map_or(Ok(()), |id| activate(app, id))
 }
 
+pub fn open_internal(app: &AppHandle, name: &str) -> Result<(), String> {
+    let url = format!("guppy://{name}");
+    let state = app.state::<AppState>();
+    let existing = state.tabs.lock().unwrap_or_else(|e| e.into_inner()).tabs().iter().find(|t| t.url == url).map(|t| t.id);
+    match existing {
+        Some(id) => activate(app, id),
+        None => create(app, Some(url)).map(|_| ()),
+    }
+}
+
 pub fn toggle_bookmark(state: &AppState) -> Result<bool, String> {
     let (url, title) = {
         let list = state.tabs.lock().unwrap_or_else(|e| e.into_inner());

@@ -194,3 +194,88 @@ test('shortcuts reach the app from the interface and the tabs, never from the wr
     srv.close();
   }
 });
+
+test('remaining shortcuts: history, downloads, bookmark manager, bar toggle, DevTools, inert Ctrl+N', { timeout: 180000 }, async () => {
+  const srv = await serve();
+  const g = await launchApp({ language: 'en' });
+  const t = api(g);
+  try {
+    await ready(t);
+    await go(t, `${srv.url}/a`, 'Page a');
+    for (const [chord, url] of [['ctrl+h', 'guppy://history'], ['ctrl+j', 'guppy://downloads'], ['ctrl+shift+o', 'guppy://bookmarks']]) {
+      await t.press(chord);
+      await until(async () => (await t.active()).url === url, `${chord} opens ${url}`);
+      const count = (await t.list()).length;
+      await t.press(chord);
+      await sleep(400);
+      assert.equal((await t.list()).length, count, `${chord} reuses the open tab`);
+      assert.equal((await t.active()).url, url);
+    }
+    const count = (await t.list()).length;
+    await t.press('ctrl+n');
+    await sleep(400);
+    assert.equal((await t.list()).length, count, 'Ctrl+N does nothing yet');
+
+    const bar = () => t.invoke('settings_get').then((s) => s.bookmarksBar);
+    assert.equal(await bar(), false);
+    await t.press('ctrl+shift+b');
+    await until(bar, 'Ctrl+Shift+B shows the bar');
+    await t.press('ctrl+shift+b');
+    await until(async () => !(await bar()), 'Ctrl+Shift+B hides the bar');
+
+    await go(t, `${srv.url}/b`, 'Page b');
+    const devtools = async () => (await (await fetch(`http://127.0.0.1:${g.port}/json/list`)).json()).some((x) => x.url.startsWith('devtools:'));
+    await t.press('f12');
+    await until(devtools, 'F12 opens DevTools');
+    await t.press('ctrl+shift+i');
+  } finally {
+    await g.close();
+    srv.close();
+  }
+});
+
+test('three-dot menu: entries in the language, same actions as the shortcuts, coordinates validated', { timeout: 180000 }, async () => {
+  const srv = await serve();
+  const g = await launchApp({ language: 'en' });
+  const t = api(g);
+  try {
+    await ready(t);
+    const labels = (entries) => entries.flatMap((e) => (e.type === 'item' ? [e.label] : e.type === 'submenu' ? [e.label, ...labels(e.items)] : []));
+    const en = labels(await t.invoke('test_menu'));
+    for (const l of ['New Tab', 'History', 'Downloads', 'Settings', 'Zoom', 'Full Screen', 'Show Bookmarks Bar']) assert.ok(en.includes(l), `entry ${l} in ${en}`);
+
+    await t.invoke('settings_set', { patch: { language: 'fr' } });
+    await until(async () => labels(await t.invoke('test_menu')).includes('Nouvel onglet'), 'menu rebuilt in French');
+    const fr = labels(await t.invoke('test_menu'));
+    for (const l of ['Historique', 'Téléchargements', 'Paramètres', 'Zoom', 'Plein écran']) assert.ok(fr.includes(l), `entry ${l} in ${fr}`);
+    assert.ok(fr.every((l) => !/^(New Tab|History|Downloads|Settings|Full Screen)$/.test(l)), 'no English label');
+
+    await t.invoke('settings_set', { patch: { language: 'en', bookmarksBar: true } });
+    await until(async () => labels(await t.invoke('test_menu')).includes('Hide Bookmarks Bar'), 'entry follows the bar state');
+
+    await assert.rejects(g.ui.evaluate(() => window.guppy.ui.popupMenu(-1, 0)), /invalid coordinates/);
+    await assert.rejects(g.ui.evaluate(() => window.guppy.ui.popupMenu(0, 1e9)));
+
+    const popped = g.ui.evaluate(() => { const r = document.getElementById('menu').getBoundingClientRect(); return window.guppy.ui.popupMenu(Math.round(r.left), Math.round(r.bottom)); });
+    await sleep(700);
+    await t.invoke('test_menu_close');
+    await popped;
+
+    await t.invoke('test_menu_pick', { id: 'newTab' });
+    await until(async () => (await t.list()).length === 2, 'New tab entry');
+    for (const [id, url] of [['history', 'guppy://history'], ['downloads', 'guppy://downloads'], ['bookmarks', 'guppy://bookmarks'], ['settings', 'guppy://settings']]) {
+      await t.invoke('test_menu_pick', { id });
+      await until(async () => (await t.active()).url === url, `${id} entry`);
+    }
+    await t.invoke('test_menu_pick', { id: 'bookmarksBar' });
+    await until(async () => !(await t.invoke('settings_get')).bookmarksBar, 'bar entry toggles the setting');
+    await t.invoke('test_menu_pick', { id: 'fullscreen' });
+    await until(async () => (await t.invoke('test_state')).fullscreen, 'full screen entry');
+    await t.invoke('test_menu_pick', { id: 'fullscreen' });
+    await until(async () => !(await t.invoke('test_state')).fullscreen, 'full screen entry again');
+    assert.equal(await t.invoke('test_menu_pick', { id: 'nope' }), false);
+  } finally {
+    await g.close();
+    srv.close();
+  }
+});

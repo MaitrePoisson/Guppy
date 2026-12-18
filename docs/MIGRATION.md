@@ -4,7 +4,7 @@
 
 Ported and covered by `tests/tauri/` and `cargo test`: tabs (create, close, activate, reorder, reopen, states and favicons), navigation (omnibox, back, forward, reload, zoom, load-error page), history (live list, filter, delete, clear), bookmarks (star, manager, folders), settings (engine, home page, language, restoration, updates, sleep delay), the `guppy://` pages (home, history, bookmarks, settings, error, welcome), first-launch language choice, tab restoration, sleeping inactive tabs, command isolation, and the full user journey (`tests/tauri/full-journey.spec.js`: three local sites, bookmark, history, settings, French, sleep, relaunch and restore).
 
-Not ported yet (later stages): find in page, native menus and the remaining keyboard shortcuts (history, downloads, bookmark manager and bar, developer tools, find), downloads page and manager, HTTP authentication dialog, bookmarks bar, bookmark import and export, several windows and moving tabs between them, automatic updates, installer and signing, web permission prompts. The Electron build remains the shipped one until these are done.
+Not ported yet (later stages): find in page, the page and tab context menus, the find shortcut, downloads page and manager, HTTP authentication dialog, bookmarks bar, bookmark import and export, several windows and moving tabs between them, automatic updates, installer and signing, web permission prompts. The Electron build remains the shipped one until these are done.
 
 ## User data
 

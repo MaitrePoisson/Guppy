@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-test-menu-pick"
+description = "Enables the test_menu_pick command without any pre-configured scope."
+commands.allow = ["test_menu_pick"]
+
+[[permission]]
+identifier = "deny-test-menu-pick"
+description = "Denies the test_menu_pick command without any pre-configured scope."
+commands.deny = ["test_menu_pick"]

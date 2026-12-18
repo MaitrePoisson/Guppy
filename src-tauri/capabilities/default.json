@@ -32,6 +32,7 @@
     "allow-nav-action",
     "allow-nav-zoom",
     "allow-update-get",
-    "allow-window-id"
+    "allow-window-id",
+    "allow-menu-popup"
   ]
 }

@@ -23,6 +23,7 @@ nav_action ui
 nav_zoom ui
 update_get ui
 window_id ui
+menu_popup ui
 test_nav e2e
 test_keys e2e
 test_foreground e2e
@@ -34,6 +35,9 @@ test_raise e2e
 test_reparent e2e
 test_watch e2e
 test_shortcut e2e
+test_menu e2e
+test_menu_pick e2e
+test_menu_close e2e
 test_download e2e
 test_auth_answer e2e
 test_log e2e

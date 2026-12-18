@@ -135,6 +135,7 @@
   "bookmarksBar.rename": "Rename…",
   "bookmarksBar.delete": "Delete",
   "menu.downloads": "Downloads",
+  "menu.fullscreen": "Full Screen",
   "page.downloads.title": "Downloads",
   "downloads.empty": "No downloads.",
   "downloads.state.progressing": "In progress",

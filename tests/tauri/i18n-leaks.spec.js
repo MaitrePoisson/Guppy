@@ -17,6 +17,9 @@ async function until(fn, label, ms = 10000) {
   throw new Error('timeout: ' + label);
 }
 
+const menuLabels = (entries) => entries.flatMap((e) => (e.type === 'item' ? [e.label] : e.type === 'submenu' ? [e.label, ...menuLabels(e.items)] : []));
+const menuTexts = async (win, where) => menuLabels(await win.evaluate(() => window.__TAURI__.core.invoke('test_menu'))).map((text) => ({ where, text }));
+
 function collect() {
   const out = [];
   const add = (s) => { s = String(s ?? '').replace(/\s+/g, ' ').trim(); if (s) out.push(s); };
@@ -69,6 +72,7 @@ async function visit(lang, base) {
     };
 
     push('window', await win.evaluate(collect));
+    texts.push(...await menuTexts(win, 'three-dot menu'));
     await page('home (empty)', 'guppy://home');
     await page('bookmarks (empty)', 'guppy://bookmarks');
     await page('history (empty)', 'guppy://history');
@@ -109,6 +113,7 @@ async function visit(lang, base) {
     await until(async () => (await win.evaluate(() => window.guppy.i18n.get())).lang === other, 'language switched');
     await sleep(500);
     const switched = [...await inTab('guppy.localhost/settings', collect), ...await win.evaluate(collect)].map((text) => ({ where: 'after the live switch', text }));
+    switched.push(...await menuTexts(win, 'three-dot menu after the live switch'));
     return { texts, switched, other };
   } finally {
     await g.close();

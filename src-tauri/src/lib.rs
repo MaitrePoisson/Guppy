@@ -89,6 +89,9 @@ pub fn run() {
         discard::spawn(app.handle().clone());
         Ok(())
     })
+    .on_menu_event(|app, event| {
+        shortcuts::on_menu(app, event.id().as_ref());
+    })
     .on_window_event(|window, event| {
         if window.label() == tabs::MAIN_WINDOW && matches!(event, WindowEvent::Resized(_)) {
             tabs::sync(window.app_handle());
@@ -121,6 +124,7 @@ pub fn run() {
         commands::update_get,
         commands::window_id,
         commands::nav_open_url,
+        commands::menu_popup,
         e2e::test_nav,
         e2e::test_keys,
         e2e::test_foreground,
@@ -132,6 +136,9 @@ pub fn run() {
         e2e::test_reparent,
         e2e::test_watch,
         e2e::test_shortcut,
+        e2e::test_menu,
+        e2e::test_menu_pick,
+        e2e::test_menu_close,
         e2e::test_download,
         e2e::test_auth_answer,
         e2e::test_log,
@@ -165,7 +172,8 @@ pub fn run() {
         commands::nav_zoom,
         commands::update_get,
         commands::window_id,
-        commands::nav_open_url
+        commands::nav_open_url,
+        commands::menu_popup
     ]));
     builder
         .build(tauri::generate_context!())

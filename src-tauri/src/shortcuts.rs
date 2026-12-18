@@ -1,6 +1,8 @@
 use crate::state::AppState;
-use crate::{labels, nav, tabs, webview2};
-use tauri::{AppHandle, Emitter, Manager, Webview};
+use crate::{commands, i18n, labels, nav, tabs, webview2};
+use serde::Serialize;
+use tauri::menu::{ContextMenu, Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::{AppHandle, Emitter, LogicalPosition, Manager, Webview, Window};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Action {
@@ -14,6 +16,9 @@ pub enum Action {
     Bookmark,
     Zoom(i32),
     Fullscreen,
+    OpenInternal(&'static str),
+    ToggleBookmarksBar,
+    Inert,
 }
 
 pub const TABLE: &[(&str, Action)] = &[
@@ -44,6 +49,13 @@ pub const TABLE: &[(&str, Action)] = &[
     ("ctrl+minus", Action::Zoom(-1)),
     ("ctrl+0", Action::Zoom(0)),
     ("f11", Action::Fullscreen),
+    ("f12", Action::Nav("devtools")),
+    ("ctrl+shift+i", Action::Nav("devtools")),
+    ("ctrl+h", Action::OpenInternal("history")),
+    ("ctrl+j", Action::OpenInternal("downloads")),
+    ("ctrl+shift+o", Action::OpenInternal("bookmarks")),
+    ("ctrl+shift+b", Action::ToggleBookmarksBar),
+    ("ctrl+n", Action::Inert),
 ];
 
 pub fn lookup(chord: &str) -> Option<Action> {
@@ -76,7 +88,99 @@ fn run(app: &AppHandle, action: Action) -> Result<(), String> {
         Action::Bookmark => tabs::toggle_bookmark(&app.state::<AppState>()).map(|_| ()),
         Action::Zoom(dir) => nav::zoom(app, dir).map(|_| ()),
         Action::Fullscreen => toggle_fullscreen(app),
+        Action::OpenInternal(name) => tabs::open_internal(app, name),
+        Action::ToggleBookmarksBar => {
+            let on = app.state::<AppState>().settings.get().bookmarks_bar;
+            commands::apply_settings(app, &serde_json::json!({ "bookmarksBar": !on })).map(|_| ())
+        }
+        Action::Inert => Ok(()),
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum Entry {
+    Item { id: &'static str, label: String, accel: Option<&'static str> },
+    Separator,
+    Submenu { label: String, items: Vec<Entry> },
+}
+
+const ITEMS: &[(&str, &str, Option<&str>, Action)] = &[
+    ("newTab", "menu.newTab", Some("Ctrl+T"), Action::NewTab),
+    ("bookmarksBar", "menu.bookmarksBarShow", Some("Ctrl+Shift+B"), Action::ToggleBookmarksBar),
+    ("bookmarks", "menu.bookmarks", Some("Ctrl+Shift+O"), Action::OpenInternal("bookmarks")),
+    ("history", "menu.history", Some("Ctrl+H"), Action::OpenInternal("history")),
+    ("downloads", "menu.downloads", Some("Ctrl+J"), Action::OpenInternal("downloads")),
+    ("settings", "menu.settings", None, Action::OpenInternal("settings")),
+    ("zoomIn", "menu.zoomIn", Some("Ctrl+="), Action::Zoom(1)),
+    ("zoomOut", "menu.zoomOut", Some("Ctrl+-"), Action::Zoom(-1)),
+    ("zoomReset", "menu.zoomReset", Some("Ctrl+0"), Action::Zoom(0)),
+    ("fullscreen", "menu.fullscreen", Some("F11"), Action::Fullscreen),
+    ("devtools", "menu.devtools", Some("F12"), Action::Nav("devtools")),
+];
+
+fn item(lang: &str, id: &str, bar: bool) -> Entry {
+    let &(id, key, accel, _) = ITEMS.iter().find(|i| i.0 == id).expect("known menu item");
+    let key = if id == "bookmarksBar" && bar { "menu.bookmarksBarHide" } else { key };
+    Entry::Item { id, label: i18n::translate(lang, key, &[]), accel }
+}
+
+pub fn menu_entries(lang: &str, bar: bool) -> Vec<Entry> {
+    let one = |id| item(lang, id, bar);
+    vec![
+        one("newTab"),
+        Entry::Separator,
+        one("bookmarksBar"),
+        one("bookmarks"),
+        one("history"),
+        one("downloads"),
+        one("settings"),
+        Entry::Separator,
+        Entry::Submenu { label: i18n::translate(lang, "menu.zoom", &[]), items: vec![one("zoomIn"), one("zoomOut"), one("zoomReset")] },
+        one("fullscreen"),
+        one("devtools"),
+    ]
+}
+
+fn native_item(app: &AppHandle, entry: &Entry) -> Result<Box<dyn tauri::menu::IsMenuItem<tauri::Wry>>, String> {
+    let fail = |e: tauri::Error| e.to_string();
+    Ok(match entry {
+        Entry::Item { id, label, accel } => Box::new(
+            MenuItem::with_id(app, *id, label, true, *accel)
+                .or_else(|_| MenuItem::with_id(app, *id, label, true, None::<&str>))
+                .map_err(fail)?,
+        ),
+        Entry::Separator => Box::new(PredefinedMenuItem::separator(app).map_err(fail)?),
+        Entry::Submenu { label, items } => {
+            let built = items.iter().map(|e| native_item(app, e)).collect::<Result<Vec<_>, _>>()?;
+            let refs: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = built.iter().map(|b| b.as_ref()).collect();
+            Box::new(Submenu::with_items(app, label, true, &refs).map_err(fail)?)
+        }
+    })
+}
+
+pub fn build_menu(app: &AppHandle) -> Result<Menu<tauri::Wry>, String> {
+    let state = app.state::<AppState>();
+    let entries = menu_entries(state.language(), state.settings.get().bookmarks_bar);
+    let built = entries.iter().map(|e| native_item(app, e)).collect::<Result<Vec<_>, _>>()?;
+    let refs: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = built.iter().map(|b| b.as_ref()).collect();
+    Menu::with_items(app, &refs).map_err(|e| e.to_string())
+}
+
+pub fn popup_menu(app: &AppHandle, window: Window, x: f64, y: f64) -> Result<(), String> {
+    if !(x.is_finite() && y.is_finite() && (0.0..=20000.0).contains(&x) && (0.0..=20000.0).contains(&y)) {
+        return Err("invalid coordinates".into());
+    }
+    build_menu(app)?.popup_at(window, LogicalPosition::new(x, y)).map_err(|e| e.to_string())
+}
+
+pub fn on_menu(app: &AppHandle, id: &str) -> bool {
+    let Some(&(_, _, _, action)) = ITEMS.iter().find(|i| i.0 == id) else { return false };
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let _ = run(&app, action);
+    });
+    true
 }
 
 fn focus_omnibox(app: &AppHandle) -> Result<(), String> {
@@ -134,5 +238,42 @@ mod tests {
         for n in 1..=9usize {
             assert_eq!(lookup(&format!("ctrl+{n}")), Some(Action::Nth(n)));
         }
+    }
+
+    fn accel_chord(accel: &str) -> String {
+        accel.to_lowercase().replace('=', "plus").replace('-', "minus")
+    }
+
+    #[test]
+    fn each_menu_entry_does_what_its_shortcut_does() {
+        for (id, _, accel, action) in ITEMS {
+            if let Some(accel) = accel {
+                assert_eq!(lookup(&accel_chord(accel)), Some(*action), "{id} and {accel} differ");
+            }
+        }
+    }
+
+    #[test]
+    fn menu_follows_language_and_bar_state() {
+        let labels = |lang, bar| {
+            let mut out = vec![];
+            for e in menu_entries(lang, bar) {
+                match e {
+                    Entry::Item { label, .. } => out.push(label),
+                    Entry::Submenu { label, items } => {
+                        out.push(label);
+                        out.extend(items.into_iter().filter_map(|i| if let Entry::Item { label, .. } = i { Some(label) } else { None }));
+                    }
+                    Entry::Separator => {}
+                }
+            }
+            out
+        };
+        let en = labels("en", false);
+        assert!(en.contains(&"New Tab".to_string()) && en.contains(&"Show Bookmarks Bar".to_string()) && en.contains(&"Zoom In".to_string()));
+        assert!(labels("en", true).contains(&"Hide Bookmarks Bar".to_string()));
+        let fr = labels("fr", false);
+        assert!(fr.contains(&"Historique".to_string()) && fr.contains(&"Plein écran".to_string()));
+        assert!(en.iter().chain(fr.iter()).all(|l| !l.starts_with("menu.")), "a key is untranslated");
     }
 }

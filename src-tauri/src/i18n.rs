@@ -55,7 +55,6 @@ fn merge(mut base: Messages, over: Option<&Messages>) -> Messages {
     base
 }
 
-#[allow(dead_code)]
 fn interpolate(text: &str, params: &[(&str, &str)]) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
@@ -79,7 +78,6 @@ fn interpolate(text: &str, params: &[(&str, &str)]) -> String {
     out
 }
 
-#[allow(dead_code)]
 pub fn translate(code: &str, key: &str, params: &[(&str, &str)]) -> String {
     let messages = messages_for(code);
     interpolate(messages.get(key).map_or(key, String::as_str), params)
