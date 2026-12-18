@@ -466,6 +466,29 @@ pub fn toggle_bookmark(state: &AppState) -> Result<bool, String> {
     state.bookmarks.toggle(&url, Some(&title))
 }
 
+static OPERATIONS: Mutex<()> = Mutex::new(());
+static RETIRED: Mutex<Vec<u64>> = Mutex::new(Vec::new());
+
+pub fn exclusive<T>(work: impl FnOnce() -> T) -> T {
+    let _turn = OPERATIONS.lock().unwrap_or_else(|e| e.into_inner());
+    work()
+}
+
+pub fn orphans<'a>(labels: impl IntoIterator<Item = &'a String>, ids: &[u64]) -> Vec<String> {
+    labels.into_iter().filter(|l| id_of_label(l).is_some_and(|id| !ids.contains(&id))).cloned().collect()
+}
+
+pub fn reconcile(app: &AppHandle) {
+    let mut ids = app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).ids();
+    ids.extend(RETIRED.lock().unwrap_or_else(|e| e.into_inner()).iter());
+    let webviews = app.webviews();
+    for label in orphans(webviews.keys(), &ids) {
+        if let Some(webview) = webviews.get(&label) {
+            let _ = webview.close();
+        }
+    }
+}
+
 pub fn new_list() -> Mutex<TabList> {
     Mutex::new(TabList::default())
 }
@@ -539,6 +562,14 @@ pub fn open_session(app: &AppHandle) {
 }
 
 pub fn create(app: &AppHandle, input: Option<String>) -> Result<u64, String> {
+    exclusive(|| {
+        let created = create_now(app, input);
+        reconcile(app);
+        created
+    })
+}
+
+fn create_now(app: &AppHandle, input: Option<String>) -> Result<u64, String> {
     let state = app.state::<AppState>();
     let settings = state.settings.get();
     let url = start_url(input.as_deref(), &settings.search_engine, &settings.homepage);
@@ -649,7 +680,7 @@ fn revive(app: &AppHandle, id: u64) -> Result<(), String> {
 }
 
 pub fn close(app: &AppHandle, id: u64) -> Result<(), String> {
-    leave(app, id, true)
+    exclusive(|| leave_and_reconcile(app, id, true))
 }
 
 pub fn close_others(app: &AppHandle, keep: u64) -> Result<(), String> {
@@ -667,7 +698,14 @@ pub fn is_fresh_extra(app: &AppHandle, id: u64) -> bool {
 }
 
 pub fn retire(app: &AppHandle, id: u64) {
-    let _ = leave(app, id, false);
+    RETIRED.lock().unwrap_or_else(|e| e.into_inner()).push(id);
+    let _ = exclusive(|| leave_and_reconcile(app, id, false));
+}
+
+fn leave_and_reconcile(app: &AppHandle, id: u64, destroy: bool) -> Result<(), String> {
+    let left = leave(app, id, destroy);
+    reconcile(app);
+    left
 }
 
 fn leave(app: &AppHandle, id: u64, destroy: bool) -> Result<(), String> {
@@ -683,7 +721,7 @@ fn leave(app: &AppHandle, id: u64, destroy: bool) -> Result<(), String> {
         let _ = if destroy { webview.close() } else { webview.hide() };
     }
     if empty {
-        create(app, None)?;
+        create_now(app, None)?;
     } else {
         let active = state.tabs.lock().unwrap_or_else(|e| e.into_inner()).active();
         if let Some(id) = active {
@@ -696,6 +734,14 @@ fn leave(app: &AppHandle, id: u64, destroy: bool) -> Result<(), String> {
 }
 
 pub fn activate(app: &AppHandle, id: u64) -> Result<(), String> {
+    exclusive(|| {
+        let activated = activate_now(app, id);
+        reconcile(app);
+        activated
+    })
+}
+
+fn activate_now(app: &AppHandle, id: u64) -> Result<(), String> {
     app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).activate(id)?;
     crate::find::tab_changed(app, id);
     revive(app, id)?;
@@ -718,6 +764,14 @@ mod tests {
             list.update(id, |tab| tab.loading = false);
         }
         list
+    }
+
+    #[test]
+    fn only_tab_webviews_without_a_listed_tab_are_orphans() {
+        let labels: Vec<String> = ["main", "tab-x", "tab-1", "tab-2", "tab-7"].iter().map(|l| l.to_string()).collect();
+        assert_eq!(orphans(&labels, &[2]), vec!["tab-1".to_string(), "tab-7".to_string()]);
+        assert!(orphans(&labels, &[1, 2, 7]).is_empty());
+        assert!(orphans(&labels, &[]).len() == 3);
     }
 
     #[test]

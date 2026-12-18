@@ -20,6 +20,10 @@ fn current(app: &AppHandle) -> Option<Duration> {
 }
 
 pub fn sweep(app: &AppHandle, delay: Duration) {
+    tabs::exclusive(|| sweep_now(app, delay));
+}
+
+fn sweep_now(app: &AppHandle, delay: Duration) {
     let due = {
         let state = app.state::<AppState>();
         let mut list = state.tabs.lock().unwrap_or_else(|e| e.into_inner());
