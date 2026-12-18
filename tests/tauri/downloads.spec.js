@@ -357,3 +357,64 @@ test('opening a download never runs a program or a script: it is shown in its fo
     fs.rmSync(folder, { recursive: true, force: true });
   }
 });
+
+test('a blob made in JavaScript, several downloads from one click and a download by location.href all save, and the tab stays on its page', { timeout: 240000 }, async () => {
+  const web = http.createServer((request, response) => {
+    if (request.url.startsWith('/dl/')) {
+      const name = request.url.slice(4);
+      response.writeHead(200, { 'content-type': 'application/octet-stream', 'content-disposition': `attachment; filename="${name}.txt"` });
+      return response.end(`content of ${name}`);
+    }
+    response.setHeader('content-type', 'text/html; charset=utf-8');
+    response.end(`<!doctype html><title>Exports</title>
+<button id="blob">blob</button><button id="multi">multi</button><button id="loc">loc</button>
+<script>
+document.getElementById('blob').addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['a,b\\n1,2'], { type: 'text/csv' }));
+  a.download = 'export.csv';
+  a.click();
+});
+document.getElementById('multi').addEventListener('click', () => {
+  for (const n of ['m1', 'm2', 'm3']) { const a = document.createElement('a'); a.href = '/dl/' + n; a.download = n + '.txt'; document.body.append(a); a.click(); }
+});
+document.getElementById('loc').addEventListener('click', () => { location.href = '/dl/loc1'; });
+</script>`);
+  });
+  await new Promise((resolve) => web.listen(0, '127.0.0.1', resolve));
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-dlb-'));
+  const g = await launchRaw({ language: 'en', env: { GUPPY_DOWNLOADS_DIR: folder } });
+  const t = setup(g);
+  try {
+    await until(async () => (await t.tabs()).find((x) => x.active)?.title === 'Home', 'home');
+    const [tab] = await t.tabs();
+    const origin = `127.0.0.1:${web.address().port}`;
+    await t.go(tab.id, `http://${origin}/`);
+    await until(async () => (await t.tabs())[0].title === 'Exports', 'exports page');
+    const page = await g.page(`${origin}/`);
+    const click = async (id) => {
+      const { x, y } = await page.evaluate(`(() => { const r = document.getElementById('${id}').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+    };
+    const saved = (name) => fs.existsSync(path.join(folder, name)) && fs.readFileSync(path.join(folder, name), 'utf8');
+
+    await click('blob');
+    await until(() => t.named('export.csv'), 'the blob download is listed');
+    assert.equal(await until(() => saved('export.csv'), 'the blob file is written'), 'a,b\n1,2');
+
+    await click('multi');
+    for (const name of ['m1', 'm2', 'm3']) assert.equal(await until(() => saved(`${name}.txt`), `${name} is written`), `content of ${name}`);
+
+    await click('loc');
+    assert.equal(await until(() => saved('loc1.txt'), 'the attachment is written'), 'content of loc1');
+    await sleep(1500);
+    const [kept] = await t.tabs();
+    assert.equal(kept.title, 'Exports', 'the tab did not move to the attachment or an error page');
+    assert.equal(kept.url, `http://${origin}/`);
+    assert.equal((await t.list()).length, 5);
+  } finally {
+    await g.close();
+    web.close();
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
+});

@@ -12,7 +12,7 @@ const AUTH_PATH: &str = "/src/auth/auth.html";
 
 pub const USER_SCHEMES: [&str; 4] = ["http", "https", "guppy", "file"];
 pub const EXTERNAL_SCHEMES: [&str; 2] = ["mailto", "tel"];
-pub const ALLOWED_PERMISSIONS: [&str; 2] = ["fullscreen", "clipboard-sanitized-write"];
+pub const ALLOWED_PERMISSIONS: [&str; 3] = ["fullscreen", "clipboard-sanitized-write", "multiple-downloads"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Verdict {
@@ -209,8 +209,8 @@ mod tests {
     }
 
     #[test]
-    fn permissions_are_denied_except_fullscreen_and_copy() {
-        for p in ["fullscreen", "clipboard-sanitized-write"] {
+    fn permissions_are_denied_except_fullscreen_copy_and_downloads() {
+        for p in ["fullscreen", "clipboard-sanitized-write", "multiple-downloads"] {
             assert!(is_permission_allowed(p), "{p}");
         }
         for p in ["geolocation", "notifications", "media", "clipboard-read", ""] {

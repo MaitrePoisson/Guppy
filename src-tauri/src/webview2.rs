@@ -871,11 +871,11 @@ mod tests {
     }
 
     #[test]
-    fn every_webview2_permission_kind_is_named_and_none_is_allowed() {
+    fn every_webview2_permission_kind_is_named_and_only_downloads_are_allowed() {
         for kind in 0..=13 {
             let name = permission_name(kind);
             assert!(!name.is_empty());
-            assert!(!crate::security::is_permission_allowed(name), "{kind} {name}");
+            assert_eq!(crate::security::is_permission_allowed(name), kind == 7, "{kind} {name}");
         }
         assert_eq!(permission_name(3), "geolocation");
         assert_eq!(permission_name(6), "clipboard-read");
