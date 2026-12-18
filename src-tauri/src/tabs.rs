@@ -368,10 +368,10 @@ pub fn mark_stopped(app: &AppHandle, id: u64) {
     app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).update(id, |tab| tab.stopped = tab.loading);
 }
 
-pub fn take_stopped(app: &AppHandle, id: u64) -> Option<String> {
+pub fn take_stopped(app: &AppHandle, id: u64, blocked: bool) -> Option<String> {
     let mut failed = None;
     app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).update(id, |tab| {
-        if std::mem::take(&mut tab.stopped) {
+        if std::mem::take(&mut tab.stopped) || blocked {
             failed = Some(tab.nav_url.clone().unwrap_or_default());
         }
     });
@@ -616,11 +616,14 @@ fn build(app: &AppHandle, id: u64, target: tauri::Url) -> Result<(), String> {
             let url = from_webview_url(payload.url().as_str());
             let started = matches!(payload.event(), PageLoadEvent::Started);
             update(&loaded, id, |tab| {
+                let same_page = tab.url == tidy_url(&url);
                 tab.url = tidy_url(&url);
                 tab.loading = started;
                 if started {
                     tab.favicon = None;
-                    tab.title = None;
+                    if !same_page {
+                        tab.title = None;
+                    }
                 }
             });
             apply_zoom(&loaded, &webview, id);

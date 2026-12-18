@@ -1,6 +1,9 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('http');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const { launchApp } = require('../helpers/tauri-launch');
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -127,6 +130,102 @@ test('TLS to a plain HTTP port gives an SSL error, and an error page bookmark is
     assert.equal(await t.invoke('bookmarks_toggle', {}), true);
     const entry = (await t.invoke('bookmarks_list', {})).find((b) => b.url === url);
     assert.equal(entry && entry.title, url);
+  } finally {
+    await g.close();
+    srv.close();
+  }
+});
+
+function serveRedirects() {
+  const server = http.createServer((request, response) => {
+    const target = { '/to-guppy': 'guppy://history', '/to-local': 'http://guppy.localhost/history', '/to-file': 'file:///C:/Windows/win.ini' }[request.url];
+    if (target) {
+      response.writeHead(302, { location: target });
+      return response.end();
+    }
+    response.setHeader('content-type', 'text/html; charset=utf-8');
+    response.end(`<!doctype html><title>Page ${request.url.slice(1)}</title><body>Page ${request.url.slice(1)}</body>`);
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ port: server.address().port, close: () => server.close() })));
+}
+
+test('a reload keeps the title of the page, in the tab and in a bookmark', { timeout: 180000 }, async () => {
+  const srv = await serveRedirects();
+  const g = await launchApp({ language: 'en' });
+  const t = api(g);
+  const url = `http://127.0.0.1:${srv.port}/p`;
+  try {
+    await until(async () => { const tab = (await t.list())[0]; return tab && tab.title === 'Home' && !tab.loading; }, 'initial tab');
+    const id = (await t.active()).id;
+    await t.invoke('nav_go', { id, input: url });
+    await until(async () => { const tab = await t.active(); return tab.url === url && !tab.loading && tab.title === 'Page p'; }, 'page loaded');
+    const reloads = {
+      F5: () => t.invoke('test_shortcut', { chord: 'f5' }),
+      'Ctrl+R': () => t.invoke('test_shortcut', { chord: 'ctrl+r' }),
+      Enter: () => t.invoke('nav_go', { id, input: url }),
+    };
+    for (const [name, reload] of Object.entries(reloads)) {
+      await reload();
+      for (let i = 0; i < 15; i += 1) {
+        assert.equal((await t.active()).title, 'Page p', `title kept during ${name}`);
+        await sleep(100);
+      }
+      await until(async () => !(await t.active()).loading, `${name} finished`);
+      assert.equal((await t.active()).title, 'Page p', `title kept after ${name}`);
+    }
+    assert.equal(await t.invoke('bookmarks_toggle', {}), true);
+    assert.equal((await t.invoke('bookmarks_list', {})).find((b) => b.url === url).title, 'Page p');
+  } finally {
+    await g.close();
+    srv.close();
+  }
+});
+
+test('a visitedAt that is not a date never shows Invalid Date in the history', { timeout: 180000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-visited-'));
+  const now = Date.now();
+  fs.writeFileSync(path.join(dir, 'history.json'), JSON.stringify([
+    { id: 'a', title: 'Text date', url: 'https://text.test/', visitedAt: 'x' },
+    { id: 'b', title: 'Huge date', url: 'https://huge.test/', visitedAt: 1e300 },
+    { id: 'c', title: 'Fine date', url: 'https://fine.test/', visitedAt: now },
+  ]));
+  const g = await launchApp({ userDataDir: dir, language: 'en' });
+  const t = api(g);
+  try {
+    await until(async () => { const tab = (await t.list())[0]; return tab && tab.title === 'Home' && !tab.loading; }, 'initial tab');
+    await t.invoke('nav_go', { id: (await t.active()).id, input: 'guppy://history' });
+    await until(async () => (await t.active()).title === 'History' && !(await t.active()).loading, 'history page');
+    const page = await g.page('guppy.localhost/history');
+    await until(async () => (await page.evaluate('document.querySelectorAll(".hist").length')) >= 1, 'entries listed');
+    const text = await page.evaluate('document.body.innerText');
+    assert.doesNotMatch(text, /Invalid Date/);
+    assert.match(text, /Fine date/);
+  } finally {
+    await g.close();
+  }
+});
+
+test('a redirect to guppy://, guppy.localhost or file: leaves the tab on its page', { timeout: 180000 }, async () => {
+  const srv = await serveRedirects();
+  const g = await launchApp({ language: 'en' });
+  const t = api(g);
+  const base = `http://127.0.0.1:${srv.port}`;
+  try {
+    await until(async () => { const tab = (await t.list())[0]; return tab && tab.title === 'Home' && !tab.loading; }, 'initial tab');
+    const id = (await t.active()).id;
+    await t.invoke('nav_go', { id, input: `${base}/start` });
+    await until(async () => { const tab = await t.active(); return tab.url === `${base}/start` && !tab.loading && tab.title === 'Page start'; }, 'start page');
+    for (const route of ['/to-guppy', '/to-local', '/to-file']) {
+      await t.invoke('nav_go', { id, input: base + route });
+      await until(async () => { const tab = await t.active(); return tab.url === base + route || tab.url === `${base}/start`; }, `${route} started`);
+      await sleep(2500);
+      const tab = await t.active();
+      assert.equal(tab.loading, false, `${route} stopped loading`);
+      assert.equal(await reason(g), null, `${route}: no error page`);
+      assert.equal(g.pages().filter((p) => p.url().startsWith('file:')).length, 0, `${route}: no file page`);
+      assert.equal(tab.title, 'Page start', `${route}: title of the previous page`);
+      assert.equal(tab.url, `${base}/start`, `${route}: address of the previous page`);
+    }
   } finally {
     await g.close();
     srv.close();

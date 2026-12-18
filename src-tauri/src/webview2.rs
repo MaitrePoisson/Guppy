@@ -108,6 +108,16 @@ fn push_history(app: &AppHandle, id: u64, core: &ICoreWebView2) {
     });
 }
 
+fn push_title(app: &AppHandle, id: u64, core: &ICoreWebView2) {
+    if let Some(title) = text(|v| unsafe { core.DocumentTitle(v) }).filter(|t| !t.is_empty()) {
+        tabs::update(app, id, |tab| {
+            if tab.title.is_none() {
+                tab.title = Some(title);
+            }
+        });
+    }
+}
+
 fn push_favicon(app: &AppHandle, id: u64, core: &ICoreWebView2) {
     let icon = favicon(core);
     tabs::update(app, id, |tab| tab.favicon = icon);
@@ -182,6 +192,7 @@ pub fn refresh(webview: &Webview, app: AppHandle, id: u64) {
     let _ = webview.with_webview(move |platform| {
         if let Ok(core) = unsafe { platform.controller().CoreWebView2() } {
             push_history(&app, id, &core);
+            push_title(&app, id, &core);
             push_favicon(&app, id, &core);
         }
     });
@@ -383,13 +394,14 @@ pub fn attach(webview: &Webview, app: AppHandle, id: u64) {
                     return Ok(());
                 }
                 let reported = take_failure(id);
+                let blocked = reported.as_deref().is_some_and(|r| r.contains("ERR_UNSAFE_REDIRECT"));
                 tabs::untrust(&handle, id);
                 tabs::update(&handle, id, |tab| tab.loading = false);
                 if success.as_bool() || http >= 400 {
                     if let Some(core) = sender {
                         record(&handle, &core);
                     }
-                } else if let Some(failed) = tabs::take_stopped(&handle, id) {
+                } else if let Some(failed) = tabs::take_stopped(&handle, id, blocked) {
                     tabs::trust(&handle, id);
                     if let Some(core) = sender {
                         let shown = text(|v| core.Source(v)).map(|u| crate::protocol::from_webview_url(&u));

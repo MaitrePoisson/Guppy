@@ -8,6 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub const MAX_ENTRIES: usize = 5000;
 const MAX_URL_LEN: usize = 2048;
 const MAX_TITLE_LEN: usize = 200;
+const MAX_DATE_MS: f64 = 8.64e15;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -39,7 +40,7 @@ fn clean(title: Option<&str>, url: &str) -> String {
 
 fn parse(item: &Value) -> Option<Entry> {
     let url = item.get("url")?.as_str().filter(|u| is_recordable(u))?;
-    let visited = item.get("visitedAt")?.as_f64().filter(|f| f.is_finite())?;
+    let visited = item.get("visitedAt")?.as_f64().filter(|f| (0.0..=MAX_DATE_MS).contains(f))?;
     Some(Entry {
         id: item.get("id")?.as_str()?.into(),
         title: item.get("title").and_then(Value::as_str).unwrap_or(url).into(),
@@ -243,7 +244,9 @@ mod tests {
             {"id": "b", "title": "t", "url": "https://ok.test/", "visitedAt": 1},
             {"title": "t", "url": "https://noid.test/", "visitedAt": 1},
             {"id": "c", "title": "t", "url": "https://novisit.test/"},
-            {"id": "d", "title": "t", "url": "https://strvisit.test/", "visitedAt": "1"}
+            {"id": "d", "title": "t", "url": "https://strvisit.test/", "visitedAt": "1"},
+            {"id": "e", "title": "t", "url": "https://huge.test/", "visitedAt": 1e300},
+            {"id": "f", "title": "t", "url": "https://negative.test/", "visitedAt": -5}
         ]);
         fs::write(&file, raw.to_string()).unwrap();
         let ids: Vec<_> = h.list(None).into_iter().map(|e| e.id).collect();
