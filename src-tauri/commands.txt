@@ -12,6 +12,14 @@ bookmarks_rename page
 bookmarks_move page
 bookmarks_remove page
 nav_open_url page
+downloads_list page
+downloads_pause page
+downloads_resume page
+downloads_cancel page
+downloads_open page
+downloads_show_in_folder page
+downloads_remove page
+downloads_clear_finished page
 bookmarks_toggle ui
 tabs_list ui
 tabs_create ui

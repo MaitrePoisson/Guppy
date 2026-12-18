@@ -3,7 +3,7 @@ use crate::history::Entry;
 use crate::i18n::I18nData;
 use crate::settings::Settings;
 use crate::state::AppState;
-use crate::{nav, tabs};
+use crate::{downloads, nav, tabs};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State, Webview, Window};
 
@@ -57,6 +57,50 @@ pub async fn history_open(app: AppHandle, state: State<'_, AppState>, webview: W
     let entry = state.history.get(&id).ok_or("unknown entry")?;
     let tab = tabs::id_of_label(webview.label()).ok_or("not a tab")?;
     nav::go(&app, tab, &entry.url)
+}
+
+#[tauri::command]
+pub fn downloads_list(state: State<AppState>) -> Vec<downloads::View> {
+    state.downloads.view()
+}
+
+#[tauri::command]
+pub async fn downloads_pause(app: AppHandle, id: String) -> bool {
+    downloads::act(&app, &id, downloads::Action::Pause)
+}
+
+#[tauri::command]
+pub async fn downloads_resume(app: AppHandle, id: String) -> bool {
+    downloads::act(&app, &id, downloads::Action::Resume)
+}
+
+#[tauri::command]
+pub async fn downloads_cancel(app: AppHandle, id: String) -> bool {
+    downloads::act(&app, &id, downloads::Action::Cancel)
+}
+
+#[tauri::command]
+pub async fn downloads_open(app: AppHandle, id: String) -> bool {
+    downloads::open(&app, &id, false)
+}
+
+#[tauri::command]
+pub async fn downloads_show_in_folder(app: AppHandle, id: String) -> bool {
+    downloads::open(&app, &id, true)
+}
+
+#[tauri::command]
+pub fn downloads_remove(app: AppHandle, state: State<AppState>, id: String) -> bool {
+    let removed = state.downloads.remove(&id);
+    downloads::notify(&app);
+    removed
+}
+
+#[tauri::command]
+pub fn downloads_clear_finished(app: AppHandle, state: State<AppState>) -> usize {
+    let removed = state.downloads.clear_finished();
+    downloads::notify(&app);
+    removed
 }
 
 #[tauri::command]

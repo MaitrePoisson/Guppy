@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Manager, Webview};
+use tauri::{AppHandle, Emitter, Manager, Webview};
 
 pub const MAX_ENTRIES: usize = 500;
 const WRITE_DELAY: Duration = Duration::from_millis(500);
@@ -50,6 +50,21 @@ pub enum Action {
     Cancel,
 }
 
+const RUNNABLE: [&str; 44] = [
+    "exe", "msi", "msix", "appx", "bat", "cmd", "com", "scr", "pif", "lnk", "ps1", "psm1", "vbs", "vbe", "vb", "wsf", "wsh", "ws", "wsc", "js", "jse", "jar", "hta", "reg", "cpl", "msc", "dll", "sh", "url", "msp", "mst", "scf", "inf",
+    "gadget", "application", "appref-ms", "py", "pyw", "bas", "chm", "diagcab", "settingcontent-ms", "ps1xml", "psc1",
+];
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct View {
+    #[serde(flatten)]
+    entry: Entry,
+    live: bool,
+    resumable: bool,
+    missing: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Entry {
@@ -63,6 +78,11 @@ pub struct Entry {
     pub started_at: i64,
     #[serde(default)]
     pub ended_at: Option<i64>,
+}
+
+pub fn is_runnable(path: &str) -> bool {
+    let name = Path::new(path.trim_end_matches(['.', ' '])).extension().map(|e| e.to_string_lossy().trim().to_ascii_lowercase());
+    name.is_some_and(|ext| RUNNABLE.contains(&ext.as_str()))
 }
 
 pub fn sanitize_name(raw: &str) -> String {
@@ -179,6 +199,7 @@ struct Inner {
     reserved: HashSet<PathBuf>,
     retired: HashSet<u64>,
     written: Option<Instant>,
+    changed: bool,
 }
 
 impl Inner {
@@ -186,6 +207,7 @@ impl Inner {
         if force || self.written.is_none_or(|w| at.duration_since(w) >= WRITE_DELAY) {
             let _ = store.write(&serde_json::to_value(&self.entries).unwrap_or_default());
             self.written = Some(at);
+            self.changed = true;
         }
     }
 
@@ -264,13 +286,20 @@ impl Downloads {
         let mut inner = self.lock();
         let (id, tab, paused) = inner.live.iter().find(|(_, l)| l.op == op).map(|(id, l)| (id.clone(), l.tab, l.paused))?;
         let entry = inner.entries.iter_mut().find(|e| e.id == id)?;
-        entry.received_bytes = received;
+        let restarted = received < entry.received_bytes;
+        if !restarted {
+            entry.received_bytes = received;
+        }
         if total > 0 {
             entry.total_bytes = total;
         }
         let before = entry.state;
         let mut finished = false;
-        if let Some((wv, resumable)) = wv {
+        if restarted {
+            entry.state = State::Interrupted;
+            entry.ended_at = Some(now_ms());
+            finished = true;
+        } else if let Some((wv, resumable)) = wv {
             entry.state = next_state(wv, resumable, paused);
             finished = entry.state == State::Completed || (entry.state == State::Interrupted && !resumable);
             if finished {
@@ -310,6 +339,55 @@ impl Downloads {
         self.lock().entries.clone()
     }
 
+    pub fn view(&self) -> Vec<View> {
+        let inner = self.lock();
+        inner
+            .entries
+            .iter()
+            .map(|entry| {
+                let live = inner.live.contains_key(&entry.id);
+                let missing = entry.state == State::Completed && !Path::new(&entry.save_path).exists();
+                View { live, resumable: live && entry.state != State::Progressing, missing, entry: entry.clone() }
+            })
+            .collect()
+    }
+
+    pub fn finished_file(&self, id: &str) -> Option<PathBuf> {
+        let inner = self.lock();
+        let entry = inner.entries.iter().find(|e| e.id == id && e.state == State::Completed)?;
+        Path::new(&entry.save_path).exists().then(|| PathBuf::from(&entry.save_path))
+    }
+
+    pub fn remove(&self, id: &str) -> bool {
+        let mut inner = self.lock();
+        if inner.live.contains_key(id) {
+            return false;
+        }
+        let before = inner.entries.len();
+        inner.entries.retain(|e| e.id != id);
+        let removed = inner.entries.len() != before;
+        if removed {
+            inner.persist(&self.store, true, Instant::now());
+        }
+        removed
+    }
+
+    pub fn clear_finished(&self) -> usize {
+        let mut inner = self.lock();
+        let before = inner.entries.len();
+        let live: HashSet<String> = inner.live.keys().cloned().collect();
+        inner.entries.retain(|e| live.contains(&e.id));
+        let removed = before - inner.entries.len();
+        if removed > 0 {
+            inner.persist(&self.store, true, Instant::now());
+        }
+        removed
+    }
+
+    pub fn take_changed(&self) -> bool {
+        std::mem::take(&mut self.lock().changed)
+    }
+
     pub fn is_downloading(&self, tab: u64) -> bool {
         self.lock().live.values().any(|l| l.tab == tab)
     }
@@ -340,6 +418,8 @@ fn webview_state(event: &Value) -> Option<(Wv, bool)> {
 }
 
 fn on_event(app: &AppHandle, tab: u64, event: Value) {
+    #[cfg(feature = "e2e")]
+    crate::e2e::note("download-event", event.clone());
     let state = app.state::<AppState>();
     let op = number(&event, "id") as u64;
     let touched = match event.get("event").and_then(Value::as_str) {
@@ -361,6 +441,7 @@ fn on_event(app: &AppHandle, tab: u64, event: Value) {
         Some("state") => state.downloads.update(op, number(&event, "received"), number(&event, "total"), webview_state(&event), Instant::now()),
         _ => None,
     };
+    notify(app);
     if let Some(tab) = touched {
         let busy = state.downloads.is_downloading(tab);
         tabs::update(app, tab, |t| t.downloading = busy);
@@ -399,8 +480,35 @@ fn watch_now(app: &AppHandle, webview: &Webview, tab: u64) {
     }
 }
 
+pub fn notify(app: &AppHandle) {
+    if app.state::<AppState>().downloads.take_changed() {
+        let _ = app.emit("downloads:changed", ());
+    }
+}
+
+#[cfg(not(feature = "e2e"))]
+fn shell(path: &Path, reveal: bool) -> bool {
+    if reveal {
+        tauri_plugin_opener::reveal_item_in_dir(path).is_ok()
+    } else {
+        tauri_plugin_opener::open_path(path, None::<&str>).is_ok()
+    }
+}
+
+#[cfg(feature = "e2e")]
+fn shell(path: &Path, reveal: bool) -> bool {
+    crate::e2e::note("download-shell", serde_json::json!({ "path": path.to_string_lossy(), "reveal": reveal }));
+    true
+}
+
+pub fn open(app: &AppHandle, id: &str, reveal: bool) -> bool {
+    let Some(path) = app.state::<AppState>().downloads.finished_file(id) else { return false };
+    shell(&path, reveal || is_runnable(&path.to_string_lossy()))
+}
+
 pub fn act(app: &AppHandle, id: &str, action: Action) -> bool {
     let Some((op, tab)) = app.state::<AppState>().downloads.request(id, action, Instant::now()) else { return false };
+    notify(app);
     let name = match action {
         Action::Pause => "pause",
         Action::Resume => "resume",
@@ -529,6 +637,73 @@ mod tests {
         assert!(!d.is_downloading(1));
         assert!(d.request(&id, Action::Cancel, now).is_none());
         assert_eq!(d.update(7, 1, 1, None, now), None);
+    }
+
+    #[test]
+    fn programs_and_scripts_are_never_opened_but_documents_are() {
+        for name in ["a.exe", "A.BAT", "x.cmd", "s.scr", "i.msi", "f.js", "f.vbs", "l.lnk", "p.ps1", "a.exe.", "a.bat ", "dir/z.Cmd", "t.py", "m.url", "r.reg", "h.hta", "j.jar"] {
+            assert!(is_runnable(name), "{name}");
+        }
+        for name in ["a.txt", "photo.png", "report.pdf", "archive.zip", "noextension", "exe", ".gitignore", "x.exe.txt", "doc.docx"] {
+            assert!(!is_runnable(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn the_page_sees_live_resumable_and_missing_flags() {
+        let (d, dir) = engine();
+        let id = start(&d, &dir, "f.bin", 3);
+        let now = Instant::now();
+        let row = |d: &Downloads| serde_json::to_value(&d.view()[0]).unwrap();
+        let running = row(&d);
+        assert_eq!((running["live"].clone(), running["resumable"].clone(), running["missing"].clone()), (json!(true), json!(false), json!(false)));
+        d.request(&id, Action::Pause, now);
+        assert_eq!(row(&d)["resumable"], json!(true));
+        d.update(3, 1000, 1000, Some((Wv::Completed, false)), now);
+        assert_eq!((row(&d)["live"].clone(), row(&d)["missing"].clone()), (json!(false), json!(true)));
+        let path = PathBuf::from(row(&d)["savePath"].as_str().unwrap());
+        std::fs::write(&path, "x").unwrap();
+        assert_eq!(row(&d)["missing"], json!(false));
+        assert_eq!(d.finished_file(&id), Some(path.clone()));
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(d.finished_file(&id), None);
+        assert_eq!(d.finished_file("other"), None);
+    }
+
+    #[test]
+    fn removing_and_clearing_keep_running_downloads_and_changes_are_announced_once() {
+        let (d, dir) = engine();
+        let live = start(&d, &dir, "live.bin", 1);
+        let done = start(&d, &dir, "done.bin", 2);
+        let gone = start(&d, &dir, "gone.bin", 3);
+        let now = Instant::now();
+        d.update(2, 5, 5, Some((Wv::Completed, false)), now);
+        d.update(3, 5, 5, Some((Wv::Completed, false)), now);
+        assert!(d.take_changed());
+        assert!(!d.take_changed());
+        assert!(!d.remove(&live), "a running download is cancelled first");
+        assert!(!d.remove("nothing"));
+        assert!(d.remove(&done));
+        assert!(d.take_changed());
+        assert_eq!(d.clear_finished(), 1);
+        assert_eq!(d.list().iter().map(|e| e.id.clone()).collect::<Vec<_>>(), vec![live.clone()]);
+        assert_eq!(on_disk(&dir).len(), 1);
+        assert_eq!(d.clear_finished(), 0);
+        assert!(!d.list().iter().any(|e| e.id == gone));
+    }
+
+    #[test]
+    fn a_download_the_browser_restarts_from_zero_is_failed_not_left_running() {
+        let (d, dir) = engine();
+        start(&d, &dir, "f.bin", 5);
+        let now = Instant::now();
+        d.update(5, 400, 1000, None, now);
+        assert_eq!(d.update(5, 0, 1000, None, now), Some(1));
+        let failed = &d.list()[0];
+        assert_eq!((failed.state, failed.received_bytes), (State::Interrupted, 400));
+        assert!(failed.ended_at.is_some());
+        assert!(!d.is_downloading(1));
+        assert_eq!(d.update(5, 10, 1000, None, now), None);
     }
 
     #[test]

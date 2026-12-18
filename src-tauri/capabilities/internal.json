@@ -25,6 +25,14 @@
     "allow-bookmarks-rename",
     "allow-bookmarks-move",
     "allow-bookmarks-remove",
+    "allow-downloads-list",
+    "allow-downloads-pause",
+    "allow-downloads-resume",
+    "allow-downloads-cancel",
+    "allow-downloads-open",
+    "allow-downloads-show-in-folder",
+    "allow-downloads-remove",
+    "allow-downloads-clear-finished",
     "allow-nav-open-url"
   ]
 }

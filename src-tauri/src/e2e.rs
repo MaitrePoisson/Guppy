@@ -14,7 +14,7 @@ use windows::Win32::UI::WindowsAndMessaging::{ChildWindowFromPointEx, EndMenu, S
 
 static LOG: Mutex<Vec<Value>> = Mutex::new(Vec::new());
 
-fn note(kind: &str, event: Value) {
+pub fn note(kind: &str, event: Value) {
     LOG.lock().unwrap_or_else(|e| e.into_inner()).push(json!({"kind": kind, "event": event}));
 }
 

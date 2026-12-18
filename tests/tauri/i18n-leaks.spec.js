@@ -144,3 +144,73 @@ test('I18n: no text of the other language leaks in the window and the guppy:// p
     srv.close();
   }
 });
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { launchRaw } = require('../helpers/raw-cdp');
+const { startSlowServer } = require('../helpers/slow-server');
+
+async function visitDownloads(lang) {
+  const slow = await startSlowServer({ interval: 1000 });
+  const gone = await startSlowServer({ interval: 1000 });
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-dll-'));
+  const g = await launchRaw({ language: lang, env: { GUPPY_DOWNLOADS_DIR: folder } });
+  const texts = [];
+  try {
+    const tabs = () => g.evaluate('window.guppy.tabs.list()').catch(() => []);
+    await until(async () => (await tabs()).find((t) => t.active)?.url === 'guppy://home', 'home');
+    assert.strictEqual(await g.invoke('test_shortcut', { chord: 'ctrl+j' }), true);
+    await until(async () => (await tabs()).find((t) => t.active)?.url === 'guppy://downloads', 'Ctrl+J');
+    const page = await g.page('guppy.localhost/downloads');
+    const ready = () => page.evaluate("window.i18nReady.then(() => !document.documentElement.classList.contains('i18n-pending'))").catch(() => false);
+    await until(ready, 'translated');
+    const read = async (where) => {
+      await sleep(300);
+      for (const text of await page.evaluate(`(${collect})()`)) texts.push({ where, text });
+      for (const text of await g.evaluate(`(${collect})()`)) texts.push({ where: `window with ${where}`, text });
+    };
+    const row = (name) => `[...document.querySelectorAll('li.dl')].find((li) => li.querySelector('.open > span').textContent === '${name}')`;
+    const status = (name) => page.evaluate(`${row(name)}?.querySelector('.status').textContent ?? ''`);
+    const isState = (key, text) => [en, fr].some((d) => text.startsWith(d[`downloads.state.${key}`]));
+    await read('downloads (empty)');
+    for (const url of [slow.url + '/fast.txt', gone.url + '/slow.bin', slow.url + '/other.bin']) await g.evaluate(`window.guppy.tabs.create(${JSON.stringify(url)})`);
+    await g.evaluate("window.guppy.tabs.list().then((list) => window.guppy.tabs.activate(list.find((t) => t.url === 'guppy://downloads').id))");
+    await until(async () => isState('completed', await status('fast.txt')) && /\d+%/.test(await status('slow.bin')) && /\d+%/.test(await status('other.bin')), 'downloads running');
+    await until(async () => !/ · 0%$/.test(await status('slow.bin')), 'bytes received');
+    await read('downloads (running)');
+    await page.evaluate(`${row('other.bin')}.querySelector('[data-act=toggle]').click()`);
+    await until(async () => isState('paused', await status('other.bin')), 'paused');
+    await read('downloads (paused)');
+    await page.evaluate(`${row('other.bin')}.querySelector('[data-act=cancel]').click()`);
+    await until(async () => isState('cancelled', await status('other.bin')), 'cancelled');
+    fs.rmSync(path.join(folder, 'fast.txt'));
+    gone.close();
+    await until(async () => isState('interrupted', await status('slow.bin')), 'failed state');
+    await page.evaluate("window.dispatchEvent(new Event('focus'))");
+    await until(async () => { const text = await status('fast.txt'); return [en, fr].some((d) => text.includes(d['downloads.missing'])); }, 'file missing');
+    await read('downloads (cancelled, failed, file missing)');
+    const other = lang === 'fr' ? 'en' : 'fr';
+    await g.evaluate(`window.guppy.settings.set({ language: '${other}' })`);
+    await until(async () => (await g.evaluate('window.guppy.i18n.get()')).lang === other, 'language switched');
+    await sleep(500);
+    const switched = [...await page.evaluate(`(${collect})()`), ...await g.evaluate(`(${collect})()`)].map((text) => ({ where: 'after the live switch', text }));
+    return { texts, switched, other };
+  } finally {
+    await g.close();
+    slow.close();
+    gone.close();
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
+}
+
+test('I18n: the downloads page shows no text of the other language, in every state and after a live language switch', { timeout: 300000 }, async () => {
+  for (const lang of ['fr', 'en']) {
+    const { texts, switched, other } = await visitDownloads(lang);
+    assert.deepStrictEqual(leaks(texts, lang), [], `${lang}: leaks`);
+    const all = texts.map((t) => t.text);
+    const unseen = Object.keys(en).filter((k) => /^(page.)?downloads./.test(k) && !all.some((s) => pattern(DICT[lang][k]).test(s)));
+    assert.deepStrictEqual(unseen, [], `${lang}: messages never displayed: ${unseen.join(', ')}`);
+    assert.deepStrictEqual(leaks(switched, other), [], `${lang} -> ${other}: leaks after the live switch`);
+  }
+});

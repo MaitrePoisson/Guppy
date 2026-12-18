@@ -171,3 +171,189 @@ test('a tab that is downloading is not put to sleep, and an interrupted run is r
     fs.rmSync(profile, { recursive: true, force: true });
   }
 });
+
+const { SHOTS_DIR } = require('../helpers/tauri-launch');
+
+const NAMES = "[...document.querySelectorAll('li.dl')].map((li) => li.querySelector('.open > span').textContent + ': ' + li.querySelector('.status').textContent)";
+
+function pageTools(g) {
+  const tabs = () => g.evaluate('window.guppy.tabs.list()').catch(() => []);
+  const start = (url) => g.evaluate(`window.guppy.tabs.create(${JSON.stringify(url)})`);
+  const showPage = () => g.evaluate("window.guppy.tabs.list().then((list) => window.guppy.tabs.activate(list.find((t) => t.url === 'guppy://downloads').id))");
+  const openPage = async () => {
+    assert.equal(await g.invoke('test_shortcut', { chord: 'ctrl+j' }), true);
+    await until(async () => (await tabs()).find((t) => t.active)?.url === 'guppy://downloads', 'Ctrl+J opens the page');
+    const page = await g.page('guppy.localhost/downloads');
+    await until(() => page.evaluate("window.i18nReady.then(() => !document.documentElement.classList.contains('i18n-pending'))").catch(() => false), 'page translated');
+    const row = (name) => `[...document.querySelectorAll('li.dl')].find((li) => li.querySelector('.open > span').textContent === ${JSON.stringify(name)})`;
+    const text = (name, selector) => page.evaluate(`${row(name)}?.querySelector(${JSON.stringify(selector)})?.textContent ?? null`);
+    return {
+      page,
+      row,
+      text,
+      status: (name) => text(name, '.status'),
+      click: (name, act) => page.evaluate(`${row(name)}.querySelector('[data-act=${act}]').click()`),
+      buttons: (name) => page.evaluate(`[...${row(name)}.querySelectorAll('button')].filter((b) => !b.hidden).map((b) => b.textContent + (b.disabled ? '!' : ''))`),
+      key: async (code, key, windowsVirtualKeyCode, text) => {
+        await page.send('Input.dispatchKeyEvent', { type: 'keyDown', code, key, windowsVirtualKeyCode, text });
+        await page.send('Input.dispatchKeyEvent', { type: 'keyUp', code, key, windowsVirtualKeyCode });
+      },
+    };
+  };
+  return { tabs, start, showPage, openPage };
+}
+
+test('the downloads page: Ctrl+J, live progress, keyboard, pause, resume, cancel, remove, missing file, persistence', { timeout: 300000 }, async () => {
+  const srv = await startSlowServer();
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-dlp-'));
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-tauri-'));
+  const env = { GUPPY_DOWNLOADS_DIR: folder };
+  let g = await launchRaw({ userDataDir: profile, language: 'en', env });
+  try {
+    let p = pageTools(g);
+    await until(async () => (await p.tabs()).find((x) => x.active)?.title === 'Home', 'home');
+    let d = await p.openPage();
+    await until(() => d.page.evaluate("!document.getElementById('empty').hidden && document.querySelectorAll('li.dl').length === 0"), 'empty state');
+    assert.equal(await d.page.evaluate("document.getElementById('empty').textContent"), 'No downloads.');
+
+    await p.start(`${srv.url}/slow.bin`);
+    await p.showPage();
+    await until(async () => Number(await d.page.evaluate(`${d.row('slow.bin')}?.querySelector('[role=progressbar]').getAttribute('aria-valuenow') ?? 0`)) > 0, 'progress bar moves');
+    assert.match(await d.status('slow.bin'), /^In progress · \d+%$/);
+    assert.match(await d.text('slow.bin', '.open > small:not(.status)'), /^127\.0\.0\.1 · .+ \/ 2 MB · /);
+    assert.equal(await d.page.evaluate(`${d.row('slow.bin')}.querySelector('[data-act=toggle]').textContent`), 'Pause');
+    assert.equal(await d.page.evaluate(`${d.row('slow.bin')}.querySelector('[data-act=open]').hidden`), true);
+    const running = (await g.invoke('test_downloads')).find((e) => e.name === 'slow.bin');
+    const call = (code) => d.page.evaluate(`window.guppyInternal.downloads.${code}`);
+    assert.equal(await call(`open(${JSON.stringify(running.id)})`), false, 'a running download is not opened');
+    assert.equal(await call(`showInFolder(${JSON.stringify(running.id)})`), false);
+    assert.equal(await call(`remove(${JSON.stringify(running.id)})`), false, 'a running download is cancelled before it is removed');
+    assert.equal(await call("showInFolder('../x')"), false);
+    await assert.rejects(call('remove(5)'));
+    await assert.rejects(call('pause({ id: 1 })'));
+    await d.page.evaluate(`${d.row('slow.bin')}.querySelector('[data-act=toggle]').focus()`);
+    await d.key('Enter', 'Enter', 13, '\r');
+    await until(async () => /^Paused/.test(await d.status('slow.bin')), 'paused with the keyboard');
+    assert.equal(await d.page.evaluate("document.activeElement.dataset.act + ':' + document.activeElement.textContent"), 'toggle:Resume', 'focus kept across the live refresh');
+    await d.click('slow.bin', 'toggle');
+    await until(async () => /^Completed/.test((await d.status('slow.bin')) ?? ''), 'completed', 40000);
+    assert.equal(await d.status('slow.bin'), 'Completed · 100%');
+    assert.match(await d.text('slow.bin', '.open > small:not(.status)'), /^127\.0\.0\.1 · 2 MB · /);
+    assert.equal(await d.page.evaluate(`${d.row('slow.bin')}.querySelector('[role=progressbar]').getAttribute('aria-valuenow')`), '100');
+    assert.deepEqual(await d.buttons('slow.bin'), ['Open file', 'Show in folder', 'Remove from list']);
+    assert.equal(sha(path.join(folder, 'slow.bin')), srv.hash);
+
+    await p.start(`${srv.url}/fast.txt`);
+    await until(async () => /^Completed/.test((await d.status('fast.txt')) ?? ''), 'fast.txt');
+    await p.start(`${srv.url}/slow.bin`);
+    await until(async () => /^In progress · [1-9]\d*%/.test((await d.status('slow (1).bin')) ?? ''), 'second download');
+    assert.deepEqual(await d.buttons('slow (1).bin'), ['Pause', 'Cancel']);
+    await d.click('slow (1).bin', 'cancel');
+    await until(async () => /^Cancelled/.test((await d.status('slow (1).bin')) ?? ''), 'cancelled');
+    assert.deepEqual(await d.buttons('slow (1).bin'), ['Remove from list']);
+    await p.start(`${srv.url}/other.bin`);
+    await until(async () => /^In progress · [1-9]\d*%/.test((await d.status('other.bin')) ?? ''), 'third download');
+    await d.click('other.bin', 'toggle');
+    await until(async () => /^Paused/.test((await d.status('other.bin')) ?? ''), 'paused with a click');
+    await p.showPage();
+    await sleep(600);
+    fs.mkdirSync(SHOTS_DIR, { recursive: true });
+    fs.writeFileSync(path.join(SHOTS_DIR, 'tauri-m99-downloads.png'), Buffer.from((await d.page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+
+    await d.click('slow (1).bin', 'remove');
+    await until(async () => (await d.page.evaluate(`${d.row('slow (1).bin')} ? 1 : 0`)) === 0, 'row removed');
+    assert.ok(fs.existsSync(path.join(folder, 'slow.bin')), 'the file is kept');
+    fs.rmSync(path.join(folder, 'fast.txt'));
+    await d.page.evaluate("window.dispatchEvent(new Event('focus'))");
+    await until(async () => /File missing/.test((await d.status('fast.txt')) ?? ''), 'file missing');
+    assert.equal(await d.page.evaluate(`${d.row('fast.txt')}.querySelector('[data-act=open]').disabled`), true);
+    assert.equal(await d.page.evaluate(`${d.row('fast.txt')}.querySelector('[data-act=remove]').disabled`), false);
+    assert.equal(await d.page.evaluate(`${d.row('slow.bin')}.querySelector('[data-act=open]').disabled`), false);
+    const stored = () => JSON.parse(fs.readFileSync(path.join(profile, 'downloads.json'), 'utf8')).map((e) => e.name);
+    await until(() => stored().length === 3, 'removal written');
+    assert.deepEqual(stored(), ['other.bin', 'fast.txt', 'slow.bin']);
+
+    await g.close();
+    g = await launchRaw({ userDataDir: profile, language: null, env });
+    p = pageTools(g);
+    await until(async () => (await p.tabs()).find((x) => x.active)?.title === 'Home', 'home again');
+    assert.equal((await p.tabs()).some((t) => t.url === 'guppy://downloads'), false, 'the page is not in the restored session');
+    d = await p.openPage();
+    await until(() => d.page.evaluate("document.querySelectorAll('li.dl').length === 3"), 'list after the restart');
+    const rows = await d.page.evaluate(NAMES);
+    assert.match(rows[0], /^other\.bin: Failed · \d+%$/);
+    assert.deepEqual(rows.slice(1), ['fast.txt: Completed · 100% · File missing', 'slow.bin: Completed · 100%']);
+    assert.deepEqual(await d.buttons('other.bin'), ['Remove from list']);
+
+    await d.click('other.bin', 'remove');
+    await until(async () => (await d.page.evaluate("document.querySelectorAll('li.dl').length")) === 2, 'interrupted entry removed');
+    await d.page.evaluate("window.guppyInternal.downloads.clearFinished()");
+    await until(async () => (await d.page.evaluate("document.querySelectorAll('li.dl').length")) === 0, 'finished entries cleared');
+    assert.equal(await d.page.evaluate("document.getElementById('empty').hidden"), false);
+    assert.ok(fs.existsSync(path.join(folder, 'slow.bin')), 'clearing never deletes a file');
+  } finally {
+    if (g) await g.close();
+    srv.close();
+    fs.rmSync(folder, { recursive: true, force: true });
+    fs.rmSync(profile, { recursive: true, force: true });
+  }
+});
+
+test('opening a download never runs a program or a script: it is shown in its folder instead', { timeout: 180000 }, async () => {
+  const marker = path.join(os.tmpdir(), `guppy-marker-${process.pid}.txt`);
+  fs.rmSync(marker, { force: true });
+  const files = {
+    '/evil.bat': `@echo off\r\necho ran> "${marker}"\r\n`,
+    '/evil.cmd': `@echo off\r\necho ran> "${marker}"\r\n`,
+    '/evil.JS': `new ActiveXObject('WScript.Shell').Run('cmd /c echo ran> "${marker}"');`,
+    '/evil.ps1': `Set-Content "${marker}" ran`,
+    '/trick.bat.': `@echo off\r\necho ran> "${marker}"\r\n`,
+    '/notes.txt': 'plain text',
+  };
+  const web = http.createServer((request, response) => {
+    const name = decodeURIComponent(request.url);
+    if (!(name in files)) { response.writeHead(404); return response.end(); }
+    response.writeHead(200, { 'content-type': 'application/octet-stream', 'content-disposition': `attachment; filename="${name.slice(1)}"` });
+    response.end(files[name]);
+  });
+  await new Promise((resolve) => web.listen(0, '127.0.0.1', resolve));
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-dlo-'));
+  const g = await launchRaw({ language: 'en', env: { GUPPY_DOWNLOADS_DIR: folder } });
+  const p = pageTools(g);
+  try {
+    await until(async () => (await p.tabs()).find((x) => x.active)?.title === 'Home', 'home');
+    const d = await p.openPage();
+    const base = `http://127.0.0.1:${web.address().port}`;
+    for (const name of Object.keys(files)) await p.start(base + name);
+    await p.showPage();
+    await until(async () => (await d.page.evaluate("document.querySelectorAll('li.dl').length")) === 6 && (await d.page.evaluate("[...document.querySelectorAll('.status')].every((s) => /^Completed/.test(s.textContent))")), 'six downloads completed', 40000);
+    const entries = await g.invoke('test_downloads');
+    const open = (id) => d.page.evaluate(`window.guppyInternal.downloads.open(${JSON.stringify(id)})`);
+    const shown = () => g.invoke('test_log', { kind: 'download-shell', clear: true });
+
+    await shown();
+    const dangerous = entries.filter((e) => !e.name.endsWith('.txt'));
+    assert.equal(dangerous.length, 5);
+    for (const entry of dangerous) {
+      assert.equal(await open(entry.id), true, entry.name);
+      const events = await shown();
+      assert.deepEqual(events.map((e) => [path.basename(e.path), e.reveal]), [[entry.name, true]], `${entry.name} is revealed, never opened`);
+    }
+    const text = entries.find((e) => e.name === 'notes.txt');
+    assert.equal(await open(text.id), true);
+    assert.deepEqual((await shown()).map((e) => [e.path, e.reveal]), [[text.savePath, false]], 'a document is opened with its program');
+    assert.equal(await d.page.evaluate(`window.guppyInternal.downloads.showInFolder(${JSON.stringify(text.id)})`), true);
+    assert.deepEqual((await shown()).map((e) => e.reveal), [true]);
+    assert.equal(await open('C:/Windows/System32/notepad.exe'), false);
+    assert.equal(await open('../../x'), false);
+    assert.deepEqual(await shown(), [], 'an unknown id launches nothing');
+    await sleep(1500);
+    assert.equal(fs.existsSync(marker), false, 'no downloaded script ran');
+    assert.equal(fs.readFileSync(path.join(folder, 'evil.bat'), 'utf8').includes('ran'), true, 'the file itself is intact');
+  } finally {
+    await g.close();
+    web.close();
+    fs.rmSync(marker, { force: true });
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
+});
