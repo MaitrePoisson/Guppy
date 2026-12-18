@@ -1,5 +1,6 @@
 mod auth;
 mod bookmarks;
+mod bookmarks_io;
 mod commands;
 mod context_menu;
 mod discard;
@@ -70,6 +71,7 @@ pub fn run() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| focus_main(app)));
     }
     let builder = builder
+        .plugin(tauri_plugin_dialog::init())
         .register_uri_scheme_protocol(protocol::SCHEME, |ctx, request| protocol::handle(ctx.app_handle(), &request))
         .setup(|app| {
         #[allow(unused_mut)]
@@ -125,6 +127,8 @@ pub fn run() {
         commands::bookmarks_rename,
         commands::bookmarks_move,
         commands::bookmarks_remove,
+        commands::bookmarks_import,
+        commands::bookmarks_export,
         commands::tabs_list,
         commands::tabs_create,
         commands::tabs_close,
@@ -195,6 +199,8 @@ pub fn run() {
         commands::bookmarks_rename,
         commands::bookmarks_move,
         commands::bookmarks_remove,
+        commands::bookmarks_import,
+        commands::bookmarks_export,
         commands::tabs_list,
         commands::tabs_create,
         commands::tabs_close,

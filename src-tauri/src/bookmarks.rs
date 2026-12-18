@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use crate::bookmarks_io::Node;
 use crate::history::now_ms;
 use crate::storage::JsonStore;
 use serde::Serialize;
@@ -132,6 +133,63 @@ fn flatten<'a>(items: &'a [Item], parent: Option<&str>, out: &mut Vec<&'a Item>)
         match i.kind {
             Kind::Folder => flatten(items, Some(&i.id), out),
             Kind::Bookmark => out.push(i),
+        }
+    }
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct ImportResult {
+    pub added: usize,
+    pub duplicates: usize,
+    pub skipped: usize,
+}
+
+fn import_nodes(items: &mut Vec<Item>, nodes: &[Node], parent: Option<&str>, depth: usize, result: &mut ImportResult) {
+    for node in nodes {
+        let (title, added) = match node {
+            Node::Folder { title, added_at, .. } => (clean_title(title), *added_at),
+            Node::Bookmark { title, added_at, .. } => (clean_title(title), *added_at),
+        };
+        let at = added.unwrap_or_else(now_ms);
+        let existing = match node {
+            Node::Folder { .. } if title.is_empty() => {
+                result.skipped += 1;
+                continue;
+            }
+            Node::Bookmark { url, .. } if !is_bookmarkable(url) => {
+                result.skipped += 1;
+                continue;
+            }
+            Node::Bookmark { url, .. } => {
+                if items.iter().any(|i| i.parent_id.as_deref() == parent && i.url.as_deref() == Some(url)) {
+                    result.duplicates += 1;
+                    continue;
+                }
+                None
+            }
+            Node::Folder { .. } => items.iter().find(|i| i.kind == Kind::Folder && i.parent_id.as_deref() == parent && i.title == title).map(|i| i.id.clone()),
+        };
+        let id = match existing {
+            Some(id) => id,
+            None => {
+                if depth + 1 > MAX_DEPTH || items.len() >= MAX_ITEMS {
+                    result.skipped += 1;
+                    continue;
+                }
+                let id = uuid::Uuid::new_v4().to_string();
+                let (kind, url, title) = match node {
+                    Node::Folder { .. } => (Kind::Folder, None, title),
+                    Node::Bookmark { url, .. } => (Kind::Bookmark, Some(url.clone()), if title.is_empty() { url.clone() } else { title }),
+                };
+                if kind == Kind::Bookmark {
+                    result.added += 1;
+                }
+                items.push(Item { id: id.clone(), kind, title, url, parent_id: parent.map(String::from), added_at: Some(at) });
+                id
+            }
+        };
+        if let Node::Folder { children, .. } = node {
+            import_nodes(items, children, Some(&id), depth + 1, result);
         }
     }
 }
@@ -274,6 +332,15 @@ impl Bookmarks {
             let at = sibling.and_then(|s| items.iter().position(|i| i.id == s)).unwrap_or(items.len());
             items.insert(at, item);
             Ok((true, true))
+        })
+    }
+
+    pub fn import_tree(&self, nodes: &[Node]) -> Result<ImportResult, String> {
+        self.mutate(|items| {
+            let before = items.len();
+            let mut result = ImportResult::default();
+            import_nodes(items, nodes, None, 0, &mut result);
+            Ok((items.len() > before, result))
         })
     }
 

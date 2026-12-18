@@ -29,6 +29,8 @@
     "allow-bookmarks-rename",
     "allow-bookmarks-move",
     "allow-bookmarks-remove",
+    "allow-bookmarks-import",
+    "allow-bookmarks-export",
     "allow-nav-open-url",
     "allow-bookmarks-toggle",
     "allow-bookmarks-open",

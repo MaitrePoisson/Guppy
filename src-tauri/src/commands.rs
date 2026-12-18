@@ -3,7 +3,7 @@ use crate::history::Entry;
 use crate::i18n::I18nData;
 use crate::settings::Settings;
 use crate::state::AppState;
-use crate::{auth, downloads, find, nav, tabs};
+use crate::{auth, bookmarks_io, downloads, find, nav, tabs};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State, Webview, Window};
 
@@ -163,6 +163,27 @@ pub fn bookmarks_rename(state: State<AppState>, id: String, title: String) -> Re
 #[tauri::command]
 pub fn bookmarks_move(state: State<AppState>, id: String, parent_id: Option<String>, index: Option<i64>) -> Result<bool, String> {
     state.bookmarks.move_item(&id, parent_id.as_deref(), index)
+}
+
+fn bookmarks_page(webview: &Webview) -> Result<(), String> {
+    match webview.url() {
+        Ok(url) if url.path() == "/bookmarks" => Ok(()),
+        _ => Err("only the bookmarks page may import or export".into()),
+    }
+}
+
+#[tauri::command]
+pub async fn bookmarks_import(app: AppHandle, webview: Webview) -> Result<Value, String> {
+    bookmarks_page(&webview)?;
+    let state = app.state::<AppState>();
+    Ok(bookmarks_io::import(&app, &state.bookmarks, state.language()))
+}
+
+#[tauri::command]
+pub async fn bookmarks_export(app: AppHandle, webview: Webview) -> Result<Value, String> {
+    bookmarks_page(&webview)?;
+    let state = app.state::<AppState>();
+    Ok(bookmarks_io::export(&app, &state.bookmarks, state.language()))
 }
 
 #[tauri::command]

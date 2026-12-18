@@ -117,6 +117,11 @@ async function launchApp({ userDataDir, language, locale, env: extraEnv, timeout
   try {
     browser = await connect(port, child, timeout);
     const ui = await until(() => allPages(browser).find((p) => p.url().includes(UI_URL_PART)), timeout, 'ui page not found');
+    await until(() => ui.evaluate(async () => {
+      const active = (await window.guppy.tabs.list()).find((t) => t.active);
+      if (!active) return true;
+      return (await window.__TAURI__.core.invoke('test_state')).webviews.some((w) => w.label === `tab-${active.id}`);
+    }).catch(() => false), timeout, 'the first tab has no webview');
     const api = {
       dir,
       port,
