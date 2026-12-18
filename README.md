@@ -114,7 +114,7 @@ When a site (Basic or Digest) or a proxy asks for a login, Guppy shows a modal d
 
 Guppy is being moved from Electron to Tauri 2 with WebView2 (Rust back end in `src-tauri/`, same interface in `src/`). Electron is still the shipped build and the reference the port is compared with; the Tauri build is not released yet.
 
-Stage 1 is done: tabs, navigation, history, bookmarks, settings, the French language, the `guppy://` pages, tab restoration, sleeping inactive tabs and the isolation of commands are ported and tested end to end (`tests/tauri/`, including `full-journey.spec.js`). Stages 2 to 4 (find bar, native menus and shortcuts, downloads, authentication, several windows, updates, installer, removal of Electron) are still to do. [docs/MIGRATION.md](docs/MIGRATION.md) lists what is ported, what is not, and the user data that moves.
+Stages 1 and 2 are done: tabs, navigation, history, bookmarks (bar, import and export), settings, the French language, the `guppy://` pages, tab restoration, sleeping inactive tabs, find in page, keyboard shortcuts, native menus, downloads, HTTP authentication, robustness and the isolation of commands are ported and tested end to end (`tests/tauri/`, including `full-journey.spec.js`). Stages 3 and 4 (several windows, updates, installer, removal of Electron) are still to do. [docs/MIGRATION.md](docs/MIGRATION.md) lists what is ported, what is not, and the user data that moves.
 
 ```
 cargo test --manifest-path src-tauri/Cargo.toml                 # Rust unit tests

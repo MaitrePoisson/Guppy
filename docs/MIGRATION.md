@@ -1,10 +1,12 @@
 # Migrating from Electron to Tauri
 
-## Parity status (end of stage 1)
+## Parity status (end of stage 2)
 
 Ported and covered by `tests/tauri/` and `cargo test`: tabs (create, close, activate, reorder, reopen, states and favicons), navigation (omnibox, back, forward, reload, zoom, load-error page), history (live list, filter, delete, clear), bookmarks (star, manager, folders), settings (engine, home page, language, restoration, updates, sleep delay), the `guppy://` pages (home, history, bookmarks, settings, error, welcome), first-launch language choice, tab restoration, sleeping inactive tabs, command isolation, and the full user journey (`tests/tauri/full-journey.spec.js`: three local sites, bookmark, history, settings, French, sleep, relaunch and restore).
 
-Not ported yet (later stages): several windows and moving tabs between them, automatic updates, installer and signing, web permission prompts. The Electron build remains the shipped one until these are done.
+Stage 2 adds, with their own end-to-end specs: find in page (`find.spec.js`), keyboard shortcuts (`shortcuts.spec.js`), downloads with pause, resume and cancel (`downloads.spec.js`), HTTP authentication, Basic and Digest (`auth.spec.js`), the bookmarks bar and bookmarks import and export (`bookmarks-bar.spec.js`, `bookmarks-io.spec.js`), native page, tab and bookmark menus (`context-menu.spec.js`), robustness against external links, tab crashes and `window.open` bursts (`robustness.spec.js`), web permissions and isolation (`security.spec.js`), the error and frame behaviour (`polish.spec.js`) and an advanced journey (shortcuts, find, download, authentication, bookmarks bar, export and import) in `full-journey.spec.js`.
+
+Not ported yet (later stages): several windows and moving tabs between them, automatic updates, installer and signing. NTLM and Negotiate (integrated Windows authentication) are never shown as a prompt: WebView2 answers them itself. Web permission prompts are not offered at all: every request is denied. The Electron build remains the shipped one until stages 3 and 4 are done.
 
 ## User data
 

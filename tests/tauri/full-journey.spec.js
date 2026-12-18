@@ -116,3 +116,91 @@ test('full journey: three sites, bookmark, history, settings, French, sleep, rel
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('advanced journey: shortcuts, find, download, bookmarks bar, import and export, authentication', { timeout: 420000 }, async () => {
+  const { launchRaw } = require('../helpers/raw-cdp');
+  const { startSlowServer } = require('../helpers/slow-server');
+  const { startAuthServer } = require('../helpers/auth-server');
+  const files = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-adv-'));
+  const dialogFile = path.join(files, 'dialog.json');
+  const exported = path.join(files, 'export.html');
+  const downloads = path.join(files, 'downloads');
+  fs.mkdirSync(downloads);
+  const web = http.createServer((request, response) => {
+    response.setHeader('content-type', 'text/html');
+    response.end(`<title>Word ${request.url.slice(1)}</title><p>guppy one</p><p>guppy two</p><p>guppy three</p>`);
+  });
+  await new Promise((resolve) => web.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${web.address().port}`;
+  const files_srv = await startSlowServer({ size: 64 * 1024, chunks: 4, interval: 50 });
+  const secure = await startAuthServer();
+  const g = await launchRaw({ language: 'en', env: { GUPPY_DOWNLOADS_DIR: downloads, GUPPY_E2E_DIALOG_FILE: dialogFile } });
+  try {
+    const invoke = (command, args) => g.invoke(command, args);
+    const tabs = () => g.evaluate('window.guppy.tabs.list()');
+    const act = async () => (await tabs()).find((t) => t.active);
+    const press = async (chord) => assert.equal(await invoke('test_shortcut', { chord }), true, `${chord} is bound`);
+    const go = async (url) => g.evaluate(`window.guppy.tabs.navigate(${(await act()).id}, ${JSON.stringify(url)})`);
+    const at = (title) => until(async () => { const t = await act(); return t?.title === title && !t.loading; }, 'page ' + title);
+    await until(async () => (await act())?.title === 'Home', 'home');
+
+    await go(`${base}/a`);
+    await at('Word a');
+    await press('ctrl+t');
+    await until(async () => (await tabs()).length === 2 && (await act()).title === 'Home', 'Ctrl+T opens a tab');
+    await press('ctrl+w');
+    await until(async () => (await tabs()).length === 1, 'Ctrl+W closes it');
+    await press('ctrl+shift+t');
+    await until(async () => (await tabs()).length === 2, 'Ctrl+Shift+T reopens it');
+    await press('ctrl+1');
+    await at('Word a');
+
+    await sleep(600);
+    await press('ctrl+f');
+    const bar = await g.page('find.html');
+    await until(() => bar.evaluate('document.activeElement.id === "q" && document.querySelector("[data-i18n-placeholder]").placeholder !== ""'), 'find field focused');
+    await bar.send('Input.insertText', { text: 'guppy' });
+    await until(async () => (await bar.evaluate('document.getElementById("count").textContent')) === '1 of 3', 'find counts three matches').catch(async (e) => { throw new Error(e.message + ' shows ' + await bar.evaluate('document.getElementById("count").textContent + "|" + document.getElementById("q").value')); });
+    await bar.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await bar.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await until(async () => { const targets = await (await fetch(`http://127.0.0.1:${g.port}/json`)).json(); return !targets.some((t) => t.url.includes('find.html')); }, 'Escape closes the bar');
+
+    await go(`${files_srv.url}/fast.txt`);
+    const done = await until(async () => { const list = await invoke('test_downloads'); return list.find((d) => d.name === 'fast.txt' && d.state === 'completed'); }, 'download completed');
+    assert.equal(fs.readFileSync(path.join(downloads, 'fast.txt'), 'utf8'), 'hello');
+    assert.equal(done.receivedBytes, 5);
+    assert.equal((await act()).title, 'Word a', 'the tab stays on its page');
+
+    await go(`${secure.url}/`);
+    const dialog = await g.page('auth.html');
+    await until(() => dialog.evaluate('document.getElementById("prompt").textContent !== ""'), 'dialog shown');
+    await dialog.evaluate(`document.getElementById('user').value = ${JSON.stringify(secure.user)}; document.getElementById('pass').value = ${JSON.stringify(secure.pass)}; document.getElementById('signin').click()`);
+    await at('Secret');
+    assert.ok(secure.log.authorized >= 1);
+
+    await g.evaluate('window.guppy.settings.set({ bookmarksBar: true })');
+    await go(`${base}/b`);
+    await at('Word b');
+    await g.evaluate('document.getElementById("star").click()');
+    await until(() => g.evaluate('document.querySelectorAll("#bm-items .bm").length === 1'), 'the bar shows the new bookmark');
+    await g.evaluate('window.guppy.tabs.create("guppy://bookmarks")');
+    const page = await g.page('guppy.localhost/bookmarks');
+    await until(() => page.evaluate("window.i18nReady.then(() => !document.documentElement.classList.contains('i18n-pending'))").catch(() => null), 'bookmarks page translated');
+    fs.writeFileSync(dialogFile, JSON.stringify({ open: null, save: exported }));
+    await page.evaluate('document.getElementById("export").click()');
+    await until(() => page.evaluate('document.getElementById("result").textContent === "Bookmarks exported."'), 'export done');
+    assert.match(fs.readFileSync(exported, 'utf8'), new RegExp(`HREF="${base}/b"`, 'i'));
+    await page.evaluate(`window.guppyInternal.bookmarks.list().then((l) => Promise.all(l.map((b) => window.guppyInternal.bookmarks.remove(b.id))))`);
+    await until(async () => (await g.evaluate('window.guppy.bookmarks.list()')).length === 0, 'bookmarks emptied');
+    fs.writeFileSync(dialogFile, JSON.stringify({ open: exported, save: null }));
+    await page.evaluate('document.getElementById("import").click()');
+    await until(() => page.evaluate('document.getElementById("result").textContent === "1 added, 0 duplicates skipped"'), 'import done');
+    assert.deepEqual((await g.evaluate('window.guppy.bookmarks.list()')).map((b) => b.url), [`${base}/b`]);
+  } finally {
+    await g.close();
+    web.close();
+    files_srv.close();
+    await secure.close();
+    fs.rmSync(files, { recursive: true, force: true });
+  }
+});
