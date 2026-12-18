@@ -34,6 +34,7 @@ pub struct Tab {
     pub nav_id: u64,
     pub superseded: u64,
     pub downloading: bool,
+    pub fresh: bool,
     pub inactive_since: Option<Instant>,
 }
 
@@ -55,6 +56,7 @@ impl Tab {
             nav_id: 0,
             superseded: 0,
             downloading: false,
+            fresh: true,
             inactive_since: None,
         }
     }
@@ -83,10 +85,14 @@ impl TabList {
     }
 
     pub fn remove(&mut self, id: u64) -> Result<Removal, String> {
+        self.remove_with(id, true)
+    }
+
+    pub fn remove_with(&mut self, id: u64, remember: bool) -> Result<Removal, String> {
         let index = self.index_of(id)?;
         let gone = self.tabs.remove(index);
         let url = tidy_url(&shown_url(&gone.url));
-        if !url.is_empty() && url != WELCOME {
+        if remember && !url.is_empty() && url != WELCOME {
             self.closed.push(url);
             if self.closed.len() > MAX_CLOSED {
                 self.closed.remove(0);
@@ -576,6 +582,7 @@ fn build(app: &AppHandle, id: u64, target: tauri::Url) -> Result<(), String> {
     if let Some(webview) = app.get_webview(&tab_label(id)) {
         webview2::lock_down(&webview, true);
         crate::shortcuts::watch(app, &webview);
+        crate::downloads::watch(app, &webview, id);
         webview2::attach(&webview, app.clone(), id);
     }
     Ok(())
@@ -598,14 +605,28 @@ fn revive(app: &AppHandle, id: u64) -> Result<(), String> {
 }
 
 pub fn close(app: &AppHandle, id: u64) -> Result<(), String> {
+    leave(app, id, true)
+}
+
+pub fn is_fresh_extra(app: &AppHandle, id: u64) -> bool {
+    let state = app.state::<AppState>();
+    let list = state.tabs.lock().unwrap_or_else(|e| e.into_inner());
+    list.tabs().len() > 1 && list.get(id).is_some_and(|t| t.fresh)
+}
+
+pub fn retire(app: &AppHandle, id: u64) {
+    let _ = leave(app, id, false);
+}
+
+fn leave(app: &AppHandle, id: u64, destroy: bool) -> Result<(), String> {
     let state = app.state::<AppState>();
     let empty = {
         let mut list = state.tabs.lock().unwrap_or_else(|e| e.into_inner());
-        list.remove(id)?;
+        list.remove_with(id, destroy)?;
         list.tabs().is_empty()
     };
     if let Some(webview) = app.get_webview(&tab_label(id)) {
-        let _ = webview.close();
+        let _ = if destroy { webview.close() } else { webview.hide() };
     }
     if empty {
         create(app, None)?;

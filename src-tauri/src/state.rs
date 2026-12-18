@@ -1,4 +1,5 @@
 use crate::bookmarks::Bookmarks;
+use crate::downloads::Downloads;
 use crate::history::History;
 use crate::i18n::{self, I18nData};
 use crate::settings::{Settings, SettingsStore};
@@ -13,6 +14,7 @@ pub struct AppState {
     pub settings: SettingsStore,
     pub history: History,
     pub bookmarks: Bookmarks,
+    pub downloads: Downloads,
     pub tabs: Mutex<TabList>,
     pub session: JsonStore,
     pub locale: Option<String>,
@@ -28,6 +30,7 @@ impl AppState {
             settings: SettingsStore::new(JsonStore::new(dir.join("settings.json"), json!({}))),
             history: History::new(JsonStore::new(dir.join("history.json"), json!([]))),
             bookmarks: Bookmarks::new(JsonStore::new(dir.join("bookmarks.json"), json!([]))),
+            downloads: Downloads::new(JsonStore::new(dir.join("downloads.json"), json!([])), dir.to_path_buf()),
             tabs: new_list(),
             session: JsonStore::new(dir.join("session.json"), json!({})),
             locale: sys_locale::get_locale(),

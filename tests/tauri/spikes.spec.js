@@ -1,14 +1,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const crypto = require('crypto');
-const fs = require('fs');
 const http = require('http');
-const os = require('os');
-const path = require('path');
 const { launchApp } = require('../helpers/tauri-launch');
 const { startAuthServer } = require('../helpers/auth-server');
-const { launchRaw } = require('../helpers/raw-cdp');
-const { startSlowServer } = require('../helpers/slow-server');
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -127,55 +121,6 @@ test('spike 2: a find webview added after a tab webview is above it and takes th
     await t.invoke('test_focus', { label: 'spike-find' });
     await until(() => t.invoke('test_has_focus', { label: 'spike-find' }), 'focus returns to find after the raise');
     console.log(`spike 2: a tab created after find covers it without raise: ${covered}`);
-  } finally {
-    await g.close();
-    srv.close();
-  }
-});
-
-test('spike 4: WebView2 downloads give a forced path, progress, cancel, pause and resume', { timeout: 240000 }, async () => {
-  const srv = await startSlowServer({ size: 1024 * 1024, chunks: 20, interval: 200 });
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-spike-dl-'));
-  const g = await launchRaw();
-  const t = {
-    invoke: g.invoke,
-    list: () => g.evaluate('window.guppy.tabs.list()').catch(() => []),
-    log: (kind, clear = false) => g.invoke('test_log', { kind, clear }),
-  };
-  try {
-    await until(async () => (await t.list()).length === 1, 'initial tab');
-    const id = (await t.list())[0].id;
-    await until(() => t.invoke('test_watch', { id, what: 'downloads', folder }).then(() => true, () => false), 'the tab webview exists');
-    const start = (name) => g.evaluate(`window.guppy.tabs.navigate(${id}, ${JSON.stringify(`${srv.url}/${name}`)})`);
-    const events = async (dl) => (await t.log('download')).filter((e) => e.id === dl);
-
-    await start('slow.bin');
-    const started = await until(async () => (await t.log('download')).find((e) => e.event === 'started'), 'download started');
-    assert.equal(started.path, path.join(folder, 'slow.bin'), 'the destination is the forced one');
-    assert.equal(started.total, srv.size);
-    await until(async () => (await events(started.id)).filter((e) => e.event === 'progress').length >= 2, 'progress events');
-    assert.equal(await t.invoke('test_download', { id, download: started.id, action: 'pause' }), true);
-    const paused = await until(async () => (await events(started.id)).find((e) => e.event === 'state' && e.state === 'interrupted'), 'paused state');
-    assert.equal(paused.canResume, true, 'a paused download can be resumed');
-    await sleep(600);
-    const frozen = (await events(started.id)).filter((e) => e.event === 'progress').pop().received;
-    await sleep(1200);
-    assert.equal((await events(started.id)).filter((e) => e.event === 'progress').pop().received, frozen, 'no progress while paused');
-    assert.equal(await t.invoke('test_download', { id, download: started.id, action: 'resume' }), true);
-    const done = await until(async () => (await events(started.id)).find((e) => e.event === 'state' && e.state === 'completed'), 'completion', 40000);
-    assert.equal(done.received, srv.size);
-    const hash = crypto.createHash('sha256').update(fs.readFileSync(path.join(folder, 'slow.bin'))).digest('hex');
-    assert.equal(hash, srv.hash, 'the file is intact after pause/resume');
-
-    await start('other.bin');
-    const second = await until(async () => (await t.log('download')).find((e) => e.event === 'started' && e.id !== started.id), 'second download');
-    assert.equal(second.path, path.join(folder, 'other.bin'));
-    await until(async () => (await events(second.id)).some((e) => e.event === 'progress'), 'second progress');
-    assert.equal(await t.invoke('test_download', { id, download: second.id, action: 'cancel' }), true);
-    const cancelled = await until(async () => (await events(second.id)).find((e) => e.event === 'state' && e.state === 'interrupted'), 'cancelled state');
-    assert.equal(cancelled.canResume, false, 'a cancelled download cannot be resumed');
-    await sleep(500);
-    assert.equal(fs.existsSync(path.join(folder, 'other.bin')) && fs.statSync(path.join(folder, 'other.bin')).size === srv.size, false, 'no complete file after cancel');
   } finally {
     await g.close();
     srv.close();

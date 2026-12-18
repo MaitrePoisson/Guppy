@@ -149,4 +149,4 @@ async function launchApp({ userDataDir, language, locale, env: extraEnv, timeout
   }
 }
 
-module.exports = { launchApp, ROOT, SHOTS_DIR, EXE };
+module.exports = { launchApp, ensureBuilt, ROOT, SHOTS_DIR, EXE };

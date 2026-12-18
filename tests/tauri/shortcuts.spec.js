@@ -247,7 +247,7 @@ test('three-dot menu: entries in the language, same actions as the shortcuts, co
     await t.invoke('settings_set', { patch: { language: 'fr' } });
     await until(async () => labels(await t.invoke('test_menu')).includes('Nouvel onglet'), 'menu rebuilt in French');
     const fr = labels(await t.invoke('test_menu'));
-    for (const l of ['Historique', 'Téléchargements', 'Paramètres', 'Zoom', 'Plein écran']) assert.ok(fr.includes(l), `entry ${l} in ${fr}`);
+    for (const l of ['Historique', 'T\u00e9l\u00e9chargements', 'Param\u00e8tres', 'Zoom', 'Plein \u00e9cran']) assert.ok(fr.includes(l), `entry ${l} in ${fr}`);
     assert.ok(fr.every((l) => !/^(New Tab|History|Downloads|Settings|Full Screen)$/.test(l)), 'no English label');
 
     await t.invoke('settings_set', { patch: { language: 'en', bookmarksBar: true } });

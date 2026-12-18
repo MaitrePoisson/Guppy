@@ -1,6 +1,7 @@
 mod bookmarks;
 mod commands;
 mod discard;
+mod downloads;
 #[cfg(feature = "e2e")]
 mod e2e;
 mod history;
@@ -139,7 +140,8 @@ pub fn run() {
         e2e::test_menu,
         e2e::test_menu_pick,
         e2e::test_menu_close,
-        e2e::test_download,
+        e2e::test_downloads,
+        e2e::test_download_act,
         e2e::test_auth_answer,
         e2e::test_log,
         e2e::test_state,

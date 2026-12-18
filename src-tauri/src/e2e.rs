@@ -133,17 +133,9 @@ pub async fn test_reparent(app: AppHandle, label: String, window: String) -> Res
 }
 
 #[tauri::command]
-pub async fn test_watch(app: AppHandle, id: u64, what: String, folder: Option<String>) -> Result<(), String> {
+pub async fn test_watch(app: AppHandle, id: u64, what: String) -> Result<(), String> {
     let webview = app.get_webview(&tabs::tab_label(id)).ok_or("no such tab")?;
     match what.as_str() {
-        "downloads" => {
-            let folder = PathBuf::from(folder.ok_or("missing folder")?);
-            webview2::watch_downloads(
-                &webview,
-                move |url| folder.join(url.rsplit('/').next().unwrap_or("download.bin")),
-                |event| note("download", event),
-            )?;
-        }
         "accelerators" => webview2::watch_accelerators(&webview, |chord| {
             note("accelerator", json!(chord));
             matches!(chord, "ctrl+t" | "f5" | "ctrl+shift+t")
@@ -185,15 +177,19 @@ pub fn test_menu_close(app: AppHandle) {
 }
 
 #[tauri::command]
-pub async fn test_download(app: AppHandle, id: u64, download: u64, action: String) -> Result<Option<bool>, String> {
-    let webview = app.get_webview(&tabs::tab_label(id)).ok_or("no such tab")?;
+pub fn test_downloads(app: AppHandle) -> Value {
+    serde_json::to_value(app.state::<AppState>().downloads.list()).unwrap_or_default()
+}
+
+#[tauri::command]
+pub async fn test_download_act(app: AppHandle, id: String, action: String) -> Result<bool, String> {
     let action = match action.as_str() {
-        "cancel" => "cancel",
-        "pause" => "pause",
-        "resume" => "resume",
+        "pause" => crate::downloads::Action::Pause,
+        "resume" => crate::downloads::Action::Resume,
+        "cancel" => crate::downloads::Action::Cancel,
         other => return Err(format!("unknown action: {other}")),
     };
-    Ok(webview2::control_download(&webview, download, action))
+    Ok(crate::downloads::act(&app, &id, action))
 }
 
 #[tauri::command]

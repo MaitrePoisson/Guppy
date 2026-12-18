@@ -273,7 +273,7 @@ mod tests {
         assert!(en.contains(&"New Tab".to_string()) && en.contains(&"Show Bookmarks Bar".to_string()) && en.contains(&"Zoom In".to_string()));
         assert!(labels("en", true).contains(&"Hide Bookmarks Bar".to_string()));
         let fr = labels("fr", false);
-        assert!(fr.contains(&"Historique".to_string()) && fr.contains(&"Plein écran".to_string()));
+        assert!(fr.contains(&"Historique".to_string()) && fr.contains(&"Plein \u{e9}cran".to_string()));
         assert!(en.iter().chain(fr.iter()).all(|l| !l.starts_with("menu.")), "a key is untranslated");
     }
 }

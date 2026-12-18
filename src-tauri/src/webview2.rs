@@ -50,6 +50,15 @@ pub fn error_code(status: i32) -> Option<&'static str> {
 }
 
 static FAILURES: Mutex<BTreeMap<u64, String>> = Mutex::new(BTreeMap::new());
+static DOWNLOAD_NAVS: Mutex<std::collections::BTreeSet<u64>> = Mutex::new(std::collections::BTreeSet::new());
+
+pub fn note_download_nav(id: u64) {
+    DOWNLOAD_NAVS.lock().unwrap_or_else(|e| e.into_inner()).insert(id);
+}
+
+fn take_download_nav(id: u64) -> bool {
+    DOWNLOAD_NAVS.lock().unwrap_or_else(|e| e.into_inner()).remove(&id)
+}
 
 pub fn failure_text(json: &str) -> Option<String> {
     let event: Value = serde_json::from_str(json).ok()?;
@@ -294,6 +303,7 @@ pub fn attach(webview: &Webview, app: AppHandle, id: u64) {
                 let Some(args) = args else { return Ok(()) };
                 let mut nav = 0u64;
                 let _ = args.NavigationId(&mut nav);
+                take_download_nav(id);
                 tabs::update(&handle, id, |tab| tab.nav_id = nav);
                 let mut uri = PWSTR::null();
                 if args.Uri(&mut uri).is_ok() {
@@ -343,6 +353,19 @@ pub fn attach(webview: &Webview, app: AppHandle, id: u64) {
                 }
                 let mut nav = 0u64;
                 let _ = args.NavigationId(&mut nav);
+                if success.as_bool() {
+                    tabs::update(&handle, id, |tab| tab.fresh = false);
+                }
+                if !success.as_bool() && take_download_nav(id) {
+                    let shown = sender.and_then(|core| text(|v| unsafe { core.Source(v) })).map(|u| crate::protocol::from_webview_url(&u));
+                    tabs::update(&handle, id, |tab| {
+                        tab.loading = false;
+                        if let Some(url) = shown {
+                            tab.url = tabs::tidy_url(&url);
+                        }
+                    });
+                    return Ok(());
+                }
                 if !success.as_bool() && tabs::is_superseded(&handle, id, nav) {
                     return Ok(());
                 }
@@ -362,7 +385,20 @@ pub fn attach(webview: &Webview, app: AppHandle, id: u64) {
                         }
                     }
                 } else if let Some(code) = load_error(false, status.0, http) {
-                    tabs::load_failed(&handle, id, reported.as_deref().unwrap_or(code));
+                    if status.0 == CONNECTION_ABORTED {
+                        let shown = sender.and_then(|core| text(|v| unsafe { core.Source(v) })).map(|u| crate::protocol::from_webview_url(&u));
+                        let handle = handle.clone();
+                        std::thread::spawn(move || {
+                            std::thread::sleep(std::time::Duration::from_millis(300));
+                            if !take_download_nav(id) {
+                                tabs::load_failed(&handle, id, reported.as_deref().unwrap_or(code));
+                            } else if let Some(url) = shown {
+                                tabs::update(&handle, id, |tab| tab.url = tabs::tidy_url(&url));
+                            }
+                        });
+                    } else {
+                        tabs::load_failed(&handle, id, reported.as_deref().unwrap_or(code));
+                    }
                 } else if let Some(core) = sender {
                     if let Some(url) = text(|v| core.Source(v)) {
                         tabs::update(&handle, id, |tab| tab.url = tabs::tidy_url(&crate::protocol::from_webview_url(&url)));
@@ -387,6 +423,8 @@ pub fn attach(webview: &Webview, app: AppHandle, id: u64) {
         }
     });
 }
+
+const CONNECTION_ABORTED: i32 = 9;
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -437,7 +475,10 @@ fn poll_download(webview: Webview, id: u64, sink: Arc<impl Fn(Value) + Send + Sy
             let read = on_main(&webview, move |_| {
                 DOWNLOADS.with(|all| all.borrow().get(&id).map(|operation| (download_state(operation), download_counts(operation))))
             });
-            let Some(Some(((state, resumable, path), (received, total)))) = read else { return };
+            let Some(Some(((state, resumable, path), (received, total)))) = read else {
+                sink(json!({"event": "state", "id": id, "state": "interrupted", "canResume": false, "path": "", "received": last_received.max(0), "total": 0}));
+                return;
+            };
             if received != last_received {
                 last_received = received;
                 sink(json!({"event": "progress", "id": id, "received": received, "total": total}));
@@ -448,6 +489,9 @@ fn poll_download(webview: Webview, id: u64, sink: Arc<impl Fn(Value) + Send + Sy
                 sink(json!({"event": "state", "id": id, "state": state, "canResume": resumable, "path": path, "received": received, "total": total}));
             }
             if state == "completed" || (state == "interrupted" && !resumable) {
+                on_main(&webview, move |_| {
+                    DOWNLOADS.with(|all| all.borrow_mut().remove(&id));
+                });
                 return;
             }
         }
@@ -456,7 +500,7 @@ fn poll_download(webview: Webview, id: u64, sink: Arc<impl Fn(Value) + Send + Sy
 
 pub fn watch_downloads<D, S>(webview: &Webview, destination: D, sink: S) -> Result<(), String>
 where
-    D: Fn(&str) -> PathBuf + Send + Sync + 'static,
+    D: Fn(&str, &str, &str) -> PathBuf + Send + Sync + 'static,
     S: Fn(Value) + Send + Sync + 'static,
 {
     let (destination, sink) = (Arc::new(destination), Arc::new(sink));
@@ -473,7 +517,10 @@ where
                 let operation = args.DownloadOperation()?;
                 let url = text(|v| operation.Uri(v)).unwrap_or_default();
                 let mime = text(|v| operation.MimeType(v)).unwrap_or_default();
-                let path = destination(&url);
+                let suggested = text(|v| args.ResultFilePath(v)).unwrap_or_default();
+                let name = std::path::Path::new(&suggested).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                let disposition = text(|v| operation.ContentDisposition(v)).unwrap_or_default();
+                let path = destination(&url, &disposition, &name);
                 args.SetResultFilePath(&HSTRING::from(path.to_string_lossy().as_ref()))?;
                 args.SetHandled(true)?;
                 let id = NEXT_ID.fetch_add(1, Ordering::SeqCst);

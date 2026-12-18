@@ -14,7 +14,7 @@ const DICT = { en, fr };
 const WHITELIST = ['Guppy', 'Zoom', 'Menu', 'DuckDuckGo', 'Google', 'English', 'Fran\u00e7ais'];
 
 // Messages this test cannot display (a page being loaded, a history from yesterday): covered by the other i18n tests.
-const UNSEEN_OK = ['toolbar.stop', 'history.yesterday', 'bookmarks.error', 'bookmarks.fileFilter', 'auth.promptProxy']; // no proxy to ask in a test
+const UNSEEN_OK = ['toolbar.stop', 'history.yesterday', 'bookmarks.error', 'bookmarks.fileFilter', 'auth.promptProxy', 'menu.fullscreen']; // no proxy to ask in a test
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fn, label, ms = 10000) {

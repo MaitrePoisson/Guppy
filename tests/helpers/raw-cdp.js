@@ -3,16 +3,17 @@ const net = require('net');
 const os = require('os');
 const path = require('path');
 const { spawn, execSync } = require('child_process');
-const { EXE } = require('./tauri-launch');
+const { EXE, ensureBuilt } = require('./tauri-launch');
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const freePort = () => new Promise((resolve) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
 
-async function launchRaw({ language = 'en' } = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-raw-'));
-  fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ language }));
+async function launchRaw({ language = 'en', env = {}, userDataDir } = {}) {
+  ensureBuilt();
+  const dir = userDataDir || fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-raw-'));
+  if (language) fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ language }));
   const port = await freePort();
-  const child = spawn(EXE, [], { env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`, WEBVIEW2_USER_DATA_FOLDER: path.join(dir, 'webview2'), GUPPY_USER_DATA: dir }, stdio: 'ignore' });
+  const child = spawn(EXE, [], { env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`, WEBVIEW2_USER_DATA_FOLDER: path.join(dir, 'webview2'), GUPPY_USER_DATA: dir, ...env }, stdio: 'ignore' });
   const kill = () => { try { execSync(`taskkill /PID ${child.pid} /T /F`, { stdio: 'ignore' }); } catch {} };
   let target;
   for (let i = 0; i < 100 && !target; i++) {
@@ -33,8 +34,9 @@ async function launchRaw({ language = 'en' } = {}) {
   return {
     evaluate,
     port,
+    dir,
     invoke: (command, args = {}) => evaluate(`window.__TAURI__.core.invoke(${JSON.stringify(command)}, ${JSON.stringify(args)})`),
-    close: async () => { try { socket.close(); } catch {} kill(); await sleep(500); fs.rmSync(dir, { recursive: true, force: true }); },
+    close: async () => { try { socket.close(); } catch {} kill(); await sleep(500); if (!userDataDir) fs.rmSync(dir, { recursive: true, force: true }); },
   };
 }
 
