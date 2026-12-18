@@ -16,6 +16,7 @@
     "allow-test-raise",
     "allow-test-reparent",
     "allow-test-watch",
+    "allow-test-shortcut",
     "allow-test-download",
     "allow-test-auth-answer",
     "allow-test-log",

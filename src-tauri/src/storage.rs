@@ -110,6 +110,7 @@ pub mod testutil {
             std::process::id(),
             COUNTER.fetch_add(1, Ordering::SeqCst)
         ));
+        let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }

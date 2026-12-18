@@ -33,6 +33,7 @@ test_spike_webview e2e
 test_raise e2e
 test_reparent e2e
 test_watch e2e
+test_shortcut e2e
 test_download e2e
 test_auth_answer e2e
 test_log e2e

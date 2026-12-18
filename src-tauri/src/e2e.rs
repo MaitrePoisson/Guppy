@@ -161,6 +161,11 @@ pub async fn test_watch(app: AppHandle, id: u64, what: String, folder: Option<St
 }
 
 #[tauri::command]
+pub fn test_shortcut(app: AppHandle, chord: String) -> bool {
+    crate::shortcuts::dispatch(&app, &chord)
+}
+
+#[tauri::command]
 pub async fn test_download(app: AppHandle, id: u64, download: u64, action: String) -> Result<Option<bool>, String> {
     let webview = app.get_webview(&tabs::tab_label(id)).ok_or("no such tab")?;
     let action = match action.as_str() {

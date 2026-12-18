@@ -10,6 +10,7 @@ mod nav;
 mod protocol;
 mod security;
 mod settings;
+mod shortcuts;
 mod state;
 mod storage;
 mod tabs;
@@ -46,6 +47,7 @@ fn open_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
         LogicalSize::new(size.width, tabs::UI_HEIGHT.min(size.height)),
     )?;
     webview2::lock_down(&ui, false);
+    shortcuts::watch(app, &ui);
     Ok(())
 }
 
@@ -129,6 +131,7 @@ pub fn run() {
         e2e::test_raise,
         e2e::test_reparent,
         e2e::test_watch,
+        e2e::test_shortcut,
         e2e::test_download,
         e2e::test_auth_answer,
         e2e::test_log,

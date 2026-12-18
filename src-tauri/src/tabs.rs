@@ -44,7 +44,7 @@ impl Tab {
             url: tidy_url(url),
             title: None,
             favicon: None,
-            loading: false,
+            loading: true,
             can_go_back: false,
             can_go_forward: false,
             discarded: false,
@@ -387,6 +387,50 @@ pub fn reopen(app: &AppHandle) -> Result<Option<u64>, String> {
     url.map(|url| create(app, Some(url))).transpose()
 }
 
+pub fn cycled(ids: &[u64], active: Option<u64>, dir: i32) -> Option<u64> {
+    let at = ids.iter().position(|id| Some(*id) == active)? as i64;
+    let len = ids.len() as i64;
+    ids.get((at + i64::from(dir.signum())).rem_euclid(len) as usize).copied()
+}
+
+pub fn nth_id(ids: &[u64], n: usize) -> Option<u64> {
+    if n == 9 {
+        ids.last().copied()
+    } else {
+        ids.get(n.checked_sub(1)?).copied()
+    }
+}
+
+pub fn close_active(app: &AppHandle) -> Result<(), String> {
+    let active = app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).active();
+    active.map_or(Ok(()), |id| close(app, id))
+}
+
+pub fn cycle(app: &AppHandle, dir: i32) -> Result<(), String> {
+    let (ids, active) = {
+        let state = app.state::<AppState>();
+        let list = state.tabs.lock().unwrap_or_else(|e| e.into_inner());
+        (list.ids(), list.active())
+    };
+    cycled(&ids, active, dir).map_or(Ok(()), |id| activate(app, id))
+}
+
+pub fn nth(app: &AppHandle, n: usize) -> Result<(), String> {
+    let ids = app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).ids();
+    nth_id(&ids, n).map_or(Ok(()), |id| activate(app, id))
+}
+
+pub fn toggle_bookmark(state: &AppState) -> Result<bool, String> {
+    let (url, title) = {
+        let list = state.tabs.lock().unwrap_or_else(|e| e.into_inner());
+        let tab = list.active().and_then(|id| list.get(id)).ok_or("no active tab")?;
+        let shown = shown_url(&tab.url);
+        let title = display_title(&tab.url, &shown, tab.title.as_deref(), state.language());
+        (shown, title)
+    };
+    state.bookmarks.toggle(&url, Some(&title))
+}
+
 pub fn new_list() -> Mutex<TabList> {
     Mutex::new(TabList::default())
 }
@@ -521,6 +565,7 @@ fn build(app: &AppHandle, id: u64, target: tauri::Url) -> Result<(), String> {
     window.add_child(builder, LogicalPosition::new(page.x, page.y), LogicalSize::new(page.width, page.height)).map_err(|e| e.to_string())?;
     if let Some(webview) = app.get_webview(&tab_label(id)) {
         webview2::lock_down(&webview, true);
+        crate::shortcuts::watch(app, &webview);
         webview2::attach(&webview, app.clone(), id);
     }
     Ok(())
@@ -583,9 +628,31 @@ mod tests {
     fn list(n: usize) -> TabList {
         let mut list = TabList::default();
         for _ in 0..n {
-            list.add("guppy://home");
+            let id = list.add("guppy://home");
+            list.update(id, |tab| tab.loading = false);
         }
         list
+    }
+
+    #[test]
+    fn cycling_wraps_around_both_ways() {
+        assert_eq!(cycled(&[1, 2, 3], Some(1), 1), Some(2));
+        assert_eq!(cycled(&[1, 2, 3], Some(3), 1), Some(1));
+        assert_eq!(cycled(&[1, 2, 3], Some(1), -1), Some(3));
+        assert_eq!(cycled(&[7], Some(7), 1), Some(7));
+        assert_eq!(cycled(&[1, 2], None, 1), None);
+        assert_eq!(cycled(&[], None, 1), None);
+    }
+
+    #[test]
+    fn the_nth_tab_is_chosen_and_nine_is_the_last() {
+        let ids = [4, 5, 6];
+        assert_eq!(nth_id(&ids, 1), Some(4));
+        assert_eq!(nth_id(&ids, 3), Some(6));
+        assert_eq!(nth_id(&ids, 4), None);
+        assert_eq!(nth_id(&ids, 9), Some(6));
+        assert_eq!(nth_id(&ids, 0), None);
+        assert_eq!(nth_id(&[], 9), None);
     }
 
     #[test]

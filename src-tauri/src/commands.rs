@@ -62,14 +62,7 @@ pub fn bookmarks_list(state: State<AppState>) -> Vec<Item> {
 
 #[tauri::command]
 pub fn bookmarks_toggle(state: State<AppState>) -> Result<bool, String> {
-    let (url, title) = {
-        let list = state.tabs.lock().unwrap_or_else(|e| e.into_inner());
-        let tab = list.active().and_then(|id| list.get(id)).ok_or("no active tab")?;
-        let shown = tabs::shown_url(&tab.url);
-        let title = tabs::display_title(&tab.url, &shown, tab.title.as_deref(), state.language());
-        (shown, title)
-    };
-    state.bookmarks.toggle(&url, Some(&title))
+    tabs::toggle_bookmark(&state)
 }
 
 #[tauri::command]

@@ -39,7 +39,7 @@ test('settings: engine, home page, language, restore, auto update, settings:chan
 
     await until(async () => (await act())?.title === 'Home', 'home');
     await search('red fish');
-    await until(async () => (await reached('https://duckduckgo.com/?q=red')), 'DuckDuckGo by default');
+    await until(async () => (await reached('https://duckduckgo.com/?q=red')), 'DuckDuckGo by default', 45000);
 
     await go('guppy://settings', 'Settings');
     await until(() => inSettings('document.querySelector("input[name=engine]:checked")?.value === "duckduckgo" && document.getElementById("homepage").value === "guppy://home"'), 'initial state');

@@ -89,6 +89,11 @@ pub fn action(app: &AppHandle, id: u64, name: &str) -> Result<(), String> {
     }
 }
 
+pub fn on_active(app: &AppHandle, name: &str) -> Result<(), String> {
+    let active = app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).active();
+    active.map_or(Ok(()), |id| action(app, id, name))
+}
+
 fn open_devtools(webview: &Webview) -> Result<(), String> {
     webview.open_devtools();
     Ok(())
