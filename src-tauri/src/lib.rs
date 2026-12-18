@@ -3,6 +3,7 @@ mod bookmarks;
 mod commands;
 mod discard;
 mod downloads;
+mod find;
 #[cfg(feature = "e2e")]
 mod e2e;
 mod history;
@@ -137,6 +138,10 @@ pub fn run() {
         commands::auth_info,
         commands::auth_answer,
         commands::menu_popup,
+        commands::find_search,
+        commands::find_match_case,
+        commands::find_next,
+        commands::find_close,
         e2e::test_nav,
         e2e::test_keys,
         e2e::test_foreground,
@@ -195,7 +200,11 @@ pub fn run() {
         commands::downloads_clear_finished,
         commands::auth_info,
         commands::auth_answer,
-        commands::menu_popup
+        commands::menu_popup,
+        commands::find_search,
+        commands::find_match_case,
+        commands::find_next,
+        commands::find_close
     ]));
     builder
         .build(tauri::generate_context!())

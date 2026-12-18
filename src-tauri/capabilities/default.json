@@ -41,6 +41,10 @@
     "allow-nav-zoom",
     "allow-update-get",
     "allow-window-id",
-    "allow-menu-popup"
+    "allow-menu-popup",
+    "allow-find-search",
+    "allow-find-match-case",
+    "allow-find-next",
+    "allow-find-close"
   ]
 }

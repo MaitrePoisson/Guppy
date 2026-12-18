@@ -3,7 +3,7 @@ use crate::history::Entry;
 use crate::i18n::I18nData;
 use crate::settings::Settings;
 use crate::state::AppState;
-use crate::{auth, downloads, nav, tabs};
+use crate::{auth, downloads, find, nav, tabs};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State, Webview, Window};
 
@@ -23,6 +23,7 @@ pub fn apply_settings(app: &AppHandle, patch: &Value) -> Result<Settings, String
     let _ = app.emit("settings:changed", &settings);
     if let Some(data) = changed {
         app.emit("i18n:changed", data).map_err(|e| e.to_string())?;
+        find::relabel(app);
     }
     Ok(settings)
 }
@@ -210,4 +211,24 @@ pub fn window_id() -> u64 {
 #[tauri::command]
 pub async fn menu_popup(app: AppHandle, window: Window, x: f64, y: f64) -> Result<(), String> {
     crate::shortcuts::popup_menu(&app, window, x, y)
+}
+
+#[tauri::command]
+pub async fn find_search(app: AppHandle, text: String) {
+    find::search(&app, &text);
+}
+
+#[tauri::command]
+pub async fn find_match_case(app: AppHandle, on: bool) {
+    find::set_match_case(&app, on);
+}
+
+#[tauri::command]
+pub async fn find_next(app: AppHandle, forward: Option<bool>) {
+    find::next(&app, forward != Some(false));
+}
+
+#[tauri::command]
+pub async fn find_close(app: AppHandle) {
+    find::close(&app);
 }

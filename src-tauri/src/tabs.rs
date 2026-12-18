@@ -484,6 +484,7 @@ pub fn sync(app: &AppHandle) {
             let _ = webview.hide();
         }
     }
+    crate::find::layout(app);
 }
 
 pub fn emit_update(app: &AppHandle) {
@@ -632,6 +633,7 @@ fn leave(app: &AppHandle, id: u64, destroy: bool) -> Result<(), String> {
         list.tabs().is_empty()
     };
     crate::auth::closed(app, id);
+    crate::find::tab_closed(app, id);
     if let Some(webview) = app.get_webview(&tab_label(id)) {
         let _ = if destroy { webview.close() } else { webview.hide() };
     }
@@ -650,6 +652,7 @@ fn leave(app: &AppHandle, id: u64, destroy: bool) -> Result<(), String> {
 
 pub fn activate(app: &AppHandle, id: u64) -> Result<(), String> {
     app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).activate(id)?;
+    crate::find::tab_changed(app, id);
     revive(app, id)?;
     sync(app);
     if let Some(webview) = app.get_webview(&tab_label(id)) {
