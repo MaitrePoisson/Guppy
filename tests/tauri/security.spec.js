@@ -131,7 +131,7 @@ test('web permissions: everything denied, native browser features locked down', 
     assert.equal(await web.evaluate('window.copyResult'), 'copied', 'clipboard copy still granted');
 
     const state = await g.ui.evaluate(() => window.__TAURI__.core.invoke('test_state'));
-    const off = { contextMenus: false, statusBar: false, zoomControl: false, autofill: false, passwordAutosave: false };
+    const off = { contextMenus: true, statusBar: false, zoomControl: false, autofill: false, passwordAutosave: false };
     const locked = (label) => state.webviews.find((w) => w.label === label)?.lockDown;
     const tab = state.webviews.find((w) => w.label.startsWith('tab-') && w.url.startsWith(base)).label;
     assert.deepEqual(locked(tab), { ...off, acceleratorKeys: false }, 'tab webview settings');

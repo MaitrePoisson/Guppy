@@ -4,7 +4,7 @@
 
 Ported and covered by `tests/tauri/` and `cargo test`: tabs (create, close, activate, reorder, reopen, states and favicons), navigation (omnibox, back, forward, reload, zoom, load-error page), history (live list, filter, delete, clear), bookmarks (star, manager, folders), settings (engine, home page, language, restoration, updates, sleep delay), the `guppy://` pages (home, history, bookmarks, settings, error, welcome), first-launch language choice, tab restoration, sleeping inactive tabs, command isolation, and the full user journey (`tests/tauri/full-journey.spec.js`: three local sites, bookmark, history, settings, French, sleep, relaunch and restore).
 
-Not ported yet (later stages): the page and tab context menus, bookmarks bar, bookmark import and export, several windows and moving tabs between them, automatic updates, installer and signing, web permission prompts. The Electron build remains the shipped one until these are done.
+Not ported yet (later stages): bookmarks bar, bookmark import and export, several windows and moving tabs between them, automatic updates, installer and signing, web permission prompts. The Electron build remains the shipped one until these are done.
 
 ## User data
 
@@ -39,3 +39,7 @@ The engine is the WebView2 find API (`ICoreWebView2Find`, runtime 135 and later,
 - Only the `main` window webviews `ui` and `find` call every command; tab webviews showing `http://guppy.localhost/*` call only the `page` commands of `src-tauri/commands.txt` (settings, language, bookmarks manager, history, `nav_open_url`); a web page gets an error from every command, plugin commands included.
 - Requests to `http://guppy.localhost/` from a web page, an iframe or a script tag are refused by the protocol handler (403).
 - Still open: web permission prompts (geolocation, notifications) are not intercepted yet (`security::is_permission_allowed` exists, WebView2 `PermissionRequested` is not wired); the menus, update button, find bar and bookmarks bar leak checks come back with their own stage 2 milestones.
+
+## Context menus
+
+Every webview (tabs, `ui`, `find`, the authentication dialog) handles `ContextMenuRequested` (`webview2::watch_context_menu`, `context_menu::watch`): the event is marked handled, so the Edge menu never shows, and Guppy pops up its own native `muda` menu at the click (webview origin plus the event location, so the keyboard menu key works too). Default context menus stay enabled in WebView2 on purpose: with `AreDefaultContextMenusEnabled` off the event is never raised. The entries come from the pure `context_menu::entries` (link, image address, edit commands, back/forward/reload with the tab's states, inspect) and `tab_entries` (close, close others, reopen, duplicate, move to a new window disabled until stage 3). Only `http(s)` link and image addresses are offered. Edit commands run through `Input.dispatchKeyEvent` with the `commands` field; address copies write `CF_UNICODETEXT` directly. The tab menu is the `tabs_menu` command of the `ui` webview. In e2e builds nothing pops up: `test_context_menu` returns (and clears) the last requested menu and `test_context_pick` runs an entry.

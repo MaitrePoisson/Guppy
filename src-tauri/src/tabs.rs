@@ -145,6 +145,10 @@ impl TabList {
         }
     }
 
+    pub fn can_reopen(&self) -> bool {
+        !self.closed.is_empty()
+    }
+
     pub fn reopen(&mut self) -> Option<String> {
         self.closed.pop()
     }
@@ -589,6 +593,7 @@ fn build(app: &AppHandle, id: u64, target: tauri::Url) -> Result<(), String> {
     if let Some(webview) = app.get_webview(&tab_label(id)) {
         webview2::lock_down(&webview, true);
         crate::shortcuts::watch(app, &webview);
+        crate::context_menu::watch(app, &webview);
         crate::downloads::watch(app, &webview, id);
         crate::auth::watch(app, &webview, id);
         webview2::attach(&webview, app.clone(), id);
@@ -614,6 +619,14 @@ fn revive(app: &AppHandle, id: u64) -> Result<(), String> {
 
 pub fn close(app: &AppHandle, id: u64) -> Result<(), String> {
     leave(app, id, true)
+}
+
+pub fn close_others(app: &AppHandle, keep: u64) -> Result<(), String> {
+    let ids = app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).ids();
+    for id in ids.into_iter().filter(|id| *id != keep) {
+        close(app, id)?;
+    }
+    activate(app, keep)
 }
 
 pub fn is_fresh_extra(app: &AppHandle, id: u64) -> bool {

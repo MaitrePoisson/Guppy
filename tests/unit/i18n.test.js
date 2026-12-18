@@ -45,8 +45,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ROOT = path.join(__dirname, '..', '..');
 const en = LOCALES.en;
-// Keys built at run time (never written whole in the code): list them here so they count as used (guppy://downloads: states and buttons; menu.fullscreen is only used by the Rust menu table).
-const DYNAMIC_KEYS = [...['progressing', 'paused', 'completed', 'cancelled', 'interrupted'].map((s) => `downloads.state.${s}`), ...['cancel', 'open', 'showInFolder', 'remove'].map((a) => `downloads.${a}`), 'menu.fullscreen'];
+// Keys built at run time (never written whole in the code): list them here so they count as used (guppy://downloads: states and buttons; menu.fullscreen, tabs.closeOthers, tabs.duplicate and ctx.copyImage are only used by the Rust menu tables).
+const DYNAMIC_KEYS = [...['progressing', 'paused', 'completed', 'cancelled', 'interrupted'].map((s) => `downloads.state.${s}`), ...['cancel', 'open', 'showInFolder', 'remove'].map((a) => `downloads.${a}`), 'menu.fullscreen', 'tabs.closeOthers', 'tabs.duplicate', 'ctx.copyImage'];
 
 const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
   const p = path.join(dir, e.name);

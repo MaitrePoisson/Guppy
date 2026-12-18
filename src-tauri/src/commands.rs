@@ -214,6 +214,11 @@ pub async fn menu_popup(app: AppHandle, window: Window, x: f64, y: f64) -> Resul
 }
 
 #[tauri::command]
+pub async fn tabs_menu(app: AppHandle, window: Window, id: u64, x: f64, y: f64) -> Result<(), String> {
+    crate::context_menu::popup_tab(&app, window, id, x, y)
+}
+
+#[tauri::command]
 pub async fn find_search(app: AppHandle, text: String) {
     find::search(&app, &text);
 }

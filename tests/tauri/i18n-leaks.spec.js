@@ -257,3 +257,48 @@ test('I18n: the find bar shows no text of the other language, with a result, no 
     srv.close();
   }
 });
+
+test('I18n: the page and tab context menus show no text of the other language, and every message of theirs is displayed', { timeout: 300000 }, async () => {
+  const srv = http.createServer((q, res) => {
+    if (q.url === '/i.png') { res.setHeader('content-type', 'image/png'); return res.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')); }
+    res.setHeader('content-type', 'text/html');
+    res.end('<title>Page</title><body style="margin:0"><a id=l href="/x" style="position:absolute;left:20px;top:20px">link</a><img id=i src="/i.png" width=60 height=60 style="position:absolute;left:20px;top:80px"><input id=f value="abc" style="position:absolute;left:20px;top:160px">');
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const wanted = Object.keys(en).filter((k) => /^ctx\./.test(k) || /^tabs\.(closeOthers|duplicate|moveToNewWindow)$/.test(k) || /^edit\.(cut|copy|paste|selectAll)$/.test(k) || ['menu.closeTab', 'menu.reopen', 'toolbar.back', 'toolbar.forward', 'toolbar.reload'].includes(k));
+  try {
+    for (const lang of ['fr', 'en']) {
+      const g = await launchApp({ language: lang });
+      try {
+        const invoke = (c) => g.ui.evaluate((name) => window.__TAURI__.core.invoke(name), c);
+        const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
+        const active = async () => (await tabs()).find((t) => t.active);
+        await until(async () => { const t = await active(); return t?.url === 'guppy://home' && !t.loading; }, 'home');
+        await g.ui.evaluate(([id, u]) => window.guppy.tabs.navigate(id, u), [(await active()).id, `http://127.0.0.1:${srv.address().port}/`]);
+        await until(async () => { const t = await active(); return t.title === 'Page' && !t.loading; }, 'page');
+        await invoke('test_context_menu');
+        const texts = [];
+        const read = async (where, page, selector) => {
+          await page.locator(selector).click({ button: 'right' });
+          const menu = await until(async () => (await invoke('test_context_menu'))?.entries, `${where} menu`);
+          menuLabels(menu).forEach((text) => texts.push({ where, text }));
+        };
+        const web = () => g.pages().filter((p) => p.url().startsWith('http://127.0.0.1')).at(-1);
+        await read('link menu', web(), '#l');
+        await read('image menu', web(), '#i');
+        await web().locator('#f').click();
+        await web().evaluate(() => document.getElementById('f').select());
+        await read('input menu', web(), '#f');
+        await read('tab menu', g.ui, '.tab');
+        assert.deepStrictEqual(leaks(texts, lang), [], `${lang}: leaks`);
+        const all = texts.map((t) => t.text);
+        const unseen = wanted.filter((k) => !all.some((s) => pattern(DICT[lang][k]).test(s)));
+        assert.deepStrictEqual(unseen, [], `${lang}: messages never displayed: ${unseen.join(', ')}`);
+      } finally {
+        await g.close();
+      }
+    }
+  } finally {
+    srv.close();
+  }
+});

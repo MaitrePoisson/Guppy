@@ -176,6 +176,16 @@ pub fn test_menu_close(app: AppHandle) {
 }
 
 #[tauri::command]
+pub fn test_context_menu() -> Value {
+    crate::context_menu::take()
+}
+
+#[tauri::command]
+pub fn test_context_pick(app: AppHandle, id: String) -> bool {
+    crate::context_menu::on_menu(&app, &id)
+}
+
+#[tauri::command]
 pub fn test_downloads(app: AppHandle) -> Value {
     serde_json::to_value(app.state::<AppState>().downloads.list()).unwrap_or_default()
 }

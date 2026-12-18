@@ -1,6 +1,7 @@
 mod auth;
 mod bookmarks;
 mod commands;
+mod context_menu;
 mod discard;
 mod downloads;
 mod find;
@@ -51,6 +52,7 @@ fn open_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
     )?;
     webview2::lock_down(&ui, false);
     shortcuts::watch(app, &ui);
+    context_menu::watch(app, &ui);
     Ok(())
 }
 
@@ -93,7 +95,10 @@ pub fn run() {
         Ok(())
     })
     .on_menu_event(|app, event| {
-        shortcuts::on_menu(app, event.id().as_ref());
+        let id = event.id().as_ref();
+        if !context_menu::on_menu(app, id) {
+            shortcuts::on_menu(app, id);
+        }
     })
     .on_window_event(|window, event| {
         if window.label() == tabs::MAIN_WINDOW && matches!(event, WindowEvent::Resized(_)) {
@@ -138,6 +143,7 @@ pub fn run() {
         commands::auth_info,
         commands::auth_answer,
         commands::menu_popup,
+        commands::tabs_menu,
         commands::find_search,
         commands::find_match_case,
         commands::find_next,
@@ -156,6 +162,8 @@ pub fn run() {
         e2e::test_menu,
         e2e::test_menu_pick,
         e2e::test_menu_close,
+        e2e::test_context_menu,
+        e2e::test_context_pick,
         e2e::test_downloads,
         e2e::test_download_act,
         e2e::test_log,
@@ -201,6 +209,7 @@ pub fn run() {
         commands::auth_info,
         commands::auth_answer,
         commands::menu_popup,
+        commands::tabs_menu,
         commands::find_search,
         commands::find_match_case,
         commands::find_next,

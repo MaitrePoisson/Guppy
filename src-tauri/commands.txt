@@ -32,6 +32,7 @@ nav_zoom ui
 update_get ui
 window_id ui
 menu_popup ui
+tabs_menu ui
 find_search ui
 find_match_case ui
 find_next ui
@@ -52,6 +53,8 @@ test_shortcut e2e
 test_menu e2e
 test_menu_pick e2e
 test_menu_close e2e
+test_context_menu e2e
+test_context_pick e2e
 test_downloads e2e
 test_download_act e2e
 test_log e2e

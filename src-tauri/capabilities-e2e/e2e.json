@@ -20,6 +20,8 @@
     "allow-test-menu",
     "allow-test-menu-pick",
     "allow-test-menu-close",
+    "allow-test-context-menu",
+    "allow-test-context-pick",
     "allow-test-downloads",
     "allow-test-download-act",
     "allow-test-log",

@@ -42,6 +42,7 @@
     "allow-update-get",
     "allow-window-id",
     "allow-menu-popup",
+    "allow-tabs-menu",
     "allow-find-search",
     "allow-find-match-case",
     "allow-find-next",

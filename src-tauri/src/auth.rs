@@ -251,6 +251,7 @@ fn open_dialog(app: &AppHandle, challenge: &Challenge) -> Result<(), String> {
     let window = built.inspect_err(|_| set_main_enabled(app, true))?;
     if let Some(webview) = app.get_webview(&label) {
         webview2::lock_down(&webview, false);
+        crate::context_menu::watch(app, &webview);
     }
     let closing = app.clone();
     let id = challenge.id;
