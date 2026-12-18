@@ -103,7 +103,7 @@ fn run(app: &AppHandle, action: Action) -> Result<(), String> {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum Entry {
-    Item { id: &'static str, label: String, accel: Option<&'static str>, enabled: bool },
+    Item { id: String, label: String, accel: Option<&'static str>, enabled: bool },
     Separator,
     Submenu { label: String, items: Vec<Entry> },
 }
@@ -125,7 +125,7 @@ const ITEMS: &[(&str, &str, Option<&str>, Action)] = &[
 fn item(lang: &str, id: &str, bar: bool) -> Entry {
     let &(id, key, accel, _) = ITEMS.iter().find(|i| i.0 == id).expect("known menu item");
     let key = if id == "bookmarksBar" && bar { "menu.bookmarksBarHide" } else { key };
-    Entry::Item { id, label: i18n::translate(lang, key, &[]), accel, enabled: true }
+    Entry::Item { id: id.to_string(), label: i18n::translate(lang, key, &[]), accel, enabled: true }
 }
 
 pub fn menu_entries(lang: &str, bar: bool) -> Vec<Entry> {
@@ -149,8 +149,8 @@ pub fn native_item(app: &AppHandle, entry: &Entry) -> Result<Box<dyn tauri::menu
     let fail = |e: tauri::Error| e.to_string();
     Ok(match entry {
         Entry::Item { id, label, accel, enabled } => Box::new(
-            MenuItem::with_id(app, *id, label, *enabled, *accel)
-                .or_else(|_| MenuItem::with_id(app, *id, label, *enabled, None::<&str>))
+            MenuItem::with_id(app, id, label, *enabled, *accel)
+                .or_else(|_| MenuItem::with_id(app, id, label, *enabled, None::<&str>))
                 .map_err(fail)?,
         ),
         Entry::Separator => Box::new(PredefinedMenuItem::separator(app).map_err(fail)?),

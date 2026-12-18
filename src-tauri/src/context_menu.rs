@@ -72,8 +72,8 @@ impl Target {
     }
 }
 
-fn item(lang: &str, id: &'static str, key: &str, enabled: bool) -> Entry {
-    Entry::Item { id, label: i18n::translate(lang, key, &[]), accel: None, enabled }
+fn item(lang: &str, id: &str, key: &str, enabled: bool) -> Entry {
+    Entry::Item { id: id.to_string(), label: i18n::translate(lang, key, &[]), accel: None, enabled }
 }
 
 pub fn entries(lang: &str, page: Option<Page>, target: &Target) -> Vec<Entry> {
@@ -117,6 +117,43 @@ pub fn tab_entries(lang: &str, tab_count: usize, can_reopen: bool) -> Vec<Entry>
         Entry::Separator,
         item(lang, "tab.moveToNewWindow", "tabs.moveToNewWindow", false),
     ]
+}
+
+const MAX_LABEL: usize = 60;
+
+fn bar_label(title: &str) -> String {
+    let shown = if title.chars().count() > MAX_LABEL { title.chars().take(MAX_LABEL - 1).collect::<String>() + "\u{2026}" } else { title.to_string() };
+    shown.replace('&', "&&")
+}
+
+pub fn bookmark_entries(lang: &str, nodes: &[Value]) -> Vec<Entry> {
+    if nodes.is_empty() {
+        return vec![item(lang, "bm:none", "bookmarksBar.empty", false)];
+    }
+    nodes
+        .iter()
+        .map(|n| {
+            let label = bar_label(n["title"].as_str().unwrap_or_default());
+            match (n["type"].as_str(), n["children"].as_array()) {
+                (Some("folder"), Some(children)) => Entry::Submenu { label, items: bookmark_entries(lang, children) },
+                _ => Entry::Item { id: format!("bm:open:{}", n["id"].as_str().unwrap_or_default()), label, accel: None, enabled: true },
+            }
+        })
+        .collect()
+}
+
+pub fn bookmark_item_entries(lang: &str, id: &str, folder: bool) -> Vec<Entry> {
+    let mut out = Vec::new();
+    if !folder {
+        out.push(item(lang, &format!("bm:tab:{id}"), "bookmarksBar.openNewTab", true));
+    }
+    out.push(item(lang, &format!("bm:rename:{id}"), "bookmarksBar.rename", true));
+    out.push(item(lang, &format!("bm:delete:{id}"), "bookmarksBar.delete", true));
+    out
+}
+
+fn find<'a>(nodes: &'a [Value], id: &str) -> Option<&'a Value> {
+    nodes.iter().find_map(|n| if n["id"] == id { Some(n) } else { n["children"].as_array().and_then(|c| find(c, id)) })
 }
 
 fn menu_of(app: &AppHandle, entries: &[Entry]) -> Result<Menu<tauri::Wry>, String> {
@@ -175,22 +212,72 @@ fn show_page(app: &AppHandle, webview: &Webview, request: &MenuRequest) -> Resul
     present(app, webview.window(), at.into(), entries, pending)
 }
 
-pub fn popup_tab(app: &AppHandle, window: Window, id: u64, x: f64, y: f64) -> Result<(), String> {
+fn popup_at(app: &AppHandle, window: Window, x: f64, y: f64, entries: Vec<Entry>, tab: Option<u64>) -> Result<(), String> {
     if !(x.is_finite() && y.is_finite() && (0.0..=20000.0).contains(&x) && (0.0..=20000.0).contains(&y)) {
         return Err("invalid coordinates".into());
     }
+    present(app, window, LogicalPosition::new(x, y).into(), entries, Pending { webview: None, tab, target: Target::default() })
+}
+
+pub fn popup_bookmarks(app: &AppHandle, window: Window, kind: &str, ids: &[String], x: f64, y: f64) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let tree = state.bookmarks.tree();
+    let lang = state.language();
+    let entries = match kind {
+        "folder" => match find(&tree, &ids[0]) {
+            Some(n) if n["type"] == "folder" => bookmark_entries(lang, n["children"].as_array().map(Vec::as_slice).unwrap_or_default()),
+            _ => return Err("unknown folder".into()),
+        },
+        "item" => {
+            let n = find(&tree, &ids[0]).ok_or("unknown item")?;
+            bookmark_item_entries(lang, &ids[0], n["type"] == "folder")
+        }
+        _ => {
+            let roots: Vec<Value> = tree.iter().filter(|n| n["id"].as_str().is_some_and(|i| ids.iter().any(|x| x == i))).cloned().collect();
+            bookmark_entries(lang, &roots)
+        }
+    };
+    popup_at(app, window, x, y, entries, None)
+}
+
+pub fn open_bookmark(app: &AppHandle, id: &str, new_tab: bool) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let url = find(&state.bookmarks.tree(), id).filter(|n| n["type"] == "bookmark").and_then(|n| n["url"].as_str().map(String::from)).ok_or("unknown bookmark")?;
+    let active = state.tabs.lock().unwrap_or_else(|e| e.into_inner()).active();
+    match active {
+        Some(tab) if !new_tab => nav::go(app, tab, &url),
+        _ => tabs::create(app, Some(url)).map(|_| ()),
+    }
+}
+
+fn run_bookmark(app: &AppHandle, action: &str, id: &str) -> Result<(), String> {
+    match action {
+        "open" => open_bookmark(app, id, false),
+        "tab" => open_bookmark(app, id, true),
+        "rename" => tabs::open_internal(app, "bookmarks"),
+        "delete" => app.state::<AppState>().bookmarks.remove(id).map(|_| ()),
+        _ => Ok(()),
+    }
+}
+
+pub fn popup_tab(app: &AppHandle, window: Window, id: u64, x: f64, y: f64) -> Result<(), String> {
     let state = app.state::<AppState>();
     let (count, can_reopen) = {
         let list = state.tabs.lock().unwrap_or_else(|e| e.into_inner());
         list.get(id).ok_or_else(|| format!("Unknown tab: {id}"))?;
         (list.tabs().len(), list.can_reopen())
     };
-    let entries = tab_entries(state.language(), count, can_reopen);
-    let pending = Pending { webview: None, tab: Some(id), target: Target::default() };
-    present(app, window, LogicalPosition::new(x, y).into(), entries, pending)
+    popup_at(app, window, x, y, tab_entries(state.language(), count, can_reopen), Some(id))
 }
 
 pub fn on_menu(app: &AppHandle, id: &str) -> bool {
+    if let Some((action, node)) = id.strip_prefix("bm:").and_then(|rest| rest.split_once(':')) {
+        let (app, action, node) = (app.clone(), action.to_string(), node.to_string());
+        tauri::async_runtime::spawn(async move {
+            let _ = run_bookmark(&app, &action, &node);
+        });
+        return true;
+    }
     let Some(&id) = IDS.iter().find(|i| **i == id) else { return false };
     let Some(pending) = PENDING.lock().unwrap_or_else(|e| e.into_inner()).clone() else { return false };
     let app = app.clone();
@@ -339,8 +426,40 @@ mod tests {
         let all = tab_entries("en", 2, true).into_iter().chain(entries("en", Some(PAGE), &Target { link: Some("https://a.org".into()), image: Some("https://a.org/i".into()), selection: true, editable: true }));
         for entry in all {
             if let Entry::Item { id, .. } = entry {
-                assert!(IDS.contains(&id), "{id} is not in IDS");
+                assert!(IDS.contains(&id.as_str()), "{id} is not in IDS");
             }
         }
+    }
+
+    fn tree() -> Vec<Value> {
+        vec![
+            json!({"id": "f1", "type": "folder", "title": "Reading", "children": [
+                {"id": "b1", "type": "bookmark", "title": "Page a", "url": "http://a/"},
+                {"id": "f2", "type": "folder", "title": "Deep", "children": []},
+            ]}),
+            json!({"id": "b2", "type": "bookmark", "title": "A & B", "url": "http://b/"}),
+        ]
+    }
+
+    #[test]
+    fn bookmark_menus_nest_folders_and_mark_an_empty_one() {
+        let entries = bookmark_entries("en", &tree());
+        let Entry::Submenu { label, items } = &entries[0] else { panic!("a folder is a submenu") };
+        assert_eq!(label, "Reading");
+        assert_eq!(ids(items), ["bm:open:b1", "submenu"]);
+        let Entry::Submenu { items: deep, .. } = &items[1] else { panic!() };
+        assert_eq!(ids(deep), ["bm:none!"]);
+        assert!(matches!(&entries[1], Entry::Item { label, .. } if label == "A && B"));
+        assert_eq!(ids(&bookmark_entries("en", &[])), ["bm:none!"]);
+    }
+
+    #[test]
+    fn long_titles_are_cut_and_bar_item_menus_depend_on_the_kind() {
+        let long = "x".repeat(80);
+        assert_eq!(bar_label(&long).chars().count(), MAX_LABEL);
+        assert!(bar_label(&long).ends_with('\u{2026}'));
+        assert_eq!(ids(&bookmark_item_entries("en", "b1", false)), ["bm:tab:b1", "bm:rename:b1", "bm:delete:b1"]);
+        assert_eq!(ids(&bookmark_item_entries("en", "f1", true)), ["bm:rename:f1", "bm:delete:f1"]);
+        assert!(find(&tree(), "f2").is_some() && find(&tree(), "nope").is_none());
     }
 }

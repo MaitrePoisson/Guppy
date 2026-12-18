@@ -21,6 +21,7 @@ pub fn apply_settings(app: &AppHandle, patch: &Value) -> Result<Settings, String
     let (settings, changed) = app.state::<AppState>().set_settings(patch)?;
     tabs::sync(app);
     let _ = app.emit("settings:changed", &settings);
+    let _ = app.emit("ui:bookmarksBar", settings.bookmarks_bar);
     if let Some(data) = changed {
         app.emit("i18n:changed", data).map_err(|e| e.to_string())?;
         find::relabel(app);
@@ -122,6 +123,26 @@ pub fn bookmarks_list(state: State<AppState>) -> Vec<Item> {
 #[tauri::command]
 pub fn bookmarks_toggle(state: State<AppState>) -> Result<bool, String> {
     tabs::toggle_bookmark(&state)
+}
+
+#[tauri::command]
+pub fn bookmarks_open(app: AppHandle, id: String) -> Result<(), String> {
+    crate::context_menu::open_bookmark(&app, &id, false)
+}
+
+#[tauri::command]
+pub async fn bookmarks_folder_menu(app: AppHandle, window: Window, id: String, x: f64, y: f64) -> Result<(), String> {
+    crate::context_menu::popup_bookmarks(&app, window, "folder", &[id], x, y)
+}
+
+#[tauri::command]
+pub async fn bookmarks_item_menu(app: AppHandle, window: Window, id: String, x: f64, y: f64) -> Result<(), String> {
+    crate::context_menu::popup_bookmarks(&app, window, "item", &[id], x, y)
+}
+
+#[tauri::command]
+pub async fn bookmarks_overflow_menu(app: AppHandle, window: Window, ids: Vec<String>, x: f64, y: f64) -> Result<(), String> {
+    crate::context_menu::popup_bookmarks(&app, window, "overflow", &ids, x, y)
 }
 
 #[tauri::command]

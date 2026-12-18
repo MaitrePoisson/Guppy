@@ -21,6 +21,10 @@ downloads_show_in_folder page
 downloads_remove page
 downloads_clear_finished page
 bookmarks_toggle ui
+bookmarks_open ui
+bookmarks_folder_menu ui
+bookmarks_item_menu ui
+bookmarks_overflow_menu ui
 tabs_list ui
 tabs_create ui
 tabs_close ui
