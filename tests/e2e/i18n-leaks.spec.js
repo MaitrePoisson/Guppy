@@ -123,8 +123,8 @@ async function visit(lang, base) {
     await page('bookmarks (empty)', 'guppy://bookmarks');
     await page('history (empty)', 'guppy://history');
     await page('welcome', 'guppy://welcome');
-    for (const d of ['ERR_NAME_NOT_RESOLVED', 'ERR_INTERNET_DISCONNECTED', 'ERR_CONNECTION_REFUSED', 'ERR_CONNECTION_TIMED_OUT', 'ERR_CERT_AUTHORITY_INVALID', 'ERR_FAILED']) {
-      await page(`error ${d}`, `guppy://error?u=${encodeURIComponent(base + '/x')}&d=net::${d}`);
+    for (const d of ['ERR_NAME_NOT_RESOLVED', 'ERR_INTERNET_DISCONNECTED', 'ERR_CONNECTION_REFUSED', 'ERR_CONNECTION_TIMED_OUT', 'ERR_CERT_AUTHORITY_INVALID', 'ERR_FAILED', 'crashed']) {
+      await page(`error ${d}`, `guppy://error?u=${encodeURIComponent(base + '/x')}&d=${d === 'crashed' ? d : 'net::' + d}`);
     }
     await page('settings', 'guppy://settings', [
       ['saved', "document.getElementById('restore').click()"],

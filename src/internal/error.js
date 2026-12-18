@@ -8,11 +8,12 @@ const WHY = {
   ERR_CONNECTION_TIMED_OUT: 'error.why.timeout',
 };
 const desc = (q.get('d') || '').replace(/^net::/, '');
+const crashed = desc === 'crashed';
 document.getElementById('url').textContent = url;
 // The reason is rendered by the page (not data-i18n): translated again on every language change.
 const renderReason = () => {
-  const key = desc.startsWith('ERR_CERT') ? 'error.why.cert' : WHY[desc] || 'error.why.generic';
-  document.getElementById('reason').textContent = t(key) + (desc ? ` (${desc})` : '');
+  const key = crashed ? 'error.why.crashed' : desc.startsWith('ERR_CERT') ? 'error.why.cert' : WHY[desc] || 'error.why.generic';
+  document.getElementById('reason').textContent = t(key) + (desc && !crashed ? ` (${desc})` : '');
 };
 window.i18nReady.then(renderReason);
 window.onLanguage(renderReason);

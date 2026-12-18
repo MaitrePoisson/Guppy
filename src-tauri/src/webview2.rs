@@ -10,12 +10,12 @@ use tauri::{AppHandle, Webview};
 use webview2_com::take_pwstr;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     ICoreWebView2, ICoreWebView2DownloadOperation, ICoreWebView2Environment15, ICoreWebView2Find, ICoreWebView2_28, ICoreWebView2NavigationCompletedEventArgs2, ICoreWebView2Settings3, ICoreWebView2Settings4, ICoreWebView2_10, ICoreWebView2_11, ICoreWebView2_15, COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_IMAGE, ICoreWebView2_4,
-    COREWEBVIEW2_PERMISSION_STATE_ALLOW, COREWEBVIEW2_PERMISSION_STATE_DENY,
+    COREWEBVIEW2_PERMISSION_STATE_ALLOW, COREWEBVIEW2_PERMISSION_STATE_DENY, COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED,
 };
 use webview2_com::{
     AcceleratorKeyPressedEventHandler, ContextMenuRequestedEventHandler, FindActiveMatchIndexChangedEventHandler, FindMatchCountChangedEventHandler, FindStartCompletedHandler, CallDevToolsProtocolMethodCompletedHandler, BasicAuthenticationRequestedEventHandler, ContainsFullScreenElementChangedEventHandler, DevToolsProtocolEventReceivedEventHandler, DownloadStartingEventHandler,
     FaviconChangedEventHandler, HistoryChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler, PermissionRequestedEventHandler,
-    SourceChangedEventHandler,
+    ProcessFailedEventHandler, SourceChangedEventHandler,
 };
 use windows::Win32::Foundation::{HWND, POINT};
 use std::cell::Cell;
@@ -319,6 +319,18 @@ pub fn attach(webview: &Webview, app: AppHandle, id: u64) {
                         tab.loading = true;
                         tab.nav_url = Some(target);
                     });
+                }
+                Ok(())
+            })),
+            &mut token,
+        );
+        let handle = app.clone();
+        let _ = core.add_ProcessFailed(
+            &ProcessFailedEventHandler::create(Box::new(move |_, args| {
+                let mut kind = Default::default();
+                if args.is_some_and(|a| a.ProcessFailedKind(&mut kind).is_ok()) && kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED {
+                    let handle = handle.clone();
+                    tauri::async_runtime::spawn(async move { tabs::crashed(&handle, id) });
                 }
                 Ok(())
             })),

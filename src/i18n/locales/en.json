@@ -73,6 +73,7 @@
   "error.why.timeout": "The server took too long to respond.",
   "error.why.cert": "The site's security certificate is invalid.",
   "error.why.generic": "The page failed to load.",
+  "error.why.crashed": "The tab crashed.",
   "page.bookmarks.title": "Bookmarks",
   "page.history.title": "History",
   "bookmarks.empty": "No bookmarks yet. Click the star in the address bar to add one.",

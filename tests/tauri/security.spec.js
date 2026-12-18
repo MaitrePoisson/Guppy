@@ -141,3 +141,43 @@ test('web permissions: everything denied, native browser features locked down', 
     srv.close();
   }
 });
+
+test('external links: mailto and tel go to the system, file, ms-settings, javascript and unknown schemes never open', { timeout: 240000 }, async () => {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const hook = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-ext-')), 'opened.txt');
+  const page = (request, response) => {
+    response.setHeader('content-type', 'text/html');
+    const links = ['mailto:a@example.org', 'tel:+33123456789', 'file:///C:/Windows/win.ini', 'ms-settings:privacy', 'search-ms:query=x', 'weird-scheme:x', 'weird-scheme:y', 'ms-msdt:/id'];
+    response.end(`<title>Links</title><body>${links.map((l, i) => `<a id="l${i}" href="${l}">${l}</a>`).join(' ')}</body>`);
+  };
+  const srv = await new Promise((resolve) => { const s = http.createServer(page); s.listen(0, '127.0.0.1', () => resolve(s)); });
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const g = await launchApp({ language: 'en', env: { GUPPY_E2E_EXTERNAL_FILE: hook } });
+  try {
+    const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
+    await g.ui.evaluate((u) => window.guppy.tabs.create(u), `${base}/`);
+    const web = await g.page(`${base}/`);
+    await until(async () => (await tabs()).some((t) => t.title === 'Links' && !t.loading), 'links page loaded');
+    const opened = () => (fs.existsSync(hook) ? fs.readFileSync(hook, 'utf8').split(/\r?\n/).filter(Boolean) : []);
+    const before = (await tabs()).length;
+
+    await web.evaluate(() => document.getElementById('l0').click());
+    await until(() => opened().length === 1, 'mailto delegated');
+    await web.evaluate(() => document.getElementById('l1').click());
+    await until(() => opened().length === 2, 'tel delegated');
+    assert.deepEqual(opened(), ['mailto:a@example.org', 'tel:+33123456789']);
+
+    for (let i = 2; i < 8; i++) await web.evaluate((n) => document.getElementById('l' + n).click(), i);
+    for (const url of ['mailto:b@example.org', 'file:///C:/Windows/win.ini', 'ms-settings:privacy', 'search-ms:query=x', 'javascript:window.__ran=1', 'weird-scheme:x', 'tel:+3300']) await web.evaluate((u) => { window.open(u); }, url);
+    await sleep(1500);
+    assert.deepEqual(opened(), ['mailto:a@example.org', 'tel:+33123456789', 'mailto:b@example.org', 'tel:+3300'], 'only mail and phone reach the system');
+    assert.equal((await tabs()).length, before, 'no tab opened by a refused scheme');
+    assert.equal(await web.evaluate('window.__ran === undefined'), true, 'window.open(javascript:) never runs');
+    assert.equal((await tabs()).find((t) => t.active).url, `${base}/`, 'the page stays where it was');
+  } finally {
+    await g.close();
+    srv.close();
+  }
+});

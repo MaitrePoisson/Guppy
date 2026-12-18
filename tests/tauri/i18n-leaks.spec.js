@@ -44,16 +44,22 @@ function leaks(texts, lang) {
 }
 
 const SHOWN = ['home.', 'error.', 'welcome.', 'settings.', 'history.', 'bookmarks.'];
-const UNSEEN_OK = ['history.yesterday', 'bookmarks.error', 'bookmarks.fileFilter', 'bookmarks.importResult', 'bookmarks.exportDone', 'bookmarks.importInvalid', 'bookmarks.exportFailed'];
+const UNSEEN_OK = ['history.yesterday', 'bookmarks.error', 'bookmarks.fileFilter'];
+
+const fixture = (name) => path.join(__dirname, '..', 'fixtures', name);
 
 async function visit(lang, base) {
-  const g = await launchApp({ language: lang });
+  const dialogDir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-leak-dialog-'));
+  const dialogFile = path.join(dialogDir, 'dialog.json');
+  const answer = (open, save) => () => fs.writeFileSync(dialogFile, JSON.stringify({ open: open ?? null, save: save ?? null }));
+  const g = await launchApp({ language: lang, env: { GUPPY_E2E_DIALOG_FILE: dialogFile } });
   const texts = [];
   try {
     const win = g.ui;
     const tabs = () => win.evaluate(() => window.guppy.tabs.list());
     const active = async () => (await tabs()).find((t) => t.active);
     await until(async () => (await tabs()).length === 1, 'first tab');
+    await until(async () => { const tab = await active(); return tab && !tab.loading && tab.title === (lang === 'fr' ? 'Accueil' : 'Home'); }, 'first tab translated');
     const push = (where, list) => list.forEach((text) => texts.push({ where, text }));
     const inTab = async (prefix, code) => g.pages().filter((p) => p.url().includes(prefix)).at(-1).evaluate(code);
     const page = async (name, url, steps = []) => {
@@ -67,7 +73,7 @@ async function visit(lang, base) {
         push(`window with ${name}${state}`, await win.evaluate(collect));
       };
       await read('');
-      for (const [state, code] of steps) { await inTab(prefix, `(() => { ${code} })()`); await sleep(300); await read(` (${state})`); }
+      for (const [state, code, before] of steps) { before?.(); await inTab(prefix, `(() => { ${code} })()`); await sleep(300); await read(` (${state})`); }
       await win.evaluate((id) => window.guppy.tabs.close(id), (await active()).id);
     };
 
@@ -77,8 +83,8 @@ async function visit(lang, base) {
     await page('bookmarks (empty)', 'guppy://bookmarks');
     await page('history (empty)', 'guppy://history');
     await page('welcome', 'guppy://welcome');
-    for (const d of ['ERR_NAME_NOT_RESOLVED', 'ERR_INTERNET_DISCONNECTED', 'ERR_CONNECTION_REFUSED', 'ERR_CONNECTION_TIMED_OUT', 'ERR_CERT_AUTHORITY_INVALID', 'ERR_FAILED']) {
-      await page(`error ${d}`, `guppy://error?u=${encodeURIComponent(base + '/x')}&d=net::${d}`);
+    for (const d of ['ERR_NAME_NOT_RESOLVED', 'ERR_INTERNET_DISCONNECTED', 'ERR_CONNECTION_REFUSED', 'ERR_CONNECTION_TIMED_OUT', 'ERR_CERT_AUTHORITY_INVALID', 'ERR_FAILED', 'crashed']) {
+      await page(`error ${d}`, `guppy://error?u=${encodeURIComponent(base + '/x')}&d=${d === 'crashed' ? d : 'net::' + d}`);
     }
     await page('settings', 'guppy://settings', [
       ['saved', "document.getElementById('restore').click()"],
@@ -99,6 +105,11 @@ async function visit(lang, base) {
       ['collapsed', "document.querySelector('[data-act=toggle]:not(.blank)').click()"],
       ['confirmation', "document.querySelector('li[aria-expanded] > .tn [data-act=delete]').click()"],
       ['no result', "const f = document.getElementById('filter'); f.value = 'zzz-none'; f.dispatchEvent(new Event('input'))"],
+      ['imported', "document.getElementById('import').click()", answer(fixture('bookmarks-netscape.html'))],
+      ['imported again', "document.getElementById('import').click()"],
+      ['invalid file', "document.getElementById('import').click()", answer(fixture('bookmarks-invalid.html'))],
+      ['exported', "document.getElementById('export').click()", answer(null, path.join(dialogDir, 'export.html'))],
+      ['export failed', "document.getElementById('export').click()", answer(null, path.join(dialogDir, 'none', 'export.html'))],
     ]);
     await page('history', 'guppy://history', [
       ['no result', "const f = document.getElementById('filter'); f.value = 'zzzz-none'; f.dispatchEvent(new Event('input'))"],
@@ -233,9 +244,11 @@ test('I18n: the find bar shows no text of the other language, with a result, no 
         const texts = [];
         const read = async (where) => { await sleep(300); for (const text of await bar.evaluate(collect)) texts.push({ where, text }); };
         await read('find bar');
+        await bar.focus('#q');
         await bar.keyboard.type('guppy');
         await until(async () => (await bar.evaluate(() => document.getElementById('count').textContent)) !== '', 'result');
         await read('find bar with a result');
+        await bar.focus('#q');
         await bar.keyboard.type('zzz');
         await until(async () => /^0/.test(await bar.evaluate(() => document.getElementById('count').textContent)), 'no result');
         await read('find bar without result');

@@ -73,6 +73,7 @@
   "error.why.timeout": "Le serveur a mis trop de temps à répondre.",
   "error.why.cert": "Le certificat de sécurité du site n'est pas valide.",
   "error.why.generic": "Le chargement de la page a échoué.",
+  "error.why.crashed": "L'onglet a planté.",
   "page.bookmarks.title": "Favoris",
   "page.history.title": "Historique",
   "bookmarks.empty": "Aucun favori pour l’instant. Cliquez sur l'étoile de la barre d'adresse pour en ajouter un.",

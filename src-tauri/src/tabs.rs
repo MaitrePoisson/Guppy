@@ -333,7 +333,7 @@ pub fn trust(app: &AppHandle, id: u64) {
     app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).update(id, |tab| tab.trusted = true);
 }
 
-fn allow_navigation(app: &AppHandle, id: u64, target: &str) -> bool {
+fn allow_navigation(app: &AppHandle, id: u64, target: &str) -> security::Verdict {
     let target = from_webview_url(target);
     let state = app.state::<AppState>();
     let mut list = state.tabs.lock().unwrap_or_else(|e| e.into_inner());
@@ -343,9 +343,24 @@ fn allow_navigation(app: &AppHandle, id: u64, target: &str) -> bool {
         from = tab.url.clone();
     });
     if trusted {
-        security::is_navigation_allowed(&target, true)
+        if security::is_navigation_allowed(&target, true) { security::Verdict::Allow } else { security::Verdict::Block }
     } else {
-        security::page_navigation(&target, &from) == security::Verdict::Allow
+        security::page_navigation(&target, &from)
+    }
+}
+
+pub fn crashed(app: &AppHandle, id: u64) {
+    let shown = {
+        let state = app.state::<AppState>();
+        let list = state.tabs.lock().unwrap_or_else(|e| e.into_inner());
+        list.get(id).filter(|t| !t.discarded).map(|t| shown_url(&t.url))
+    };
+    let Some(shown) = shown else { return };
+    let target = error_url(&shown, "crashed").unwrap_or(shown);
+    let Some(webview) = app.get_webview(&tab_label(id)) else { return };
+    if let Ok(parsed) = to_webview_url(&target).parse() {
+        trust(app, id);
+        let _ = webview.navigate(parsed);
     }
 }
 
@@ -545,12 +560,20 @@ fn build(app: &AppHandle, id: u64, target: tauri::Url) -> Result<(), String> {
     let window = app.get_window(MAIN_WINDOW).ok_or("no main window")?;
     let (_, page) = areas(app).ok_or("no window size")?;
     let opener = app.clone();
+    let flood = std::sync::Mutex::new(Vec::<u64>::new());
     let guard = app.clone();
     let titled = app.clone();
     let loaded = app.clone();
     let builder = WebviewBuilder::new(tab_label(id), WebviewUrl::External(target))
         .initialization_script(webview2::DENIED_QUERIES)
-        .on_navigation(move |target| allow_navigation(&guard, id, target.as_str()))
+        .on_navigation(move |target| match allow_navigation(&guard, id, target.as_str()) {
+            security::Verdict::Allow => true,
+            security::Verdict::External => {
+                security::open_external(&from_webview_url(target.as_str()));
+                false
+            }
+            security::Verdict::Block => false,
+        })
         .on_document_title_changed(move |webview, title| {
             let url = webview.url().map(|u| from_webview_url(u.as_str())).unwrap_or_default();
             if titled.state::<AppState>().history.set_title(&url, Some(&title)) {
@@ -580,15 +603,23 @@ fn build(app: &AppHandle, id: u64, target: tauri::Url) -> Result<(), String> {
             }
         })
         .on_new_window(move |opened, _| {
-        let opened = from_webview_url(opened.as_str());
-        if security::is_navigation_allowed(&opened, false) {
-            let app = opener.clone();
-            tauri::async_runtime::spawn(async move {
-                let _ = create(&app, Some(opened));
-            });
-        }
-        NewWindowResponse::Deny
-    });
+            let opened = from_webview_url(opened.as_str());
+            let from = opener.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).get(id).map(|t| t.url.clone()).unwrap_or_default();
+            match security::page_navigation(&opened, &from) {
+                security::Verdict::Allow => {
+                    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+                    if security::flood_allows(&mut flood.lock().unwrap_or_else(|e| e.into_inner()), now) {
+                        let app = opener.clone();
+                        tauri::async_runtime::spawn(async move {
+                            let _ = create(&app, Some(opened));
+                        });
+                    }
+                }
+                security::Verdict::External => security::open_external(&opened),
+                security::Verdict::Block => {}
+            }
+            NewWindowResponse::Deny
+        });
     window.add_child(builder, LogicalPosition::new(page.x, page.y), LogicalSize::new(page.width, page.height)).map_err(|e| e.to_string())?;
     if let Some(webview) = app.get_webview(&tab_label(id)) {
         webview2::lock_down(&webview, true);

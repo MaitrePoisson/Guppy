@@ -35,6 +35,37 @@ pub fn page_navigation(url: &str, from_url: &str) -> Verdict {
     }
 }
 
+pub fn external_scheme_allowed(url: &str) -> bool {
+    scheme_of(url).is_some_and(|s| EXTERNAL_SCHEMES.contains(&s.as_str()))
+}
+
+pub fn open_external(url: &str) {
+    if !external_scheme_allowed(url) {
+        return;
+    }
+    #[cfg(feature = "e2e")]
+    if let Some(file) = std::env::var_os("GUPPY_E2E_EXTERNAL_FILE") {
+        use std::io::Write;
+        if let Ok(mut out) = std::fs::OpenOptions::new().create(true).append(true).open(file) {
+            let _ = writeln!(out, "{url}");
+        }
+        return;
+    }
+    let _ = tauri_plugin_opener::open_url(url, None::<&str>);
+}
+
+const FLOOD_WINDOW_MS: u64 = 5000;
+const FLOOD_MAX: usize = 5;
+
+pub fn flood_allows(opened: &mut Vec<u64>, now_ms: u64) -> bool {
+    opened.retain(|t| now_ms.saturating_sub(*t) < FLOOD_WINDOW_MS);
+    if opened.len() >= FLOOD_MAX {
+        return false;
+    }
+    opened.push(now_ms);
+    true
+}
+
 pub fn is_navigation_allowed(url: &str, user_initiated: bool) -> bool {
     if user_initiated {
         scheme_of(url).is_some_and(|s| USER_SCHEMES.contains(&s.as_str()))
@@ -118,6 +149,25 @@ pub fn is_permission_allowed(permission: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn external_links_are_mail_and_phone_only() {
+        for url in ["mailto:a@b.c", "MAILTO:a@b.c", "tel:+33123"] {
+            assert!(external_scheme_allowed(url), "{url}");
+        }
+        for url in ["file:///C:/Windows/notepad.exe", "ms-settings:privacy", "search-ms:query=x", "javascript:alert(1)", "data:text/html,x", "http://a.b/", "guppy://home", "weird-scheme:x", "no scheme", ""] {
+            assert!(!external_scheme_allowed(url), "{url}");
+        }
+    }
+
+    #[test]
+    fn window_open_bursts_are_limited_to_five_per_five_seconds() {
+        let mut opened = Vec::new();
+        assert!((0..5).all(|i| flood_allows(&mut opened, 1000 + i)));
+        assert!(!flood_allows(&mut opened, 1100));
+        assert!(!flood_allows(&mut opened, 5999));
+        assert!(flood_allows(&mut opened, 6000));
+    }
 
     #[test]
     fn page_navigation_is_an_allowlist() {
