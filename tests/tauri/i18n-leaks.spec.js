@@ -214,3 +214,46 @@ test('I18n: the downloads page shows no text of the other language, in every sta
     assert.deepStrictEqual(leaks(switched, other), [], `${lang} -> ${other}: leaks after the live switch`);
   }
 });
+
+test('I18n: the find bar shows no text of the other language, with a result, no result, and after a live language switch', { timeout: 300000 }, async () => {
+  const srv = http.createServer((q, res) => { res.setHeader('content-type', 'text/html'); res.end('<title>Page</title>guppy and guppy'); });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  try {
+    for (const lang of ['fr', 'en']) {
+      const g = await launchApp({ language: lang });
+      try {
+        const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
+        const active = async () => (await tabs()).find((t) => t.active);
+        await until(async () => (await active())?.url === 'guppy://home', 'home');
+        await g.ui.evaluate(([id, u]) => window.guppy.tabs.navigate(id, u), [(await active()).id, `http://127.0.0.1:${srv.address().port}/`]);
+        await until(async () => { const t = await active(); return t.title === 'Page' && !t.loading; }, 'page');
+        await g.ui.evaluate(() => window.__TAURI__.core.invoke('test_shortcut', { chord: 'ctrl+f' }));
+        const bar = await until(async () => g.pages().find((p) => p.url().includes('find.html')), 'find bar');
+        await until(() => bar.evaluate("window.i18nReady.then(() => !document.documentElement.classList.contains('i18n-pending'))").catch(() => false), 'bar translated');
+        const texts = [];
+        const read = async (where) => { await sleep(300); for (const text of await bar.evaluate(collect)) texts.push({ where, text }); };
+        await read('find bar');
+        await bar.keyboard.type('guppy');
+        await until(async () => (await bar.evaluate(() => document.getElementById('count').textContent)) !== '', 'result');
+        await read('find bar with a result');
+        await bar.keyboard.type('zzz');
+        await until(async () => /^0/.test(await bar.evaluate(() => document.getElementById('count').textContent)), 'no result');
+        await read('find bar without result');
+        assert.deepStrictEqual(leaks(texts, lang), [], `${lang}: leaks`);
+        const all = texts.map((t) => t.text);
+        const unseen = Object.keys(en).filter((k) => k.startsWith('find.') && !all.some((s) => pattern(DICT[lang][k]).test(s)));
+        assert.deepStrictEqual(unseen, [], `${lang}: messages never displayed: ${unseen.join(', ')}`);
+        const other = lang === 'fr' ? 'en' : 'fr';
+        await g.ui.evaluate((l) => window.guppy.settings.set({ language: l }), other);
+        await until(async () => (await g.ui.evaluate(() => window.guppy.i18n.get())).lang === other, 'language switched');
+        await sleep(500);
+        const switched = (await bar.evaluate(collect)).map((text) => ({ where: 'find bar after the live switch', text }));
+        assert.deepStrictEqual(leaks(switched, other), [], `${lang} -> ${other}: leaks after the live switch`);
+      } finally {
+        await g.close();
+      }
+    }
+  } finally {
+    srv.close();
+  }
+});

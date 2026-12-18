@@ -299,7 +299,7 @@ pub fn attach(webview: &Webview, app: AppHandle, id: u64) {
         }
         let handle = app.clone();
         let _ = core.add_NavigationStarting(
-            &NavigationStartingEventHandler::create(Box::new(move |_, args| {
+            &NavigationStartingEventHandler::create(Box::new(move |sender, args| {
                 let Some(args) = args else { return Ok(()) };
                 let mut nav = 0u64;
                 let _ = args.NavigationId(&mut nav);
@@ -314,6 +314,8 @@ pub fn attach(webview: &Webview, app: AppHandle, id: u64) {
                         let _ = args.SetCancel(true);
                         return Ok(());
                     }
+                    let current = sender.and_then(|core| text(|v| unsafe { core.Source(v) })).map(|u| crate::protocol::from_webview_url(&u)).unwrap_or_default();
+                    crate::find::navigated(&handle, id, &current, &target);
                     tabs::update(&handle, id, |tab| {
                         tab.loading = true;
                         tab.nav_url = Some(target);

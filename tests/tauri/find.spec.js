@@ -21,29 +21,32 @@ async function until(fn, label, ms = 20000) {
 const PAGE = `<!doctype html><title>Find</title><body style="margin:0"><p>guppy one</p><p style="margin-top:2500px">guppy two</p><p style="margin-top:2500px">guppy three</p>
 <button id=b style="position:fixed;left:30px;top:300px;width:120px;height:40px" onclick="document.title='clicked'">Click</button></body>`;
 
-async function start() {
-  const server = http.createServer((_request, response) => { response.setHeader('content-type', 'text/html; charset=utf-8'); response.end(PAGE); });
+const CASE_PAGE = '<!doctype html><title>Case</title><body style="margin:0"><p>Guppy and guppy</p><a id=l href="/next">go</a> <a id=h href="#end">anchor</a><p id=end>end</p>';
+const PAGES = { '/': PAGE, '/case': CASE_PAGE, '/next': '<!doctype html><title>Next</title>next' };
+
+async function start({ path: route = '/', title = 'Find', env } = {}) {
+  const server = http.createServer((request, response) => { response.setHeader('content-type', 'text/html; charset=utf-8'); response.end(PAGES[request.url.split(/[#?]/)[0]] ?? PAGE); });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const url = `http://127.0.0.1:${server.address().port}/`;
+  const url = `http://127.0.0.1:${server.address().port}${route}`;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-find-'));
-  const g = await launchApp({ language: 'en', userDataDir: dir });
+  const g = await launchApp({ language: 'en', userDataDir: dir, env });
   const invoke = (command, args = {}) => g.ui.evaluate(({ c, a }) => window.__TAURI__.core.invoke(c, a), { c: command, a: args });
   const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
   const act = async () => (await tabs()).find((t) => t.active);
   await until(async () => (await act())?.title === 'Home', 'home');
   const id = (await act()).id;
   await g.ui.evaluate(([i, u]) => window.guppy.tabs.navigate(i, u), [id, url]);
-  await until(async () => { const t = await act(); return t.title === 'Find' && !t.loading; }, 'page loaded');
+  await until(async () => { const t = await act(); return t.title === title && !t.loading; }, 'page loaded');
   const bar = () => g.pages().find((p) => p.url().includes('find.html'));
   const barReady = () => until(async () => {
     const page = bar();
     return page && (await page.evaluate(() => document.activeElement.id === 'q' && document.querySelector('[data-i18n-placeholder]').placeholder !== '')) ? page : null;
   }, 'bar open with a focused field');
   const count = (page) => page.evaluate(() => document.getElementById('count').textContent);
-  const counts = (page, expected) => until(async () => (await count(page)) === expected, `counter ${expected}`);
+  const counts = (page, expected) => until(async () => (await count(page)) === expected, `counter ${expected}`).catch(async (e) => { throw new Error(`${e.message} (shows "${await count(page).catch(() => '?')}")`); });
   const webview = async (label) => (await invoke('test_state')).webviews.find((w) => w.label === label);
   const stop = async () => { await g.close().catch(() => {}); server.closeAllConnections(); server.close(); fs.rmSync(dir, { recursive: true, force: true }); };
-  return { g, id, url, invoke, bar, barReady, count, counts, webview, stop, tab: () => g.pages().find((p) => p.url().startsWith(url)) };
+  return { g, id, url, invoke, tabs, act, bar, barReady, count, counts, webview, stop, tab: () => g.pages().find((p) => p.url().startsWith(url)) };
 }
 
 test('Ctrl+F opens the bar, the counter reads n of N, Enter and Shift+Enter loop, Escape closes it', { timeout: 240000 }, async () => {
@@ -123,6 +126,90 @@ test('the bar sits top right of the content, above the active tab, and follows t
       const page = await t.webview('tab-' + t.id);
       return moved && page && Math.round((moved.x + moved.width) / scale) === Math.round((page.x + page.width) / scale) - 24 && moved.x !== bar.x;
     }, 'bar follows the resize');
+  } finally {
+    await t.stop();
+  }
+});
+
+const barIds = (t) => t.g.pages().filter((p) => p.url().includes('find.html')).length;
+const closedBar = (t) => until(async () => !t.bar() && !(await t.webview('find-1')), 'bar closed');
+const openBar = async (t) => { await t.invoke('test_shortcut', { chord: 'ctrl+f' }); return t.barReady(); };
+
+test('Match case changes the count and restarts the search; the choice survives closing the bar', { timeout: 240000 }, async () => {
+  const t = await start({ path: '/case', title: 'Case' });
+  try {
+    let bar = await openBar(t);
+    const pressed = () => bar.evaluate(() => document.getElementById('case').getAttribute('aria-pressed'));
+    assert.equal(await pressed(), 'false');
+    await bar.keyboard.type('guppy');
+    await t.counts(bar, '1 of 2');
+    await bar.evaluate(() => document.getElementById('case').click());
+    await t.counts(bar, '1 of 1');
+    assert.equal(await pressed(), 'true');
+    await bar.evaluate(() => { const q = document.getElementById('q'); q.select(); });
+    await bar.keyboard.type('Guppy');
+    await t.counts(bar, '1 of 1');
+    await bar.keyboard.type('x');
+    await t.counts(bar, '0 of 0');
+    await bar.keyboard.press('Escape');
+    await closedBar(t);
+    bar = await openBar(t);
+    assert.equal(await pressed(), 'true', 'the option is kept while the window lives');
+    await bar.keyboard.type('guppy');
+    await t.counts(bar, '1 of 1');
+    await bar.evaluate(() => document.getElementById('case').click());
+    await t.counts(bar, '1 of 2');
+  } finally {
+    await t.stop();
+  }
+});
+
+test('the bar closes on reload and navigation, not on an anchor or pushState, nor on a tab switch back', { timeout: 240000 }, async () => {
+  const t = await start({ path: '/case', title: 'Case' });
+  try {
+    const bar = await openBar(t);
+    await bar.keyboard.type('guppy');
+    await t.counts(bar, '1 of 2');
+    await t.tab().evaluate(() => document.getElementById('h').click());
+    await sleep(1500);
+    assert.equal(barIds(t), 1, 'an anchor keeps the bar');
+    await t.tab().evaluate(() => history.pushState({}, '', '/case?pushed'));
+    await sleep(1500);
+    assert.equal(barIds(t), 1, 'pushState keeps the bar');
+    await t.counts(bar, '1 of 2');
+
+    await t.g.ui.evaluate((id) => window.guppy.tabs.action(id, 'reload'), t.id);
+    await closedBar(t);
+    await until(async () => { const tab = await t.act(); return !tab.loading; }, 'reloaded');
+
+    const reopened = await openBar(t);
+    await reopened.keyboard.type('guppy');
+    await t.counts(reopened, '1 of 2');
+    await t.tab().evaluate(() => document.getElementById('l').click());
+    await closedBar(t);
+    await until(async () => (await t.act()).title === 'Next', 'navigated');
+    assert.equal(await t.g.pages().find((p) => p.url().endsWith('/next')).evaluate(() => window.getSelection().toString()), '');
+    assert.equal(await t.invoke('test_has_focus', { label: 'tab-' + t.id }), true, 'the page keeps the focus');
+
+    await openBar(t);
+    await t.g.ui.evaluate(() => window.guppy.tabs.create('guppy://settings'));
+    await closedBar(t);
+  } finally {
+    await t.stop();
+  }
+});
+
+test('a search works in a tab that slept and was woken up', { timeout: 240000 }, async () => {
+  const t = await start({ path: '/case', title: 'Case', env: { GUPPY_DISCARD_MS: '1500' } });
+  try {
+    await t.g.ui.evaluate(() => window.guppy.tabs.create('guppy://home'));
+    await until(async () => (await t.tabs()).find((x) => x.id === t.id)?.discarded, 'first tab asleep');
+    await t.g.ui.evaluate((id) => window.guppy.tabs.activate(id), t.id);
+    await until(async () => { const tab = await t.act(); return tab.id === t.id && tab.title === 'Case' && !tab.loading && !tab.discarded; }, 'woken up');
+    const bar = await openBar(t);
+    await bar.keyboard.type('guppy');
+    await t.counts(bar, '1 of 2');
+    assert.equal(barIds(t), 1);
   } finally {
     await t.stop();
   }

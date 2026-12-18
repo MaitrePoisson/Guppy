@@ -531,6 +531,7 @@ pub fn create(app: &AppHandle, input: Option<String>) -> Result<u64, String> {
         emit_update(app);
         return Err(error);
     }
+    crate::find::tab_changed(app, id);
     sync(app);
     emit_update(app);
     Ok(id)

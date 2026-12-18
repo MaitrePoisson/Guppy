@@ -213,6 +213,18 @@ pub fn tab_changed(app: &AppHandle, active: u64) {
     }
 }
 
+pub fn is_in_place(current: &str, target: &str) -> bool {
+    let strip = |url: &str| url.split('#').next().unwrap_or_default().to_string();
+    current != target && strip(current) == strip(target)
+}
+
+pub fn navigated(app: &AppHandle, id: u64, current: &str, target: &str) {
+    if app.state::<AppState>().find.tab() == Some(id) && !is_in_place(current, target) {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move { close(&app) });
+    }
+}
+
 pub fn tab_closed(app: &AppHandle, id: u64) {
     if app.state::<AppState>().find.tab() == Some(id) {
         close(app);
@@ -249,6 +261,15 @@ mod tests {
         assert_eq!(area.x + area.width, 1200.0 - 24.0);
         let narrow = bar_area(300.0, 112.0);
         assert_eq!((narrow.x, narrow.width, narrow.y), (0.0, 300.0, 120.0));
+    }
+
+    #[test]
+    fn only_an_anchor_change_keeps_the_search() {
+        assert!(is_in_place("http://a/p", "http://a/p#x"));
+        assert!(is_in_place("http://a/p#x", "http://a/p#y"));
+        assert!(!is_in_place("http://a/p", "http://a/p"));
+        assert!(!is_in_place("http://a/p#x", "http://a/p#x"));
+        assert!(!is_in_place("http://a/p", "http://a/q#x"));
     }
 
     #[test]
