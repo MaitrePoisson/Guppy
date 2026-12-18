@@ -8,6 +8,7 @@ use url::Url;
 const LISTING: &str = include_str!("../commands.txt");
 const UI_HOST: &str = "tauri.localhost";
 const PAGE_HOST: &str = "guppy.localhost";
+const AUTH_PATH: &str = "/src/auth/auth.html";
 
 pub const USER_SCHEMES: [&str; 4] = ["http", "https", "guppy", "file"];
 pub const EXTERNAL_SCHEMES: [&str; 2] = ["mailto", "tel"];
@@ -55,11 +56,13 @@ pub fn is_frame_navigation_allowed(url: &str, is_main_frame: bool) -> bool {
 pub enum Access {
     Page,
     Ui,
+    Auth,
 }
 
 pub fn access_of(command: &str) -> Option<Access> {
     LISTING.lines().filter_map(|line| line.split_once(' ')).find(|(name, _)| *name == command).map(|(_, kind)| match kind {
         "page" => Access::Page,
+        "auth" => Access::Auth,
         _ => Access::Ui,
     })
 }
@@ -68,14 +71,21 @@ fn host_is(url: &str, host: &str) -> bool {
     Url::parse(url).ok().is_some_and(|u| u.scheme() == "http" && u.host_str() == Some(host))
 }
 
+fn is_auth_page(url: &str) -> bool {
+    host_is(url, UI_HOST) && Url::parse(url).is_ok_and(|u| u.path() == AUTH_PATH)
+}
+
 pub fn is_authorized(command: &str, window: &str, label: &str, url: &str) -> bool {
+    if labels::is_auth(window) {
+        return window == label && access_of(command) == Some(Access::Auth) && is_auth_page(url);
+    }
     if window != "main" {
         return false;
     }
     match access_of(command) {
         None => false,
         Some(access) => {
-            let ui = labels::is_ui(label) && host_is(url, UI_HOST);
+            let ui = access != Access::Auth && labels::is_ui(label) && host_is(url, UI_HOST);
             let page = access == Access::Page && label.strip_prefix("tab-").is_some_and(|id| id.parse::<u64>().is_ok()) && host_is(url, PAGE_HOST);
             ui || page
         }
@@ -186,12 +196,31 @@ mod tests {
         let default = include_str!("../capabilities/default.json");
         let internal = include_str!("../capabilities/internal.json");
         let e2e = include_str!("../capabilities-e2e/e2e.json");
+        let dialog = include_str!("../capabilities/auth.json");
         for line in LISTING.lines() {
             let (name, kind) = line.split_once(' ').unwrap();
             let permission = format!("\"allow-{}\"", name.replace('_', "-"));
-            assert_eq!(default.contains(&permission), kind != "e2e", "default {name}");
+            assert_eq!(default.contains(&permission), kind != "e2e" && kind != "auth", "default {name}");
+            assert_eq!(dialog.contains(&permission), kind == "auth", "auth {name}");
             assert_eq!(internal.contains(&permission), kind == "page", "internal {name}");
             assert_eq!(e2e.contains(&permission), kind == "e2e", "e2e {name}");
+        }
+    }
+
+    #[test]
+    fn the_login_commands_are_reachable_from_the_login_dialog_only() {
+        let dialog = "http://tauri.localhost/src/auth/auth.html";
+        let (own, other) = (labels::auth(4), labels::auth(5));
+        for command in ["auth_info", "auth_answer"] {
+            assert!(is_authorized(command, &own, &own, dialog), "{command}");
+            assert!(!is_authorized(command, &own, &own, "http://tauri.localhost/index.html"), "{command} from another page");
+            assert!(!is_authorized(command, &own, &own, "http://guppy.localhost/src/auth/auth.html"), "{command} from a guppy page");
+            assert!(!is_authorized(command, &own, &other, dialog), "{command} from a webview of another label");
+            assert!(!is_authorized(command, "main", &labels::ui(labels::MAIN_ID), dialog), "{command} from the interface");
+            assert!(!is_authorized(command, "main", "tab-3", "http://guppy.localhost/settings"), "{command} from a tab");
+        }
+        for command in ["settings_get", "tabs_list", "downloads_list", "nav_go", "test_quit", "unknown_command"] {
+            assert!(!is_authorized(command, &own, &own, dialog), "{command} from the dialog");
         }
     }
 

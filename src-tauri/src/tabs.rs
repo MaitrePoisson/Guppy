@@ -564,6 +564,11 @@ fn build(app: &AppHandle, id: u64, target: tauri::Url) -> Result<(), String> {
                 }
             });
             apply_zoom(&loaded, &webview, id);
+            if started {
+                crate::auth::navigated(&loaded, id, &url);
+            } else {
+                crate::auth::loaded(&loaded, id);
+            }
             if !started {
                 webview2::refresh(&webview, loaded.clone(), id);
             }
@@ -583,6 +588,7 @@ fn build(app: &AppHandle, id: u64, target: tauri::Url) -> Result<(), String> {
         webview2::lock_down(&webview, true);
         crate::shortcuts::watch(app, &webview);
         crate::downloads::watch(app, &webview, id);
+        crate::auth::watch(app, &webview, id);
         webview2::attach(&webview, app.clone(), id);
     }
     Ok(())
@@ -625,6 +631,7 @@ fn leave(app: &AppHandle, id: u64, destroy: bool) -> Result<(), String> {
         list.remove_with(id, destroy)?;
         list.tabs().is_empty()
     };
+    crate::auth::closed(app, id);
     if let Some(webview) = app.get_webview(&tab_label(id)) {
         let _ = if destroy { webview.close() } else { webview.hide() };
     }

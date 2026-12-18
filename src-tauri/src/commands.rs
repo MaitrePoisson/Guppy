@@ -3,7 +3,7 @@ use crate::history::Entry;
 use crate::i18n::I18nData;
 use crate::settings::Settings;
 use crate::state::AppState;
-use crate::{downloads, nav, tabs};
+use crate::{auth, downloads, nav, tabs};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State, Webview, Window};
 
@@ -62,6 +62,16 @@ pub async fn history_open(app: AppHandle, state: State<'_, AppState>, webview: W
 #[tauri::command]
 pub fn downloads_list(state: State<AppState>) -> Vec<downloads::View> {
     state.downloads.view()
+}
+
+#[tauri::command]
+pub async fn auth_info(app: AppHandle) -> Result<Value, String> {
+    auth::info(&app)
+}
+
+#[tauri::command]
+pub async fn auth_answer(app: AppHandle, webview: Webview, credentials: Option<auth::Answer>) -> Result<(), String> {
+    auth::answer(&app, webview.label(), credentials)
 }
 
 #[tauri::command]

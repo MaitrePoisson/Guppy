@@ -8,8 +8,20 @@ pub fn find(window: u64) -> String {
     format!("find-{window}")
 }
 
+pub fn auth(id: u64) -> String {
+    format!("auth-{id}")
+}
+
+fn numbered(label: &str, prefixes: &[&str]) -> bool {
+    prefixes.iter().any(|prefix| label.strip_prefix(prefix).is_some_and(|n| n.parse::<u64>().is_ok()))
+}
+
 pub fn is_ui(label: &str) -> bool {
-    ["ui-", "find-"].iter().any(|prefix| label.strip_prefix(prefix).is_some_and(|n| n.parse::<u64>().is_ok()))
+    numbered(label, &["ui-", "find-"])
+}
+
+pub fn is_auth(label: &str) -> bool {
+    numbered(label, &["auth-"])
 }
 
 #[cfg(test)]
@@ -21,6 +33,12 @@ mod tests {
     fn labels_follow_the_window_id() {
         assert_eq!(ui(1), "ui-1");
         assert_eq!(find(3), "find-3");
+        assert_eq!(auth(7), "auth-7");
+    }
+
+    #[test]
+    fn the_dialog_label_is_not_an_interface_label() {
+        assert!(is_auth("auth-7") && !is_ui("auth-7") && !is_auth("ui-1") && !is_auth("auth-") && !is_auth("auth-x") && !is_auth("tab-3"));
     }
 
     #[test]
@@ -38,7 +56,7 @@ mod tests {
                 continue;
             }
             let text = fs::read_to_string(&path).unwrap();
-            for literal in ["\"ui\"", "\"find\"", "\"ui-", "\"find-"] {
+            for literal in ["\"ui\"", "\"find\"", "\"ui-", "\"find-", "\"auth-"] {
                 assert!(!text.contains(literal), "{} spells {literal}", path.display());
             }
         }

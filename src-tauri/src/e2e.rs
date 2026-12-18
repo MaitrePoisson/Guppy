@@ -140,7 +140,6 @@ pub async fn test_watch(app: AppHandle, id: u64, what: String) -> Result<(), Str
             note("accelerator", json!(chord));
             matches!(chord, "ctrl+t" | "f5" | "ctrl+shift+t")
         }),
-        "auth" => webview2::watch_auth(&webview, |event| note("auth", event)),
         "fullscreen" => {
             let window = app.get_window(tabs::MAIN_WINDOW).ok_or("no main window")?;
             webview2::watch_fullscreen(&webview, move |on| {
@@ -190,12 +189,6 @@ pub async fn test_download_act(app: AppHandle, id: String, action: String) -> Re
         other => return Err(format!("unknown action: {other}")),
     };
     Ok(crate::downloads::act(&app, &id, action))
-}
-
-#[tauri::command]
-pub async fn test_auth_answer(app: AppHandle, id: u64, challenge: u64, user: Option<String>, password: Option<String>) -> Result<Option<bool>, String> {
-    let webview = app.get_webview(&tabs::tab_label(id)).ok_or("no such tab")?;
-    Ok(webview2::answer_auth(&webview, challenge, user.zip(password)))
 }
 
 #[tauri::command]

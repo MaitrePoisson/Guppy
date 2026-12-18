@@ -1,3 +1,4 @@
+mod auth;
 mod bookmarks;
 mod commands;
 mod discard;
@@ -133,6 +134,8 @@ pub fn run() {
         commands::downloads_show_in_folder,
         commands::downloads_remove,
         commands::downloads_clear_finished,
+        commands::auth_info,
+        commands::auth_answer,
         commands::menu_popup,
         e2e::test_nav,
         e2e::test_keys,
@@ -150,7 +153,6 @@ pub fn run() {
         e2e::test_menu_close,
         e2e::test_downloads,
         e2e::test_download_act,
-        e2e::test_auth_answer,
         e2e::test_log,
         e2e::test_state,
         e2e::test_window,
@@ -191,6 +193,8 @@ pub fn run() {
         commands::downloads_show_in_folder,
         commands::downloads_remove,
         commands::downloads_clear_finished,
+        commands::auth_info,
+        commands::auth_answer,
         commands::menu_popup
     ]));
     builder

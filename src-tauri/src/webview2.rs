@@ -559,29 +559,12 @@ pub fn control_download(webview: &Webview, id: u64, action: &'static str) -> Opt
     .flatten()
 }
 
-type Credentials = (String, String);
-static KNOWN: std::sync::LazyLock<std::sync::Mutex<HashMap<String, (Credentials, bool, String, String)>>> = std::sync::LazyLock::new(Default::default);
-static ASK: std::sync::OnceLock<Box<dyn Fn(Value) + Send + Sync>> = std::sync::OnceLock::new();
-static PENDING: std::sync::LazyLock<std::sync::Mutex<HashMap<u64, (String, String, String)>>> = std::sync::LazyLock::new(Default::default);
+pub type Credentials = (String, String);
 
-fn realm_key(uri: &str, challenge: &str) -> String {
-    let origin = uri.splitn(4, '/').take(3).collect::<Vec<_>>().join("/");
-    format!("{origin} {} {}", challenge_scheme(challenge), challenge_field(challenge, "realm").unwrap_or_default())
-}
-
-fn raise_challenge(key: String, uri: &str, challenge: &str) {
-    let id = NEXT_ID.fetch_add(1, Ordering::SeqCst);
-    PENDING.lock().unwrap_or_else(|e| e.into_inner()).insert(id, (key, uri.to_string(), challenge.to_string()));
-    if let Some(ask) = ASK.get() {
-        ask(json!({"id": id, "uri": uri, "challenge": challenge, "scheme": challenge_scheme(challenge), "realm": challenge_field(challenge, "realm")}));
-    }
-}
-
-pub fn watch_auth<A>(webview: &Webview, ask: A)
+pub fn watch_auth<R>(webview: &Webview, resolve: R)
 where
-    A: Fn(Value) + Send + Sync + 'static,
+    R: Fn(&str, &str) -> Option<Credentials> + Send + Sync + 'static,
 {
-    let _ = ASK.set(Box::new(ask));
     let _ = webview.with_webview(move |platform| unsafe {
         let Ok(core) = platform.controller().CoreWebView2() else { return };
         let Ok(core) = core.cast::<ICoreWebView2_10>() else { return };
@@ -590,38 +573,18 @@ where
                 let Some(args) = args else { return Ok(()) };
                 let uri = text(|v| args.Uri(v)).unwrap_or_default();
                 let challenge = text(|v| args.Challenge(v)).unwrap_or_default();
-                let key = realm_key(&uri, &challenge);
-                let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
-                if let Some(((user, password), tried, asked, _)) = known.get_mut(&key) {
-                    if !*tried || *asked != uri {
-                        *tried = true;
+                match resolve(&uri, &challenge) {
+                    Some((user, password)) => {
                         let response = args.Response()?;
                         response.SetUserName(&HSTRING::from(user.as_str()))?;
-                        response.SetPassword(&HSTRING::from(password.as_str()))?;
-                        return Ok(());
+                        response.SetPassword(&HSTRING::from(password.as_str()))
                     }
-                    known.remove(&key);
+                    None => args.SetCancel(true),
                 }
-                drop(known);
-                raise_challenge(key, &uri, &challenge);
-                args.SetCancel(true)
             })),
             &mut Default::default(),
         );
     });
-}
-
-pub fn answer_auth(webview: &Webview, id: u64, credentials: Option<Credentials>) -> Option<bool> {
-    let (key, uri, challenge) = PENDING.lock().unwrap_or_else(|e| e.into_inner()).remove(&id)?;
-    if let Some(credentials) = credentials {
-        KNOWN.lock().unwrap_or_else(|e| e.into_inner()).insert(key, (credentials, false, uri.clone(), challenge));
-        let _ = webview.with_webview(move |platform| unsafe {
-            if let Ok(core) = platform.controller().CoreWebView2() {
-                let _ = core.Navigate(&HSTRING::from(uri));
-            }
-        });
-    }
-    Some(true)
 }
 
 pub fn challenge_field(challenge: &str, name: &str) -> Option<String> {

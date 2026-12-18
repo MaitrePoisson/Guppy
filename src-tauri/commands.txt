@@ -32,6 +32,8 @@ nav_zoom ui
 update_get ui
 window_id ui
 menu_popup ui
+auth_info auth
+auth_answer auth
 test_nav e2e
 test_keys e2e
 test_foreground e2e
@@ -48,7 +50,6 @@ test_menu_pick e2e
 test_menu_close e2e
 test_downloads e2e
 test_download_act e2e
-test_auth_answer e2e
 test_log e2e
 test_state e2e
 test_window e2e

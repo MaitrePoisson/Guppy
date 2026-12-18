@@ -2,7 +2,6 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('http');
 const { launchApp } = require('../helpers/tauri-launch');
-const { startAuthServer } = require('../helpers/auth-server');
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -127,50 +126,12 @@ test('spike 2: a find webview added after a tab webview is above it and takes th
   }
 });
 
-test('spike 5: BasicAuthenticationRequested gives the realm and takes credentials (Basic and Digest); video fullscreen goes fullscreen', { timeout: 240000 }, async () => {
-  const basic = await startAuthServer();
-  const digest = await startAuthServer({ scheme: 'digest', realm: 'Digest Zone' });
-  const refused = await startAuthServer();
+test('spike 5: a video goes fullscreen and the window follows', { timeout: 240000 }, async () => {
   const web = await serve();
   const g = await launchApp({ language: 'en' });
   const t = api(g);
   try {
     await until(async () => (await t.list()).length === 1, 'initial tab');
-    const id = await t.create(`${web.url}/start`);
-    await t.loaded(id, 'Page start');
-    await t.invoke('test_watch', { id, what: 'auth' });
-    const omnibox = g.ui.locator('#omnibox');
-    const go = async (url) => { await omnibox.click(); await omnibox.fill(url); await omnibox.press('Enter'); };
-    const challenges = async () => t.log('auth');
-    const answer = async (command, args) => { await until(async () => { const tab = await t.tab(id); return tab && !tab.loading; }, 'cancelled challenge settled'); await sleep(300); return t.invoke(command, args); };
-
-    await go(basic.url + '/');
-    const first = await until(async () => (await challenges())[0], 'basic challenge');
-    assert.equal(first.scheme, 'basic');
-    assert.equal(first.realm, basic.realm);
-    assert.ok(first.uri.startsWith(basic.url));
-    assert.equal(await answer('test_auth_answer', { id, challenge: first.id, user: basic.user, password: 'wrong' }), true);
-    const second = await until(async () => (await challenges())[1], 'challenge again after wrong credentials');
-    assert.equal(second.realm, basic.realm);
-    assert.equal(await answer('test_auth_answer', { id, challenge: second.id, user: basic.user, password: basic.pass }), true);
-    await t.loaded(id, 'Secret');
-    assert.ok(basic.log.authorized >= 1);
-
-    await t.log('auth', true);
-    await go(digest.url + '/');
-    const dig = await until(async () => (await challenges())[0], 'digest challenge');
-    assert.equal(dig.scheme, 'digest');
-    assert.equal(dig.realm, 'Digest Zone');
-    assert.equal(await answer('test_auth_answer', { id, challenge: dig.id, user: digest.user, password: digest.pass }), true);
-    await t.loaded(id, 'Secret');
-    assert.ok(digest.log.authorized >= 1);
-
-    await t.log('auth', true);
-    await go(refused.url + '/');
-    const again = await until(async () => (await challenges())[0], 'challenge before cancel');
-    assert.equal(await answer('test_auth_answer', { id, challenge: again.id }), true);
-    await until(async () => { const tab = await t.tab(id); return tab && tab.url === refused.url + '/' && !tab.loading; }, 'cancelled challenge settles');
-
     const video = await t.create(`${web.url}/video`);
     await t.loaded(video, 'Video');
     await t.invoke('test_watch', { id: video, what: 'fullscreen' });
@@ -183,9 +144,6 @@ test('spike 5: BasicAuthenticationRequested gives the realm and takes credential
     assert.deepEqual(await t.log('fullscreen'), [true, false]);
   } finally {
     await g.close();
-    basic.close();
-    digest.close();
-    refused.close();
     web.close();
   }
 });
