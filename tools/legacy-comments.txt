@@ -88,6 +88,7 @@ tools/require-signing-env.js
 tools/test-installer.js
 tools/test-signing.js
 tools/test-update.js
+tools/test-update-electron.js
 tools/update-server.js
 tools/verify-signature.js
 tools/write-update-config.js

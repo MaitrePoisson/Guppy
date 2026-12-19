@@ -1,109 +1,159 @@
-// Update test: the packaged app (dist/win-unpacked, from `npm run dist:dir`) against a local update server (tools/update-server.js).
-// Proves: a higher version is detected, downloaded, checked against its sha512 and reported `ready`; a forged package (bytes changed, sha512
-// unchanged) is rejected; the same or a lower version is ignored; an unreachable server does not crash; `autoUpdate=false` sends no request.
-// The update is NEVER installed: the app is killed (no quit hook), nothing leaves the project (LOCALAPPDATA and the profile are in .update-test/).
-const crypto = require('crypto');
+// Update test of the Tauri build: installs a test build 1.2.0 (the working tree, test public key), serves a signed 1.2.1 with tools/update-server.js,
+// and drives the installed app: detect, download, ready, nothing installed by itself, `update_install` -> the installed exe is 1.2.1.
+// Also: a tampered installer or a signature by another key -> state `error`, nothing changes; the same or a lower version is ignored.
+// Test builds use their own target folders (src-tauri/target/ut-<version>, seeded from release/) and a throwaway key; the real key is never read.
+// Writes to HKCU and the Desktop / Start Menu like tools/test-installer.js, hence the refusal if Guppy is already installed.
+const { execFileSync, spawn, spawnSync } = require('child_process');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
-const { execSync } = require('child_process');
-const { _electron: electron } = require('playwright-core');
-const { startUpdateServer, sha512 } = require('./update-server');
+const { makeKey } = require('./make-update-key');
+const { startUpdateServer } = require('./update-server');
+const { launchApp } = require('../tests/helpers/tauri-launch');
 
 const root = path.join(__dirname, '..');
-const EXE = path.join(root, 'dist', 'win-unpacked', 'Guppy.exe');
-const work = path.join(root, '.update-test');
-const current = require('../package.json').version;
-const [maj, min] = current.split('.').map(Number);
-const NEWER = `${maj}.${min + 1}.0`;
-const DELAY = '3000'; // first check this long after start: leaves time to subscribe to the state changes
+const conf = require('../src-tauri/tauri.conf.json');
+const current = conf.version;
+const [maj, min, patch] = current.split('.').map(Number);
+const NEWER = `${maj}.${min}.${patch + 1}`;
+const LOWER = `${maj}.${min}.${patch ? patch - 1 : 0}`;
+const PASSWORD = 'guppy-update-test';
+const uninstallKey = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Guppy';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function check(cond, msg) { if (!cond) throw new Error(msg); }
+const ps = (cmd) => execFileSync('powershell', ['-NoProfile', '-Command', cmd], { encoding: 'utf8' }).trim();
+const guppyKeys = () => Number(ps("@(Get-ChildItem 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Uninstall' | Where-Object { (Get-ItemProperty $_.PSPath).DisplayName -eq 'Guppy' }).Count"));
+const tauriCli = require.resolve('@tauri-apps/cli/tauri.js');
+const node = (args, opts = {}) => execFileSync(process.execPath, args, { cwd: root, stdio: ['ignore', 'ignore', 'inherit'], timeout: 840000, ...opts });
 
-// Runs the packaged app on a fresh profile and cache; `until(states, page)` says when to stop watching. Returns what was seen.
-async function scenario(name, { url, settings, until, extraWait = 0, timeout = 60000 }) {
-  const dir = path.join(work, name);
-  fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
-  const local = path.join(dir, 'local'); const profile = path.join(dir, 'profile');
-  fs.mkdirSync(local, { recursive: true }); fs.mkdirSync(profile, { recursive: true });
-  if (settings) fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify(settings));
-  const env = { ...process.env, LOCALAPPDATA: local, GUPPY_UPDATE_URL: url, GUPPY_UPDATE_DELAY_MS: DELAY };
-  delete env.ELECTRON_RUN_AS_NODE;
-  const app = await electron.launch({ executablePath: EXE, args: [`--user-data-dir=${profile}`], env, timeout: 30000 });
-  const pid = app.process().pid;
-  try {
-    const page = await app.firstWindow();
-    await page.waitForFunction(() => !!window.guppy?.update);
-    await page.evaluate(() => { window.__states = []; window.guppy.update.onState((s) => window.__states.push(s)); });
-    const t0 = Date.now();
-    const seen = () => page.evaluate(() => window.__states);
-    while (Date.now() - t0 < timeout && !(await until(await seen(), page))) await sleep(250);
-    check(await until(await seen(), page), `${name}: expected state not reached in ${timeout} ms (saw ${JSON.stringify(await seen())})`);
-    await sleep(extraWait);
-    return { states: await seen(), final: await page.evaluate(() => window.guppy.update.get()), local, alive: !app.process().killed };
-  } finally {
-    try { execSync(`taskkill /PID ${pid} /T /F`, { stdio: 'ignore' }); } catch { /* already gone */ }
-  }
+// Builds the NSIS installer of `version` with the test key in the app; `src-tauri/target/ut-<version>` is seeded from release/ so only the app crate is compiled.
+function buildInstaller(version, pubkey, out) {
+  const target = path.join(root, 'src-tauri', 'target', `ut-${version}`);
+  if (!fs.existsSync(path.join(target, 'release'))) fs.cpSync(path.join(root, 'src-tauri', 'target', 'release'), path.join(target, 'release'), { recursive: true });
+  const override = path.join(target, 'override.json');
+  fs.writeFileSync(override, JSON.stringify({ version, plugins: { updater: { pubkey, dangerousInsecureTransportProtocol: true } } }));
+  node([tauriCli, 'build', '--bundles', 'nsis', '--config', override], { env: { ...process.env, CARGO_TARGET_DIR: target } });
+  const built = path.join(target, 'release', 'bundle', 'nsis', `Guppy_${version}_x64-setup.exe`);
+  check(fs.existsSync(built), `${built} missing after tauri build`);
+  fs.copyFileSync(built, out);
 }
-const statuses = (r) => r.states.map((s) => s.status);
-const pending = (local) => { const d = path.join(local, 'guppy-updater', 'pending'); return fs.existsSync(d) ? fs.readdirSync(d) : []; };
+const sign = (file, keyFile) => { node([tauriCli, 'signer', 'sign', '-f', keyFile, '-p', PASSWORD, file]); return fs.readFileSync(file + '.sig', 'utf8').trim(); };
+
+// Runs an installer with `/S` (never through Git Bash: `/S` becomes a path) and waits for it.
+function run(exe, args, label) {
+  const r = spawnSync(exe, args, { windowsVerbatimArguments: true, timeout: 180000 });
+  check(r.status === 0, `${label}: exit code ${r.status}`);
+}
+const exeVersion = (exe) => ps(`(Get-Item '${exe}').VersionInfo.ProductVersion`);
+const killTree = (pid) => { try { execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' }); } catch { /* gone */ } };
+// Stops every Guppy.exe running from `dir` (the installer relaunches the app after an update).
+const killInstalled = (dir) => ps(`Get-CimInstance Win32_Process -Filter "Name='Guppy.exe'" | Where-Object { $_.ExecutablePath -like '${dir}\\*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`);
+
+// Launches the installed app against `url`; `states` collects every state seen by polling `update_get`.
+async function session({ dir, profile, url, until, timeout = 60000, extraWait = 0 }) {
+  const g = await launchApp({ exe: path.join(dir, 'Guppy.exe'), userDataDir: profile, language: 'en', env: { GUPPY_UPDATE_URL: url, GUPPY_UPDATE_DELAY_MS: '3000' } });
+  const invoke = (c) => g.ui.evaluate((name) => window.__TAURI__.core.invoke(name), c);
+  const states = [];
+  const t0 = Date.now();
+  for (;;) {
+    const s = await invoke('update_get');
+    if (!states.length || states.at(-1).status !== s.status) states.push(s);
+    if (until(states)) break;
+    check(Date.now() - t0 < timeout, `expected state not reached in ${timeout} ms (saw ${JSON.stringify(states)})`);
+    await sleep(150);
+  }
+  await sleep(extraWait);
+  return { g, invoke, states, statuses: states.map((s) => s.status), final: await invoke('update_get') };
+}
+const stop = async (g) => { killTree(g.pid); await g.browser.close().catch(() => {}); await sleep(1500); };
 
 async function main() {
   check(process.platform === 'win32', 'Windows only');
-  check(fs.existsSync(EXE), 'dist/win-unpacked/Guppy.exe missing (npm run dist:dir)');
-  const yml = fs.readFileSync(path.join(root, 'dist', 'win-unpacked', 'resources', 'app-update.yml'), 'utf8');
-  check(/provider: github/.test(yml) && /updaterCacheDirName: guppy-updater/.test(yml), 'app-update.yml missing or unexpected (dist:dir must write it)');
-  console.log('UPDATE (dist:dir writes resources/app-update.yml): OK');
-  fs.mkdirSync(work, { recursive: true });
-  const pkg = crypto.randomBytes(600 * 1024); // stands for GuppySetup.exe: never executed
+  check(guppyKeys() === 0, 'Guppy is already installed: uninstall it first, this test would overwrite it');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-upd-'));
+  const dir = path.join(tmp, 'Guppy');
+  const profile = path.join(tmp, 'profile');
+  const desktop = ps("[Environment]::GetFolderPath('Desktop')");
+  const lnks = [path.join(desktop, 'Guppy.lnk'), path.join(process.env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Guppy.lnk')];
+  check(!lnks.some(fs.existsSync), 'a Guppy.lnk shortcut already exists on the Desktop or Start Menu: remove it first');
+  const server = [];
+  try {
+    const key = makeKey({ out: path.join(tmp, 'test.key'), password: PASSWORD, writeConfig: false });
+    const other = makeKey({ out: path.join(tmp, 'other.key'), password: PASSWORD, writeConfig: false });
+    const old = path.join(tmp, `Guppy_${current}.exe`); const newer = path.join(tmp, `Guppy_${NEWER}.exe`);
+    node(['tools/build-ui.js']);
+    buildInstaller(current, key.pubkey, old);
+    buildInstaller(NEWER, key.pubkey, newer);
+    const sig = sign(newer, key.privateKeyFile);
+    const otherSig = sign(newer, other.privateKeyFile);
+    const pkg = fs.readFileSync(newer);
+    const name = path.basename(newer);
+    const serve = async (opts) => { const s = await startUpdateServer({ name, pkg, ...opts }); server.push(s); return s; };
+    console.log(`UPDATE (test builds ${current} and ${NEWER} signed with a throwaway key): OK`);
 
-  // 1. Higher version: detected, downloaded, sha512 verified, ready.
-  let server = await startUpdateServer({ version: NEWER, pkg });
-  let r = await scenario('newer', { url: server.url, until: (s) => s.some((x) => x.status === 'ready') });
-  check(r.final.status === 'ready' && r.final.version === NEWER, `newer: final state ${JSON.stringify(r.final)}`);
-  check(['checking', 'available', 'downloading', 'ready'].every((x) => statuses(r).includes(x)), `newer: states ${statuses(r)}`);
-  const files = pending(r.local);
-  check(files.includes('GuppySetup.exe') && sha512(fs.readFileSync(path.join(r.local, 'guppy-updater', 'pending', 'GuppySetup.exe'))) === sha512(pkg), `newer: downloaded package missing or different (${files})`);
-  check(server.requests.includes('/latest.yml') && server.requests.includes('/GuppySetup.exe') && !server.requests.some((p) => p.endsWith('.blockmap')), `newer: requests ${server.requests}`);
-  await server.close();
-  console.log(`UPDATE (${current} -> ${NEWER}: detected, downloaded, sha512 verified, ready, not installed): OK`);
+    run(old, ['/S', `/D=${dir}`], `installer ${current}`);
+    const exe = path.join(dir, 'Guppy.exe');
+    check(exeVersion(exe) === current, `installed exe is ${exeVersion(exe)}, expected ${current}`);
 
-  // 2. Forged package: same listed sha512, other bytes.
-  const forged = Buffer.from(pkg); forged[1000] ^= 0xff;
-  server = await startUpdateServer({ version: NEWER, pkg, served: forged });
-  r = await scenario('forged', { url: server.url, until: (s) => s.some((x) => x.status === 'error') });
-  check(!statuses(r).includes('ready') && r.final.status === 'error' && /sha512/i.test(r.final.error), `forged: expected a sha512 error, got ${JSON.stringify(r.final)} / ${statuses(r)}`);
-  check(!pending(r.local).includes('GuppySetup.exe'), 'forged: the rejected package was kept');
-  await server.close();
-  console.log('UPDATE (forged package rejected, state error, never ready): OK');
+    // 1. Tampered installer, then a signature by another key: refused, state error, version unchanged, the update cannot be installed.
+    for (const [label, opts] of [['tampered installer', { version: NEWER, signature: sig, tamper: true }], ['signature of another key', { version: NEWER, signature: otherSig }]]) {
+      const s = await serve(opts);
+      const r = await session({ dir, profile, url: `${s.url}/latest.json`, until: (st) => st.some((x) => x.status === 'error') });
+      check(!r.statuses.includes('ready') && r.final.status === 'error', `${label}: expected error and never ready, got ${JSON.stringify(r.final)} / ${r.statuses}`);
+      check(await r.invoke('update_install') === false, `${label}: update_install accepted`);
+      await stop(r.g);
+      await s.close();
+      check(exeVersion(exe) === current, `${label}: exe is now ${exeVersion(exe)}`);
+      console.log(`UPDATE (${label}: state error "${r.final.error}", never ready, still ${current}): OK`);
+    }
 
-  // 3. Same and lower versions: nothing to update.
-  const lower = min > 0 ? `${maj}.${min - 1}.0` : maj > 0 ? `${maj - 1}.0.0` : null;
-  for (const [name, version] of [['same', current], ['lower', lower]]) {
-    if (!version) continue;
-    server = await startUpdateServer({ version, pkg });
-    r = await scenario(name, { url: server.url, until: () => server.requests.includes('/latest.yml'), extraWait: 2500 });
-    check(!statuses(r).some((x) => ['available', 'downloading', 'ready', 'error'].includes(x)) && r.final.status === 'idle', `${name}: ${JSON.stringify(r.final)} / ${statuses(r)}`);
-    check(!server.requests.includes('/GuppySetup.exe'), `${name}: the package was downloaded`);
-    await server.close();
+    // 2. Same and lower versions: nothing is downloaded, state idle.
+    for (const version of [current, LOWER]) {
+      const s = await serve({ version, signature: sig });
+      const r = await session({ dir, profile, url: `${s.url}/latest.json`, until: () => s.requests.includes('/latest.json'), extraWait: 3000 });
+      check(r.final.status === 'idle' && !r.statuses.some((x) => ['available', 'downloading', 'ready', 'error'].includes(x)), `${version}: ${JSON.stringify(r.final)} / ${r.statuses}`);
+      check(!s.requests.includes('/' + name), `${version}: the package was downloaded`);
+      await stop(r.g);
+      await s.close();
+    }
+    console.log(`UPDATE (same or lower version than ${current}: no update): OK`);
+
+    // 3. Signed newer version: detected, downloaded, ready; closing the app installs nothing.
+    const s = await serve({ version: NEWER, signature: sig });
+    const feed = `${s.url}/latest.json`;
+    let r = await session({ dir, profile, url: feed, until: (st) => st.some((x) => x.status === 'ready') });
+    check(r.final.status === 'ready' && r.final.version === NEWER, `newer: states ${r.statuses}, final ${JSON.stringify(r.final)}`);
+    check(s.requests.includes('/' + name), 'newer: the installer was not requested');
+    await sleep(2000);
+    check(exeVersion(exe) === current, `newer: the exe changed before any install (${exeVersion(exe)})`);
+    execFileSync('taskkill', ['/PID', String(r.g.pid)], { stdio: 'ignore' });
+    await sleep(5000);
+    await stop(r.g);
+    check(exeVersion(exe) === current && fs.existsSync(path.join(dir, 'uninstall.exe')), `newer: closing the app installed something (${exeVersion(exe)})`);
+    console.log(`UPDATE (${current} -> ${NEWER}: detected, downloaded, signature verified, ready; closing the app installs nothing): OK`);
+
+    // 4. update_install: the installer runs, the installed exe and the uninstall entry are the new version, one entry only.
+    r = await session({ dir, profile, url: feed, until: (st) => st.some((x) => x.status === 'ready') });
+    check(await r.invoke('update_install').catch(() => true) !== false, 'update_install refused a ready update');
+    const t0 = Date.now();
+    while (exeVersion(exe) !== NEWER && Date.now() - t0 < 120000) await sleep(1000);
+    check(exeVersion(exe) === NEWER, `after update_install the exe is ${exeVersion(exe)}, expected ${NEWER}`);
+    await sleep(5000);
+    check(ps(`(Get-ItemProperty 'Registry::${uninstallKey}').DisplayVersion`) === NEWER && guppyKeys() === 1, `uninstall entry: version ${ps(`(Get-ItemProperty 'Registry::${uninstallKey}').DisplayVersion`)}, ${guppyKeys()} entries`);
+    check(fs.existsSync(path.join(dir, 'uninstall.exe')) && fs.existsSync(path.join(profile, 'settings.json')), 'update: uninstaller or profile missing');
+    killInstalled(dir);
+    await stop(r.g);
+    console.log(`UPDATE (update_install: installed exe is ${NEWER}, one uninstall entry, profile kept): OK`);
+    console.log('UPDATE TEST: OK');
+  } finally {
+    for (const s of server) await s.close().catch(() => {});
+    try { killInstalled(dir); } catch { /* nothing running */ }
+    await sleep(1500);
+    const un = path.join(dir, 'uninstall.exe');
+    if (fs.existsSync(un)) { try { run(un, ['/S'], 'cleanup'); } catch (e) { console.error(e.message); } for (let i = 0; i < 60 && fs.existsSync(un); i++) await sleep(1000); }
+    for (const l of lnks) fs.rmSync(l, { force: true });
+    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { console.error('temp folder not removed:', e.message); }
   }
-  console.log('UPDATE (same or lower version: no update): OK');
-
-  // 4. Unreachable server: error state, the app keeps running.
-  server = await startUpdateServer({ version: NEWER, pkg });
-  const dead = server.url; await server.close();
-  r = await scenario('unreachable', { url: dead, until: (s) => s.some((x) => x.status === 'error') });
-  check(r.final.status === 'error' && r.alive, `unreachable: ${JSON.stringify(r.final)}`);
-  console.log('UPDATE (unreachable server: error, no crash): OK');
-
-  // 5. autoUpdate=false: not one request.
-  server = await startUpdateServer({ version: NEWER, pkg });
-  r = await scenario('disabled', { url: server.url, settings: { autoUpdate: false, language: 'en' }, until: (s, page) => page.evaluate(() => window.guppy.update.get()).then((g) => g.status === 'disabled'), extraWait: Number(DELAY) + 3000 });
-  check(server.requests.length === 0 && r.final.status === 'disabled', `disabled: requests ${server.requests}, state ${JSON.stringify(r.final)}`);
-  await server.close();
-  console.log('UPDATE (autoUpdate=false: no request, state disabled): OK');
-  await sleep(1500); // the killed processes release their files
-  fs.rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
-  console.log('UPDATE TEST: OK');
 }
 
-main().catch((e) => { console.error('UPDATE TEST FAILED:', e.message); process.exitCode = 1; }).finally(() => setTimeout(() => process.exit(), 100));
+main().then(() => process.exit(0), (e) => { console.error('UPDATE TEST FAILED:', e.message); process.exit(1); });

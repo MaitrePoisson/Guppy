@@ -44,9 +44,9 @@ User data in `%APPDATA%\Guppy` is kept.
 
 `GUPPY_PUBLISHER_NAME` (certificate subject name, comma-separated for several) given at build time is written as `publisherName` into `resources/app-update.yml`; the updater then refuses a package whose Authenticode signature is not by that publisher. A signed build without it uses the name of its own certificate; an unsigned build has none and checks only the sha512. See [SIGNING.md](SIGNING.md). Covered by `tests/unit/update-publisher.test.js` and `tools/test-signing.js`.
 
-## Test without a release: `tools/test-update.js`
+## Test without a release (Electron build): `tools/test-update-electron.js`
 
-`node tools/test-update.js` (after `npm run dist:dir`) starts `tools/update-server.js` on a free port and runs the packaged app (`dist/win-unpacked/Guppy.exe`) against it with:
+`node tools/test-update-electron.js` (after `npm run dist:dir`) starts `tools/update-server.js` on a free port and runs the packaged app (`dist/win-unpacked/Guppy.exe`) against it with:
 
 - `GUPPY_UPDATE_URL=http://127.0.0.1:<port>`: replaces the update feed;
 - `GUPPY_UPDATE_DELAY_MS=3000`: shortens the first check; only honoured together with `GUPPY_UPDATE_URL`, and then whole packages are downloaded (no blockmap needed);
@@ -86,3 +86,14 @@ The tool runs `tauri signer generate`, refuses to write inside the repository or
 
 - **Rotation (key still available)**: generate the new pair, publish **one** release signed with the **old** key that contains the new public key in `tauri.conf.json`; installs accept it with the old key and from then on only trust the new one. Later releases are signed with the new key only.
 - **Lost or leaked key**: installed copies cannot be updated any more (they only trust the old public key, and a leaked key lets anybody sign an update). Generate a new pair, ship it in a new installer and ask users to download it by hand from the releases page. Do this at once for a leaked key and remove the old releases.
+
+### Testing an update end to end: `tools/test-update.js`
+
+`node tools/test-update.js` (or `npm run test:update`) needs no release and no real key. It builds two test installers from the working tree, `Guppy_<version>` (the current version) and the next patch version, each with a throwaway minisign key as public key and `dangerousInsecureTransportProtocol` so that a local http feed is accepted. The builds go into `src-tauri/target/ut-<version>/` (seeded from `release/`, so only the app crate is compiled), the real key is never read. The next-version installer is signed with `tauri signer sign` and served by `tools/update-server.js` on a free port. The current-version installer is installed silently in a temporary folder and run with `GUPPY_UPDATE_URL=<server>/latest.json` and `GUPPY_UPDATE_DELAY_MS=3000`. It checks:
+
+- an installer with one byte changed, and one signed by another key: state `error`, never `ready`, `update_install` refused, installed version unchanged;
+- the same or a lower version: state `idle`, installer never requested;
+- the next version: state `ready`, then closing the app installs nothing (the installed `Guppy.exe` keeps its version);
+- after `update_install`: the installed `Guppy.exe` and the uninstall entry are the new version, there is still one entry, the profile is kept.
+
+Like `tools/test-installer.js` it writes to HKCU and the Start Menu, so it refuses to run when Guppy is already installed, and removes everything at the end.
