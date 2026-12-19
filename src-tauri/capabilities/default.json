@@ -41,6 +41,7 @@
     "allow-tabs-create",
     "allow-tabs-close",
     "allow-tabs-activate",
+    "allow-tabs-move",
     "allow-tabs-reopen",
     "allow-tabs-detach",
     "allow-tabs-adopt",

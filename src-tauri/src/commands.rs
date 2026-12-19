@@ -238,6 +238,12 @@ pub async fn tabs_adopt(app: AppHandle, webview: Webview, source_window_id: u64,
 }
 
 #[tauri::command]
+pub async fn tabs_move(app: AppHandle, webview: Webview, id: u64, index: i64) -> Result<(), String> {
+    let window = caller_window(&app.state::<AppState>(), &webview)?;
+    tabs::move_to(&app, window, id, index)
+}
+
+#[tauri::command]
 pub async fn tabs_activate(app: AppHandle, id: u64) -> Result<(), String> {
     tabs::activate(&app, id)
 }

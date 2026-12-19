@@ -492,6 +492,17 @@ pub fn shift(app: &AppHandle, window: u64, dir: i32) -> Result<(), String> {
     Ok(())
 }
 
+pub fn move_to(app: &AppHandle, window: u64, id: u64, index: i64) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    {
+        let mut windows = state.windows();
+        let list = windows.list(window).ok_or("no such window")?;
+        list.reorder(id, index.max(0) as usize)?;
+    }
+    emit_update(app, window);
+    Ok(())
+}
+
 pub fn nth(app: &AppHandle, window: u64, n: usize) -> Result<(), String> {
     let ids = app.state::<AppState>().windows().ids(window);
     nth_id(&ids, n).map_or(Ok(()), |id| activate(app, id))
