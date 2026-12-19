@@ -59,3 +59,30 @@ Limit: the positive path with a correctly signed package (accepted) needs a cert
 ## The Tauri build
 
 The Tauri build uses `tauri-plugin-updater`. A background thread wakes the state machine (`updater.rs`) every 250 ms: the first check runs 30 s after start, then every 6 hours. The plugin reads `latest.json` from the endpoint set in `src-tauri/tauri.conf.json` (`GUPPY_UPDATE_URL` overrides it for tests: https anywhere, plain http only towards this computer), downloads the installer and verifies its minisign signature against the public key of the same file. Nothing is installed by itself: the toolbar button "Restart to update" asks for a confirmation, then runs the installer and restarts. A missing release (HTTP 404) means "up to date", never an error. With the setting off there is no button and no network request.
+
+### The signing key
+
+Every update is signed with a minisign key pair. The **public** key is in `src-tauri/tauri.conf.json` (`plugins.updater.pubkey`) and ships inside every build; the **private** key never enters the repository.
+
+```
+set TAURI_SIGNING_PRIVATE_KEY_PASSWORD=<a long password>
+node tools/make-update-key.js --out <folder outside the repository>/guppy-update.key
+```
+
+The tool runs `tauri signer generate`, refuses to write inside the repository or over an existing key, and writes the public key into `tauri.conf.json` (commit that file). Keep the private key file **and** its password in a password manager and in a second backup: without both, no update can be published. `--no-config` generates a key without touching `tauri.conf.json` (the tests use throwaway keys this way).
+
+### Publishing a release
+
+1. Raise the version in `src-tauri/tauri.conf.json` and `package.json`.
+2. Build the installer with the private key in the environment: `TAURI_SIGNING_PRIVATE_KEY` (the key text or its file path) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Next to `GuppySetup.exe` this produces `GuppySetup.exe.sig`. For an installer built without the key, sign it by hand: `npx tauri signer sign -f <key file> GuppySetup.exe`.
+3. Write the two feeds: `node tools/make-update-feed.js GuppySetup.exe --notes release-notes.md`. It first checks the signature against the public key in `tauri.conf.json` and refuses to write anything if it does not match, then writes next to the installer:
+   - `latest.json`: `version`, `notes`, `pub_date` and `platforms.windows-x86_64.{signature,url}` for `tauri-plugin-updater`. The url points to the release asset (`--base-url` changes it);
+   - `latest.yml`: the same version for `electron-updater`, with the sha512 (base64), size and `path` of the same installer. Guppy 1.2.0 (Electron) reads this file to replace itself with the Tauri build.
+4. Create the GitHub release tagged `v<version>` and upload **three assets**: `GuppySetup.exe`, `latest.json` and `latest.yml`. Keep `latest.yml` published for as long as a 1.2.0 install may exist.
+
+`tools/update-server.js` serves both feeds for a trial: `node tools/update-server.js <version> GuppySetup.exe --sig GuppySetup.exe.sig` (add `--tamper` to send the installer with one byte changed: the updater must refuse it). It is covered by `tests/unit/update-feed.test.js`, which also checks that the signature of a modified installer, of another key or with a forged comment is refused and that no tracked file holds a private key.
+
+### Lost key or rotation
+
+- **Rotation (key still available)**: generate the new pair, publish **one** release signed with the **old** key that contains the new public key in `tauri.conf.json`; installs accept it with the old key and from then on only trust the new one. Later releases are signed with the new key only.
+- **Lost or leaked key**: installed copies cannot be updated any more (they only trust the old public key, and a leaked key lets anybody sign an update). Generate a new pair, ship it in a new installer and ask users to download it by hand from the releases page. Do this at once for a leaked key and remove the old releases.
