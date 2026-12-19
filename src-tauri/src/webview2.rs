@@ -56,6 +56,11 @@ pub fn note_download_nav(id: u64) {
     DOWNLOAD_NAVS.lock().unwrap_or_else(|e| e.into_inner()).insert(id);
 }
 
+pub fn forget_tab(id: u64) {
+    take_failure(id);
+    take_download_nav(id);
+}
+
 fn take_download_nav(id: u64) -> bool {
     DOWNLOAD_NAVS.lock().unwrap_or_else(|e| e.into_inner()).remove(&id)
 }

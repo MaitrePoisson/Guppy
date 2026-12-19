@@ -78,6 +78,7 @@ struct Inner {
     sent: HashMap<String, Instant>,
     last_id: u64,
     started: HashMap<u64, String>,
+    owners: HashMap<u64, u64>,
 }
 
 #[derive(Default)]
@@ -122,6 +123,14 @@ impl Auth {
         }
         inner.current = inner.queue.pop_front();
         inner.current.clone()
+    }
+
+    pub fn bind(&self, dialog: u64, window: u64) {
+        self.lock().owners.insert(dialog, window);
+    }
+
+    pub fn unbind(&self, dialog: u64) -> Option<u64> {
+        self.lock().owners.remove(&dialog)
     }
 
     pub fn current(&self) -> Option<Challenge> {
@@ -214,23 +223,26 @@ fn open_next(app: &AppHandle) {
     });
 }
 
-fn set_main_enabled(app: &AppHandle, enabled: bool) {
-    if let Some(main) = app.get_window(&labels::win(labels::MAIN_ID)) {
-        if let Ok(hwnd) = main.hwnd() {
+fn set_enabled(app: &AppHandle, window: u64, enabled: bool) {
+    if let Some(owner) = app.get_window(&labels::win(window)) {
+        if let Ok(hwnd) = owner.hwnd() {
             let _ = unsafe { EnableWindow(HWND(hwnd.0), enabled) };
         }
     }
 }
 
 fn open_dialog(app: &AppHandle, challenge: &Challenge) -> Result<(), String> {
-    let main = app.get_window(&labels::win(labels::MAIN_ID)).ok_or("no main window")?;
+    let state = app.state::<AppState>();
+    let owner = state.windows().owner_of_tab(challenge.tab).ok_or("no window for the tab")?;
+    let main = app.get_window(&labels::win(owner)).ok_or("no such window")?;
     let label = labels::auth(challenge.id);
     let title = i18n::translate(app.state::<AppState>().language(), "auth.title", &[]);
     let scale = main.scale_factor().map_err(|e| e.to_string())?;
     let at = main.outer_position().map_err(|e| e.to_string())?.to_logical::<f64>(scale);
     let size = main.inner_size().map_err(|e| e.to_string())?.to_logical::<f64>(scale);
     let (x, y) = (at.x + (size.width - WIDTH) / 2.0, at.y + (size.height - HEIGHT).clamp(0.0, 80.0));
-    set_main_enabled(app, false);
+    state.auth.bind(challenge.id, owner);
+    set_enabled(app, owner, false);
     let built = (|| {
         let window = WindowBuilder::new(app, &label)
             .title(title)
@@ -248,7 +260,10 @@ fn open_dialog(app: &AppHandle, challenge: &Challenge) -> Result<(), String> {
         window.add_child(page, LogicalPosition::new(0.0, 0.0), LogicalSize::new(WIDTH, HEIGHT)).map_err(|e| e.to_string())?;
         Ok::<_, String>(window)
     })();
-    let window = built.inspect_err(|_| set_main_enabled(app, true))?;
+    let window = built.inspect_err(|_| {
+        state.auth.unbind(challenge.id);
+        set_enabled(app, owner, true);
+    })?;
     if let Some(webview) = app.get_webview(&label) {
         webview2::lock_down(&webview, false);
         crate::context_menu::watch(app, &webview);
@@ -265,7 +280,9 @@ fn open_dialog(app: &AppHandle, challenge: &Challenge) -> Result<(), String> {
 }
 
 fn close_dialog(app: &AppHandle, id: u64) {
-    set_main_enabled(app, true);
+    if let Some(owner) = app.state::<AppState>().auth.unbind(id) {
+        set_enabled(app, owner, true);
+    }
     if let Some(window) = app.get_window(&labels::auth(id)) {
         let _ = window.close();
     }
@@ -389,6 +406,14 @@ mod tests {
             auth.finish(open.id, None);
         }
         assert_eq!(tabs, [(1, "R".to_string()), (1, "Other".to_string()), (2, "R".to_string())]);
+    }
+
+    #[test]
+    fn a_dialog_remembers_the_window_it_blocks_until_it_closes() {
+        let auth = Auth::default();
+        auth.bind(1, 2);
+        auth.bind(2, 3);
+        assert_eq!((auth.unbind(1), auth.unbind(1), auth.unbind(2)), (Some(2), None, Some(3)));
     }
 
     #[test]

@@ -1,7 +1,7 @@
 use crate::shortcuts::{native_item, Entry};
 use crate::state::AppState;
 use crate::webview2::MenuRequest;
-use crate::{i18n, nav, tabs, webview2};
+use crate::{i18n, labels, nav, tabs, webview2};
 use serde_json::{json, Value};
 use std::sync::Mutex;
 use tauri::menu::{ContextMenu, Menu};
@@ -27,6 +27,7 @@ pub struct Page {
 
 #[derive(Debug, Clone)]
 struct Pending {
+    window: u64,
     webview: Option<String>,
     tab: Option<u64>,
     target: Target,
@@ -162,6 +163,10 @@ fn menu_of(app: &AppHandle, entries: &[Entry]) -> Result<Menu<tauri::Wry>, Strin
     Menu::with_items(app, &refs).map_err(|e| e.to_string())
 }
 
+fn window_id(app: &AppHandle, window: &Window) -> u64 {
+    labels::window_number(window.label()).unwrap_or_else(|| tabs::window_for(app, None))
+}
+
 fn present(app: &AppHandle, window: Window, at: tauri::Position, entries: Vec<Entry>, pending: Pending) -> Result<(), String> {
     *LAST.lock().unwrap_or_else(|e| e.into_inner()) = json!({
         "entries": entries,
@@ -208,15 +213,17 @@ fn show_page(app: &AppHandle, webview: &Webview, request: &MenuRequest) -> Resul
     }
     let origin = webview.position().map_err(|e| e.to_string())?;
     let at = PhysicalPosition::new(origin.x + request.x, origin.y + request.y);
-    let pending = Pending { webview: Some(webview.label().to_string()), tab, target };
-    present(app, webview.window(), at.into(), entries, pending)
+    let window = webview.window();
+    let pending = Pending { window: window_id(app, &window), webview: Some(webview.label().to_string()), tab, target };
+    present(app, window, at.into(), entries, pending)
 }
 
 fn popup_at(app: &AppHandle, window: Window, x: f64, y: f64, entries: Vec<Entry>, tab: Option<u64>) -> Result<(), String> {
     if !(x.is_finite() && y.is_finite() && (0.0..=20000.0).contains(&x) && (0.0..=20000.0).contains(&y)) {
         return Err("invalid coordinates".into());
     }
-    present(app, window, LogicalPosition::new(x, y).into(), entries, Pending { webview: None, tab, target: Target::default() })
+    let pending = Pending { window: window_id(app, &window), webview: None, tab, target: Target::default() };
+    present(app, window, LogicalPosition::new(x, y).into(), entries, pending)
 }
 
 pub fn popup_bookmarks(app: &AppHandle, window: Window, kind: &str, ids: &[String], x: f64, y: f64) -> Result<(), String> {
@@ -240,10 +247,9 @@ pub fn popup_bookmarks(app: &AppHandle, window: Window, kind: &str, ids: &[Strin
     popup_at(app, window, x, y, entries, None)
 }
 
-pub fn open_bookmark(app: &AppHandle, id: &str, new_tab: bool) -> Result<(), String> {
+pub fn open_bookmark(app: &AppHandle, window: u64, id: &str, new_tab: bool) -> Result<(), String> {
     let state = app.state::<AppState>();
     let url = find(&state.bookmarks.tree(), id).filter(|n| n["type"] == "bookmark").and_then(|n| n["url"].as_str().map(String::from)).ok_or("unknown bookmark")?;
-    let window = tabs::window_for(app, None);
     let active = state.windows().active(window);
     match active {
         Some(tab) if !new_tab => nav::go(app, tab, &url),
@@ -251,11 +257,11 @@ pub fn open_bookmark(app: &AppHandle, id: &str, new_tab: bool) -> Result<(), Str
     }
 }
 
-fn run_bookmark(app: &AppHandle, action: &str, id: &str) -> Result<(), String> {
+fn run_bookmark(app: &AppHandle, window: u64, action: &str, id: &str) -> Result<(), String> {
     match action {
-        "open" => open_bookmark(app, id, false),
-        "tab" => open_bookmark(app, id, true),
-        "rename" => tabs::open_internal(app, tabs::window_for(app, None), "bookmarks"),
+        "open" => open_bookmark(app, window, id, false),
+        "tab" => open_bookmark(app, window, id, true),
+        "rename" => tabs::open_internal(app, window, "bookmarks"),
         "delete" => app.state::<AppState>().bookmarks.remove(id).map(|_| ()),
         _ => Ok(()),
     }
@@ -272,15 +278,17 @@ pub fn popup_tab(app: &AppHandle, window: Window, id: u64, x: f64, y: f64) -> Re
 }
 
 pub fn on_menu(app: &AppHandle, id: &str) -> bool {
+    let pending = PENDING.lock().unwrap_or_else(|e| e.into_inner()).clone();
     if let Some((action, node)) = id.strip_prefix("bm:").and_then(|rest| rest.split_once(':')) {
+        let window = pending.map_or_else(|| tabs::window_for(app, None), |p| p.window);
         let (app, action, node) = (app.clone(), action.to_string(), node.to_string());
         tauri::async_runtime::spawn(async move {
-            let _ = run_bookmark(&app, &action, &node);
+            let _ = run_bookmark(&app, window, &action, &node);
         });
         return true;
     }
     let Some(&id) = IDS.iter().find(|i| **i == id) else { return false };
-    let Some(pending) = PENDING.lock().unwrap_or_else(|e| e.into_inner()).clone() else { return false };
+    let Some(pending) = pending else { return false };
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let _ = run(&app, id, &pending);
@@ -289,7 +297,7 @@ pub fn on_menu(app: &AppHandle, id: &str) -> bool {
 }
 
 fn run(app: &AppHandle, id: &str, pending: &Pending) -> Result<(), String> {
-    let tab = pending.tab.unwrap_or_default();
+    let (window, tab) = (pending.window, pending.tab.unwrap_or_default());
     let target = &pending.target;
     let edit = |command: &'static str| {
         let webview = pending.webview.as_deref().and_then(|label| app.get_webview(label)).ok_or("no webview")?;
@@ -298,9 +306,9 @@ fn run(app: &AppHandle, id: &str, pending: &Pending) -> Result<(), String> {
         Ok(())
     };
     match id {
-        "ctx.openLink" => tabs::create(app, tabs::window_for(app, pending.tab), target.link.clone()).map(|_| ()),
-        "ctx.copyLink" => copy_text(app, target.link.as_deref()),
-        "ctx.copyImage" => copy_text(app, target.image.as_deref()),
+        "ctx.openLink" => tabs::create(app, window, target.link.clone()).map(|_| ()),
+        "ctx.copyLink" => copy_text(app, window, target.link.as_deref()),
+        "ctx.copyImage" => copy_text(app, window, target.image.as_deref()),
         "act.cut" => edit("Cut"),
         "act.copy" => edit("Copy"),
         "act.paste" => edit("Paste"),
@@ -311,18 +319,18 @@ fn run(app: &AppHandle, id: &str, pending: &Pending) -> Result<(), String> {
         "ctx.inspect" => nav::action(app, tab, "devtools"),
         "tab.close" => tabs::close(app, tab),
         "tab.closeOthers" => tabs::close_others(app, tab),
-        "tab.reopen" => tabs::reopen(app, tabs::window_for(app, pending.tab)).map(|_| ()),
+        "tab.reopen" => tabs::reopen(app, window).map(|_| ()),
         "tab.duplicate" => {
             let url = app.state::<AppState>().windows().tab(tab).map(|t| tabs::shown_url(&t.url));
-            tabs::create(app, tabs::window_for(app, Some(tab)), Some(url.ok_or("unknown tab")?)).map(|_| ())
+            tabs::create(app, window, Some(url.ok_or("unknown tab")?)).map(|_| ())
         }
         _ => Ok(()),
     }
 }
 
-fn copy_text(app: &AppHandle, text: Option<&str>) -> Result<(), String> {
+fn copy_text(app: &AppHandle, window: u64, text: Option<&str>) -> Result<(), String> {
     let text = text.ok_or("nothing to copy")?;
-    let owner = app.get_window(&crate::labels::win(crate::labels::MAIN_ID)).and_then(|w| w.hwnd().ok()).unwrap_or(HWND(std::ptr::null_mut()));
+    let owner = app.get_window(&labels::win(window)).and_then(|w| w.hwnd().ok()).unwrap_or(HWND(std::ptr::null_mut()));
     set_clipboard(owner, text)
 }
 

@@ -42,6 +42,10 @@ async function launchRaw({ language = 'en', env = {}, userDataDir } = {}) {
   if (!target) { kill(); throw new Error('ui page not found'); }
   const main = await attach(target);
   const { evaluate } = main;
+  for (let i = 0; i < 100; i++) {
+    if (await main.evaluate('typeof window.guppy === "object" && typeof window.__TAURI__ === "object"').catch(() => false)) break;
+    await sleep(150);
+  }
   const sockets = [main.socket];
   const page = async (part, timeout = 15000) => {
     const deadline = Date.now() + timeout;

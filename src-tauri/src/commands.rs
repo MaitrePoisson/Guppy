@@ -131,8 +131,9 @@ pub fn bookmarks_toggle(state: State<AppState>, webview: Webview) -> Result<bool
 }
 
 #[tauri::command]
-pub fn bookmarks_open(app: AppHandle, id: String) -> Result<(), String> {
-    crate::context_menu::open_bookmark(&app, &id, false)
+pub fn bookmarks_open(app: AppHandle, webview: Webview, id: String) -> Result<(), String> {
+    let window = caller_window(&app.state::<AppState>(), &webview)?;
+    crate::context_menu::open_bookmark(&app, window, &id, false)
 }
 
 #[tauri::command]
@@ -181,14 +182,16 @@ fn bookmarks_page(webview: &Webview) -> Result<(), String> {
 pub async fn bookmarks_import(app: AppHandle, webview: Webview) -> Result<Value, String> {
     bookmarks_page(&webview)?;
     let state = app.state::<AppState>();
-    Ok(bookmarks_io::import(&app, &state.bookmarks, state.language()))
+    let window = caller_window(&state, &webview)?;
+    Ok(bookmarks_io::import(&app, window, &state.bookmarks, state.language()))
 }
 
 #[tauri::command]
 pub async fn bookmarks_export(app: AppHandle, webview: Webview) -> Result<Value, String> {
     bookmarks_page(&webview)?;
     let state = app.state::<AppState>();
-    Ok(bookmarks_io::export(&app, &state.bookmarks, state.language()))
+    let window = caller_window(&state, &webview)?;
+    Ok(bookmarks_io::export(&app, window, &state.bookmarks, state.language()))
 }
 
 #[tauri::command]
@@ -269,21 +272,25 @@ pub async fn tabs_menu(app: AppHandle, window: Window, id: u64, x: f64, y: f64) 
 }
 
 #[tauri::command]
-pub async fn find_search(app: AppHandle, text: String) {
-    find::search(&app, &text);
+pub async fn find_search(app: AppHandle, webview: Webview, text: String) -> Result<(), String> {
+    find::search(&app, caller_window(&app.state::<AppState>(), &webview)?, &text);
+    Ok(())
 }
 
 #[tauri::command]
-pub async fn find_match_case(app: AppHandle, on: bool) {
-    find::set_match_case(&app, on);
+pub async fn find_match_case(app: AppHandle, webview: Webview, on: bool) -> Result<(), String> {
+    find::set_match_case(&app, caller_window(&app.state::<AppState>(), &webview)?, on);
+    Ok(())
 }
 
 #[tauri::command]
-pub async fn find_next(app: AppHandle, forward: Option<bool>) {
-    find::next(&app, forward != Some(false));
+pub async fn find_next(app: AppHandle, webview: Webview, forward: Option<bool>) -> Result<(), String> {
+    find::next(&app, caller_window(&app.state::<AppState>(), &webview)?, forward != Some(false));
+    Ok(())
 }
 
 #[tauri::command]
-pub async fn find_close(app: AppHandle) {
-    find::close(&app);
+pub async fn find_close(app: AppHandle, webview: Webview) -> Result<(), String> {
+    find::close(&app, caller_window(&app.state::<AppState>(), &webview)?);
+    Ok(())
 }

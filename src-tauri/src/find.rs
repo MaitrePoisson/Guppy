@@ -1,6 +1,7 @@
 use crate::state::AppState;
 use crate::tabs::{self, Area};
 use crate::{i18n, labels, shortcuts, webview2};
+use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard};
 use tauri::webview::WebviewBuilder;
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, WebviewUrl};
@@ -41,88 +42,103 @@ struct Inner {
 }
 
 #[derive(Default)]
-pub struct Find(Mutex<Inner>);
+pub struct Find(Mutex<HashMap<u64, Inner>>);
 
 impl Find {
-    fn lock(&self) -> MutexGuard<'_, Inner> {
+    fn lock(&self) -> MutexGuard<'_, HashMap<u64, Inner>> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    pub fn is_open(&self) -> bool {
-        self.lock().open
+    fn read<T>(&self, window: u64, read: impl FnOnce(&Inner) -> T) -> Option<T> {
+        self.lock().get(&window).map(read)
     }
 
-    pub fn tab(&self) -> Option<u64> {
-        let inner = self.lock();
-        inner.open.then_some(inner.tab).flatten()
+    fn write<T>(&self, window: u64, change: impl FnOnce(&mut Inner) -> T) -> T {
+        change(self.lock().entry(window).or_default())
+    }
+
+    pub fn is_open(&self, window: u64) -> bool {
+        self.read(window, |i| i.open).unwrap_or(false)
+    }
+
+    pub fn tab(&self, window: u64) -> Option<u64> {
+        self.read(window, |i| i.open.then_some(i.tab).flatten()).flatten()
+    }
+
+    pub fn window_of_tab(&self, tab: u64) -> Option<u64> {
+        self.lock().iter().find(|(_, i)| i.open && i.tab == Some(tab)).map(|(window, _)| *window)
+    }
+
+    pub fn open_windows(&self) -> Vec<u64> {
+        self.lock().iter().filter(|(_, i)| i.open).map(|(window, _)| *window).collect()
     }
 }
 
-fn emit_count(app: &AppHandle) {
+fn emit_count(app: &AppHandle, window: u64) {
     let state = app.state::<AppState>();
-    let result = state.find.lock().result;
-    let _ = app.emit_to(labels::find(labels::MAIN_ID), "find:result", count_text(state.language(), result));
+    let result = state.find.read(window, |i| i.result).flatten();
+    let _ = app.emit_to(labels::find(window), "find:result", count_text(state.language(), result));
 }
 
 pub fn relabel(app: &AppHandle) {
-    if app.state::<AppState>().find.is_open() {
-        emit_count(app);
+    for window in app.state::<AppState>().find.open_windows() {
+        emit_count(app, window);
     }
 }
 
-fn on_result(app: &AppHandle, tab: u64, active: i32, matches: i32) {
-    {
-        let state = app.state::<AppState>();
-        let mut inner = state.find.lock();
-        if !inner.open || inner.tab != Some(tab) || inner.query.is_empty() {
-            return;
+fn on_result(app: &AppHandle, window: u64, tab: u64, active: i32, matches: i32) {
+    let stored = app.state::<AppState>().find.write(window, |inner| {
+        let current = inner.open && inner.tab == Some(tab) && !inner.query.is_empty();
+        if current {
+            inner.result = Some((active, matches));
         }
-        inner.result = Some((active, matches));
+        current
+    });
+    if stored {
+        emit_count(app, window);
     }
-    emit_count(app);
 }
 
-pub fn layout(app: &AppHandle) {
-    let Some(webview) = app.get_webview(&labels::find(labels::MAIN_ID)) else { return };
-    let Some(window) = app.get_window(&labels::win(labels::MAIN_ID)) else { return };
-    let Some(size) = window.inner_size().ok().zip(window.scale_factor().ok()).map(|(size, scale)| size.to_logical::<f64>(scale)) else { return };
+pub fn layout(app: &AppHandle, window: u64) {
+    let Some(webview) = app.get_webview(&labels::find(window)) else { return };
+    let Some(frame) = app.get_window(&labels::win(window)) else { return };
+    let Some(size) = frame.inner_size().ok().zip(frame.scale_factor().ok()).map(|(size, scale)| size.to_logical::<f64>(scale)) else { return };
     let chrome = tabs::chrome_height(app.state::<AppState>().settings.get().bookmarks_bar);
     let area = bar_area(size.width, chrome);
     let _ = webview.set_bounds(Rect { position: LogicalPosition::new(area.x, area.y).into(), size: LogicalSize::new(area.width, area.height).into() });
 }
 
-pub fn open(app: &AppHandle) -> Result<(), String> {
+pub fn open(app: &AppHandle, window: u64) -> Result<(), String> {
     let state = app.state::<AppState>();
-    let label = labels::find(labels::MAIN_ID);
-    if state.find.is_open() {
+    let label = labels::find(window);
+    if state.find.is_open(window) {
         if let Some(webview) = app.get_webview(&label) {
             let _ = webview.set_focus();
         }
         return app.emit_to(label, "find:focus", ()).map_err(|e| e.to_string());
     }
-    let tab = state.windows().active(labels::MAIN_ID).ok_or("no active tab")?;
-    let window = app.get_window(&labels::win(labels::MAIN_ID)).ok_or("no main window")?;
-    {
-        let mut inner = state.find.lock();
+    let tab = state.windows().active(window).ok_or("no active tab")?;
+    let frame = app.get_window(&labels::win(window)).ok_or("no such window")?;
+    state.find.write(window, |inner| {
         inner.open = true;
         inner.tab = Some(tab);
         inner.query.clear();
         inner.result = None;
-    }
+    });
     let ready = app.clone();
     let builder = WebviewBuilder::new(&label, WebviewUrl::App(PAGE.into())).on_page_load(move |_, payload| {
         if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
-            let match_case = ready.state::<AppState>().find.lock().match_case;
-            let target = labels::find(labels::MAIN_ID);
+            let match_case = ready.state::<AppState>().find.read(window, |i| i.match_case).unwrap_or(false);
+            let target = labels::find(window);
             let _ = ready.emit_to(target.clone(), "find:options", serde_json::json!({ "matchCase": match_case }));
             let _ = ready.emit_to(target, "find:focus", ());
         }
     });
-    if let Err(error) = window.add_child(builder, LogicalPosition::new(0.0, 0.0), LogicalSize::new(WIDTH, HEIGHT)) {
-        state.find.lock().open = false;
+    if let Err(error) = frame.add_child(builder, LogicalPosition::new(0.0, 0.0), LogicalSize::new(WIDTH, HEIGHT)) {
+        state.find.write(window, |inner| inner.open = false);
         return Err(error.to_string());
     }
-    layout(app);
+    layout(app, window);
     if let Some(webview) = app.get_webview(&label) {
         webview2::lock_down(&webview, false);
         shortcuts::watch(app, &webview);
@@ -133,66 +149,59 @@ pub fn open(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-fn target(app: &AppHandle) -> Option<(u64, tauri::Webview, String, bool)> {
+fn target(app: &AppHandle, window: u64) -> Option<(u64, tauri::Webview, String, bool)> {
     let state = app.state::<AppState>();
-    let (tab, query, match_case) = {
-        let inner = state.find.lock();
-        (inner.open.then_some(inner.tab).flatten()?, inner.query.clone(), inner.match_case)
-    };
-    Some((tab, app.get_webview(&tabs::tab_label(tab))?, query, match_case))
+    let (tab, query, match_case) = state.find.read(window, |i| (i.open.then_some(i.tab).flatten(), i.query.clone(), i.match_case))?;
+    Some((tab?, app.get_webview(&tabs::tab_label(tab?))?, query, match_case))
 }
 
-fn start(app: &AppHandle) {
-    let Some((tab, webview, query, match_case)) = target(app) else { return };
+fn start(app: &AppHandle, window: u64) {
+    let Some((tab, webview, query, match_case)) = target(app, window) else { return };
     if query.is_empty() {
         webview2::find_stop(&webview);
-        emit_count(app);
+        emit_count(app, window);
         return;
     }
     let sink = app.clone();
-    webview2::find_start(&webview, query, match_case, move |active, matches| on_result(&sink, tab, active, matches));
+    webview2::find_start(&webview, query, match_case, move |active, matches| on_result(&sink, window, tab, active, matches));
 }
 
-pub fn search(app: &AppHandle, text: &str) {
-    let state = app.state::<AppState>();
-    {
-        let mut inner = state.find.lock();
-        if !inner.open {
-            return;
+pub fn search(app: &AppHandle, window: u64, text: &str) {
+    let opened = app.state::<AppState>().find.write(window, |inner| {
+        if inner.open {
+            inner.query = normalize_query(text);
+            inner.result = None;
         }
-        inner.query = normalize_query(text);
-        inner.result = None;
+        inner.open
+    });
+    if opened {
+        start(app, window);
     }
-    start(app);
 }
 
-pub fn next(app: &AppHandle, forward: bool) {
-    if let Some((_, webview, query, _)) = target(app) {
+pub fn next(app: &AppHandle, window: u64, forward: bool) {
+    if let Some((_, webview, query, _)) = target(app, window) {
         if !query.is_empty() {
             webview2::find_step(&webview, forward);
         }
     }
 }
 
-pub fn set_match_case(app: &AppHandle, on: bool) {
-    let state = app.state::<AppState>();
-    {
-        let mut inner = state.find.lock();
+pub fn set_match_case(app: &AppHandle, window: u64, on: bool) {
+    app.state::<AppState>().find.write(window, |inner| {
         inner.match_case = on;
         inner.result = None;
-    }
-    start(app);
+    });
+    start(app, window);
 }
 
-pub fn close(app: &AppHandle) {
-    let (tab, was_open) = {
-        let state = app.state::<AppState>();
-        let mut inner = state.find.lock();
+pub fn close(app: &AppHandle, window: u64) {
+    let (tab, was_open) = app.state::<AppState>().find.write(window, |inner| {
         let was_open = std::mem::take(&mut inner.open);
         inner.query.clear();
         inner.result = None;
         (inner.tab.take(), was_open)
-    };
+    });
     if !was_open {
         return;
     }
@@ -200,7 +209,7 @@ pub fn close(app: &AppHandle) {
     if let Some(webview) = &webview {
         webview2::find_stop(webview);
     }
-    if let Some(bar) = app.get_webview(&labels::find(labels::MAIN_ID)) {
+    if let Some(bar) = app.get_webview(&labels::find(window)) {
         let _ = bar.close();
     }
     if let Some(webview) = webview {
@@ -208,9 +217,9 @@ pub fn close(app: &AppHandle) {
     }
 }
 
-pub fn tab_changed(app: &AppHandle, active: u64) {
-    if app.state::<AppState>().find.tab().is_some_and(|tab| tab != active) {
-        close(app);
+pub fn tab_changed(app: &AppHandle, window: u64, active: u64) {
+    if app.state::<AppState>().find.tab(window).is_some_and(|tab| tab != active) {
+        close(app, window);
     }
 }
 
@@ -220,15 +229,15 @@ pub fn is_in_place(current: &str, target: &str) -> bool {
 }
 
 pub fn navigated(app: &AppHandle, id: u64, current: &str, target: &str) {
-    if app.state::<AppState>().find.tab() == Some(id) && !is_in_place(current, target) {
+    if let Some(window) = app.state::<AppState>().find.window_of_tab(id).filter(|_| !is_in_place(current, target)) {
         let app = app.clone();
-        tauri::async_runtime::spawn(async move { close(&app) });
+        tauri::async_runtime::spawn(async move { close(&app, window) });
     }
 }
 
 pub fn tab_closed(app: &AppHandle, id: u64) {
-    if app.state::<AppState>().find.tab() == Some(id) {
-        close(app);
+    if let Some(window) = app.state::<AppState>().find.window_of_tab(id) {
+        close(app, window);
     }
 }
 
@@ -274,15 +283,18 @@ mod tests {
     }
 
     #[test]
-    fn state_tracks_the_searched_tab_only_while_open() {
+    fn state_tracks_the_searched_tab_per_window_only_while_open() {
         let find = Find::default();
-        assert_eq!(find.tab(), None);
-        {
-            let mut inner = find.lock();
-            inner.tab = Some(3);
-        }
-        assert_eq!(find.tab(), None);
-        find.lock().open = true;
-        assert_eq!(find.tab(), Some(3));
+        assert_eq!(find.tab(1), None);
+        find.write(1, |inner| inner.tab = Some(3));
+        assert_eq!((find.tab(1), find.window_of_tab(3)), (None, None));
+        find.write(1, |inner| inner.open = true);
+        find.write(2, |inner| {
+            inner.open = true;
+            inner.tab = Some(7);
+        });
+        assert_eq!((find.tab(1), find.tab(2), find.window_of_tab(7), find.window_of_tab(3)), (Some(3), Some(7), Some(2), Some(1)));
+        find.write(1, |inner| inner.open = false);
+        assert_eq!((find.is_open(1), find.is_open(2), find.open_windows()), (false, true, vec![2]));
     }
 }

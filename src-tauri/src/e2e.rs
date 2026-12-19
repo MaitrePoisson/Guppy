@@ -73,9 +73,13 @@ pub async fn test_keys(chord: String) -> Result<(), String> {
     send(&inputs)
 }
 
+fn frame(app: &AppHandle, label: Option<&str>) -> Result<tauri::Window, String> {
+    app.get_window(label.unwrap_or(MAIN_WINDOW)).ok_or_else(|| "no such window".to_string())
+}
+
 #[tauri::command]
 pub async fn test_foreground(app: AppHandle, label: Option<String>) -> Result<bool, String> {
-    let window = app.get_window(label.as_deref().unwrap_or(MAIN_WINDOW)).ok_or("no such window")?;
+    let window = frame(&app, label.as_deref())?;
     let hwnd = HWND(window.hwnd().map_err(|e| e.to_string())?.0);
     send(&[key_input(VK_MENU, false), key_input(VK_MENU, true)])?;
     Ok(unsafe { SetForegroundWindow(hwnd) }.as_bool())
@@ -87,8 +91,8 @@ pub async fn test_focus(app: AppHandle, label: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn test_hit(app: AppHandle, x: f64, y: f64) -> Result<Option<String>, String> {
-    let window = app.get_window(MAIN_WINDOW).ok_or("no main window")?;
+pub async fn test_hit(app: AppHandle, x: f64, y: f64, window: Option<String>) -> Result<Option<String>, String> {
+    let window = frame(&app, window.as_deref())?;
     let scale = window.scale_factor().map_err(|e| e.to_string())?;
     let parent = HWND(window.hwnd().map_err(|e| e.to_string())?.0);
     let hit = unsafe { ChildWindowFromPointEx(parent, POINT { x: (x * scale) as i32, y: (y * scale) as i32 }, CWP_SKIPINVISIBLE) };
@@ -106,8 +110,8 @@ pub async fn test_has_focus(app: AppHandle, label: String) -> Result<Option<bool
 }
 
 #[tauri::command]
-pub async fn test_spike_webview(app: AppHandle, label: String, url: String, x: f64, y: f64, width: f64, height: f64) -> Result<(), String> {
-    let window = app.get_window(MAIN_WINDOW).ok_or("no main window")?;
+pub async fn test_spike_webview(app: AppHandle, label: String, url: String, x: f64, y: f64, width: f64, height: f64, window: Option<String>) -> Result<(), String> {
+    let window = frame(&app, window.as_deref())?;
     let target = url.parse().map_err(|e| format!("invalid url: {e}"))?;
     window
         .add_child(WebviewBuilder::new(label, WebviewUrl::External(target)), LogicalPosition::new(x, y), LogicalSize::new(width, height))
@@ -150,8 +154,8 @@ pub async fn test_watch(app: AppHandle, id: u64, what: String) -> Result<(), Str
 }
 
 #[tauri::command]
-pub fn test_shortcut(app: AppHandle, chord: String) -> bool {
-    crate::shortcuts::dispatch(&app, &chord)
+pub fn test_shortcut(app: AppHandle, chord: String, window: Option<u64>) -> bool {
+    crate::shortcuts::dispatch(&app, window.unwrap_or_else(|| tabs::window_for(&app, None)), &chord)
 }
 
 #[tauri::command]
@@ -161,8 +165,8 @@ pub fn test_menu(app: AppHandle) -> Value {
 }
 
 #[tauri::command]
-pub fn test_menu_pick(app: AppHandle, id: String) -> bool {
-    crate::shortcuts::on_menu(&app, &id)
+pub fn test_menu_pick(app: AppHandle, id: String, window: Option<u64>) -> bool {
+    crate::shortcuts::on_menu(&app, window, &id)
 }
 
 #[tauri::command]
@@ -221,7 +225,7 @@ fn is_visible(webview: &tauri::Webview) -> Option<bool> {
 }
 
 #[tauri::command]
-pub async fn test_state(app: AppHandle) -> Value {
+pub async fn test_state(app: AppHandle, window: Option<String>) -> Value {
     let mut webviews: Vec<Value> = app
         .webviews()
         .into_iter()
@@ -245,7 +249,7 @@ pub async fn test_state(app: AppHandle) -> Value {
     windows.extend(app.windows().into_keys());
     windows.sort();
     windows.dedup();
-    let main = app.get_window("main");
+    let main = frame(&app, window.as_deref()).ok();
     let size = main.as_ref().and_then(|w| w.inner_size().ok());
     let scale = main.as_ref().and_then(|w| w.scale_factor().ok());
     json!({
@@ -259,8 +263,8 @@ pub async fn test_state(app: AppHandle) -> Value {
 }
 
 #[tauri::command]
-pub fn test_window(app: AppHandle, action: String, width: Option<f64>, height: Option<f64>) -> Result<(), String> {
-    let window = app.get_window("main").ok_or("no main window")?;
+pub fn test_window(app: AppHandle, action: String, width: Option<f64>, height: Option<f64>, window: Option<String>) -> Result<(), String> {
+    let window = frame(&app, window.as_deref())?;
     let done = match action.as_str() {
         "size" => window.set_size(tauri::LogicalSize::new(width.unwrap_or(900.0), height.unwrap_or(600.0))),
         "maximize" => window.maximize(),

@@ -1,6 +1,7 @@
 use crate::state::AppState;
 use crate::{commands, i18n, labels, nav, tabs, webview2};
 use serde::Serialize;
+use std::sync::Mutex;
 use tauri::menu::{ContextMenu, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, LogicalPosition, Manager, Webview, Window};
 
@@ -64,34 +65,40 @@ pub fn lookup(chord: &str) -> Option<Action> {
     TABLE.iter().find(|(name, _)| *name == chord).map(|(_, action)| *action)
 }
 
-pub fn dispatch(app: &AppHandle, chord: &str) -> bool {
+pub fn dispatch(app: &AppHandle, window: u64, chord: &str) -> bool {
     let Some(action) = lookup(chord) else { return false };
-    let app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        let _ = run(&app, action);
-    });
+    spawn(app, window, action);
     true
 }
 
-pub fn watch(app: &AppHandle, webview: &Webview) {
+fn spawn(app: &AppHandle, window: u64, action: Action) {
     let app = app.clone();
-    webview2::watch_accelerators(webview, move |chord| dispatch(&app, chord));
+    tauri::async_runtime::spawn(async move {
+        let _ = run(&app, window, action);
+    });
 }
 
-fn run(app: &AppHandle, action: Action) -> Result<(), String> {
-    let window = tabs::window_for(app, None);
+pub fn watch(app: &AppHandle, webview: &Webview) {
+    let (app, label) = (app.clone(), webview.label().to_string());
+    webview2::watch_accelerators(webview, move |chord| {
+        let window = app.state::<AppState>().windows().context_for(&label, |_| None);
+        window.is_some_and(|window| dispatch(&app, window, chord))
+    });
+}
+
+fn run(app: &AppHandle, window: u64, action: Action) -> Result<(), String> {
     match action {
         Action::NewTab => tabs::create(app, window, None).map(|_| ()),
         Action::CloseTab => tabs::close_active(app, window),
         Action::Cycle(dir) => tabs::cycle(app, window, dir),
         Action::Nth(n) => tabs::nth(app, window, n),
         Action::Reopen => tabs::reopen(app, window).map(|_| ()),
-        Action::Omnibox => focus_omnibox(app),
-        Action::Find => crate::find::open(app),
-        Action::Nav(name) => nav::on_active(app, name),
+        Action::Omnibox => focus_omnibox(app, window),
+        Action::Find => crate::find::open(app, window),
+        Action::Nav(name) => nav::on_active(app, window, name),
         Action::Bookmark => tabs::toggle_bookmark(&app.state::<AppState>(), window).map(|_| ()),
         Action::Zoom(dir) => nav::zoom(app, window, dir).map(|_| ()),
-        Action::Fullscreen => toggle_fullscreen(app),
+        Action::Fullscreen => toggle_fullscreen(app, window),
         Action::OpenInternal(name) => tabs::open_internal(app, window, name),
         Action::ToggleBookmarksBar => {
             let on = app.state::<AppState>().settings.get().bookmarks_bar;
@@ -171,32 +178,33 @@ pub fn build_menu(app: &AppHandle) -> Result<Menu<tauri::Wry>, String> {
     Menu::with_items(app, &refs).map_err(|e| e.to_string())
 }
 
+static MENU_WINDOW: Mutex<Option<u64>> = Mutex::new(None);
+
 pub fn popup_menu(app: &AppHandle, window: Window, x: f64, y: f64) -> Result<(), String> {
     if !(x.is_finite() && y.is_finite() && (0.0..=20000.0).contains(&x) && (0.0..=20000.0).contains(&y)) {
         return Err("invalid coordinates".into());
     }
+    *MENU_WINDOW.lock().unwrap_or_else(|e| e.into_inner()) = labels::window_number(window.label());
     build_menu(app)?.popup_at(window, LogicalPosition::new(x, y)).map_err(|e| e.to_string())
 }
 
-pub fn on_menu(app: &AppHandle, id: &str) -> bool {
+pub fn on_menu(app: &AppHandle, window: Option<u64>, id: &str) -> bool {
     let Some(&(_, _, _, action)) = ITEMS.iter().find(|i| i.0 == id) else { return false };
-    let app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        let _ = run(&app, action);
-    });
+    let popped = *MENU_WINDOW.lock().unwrap_or_else(|e| e.into_inner());
+    spawn(app, window.or(popped).unwrap_or_else(|| tabs::window_for(app, None)), action);
     true
 }
 
-fn focus_omnibox(app: &AppHandle) -> Result<(), String> {
-    let ui = app.get_webview(&labels::ui(labels::MAIN_ID)).ok_or("no interface")?;
+fn focus_omnibox(app: &AppHandle, window: u64) -> Result<(), String> {
+    let ui = app.get_webview(&labels::ui(window)).ok_or("no interface")?;
     ui.set_focus().map_err(|e| e.to_string())?;
-    app.emit("ui:focus-omnibox", ()).map_err(|e| e.to_string())
+    app.emit_to(labels::ui(window), "ui:focus-omnibox", ()).map_err(|e| e.to_string())
 }
 
-fn toggle_fullscreen(app: &AppHandle) -> Result<(), String> {
-    let window = app.get_window(&labels::win(labels::MAIN_ID)).ok_or("no main window")?;
-    let on = window.is_fullscreen().map_err(|e| e.to_string())?;
-    window.set_fullscreen(!on).map_err(|e| e.to_string())
+fn toggle_fullscreen(app: &AppHandle, window: u64) -> Result<(), String> {
+    let frame = app.get_window(&labels::win(window)).ok_or("no such window")?;
+    let on = frame.is_fullscreen().map_err(|e| e.to_string())?;
+    frame.set_fullscreen(!on).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

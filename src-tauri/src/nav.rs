@@ -93,8 +93,7 @@ pub fn action(app: &AppHandle, id: u64, name: &str) -> Result<(), String> {
     }
 }
 
-pub fn on_active(app: &AppHandle, name: &str) -> Result<(), String> {
-    let window = crate::tabs::window_for(app, None);
+pub fn on_active(app: &AppHandle, window: u64, name: &str) -> Result<(), String> {
     let active = app.state::<AppState>().windows().active(window);
     active.map_or(Ok(()), |id| action(app, id, name))
 }

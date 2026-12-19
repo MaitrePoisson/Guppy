@@ -607,7 +607,7 @@ pub fn sync(app: &AppHandle, window: u64) {
             let _ = webview.hide();
         }
     }
-    crate::find::layout(app);
+    crate::find::layout(app, window);
 }
 
 pub fn emit_update_all(app: &AppHandle) {
@@ -670,7 +670,7 @@ fn create_now(app: &AppHandle, window: u64, input: Option<String>) -> Result<u64
         emit_update(app, window);
         return Err(error);
     }
-    crate::find::tab_changed(app, id);
+    crate::find::tab_changed(app, window, id);
     sync(app, window);
     emit_update(app, window);
     Ok(id)
@@ -814,6 +814,7 @@ fn leave(app: &AppHandle, id: u64, destroy: bool) -> Result<(), String> {
     };
     crate::auth::closed(app, id);
     crate::find::tab_closed(app, id);
+    crate::webview2::forget_tab(id);
     if let Some(webview) = app.get_webview(&tab_label(id)) {
         let _ = if destroy { webview.close() } else { webview.hide() };
     }
@@ -841,7 +842,7 @@ pub fn activate(app: &AppHandle, id: u64) -> Result<(), String> {
 fn activate_now(app: &AppHandle, id: u64) -> Result<(), String> {
     let window = window_of_tab(app, id)?;
     app.state::<AppState>().windows().list(window).ok_or("no such window")?.activate(id)?;
-    crate::find::tab_changed(app, id);
+    crate::find::tab_changed(app, window, id);
     revive(app, id)?;
     sync(app, window);
     if let Some(webview) = app.get_webview(&tab_label(id)) {
