@@ -89,8 +89,9 @@ async function until(fn, timeout, message) {
   }
 }
 
-async function launchApp({ userDataDir, language, locale, env: extraEnv, timeout = 30000 } = {}) {
-  ensureBuilt();
+async function launchApp({ userDataDir, language, locale, env: extraEnv, timeout = 30000, exe = EXE } = {}) {
+  const production = exe !== EXE;
+  if (!production) ensureBuilt();
   const dir = userDataDir || fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-tauri-'));
   fs.mkdirSync(dir, { recursive: true });
   if (language !== null) {
@@ -110,14 +111,14 @@ async function launchApp({ userDataDir, language, locale, env: extraEnv, timeout
     WEBVIEW2_USER_DATA_FOLDER: webviewDir,
     GUPPY_USER_DATA: dir,
   };
-  const child = spawn(EXE, [], { env, stdio: 'ignore', windowsHide: false });
+  const child = spawn(exe, [], { env, stdio: 'ignore', windowsHide: false });
   const exited = new Promise((resolve) => child.once('exit', resolve));
   let browser;
   const kill = () => { try { execSync(`taskkill /PID ${child.pid} /T /F`, { stdio: 'ignore' }); } catch {} };
   try {
     browser = await connect(port, child, timeout);
     const ui = await until(() => allPages(browser).find((p) => p.url().includes(UI_URL_PART)), timeout, 'ui page not found');
-    await until(() => ui.evaluate(async () => {
+    await until(() => production ? allPages(browser).find((p) => p.url().includes('guppy.localhost')) : ui.evaluate(async () => {
       const active = (await window.guppy.tabs.list()).find((t) => t.active);
       if (!active) return true;
       return (await window.__TAURI__.core.invoke('test_state')).webviews.some((w) => w.label === `tab-${active.id}`);
@@ -137,8 +138,8 @@ async function launchApp({ userDataDir, language, locale, env: extraEnv, timeout
         return file;
       },
       async close() {
-        await Promise.race([ui.evaluate(() => window.__TAURI__.core.invoke('test_quit')).catch(() => {}), sleep(4000)]);
-        const stopped = await Promise.race([exited.then(() => true), sleep(5000).then(() => false)]);
+        if (!production) await Promise.race([ui.evaluate(() => window.__TAURI__.core.invoke('test_quit')).catch(() => {}), sleep(4000)]);
+        const stopped = production ? false : await Promise.race([exited.then(() => true), sleep(5000).then(() => false)]);
         if (!stopped) kill();
         await browser.close().catch(() => {});
         await exited;

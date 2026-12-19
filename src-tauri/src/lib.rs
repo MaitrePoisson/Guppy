@@ -241,3 +241,56 @@ pub fn run() {
             }
         });
 }
+
+#[cfg(test)]
+mod tests {
+    const SOURCE: &str = include_str!("lib.rs");
+    const LISTING: &str = include_str!("../commands.txt");
+
+    fn handler_list(feature_gate: &str) -> Vec<String> {
+        let start = SOURCE.find(feature_gate).expect("handler gate");
+        let open = start + SOURCE[start..].find("generate_handler![").expect("generate_handler") + "generate_handler![".len();
+        let close = open + SOURCE[open..].find(']').expect("closing bracket");
+        SOURCE[open..close]
+            .split(',')
+            .map(|entry| entry.trim().rsplit("::").next().unwrap().to_string())
+            .filter(|name| !name.is_empty())
+            .collect()
+    }
+
+    fn listed(include_e2e: bool) -> Vec<String> {
+        LISTING
+            .lines()
+            .filter_map(|line| line.split_once(' '))
+            .filter(|(_, access)| include_e2e || *access != "e2e")
+            .map(|(name, _)| name.to_string())
+            .collect()
+    }
+
+    fn sorted(mut names: Vec<String>) -> Vec<String> {
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn production_handlers_are_exactly_the_listed_commands_without_test_ones() {
+        let handlers = handler_list("#[cfg(not(feature = \"e2e\"))]\n    let builder");
+        assert_eq!(sorted(handlers.clone()), sorted(listed(false)));
+        assert!(handlers.iter().all(|name| !name.starts_with("test_")));
+    }
+
+    #[test]
+    fn e2e_handlers_are_exactly_the_listed_commands() {
+        let handlers = handler_list("#[cfg(feature = \"e2e\")]\n    let builder");
+        assert_eq!(sorted(handlers), sorted(listed(true)));
+    }
+
+    #[test]
+    fn e2e_handlers_are_the_production_ones_plus_test_ones() {
+        let production = handler_list("#[cfg(not(feature = \"e2e\"))]\n    let builder");
+        let e2e = handler_list("#[cfg(feature = \"e2e\")]\n    let builder");
+        let extra: Vec<String> = e2e.iter().filter(|name| !production.contains(name)).cloned().collect();
+        assert!(!extra.is_empty() && extra.iter().all(|name| name.starts_with("test_")));
+        assert!(production.iter().all(|name| e2e.contains(name)));
+    }
+}
