@@ -20,6 +20,8 @@
     "ui:build": "node tools/build-ui.js",
     "tauri:dev": "npm run ui:build && tauri dev",
     "tauri:build": "npm run ui:build && tauri build",
+    "installer:tauri": "node tools/build-tauri-installer.js",
+    "deliver:tauri": "npm run installer:tauri && node tools/make-deliverable.js --tauri",
     "tauri": "tauri"
   },
   "license": "MIT",

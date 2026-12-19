@@ -4,6 +4,13 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.join(__dirname, '..');
+if (process.argv.includes('--tauri')) {
+  const tauriSetup = path.join(root, 'dist-tauri', 'GuppySetup.exe');
+  if (!fs.existsSync(tauriSetup)) throw new Error('dist-tauri/GuppySetup.exe missing: run npm run installer:tauri');
+  fs.copyFileSync(tauriSetup, path.join(root, 'deliverable', 'GuppySetup.exe'));
+  console.log('written:', path.join(root, 'deliverable', 'GuppySetup.exe'), (fs.statSync(tauriSetup).size / 1048576).toFixed(1), 'MB');
+  process.exit(0);
+}
 const src = path.join(root, 'dist', 'win-unpacked');
 const out = path.join(root, 'deliverable', 'Guppy-win-x64.zip');
 const setup = path.join(root, 'dist', 'GuppySetup.exe');

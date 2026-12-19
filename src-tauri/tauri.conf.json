@@ -24,7 +24,25 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "publisher": "Kyllian",
+    "copyright": "Copyright © 2026 Kyllian",
+    "windows": {
+      "webviewInstallMode": {
+        "type": "embedBootstrapper",
+        "silent": true
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "displayLanguageSelector": false,
+        "languages": [
+          "French"
+        ],
+        "installerIcon": "icons/icon.ico",
+        "installerHooks": "nsis/hooks.nsh",
+        "compression": "lzma"
+      }
+    }
   },
   "plugins": {
     "updater": {
@@ -33,5 +51,6 @@
       ],
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDUzNjBBNDY4RDUyMkVCMDMKUldRRDZ5TFZhS1JnVTEwaVhxMFZhWjQ1NmZUaFhtQlJXV2tiRWgvWGNYemZWWTM1MTZPT2Z1dFAK"
     }
-  }
+  },
+  "mainBinaryName": "Guppy"
 }

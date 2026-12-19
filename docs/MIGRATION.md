@@ -58,3 +58,14 @@ Every webview (tabs, `ui`, `find`, the authentication dialog) handles `ContextMe
 ## Stage 3 plan (multiple windows and updates)
 
 Known gaps found by the independent test and review at the end of stage 2 are fixed first: tab operation lock against orphan webviews, page title kept on reload, blob and multiple downloads, HTML fullscreen, web pages seeing `__TAURI__`. Then `windows.rs` (window registry, labels `main` and `win-N`, tab ids shared between windows, `Webview::reparent` to detach and attach tabs, drag and drop, settings, language, bookmarks bar and update state shared between windows), then `updater.rs` on `tauri-plugin-updater` (minisign key, `latest.json`), and an NSIS installer with the same folder and uninstall key as the Electron installer. A 1.2.0 Electron install also receives a `latest.yml` pointing to the Tauri installer, so it replaces itself by the Tauri build.
+
+## Installer: replacing an Electron installation
+
+`npm run installer:tauri` builds the Tauri NSIS installer (`src-tauri/tauri.conf.json`, `bundle.windows.nsis`: current user, French, WebView2 bootstrapper embedded, product name `Guppy`, main binary `Guppy.exe`) and copies it to `dist-tauri/GuppySetup.exe`; `npm run deliver:tauri` also copies it to `deliverable/`. The Electron output stays in `dist/`.
+
+The hooks in `src-tauri/nsis/hooks.nsh` bridge the two installers (same app id, `org.guppy.browser`):
+- The Electron installer registers its folder in `HKCU\Software\<GUID>\InstallLocation` and its uninstall entry under the same GUID (UUID v5 of the app id). `InstallDirRegKey` makes that folder the default, so the Tauri installer proposes the folder of the existing installation; an explicit `/D=` still wins.
+- Before copying files, the installer runs the old `Uninstall Guppy.exe /S /KEEP_APP_DATA` in place and waits for it, deletes it, then deletes both Electron registry keys (also when the uninstaller is missing). The old shortcuts disappear with it and the new installer recreates them, pointing to the same `Guppy.exe`.
+- The result is one folder, one "Guppy" entry in Apps (the Tauri one, `HKCU\...\Uninstall\Guppy`, with its `uninstall.exe`) and the Tauri executable. `%APPDATA%\Guppy` is never touched: the first launch of the Tauri build copies its files to `%APPDATA%\org.guppy.browser` (see "User data").
+
+`node tools/test-installer-bridge.js` checks it with the real installers: Electron installed in a temporary folder, then Tauri without `/D`: same folder, no Electron file left, a single uninstall entry, shortcuts to the new executable, `%APPDATA%\Guppy` unchanged, the installed binary stays alive, then the uninstall removes everything. Not covered there: the migration itself on a real profile (covered by the unit tests of `migrate_legacy`, because the test must not write into the real user profile).

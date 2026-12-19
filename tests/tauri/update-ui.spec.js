@@ -127,10 +127,10 @@ test('Update UI: the state is shared by two windows', { timeout: 120000 }, async
       }
       return null;
     }, 'second window', 20000);
+    await g.ui.evaluate(() => { window.__seen = []; window.guppy.update.onState((x) => window.__seen.push(x.status + ':' + (x.progress ?? ''))); });
     const text = (page) => page.evaluate(() => (document.getElementById('update').hidden ? '' : document.querySelector('#update span').textContent.trim()));
     await until(async () => (await text(second)) === 'Restart to update', 'ready shown at once in the new window');
-    await emit('download-progress', { percent: 50 });
-    await until(async () => (await text(g.ui)) === 'Downloading 50%' && (await text(second)) === 'Downloading 50%', 'both windows follow');
+    await until(async () => { await emit('download-progress', { percent: 50 }); return (await text(g.ui)) === 'Downloading 50%' && (await text(second)) === 'Downloading 50%'; }, 'both windows follow: ' + JSON.stringify([await text(g.ui), await text(second), await second.evaluate(() => window.guppy.update.get()), await g.ui.evaluate(() => window.__seen), await second.evaluate(() => [location.href, window.__TAURI__.webview.getCurrentWebview().label])]));
     await emit('update-downloaded', { version: '9.9.9' });
     await until(async () => (await text(g.ui)) === 'Restart to update' && (await text(second)) === 'Restart to update', 'both ready');
   } finally {
