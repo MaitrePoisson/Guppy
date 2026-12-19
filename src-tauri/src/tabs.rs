@@ -107,6 +107,12 @@ impl TabList {
         Ok(())
     }
 
+    pub fn reorder(&mut self, id: u64, index: usize) -> Result<(), String> {
+        let tab = self.tabs.remove(self.index_of(id)?);
+        self.tabs.insert(index.min(self.tabs.len()), tab);
+        Ok(())
+    }
+
     pub fn remove(&mut self, id: u64) -> Result<Removal, String> {
         self.remove_with(id, true)
     }
@@ -467,6 +473,23 @@ pub fn cycle(app: &AppHandle, window: u64, dir: i32) -> Result<(), String> {
         (windows.ids(window), windows.active(window))
     };
     cycled(&ids, active, dir).map_or(Ok(()), |id| activate(app, id))
+}
+
+pub fn shift(app: &AppHandle, window: u64, dir: i32) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    {
+        let mut windows = state.windows();
+        let list = windows.list(window).ok_or("no such window")?;
+        let (ids, Some(active)) = (list.ids(), list.active()) else { return Ok(()) };
+        let at = ids.iter().position(|id| *id == active).unwrap_or_default() as i64;
+        let to = at + i64::from(dir.signum());
+        if !(0..ids.len() as i64).contains(&to) {
+            return Ok(());
+        }
+        list.reorder(active, to as usize)?;
+    }
+    emit_update(app, window);
+    Ok(())
 }
 
 pub fn nth(app: &AppHandle, window: u64, n: usize) -> Result<(), String> {
@@ -926,6 +949,16 @@ mod tests {
         assert_eq!(orphans(&labels, &[2]), vec!["tab-1".to_string(), "tab-7".to_string()]);
         assert!(orphans(&labels, &[1, 2, 7]).is_empty());
         assert!(orphans(&labels, &[]).len() == 3);
+    }
+
+    #[test]
+    fn reordering_keeps_the_active_tab_and_clamps_the_index() {
+        let mut list = list(3);
+        list.reorder(1, 1).unwrap();
+        assert_eq!(list.ids(), [2, 1, 3]);
+        list.reorder(2, 99).unwrap();
+        assert_eq!((list.ids(), list.active()), (vec![1, 3, 2], Some(3)));
+        assert!(list.reorder(9, 0).is_err());
     }
 
     #[test]

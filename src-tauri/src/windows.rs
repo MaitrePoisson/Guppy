@@ -180,6 +180,12 @@ fn fit(window: &tauri::Window, wish: &Wish) -> Option<()> {
     window.set_position(LogicalPosition::new(spot.x, spot.y)).ok()
 }
 
+pub fn pointer(app: &AppHandle) -> (f64, f64) {
+    let Ok(at) = app.cursor_position() else { return (0.0, 0.0) };
+    let scale = app.monitor_from_point(at.x, at.y).ok().flatten().map_or(1.0, |m| m.scale_factor());
+    (at.x / scale, at.y / scale)
+}
+
 fn work_at(app: &AppHandle, x: f64, y: f64) -> Option<Area> {
     let areas: Vec<Area> = app
         .available_monitors()

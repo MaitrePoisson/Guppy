@@ -142,7 +142,7 @@ test('right click in the window: editing only, nothing elsewhere; the tab menu f
     assert.ok(!(await t.invoke('test_context_menu'))?.entries, 'no menu on a button');
 
     m = await t.rightClick(t.g.ui, '.tab');
-    assert.deepEqual(ids(m.entries), ['tab.close', 'tab.closeOthers!', 'tab.reopen!', 'tab.duplicate', '-', 'tab.moveToNewWindow!']);
+    assert.deepEqual(ids(m.entries), ['tab.close', 'tab.closeOthers!', 'tab.reopen!', 'tab.duplicate', '-', 'tab.moveToNewWindow']);
     assert.deepEqual(labels(m.entries), ['Close Tab', 'Close other tabs', 'Reopen Closed Tab', 'Duplicate tab', 'Move to new window']);
     assert.equal(m.tab, t.id);
     await t.invoke('test_context_pick', { id: 'tab.duplicate' });
@@ -165,11 +165,14 @@ test('right click in the window: editing only, nothing elsewhere; the tab menu f
     await t.invoke('test_context_pick', { id: 'tab.closeOthers' });
     await until(async () => { const l = await t.tabs(); return l.length === 1 && l[0].id === t.id && l[0].active; }, 'other tabs closed, the clicked one active');
 
-    await t.g.ui.evaluate(([id, x, y]) => window.guppy.tabs.menu(id, x, y), [t.id, 40, 20]);
+    await t.g.ui.evaluate(() => window.guppy.tabs.create());
+    await until(async () => (await t.tabs()).length === 2, 'second tab');
+    const extra = (await t.tabs()).find((x) => x.id !== t.id);
+    await t.g.ui.evaluate(([id, x, y]) => window.guppy.tabs.menu(id, x, y), [extra.id, 40, 20]);
     await t.menu();
     await t.invoke('test_context_pick', { id: 'tab.moveToNewWindow' });
-    await sleep(300);
-    assert.equal((await t.tabs()).length, 1, 'moving to a new window does nothing yet');
+    await until(async () => (await t.invoke('test_state')).webviews.some((w) => w.label === 'ui-2'), 'a new window received the tab');
+    await until(async () => (await t.tabs()).length === 1, 'the tab left the first window');
 
     await assert.rejects(t.g.ui.evaluate(() => window.guppy.tabs.menu(9999, 10, 10)), /Unknown tab/);
     await assert.rejects(t.g.ui.evaluate(() => window.guppy.tabs.menu(1, -5, 10)), /invalid coordinates/);

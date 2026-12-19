@@ -109,15 +109,22 @@ pub fn entries(lang: &str, page: Option<Page>, target: &Target) -> Vec<Entry> {
     groups.into_iter().enumerate().flat_map(|(i, g)| if i < last { g.into_iter().chain([Entry::Separator]).collect::<Vec<_>>() } else { g }).collect()
 }
 
-pub fn tab_entries(lang: &str, tab_count: usize, can_reopen: bool) -> Vec<Entry> {
-    vec![
+const MOVE_TO_WINDOW: &str = "tab.moveToWindow:";
+
+pub fn tab_entries(lang: &str, tab_count: usize, can_reopen: bool, others: &[(u64, String)]) -> Vec<Entry> {
+    let mut entries = vec![
         item(lang, "tab.close", "menu.closeTab", true),
         item(lang, "tab.closeOthers", "tabs.closeOthers", tab_count > 1),
         item(lang, "tab.reopen", "menu.reopen", can_reopen),
         item(lang, "tab.duplicate", "tabs.duplicate", true),
         Entry::Separator,
-        item(lang, "tab.moveToNewWindow", "tabs.moveToNewWindow", false),
-    ]
+        item(lang, "tab.moveToNewWindow", "tabs.moveToNewWindow", true),
+    ];
+    if !others.is_empty() {
+        let items = others.iter().map(|(id, title)| Entry::Item { id: format!("{MOVE_TO_WINDOW}{id}"), label: bar_label(title), accel: None, enabled: true });
+        entries.push(Entry::Submenu { label: i18n::translate(lang, "tabs.moveToWindow", &[]), items: items.collect() });
+    }
+    entries
 }
 
 const MAX_LABEL: usize = 60;
@@ -269,12 +276,18 @@ fn run_bookmark(app: &AppHandle, window: u64, action: &str, id: &str) -> Result<
 
 pub fn popup_tab(app: &AppHandle, window: Window, id: u64, x: f64, y: f64) -> Result<(), String> {
     let state = app.state::<AppState>();
-    let (count, can_reopen) = {
+    let language = state.language();
+    let (count, can_reopen, others) = {
         let windows = state.windows();
-        let list = &windows.get(windows.owner_of_tab(id).ok_or_else(|| format!("Unknown tab: {id}"))?).ok_or("no such window")?.tabs;
-        (list.tabs().len(), list.can_reopen())
+        let owner = windows.owner_of_tab(id).ok_or_else(|| format!("Unknown tab: {id}"))?;
+        let list = &windows.get(owner).ok_or("no such window")?.tabs;
+        let named = |w: &crate::windows::Window| {
+            let tab = w.tabs.active().and_then(|a| w.tabs.get(a));
+            (w.id, tab.map_or_else(|| "Guppy".to_string(), |t| tabs::display_title(&t.url, &tabs::shown_url(&t.url), t.title.as_deref(), language)))
+        };
+        (list.tabs().len(), list.can_reopen(), windows.all().iter().filter(|w| w.id != owner).map(named).collect::<Vec<_>>())
     };
-    popup_at(app, window, x, y, tab_entries(state.language(), count, can_reopen), Some(id))
+    popup_at(app, window, x, y, tab_entries(language, count, can_reopen, &others), Some(id))
 }
 
 pub fn on_menu(app: &AppHandle, id: &str) -> bool {
@@ -287,9 +300,16 @@ pub fn on_menu(app: &AppHandle, id: &str) -> bool {
         });
         return true;
     }
-    let Some(&id) = IDS.iter().find(|i| **i == id) else { return false };
     let Some(pending) = pending else { return false };
     let app = app.clone();
+    if let Some(to) = id.strip_prefix(MOVE_TO_WINDOW).and_then(|n| n.parse::<u64>().ok()) {
+        let tab = pending.tab.unwrap_or_default();
+        tauri::async_runtime::spawn(async move {
+            let _ = crate::windows::move_tab(&app, tab, crate::windows::Target::Window(to, None));
+        });
+        return true;
+    }
+    let Some(&id) = IDS.iter().find(|i| **i == id) else { return false };
     tauri::async_runtime::spawn(async move {
         let _ = run(&app, id, &pending);
     });
@@ -320,6 +340,10 @@ fn run(app: &AppHandle, id: &str, pending: &Pending) -> Result<(), String> {
         "tab.close" => tabs::close(app, tab),
         "tab.closeOthers" => tabs::close_others(app, tab),
         "tab.reopen" => tabs::reopen(app, window).map(|_| ()),
+        "tab.moveToNewWindow" => {
+            let (x, y) = crate::windows::pointer(app);
+            crate::windows::move_tab(app, tab, crate::windows::Target::Pointer(x, y)).map(|_| ())
+        }
         "tab.duplicate" => {
             let url = app.state::<AppState>().windows().tab(tab).map(|t| tabs::shown_url(&t.url));
             tabs::create(app, window, Some(url.ok_or("unknown tab")?)).map(|_| ())
@@ -416,10 +440,18 @@ mod tests {
 
     #[test]
     fn tab_menu_states_and_languages() {
-        assert_eq!(ids(&tab_entries("en", 1, false)), ["tab.close", "tab.closeOthers!", "tab.reopen!", "tab.duplicate", "-", "tab.moveToNewWindow!"]);
-        assert_eq!(ids(&tab_entries("en", 3, true)), ["tab.close", "tab.closeOthers", "tab.reopen", "tab.duplicate", "-", "tab.moveToNewWindow!"]);
+        assert_eq!(ids(&tab_entries("en", 1, false, &[])), ["tab.close", "tab.closeOthers!", "tab.reopen!", "tab.duplicate", "-", "tab.moveToNewWindow"]);
+        let others = [(2, "Page b & c".to_string()), (5, "x".repeat(80))];
+        let with_others = tab_entries("en", 3, true, &others);
+        assert_eq!(ids(&with_others), ["tab.close", "tab.closeOthers", "tab.reopen", "tab.duplicate", "-", "tab.moveToNewWindow", "submenu"]);
+        let Some(Entry::Submenu { label, items }) = with_others.last() else { panic!("a submenu") };
+        assert_eq!(label, "Move to window");
+        assert_eq!(ids(items), ["tab.moveToWindow:2", "tab.moveToWindow:5"]);
+        assert!(matches!(&items[0], Entry::Item { label, .. } if label == "Page b && c"));
+        assert!(matches!(&items[1], Entry::Item { label, .. } if label.chars().count() == MAX_LABEL));
+        assert!(matches!(tab_entries("fr", 3, true, &others).last(), Some(Entry::Submenu { label, .. }) if label != "Move to window"));
         let labels = |lang| {
-            tab_entries(lang, 2, true).into_iter().chain(entries(lang, Some(PAGE), &Target { link: Some("https://a.org".into()), image: Some("https://a.org/i".into()), selection: true, editable: true })).filter_map(|e| match e {
+            tab_entries(lang, 2, true, &[]).into_iter().chain(entries(lang, Some(PAGE), &Target { link: Some("https://a.org".into()), image: Some("https://a.org/i".into()), selection: true, editable: true })).filter_map(|e| match e {
                 Entry::Item { label, .. } => Some(label),
                 _ => None,
             }).collect::<Vec<_>>()
@@ -432,7 +464,7 @@ mod tests {
 
     #[test]
     fn every_entry_id_is_handled() {
-        let all = tab_entries("en", 2, true).into_iter().chain(entries("en", Some(PAGE), &Target { link: Some("https://a.org".into()), image: Some("https://a.org/i".into()), selection: true, editable: true }));
+        let all = tab_entries("en", 2, true, &[]).into_iter().chain(entries("en", Some(PAGE), &Target { link: Some("https://a.org".into()), image: Some("https://a.org/i".into()), selection: true, editable: true }));
         for entry in all {
             if let Entry::Item { id, .. } = entry {
                 assert!(IDS.contains(&id.as_str()), "{id} is not in IDS");

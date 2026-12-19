@@ -278,7 +278,7 @@ test('I18n: the page and tab context menus show no text of the other language, a
     res.end('<title>Page</title><body style="margin:0"><a id=l href="/x" style="position:absolute;left:20px;top:20px">link</a><img id=i src="/i.png" width=60 height=60 style="position:absolute;left:20px;top:80px"><input id=f value="abc" style="position:absolute;left:20px;top:160px">');
   });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
-  const wanted = Object.keys(en).filter((k) => /^ctx\./.test(k) || /^tabs\.(closeOthers|duplicate|moveToNewWindow)$/.test(k) || /^edit\.(cut|copy|paste|selectAll)$/.test(k) || ['menu.closeTab', 'menu.reopen', 'toolbar.back', 'toolbar.forward', 'toolbar.reload'].includes(k));
+  const wanted = Object.keys(en).filter((k) => /^ctx\./.test(k) || /^tabs\.(closeOthers|duplicate|moveToNewWindow|moveToWindow)$/.test(k) || /^edit\.(cut|copy|paste|selectAll)$/.test(k) || ['menu.closeTab', 'menu.reopen', 'toolbar.back', 'toolbar.forward', 'toolbar.reload'].includes(k));
   try {
     for (const lang of ['fr', 'en']) {
       const g = await launchApp({ language: lang });
@@ -303,6 +303,9 @@ test('I18n: the page and tab context menus show no text of the other language, a
         await web().evaluate(() => document.getElementById('f').select());
         await read('input menu', web(), '#f');
         await read('tab menu', g.ui, '.tab');
+        assert.equal(await g.ui.evaluate(() => window.__TAURI__.core.invoke('test_shortcut', { chord: 'ctrl+n', window: 1 })), true);
+        await until(async () => (await g.ui.evaluate(() => window.__TAURI__.core.invoke('test_state'))).webviews.some((w) => w.label === 'ui-2'), 'second window');
+        await read('tab menu with two windows', g.ui, '.tab');
         assert.deepStrictEqual(leaks(texts, lang), [], `${lang}: leaks`);
         const all = texts.map((t) => t.text);
         const unseen = wanted.filter((k) => !all.some((s) => pattern(DICT[lang][k]).test(s)));

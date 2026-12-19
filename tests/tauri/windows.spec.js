@@ -7,6 +7,10 @@ const path = require('path');
 const { execSync } = require('child_process');
 const { launchApp } = require('../helpers/tauri-launch');
 const { launchRaw, attach } = require('../helpers/raw-cdp');
+const { startSlowServer } = require('../helpers/slow-server');
+const { startAuthServer } = require('../helpers/auth-server');
+const FR = require('../../src/i18n/locales/fr.json');
+const sha = (file) => require('crypto').createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -357,6 +361,108 @@ test('a download started after the move is saved while the tab lives in the arri
   } finally {
     await g.close();
     web.close();
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test('tab menu: move to a new window or to another window, French labels, keyboard move inside the bar', { timeout: 300000 }, async () => {
+  const srv = await serve();
+  const g = await launchApp({ language: 'fr' });
+  const t = tools(g);
+  try {
+    await t.ready(g.ui);
+    await t.go(g.ui, `${srv.url}/a`, 'Page a');
+    const X = (await t.active(g.ui)).id;
+    await g.ui.evaluate(() => window.guppy.tabs.create());
+    const menu = async (page, id) => {
+      await invokeIn(g.ui, 'test_context_menu');
+      await page.evaluate(([tab, x, y]) => window.guppy.tabs.menu(tab, x, y), [id, 40, 20]);
+      return until(async () => (await invokeIn(g.ui, 'test_context_menu'))?.entries, 'tab menu');
+    };
+
+    let entries = await menu(g.ui, X);
+    assert.deepEqual(entries.at(-1), { type: 'item', id: 'tab.moveToNewWindow', label: FR['tabs.moveToNewWindow'], accel: null, enabled: true });
+    assert.ok(!entries.some((e) => e.type === 'submenu'), 'no "move to window" with a single window');
+
+    const b = await t.open(1, 2);
+    await t.go(b, `${srv.url}/b`, 'Page b');
+    entries = await menu(g.ui, X);
+    const sub = entries.at(-1);
+    assert.equal(sub.type, 'submenu');
+    assert.equal(sub.label, FR['tabs.moveToWindow']);
+    assert.deepEqual(sub.items.map((i) => [i.id, i.label]), [['tab.moveToWindow:2', 'Page b']]);
+    await invokeIn(g.ui, 'test_context_pick', { id: 'tab.moveToWindow:2' });
+    await until(async () => (await t.active(b))?.id === X, 'the tab moved to window 2');
+
+    const order = async () => (await t.tabs(b)).map((x) => x.id);
+    const [own] = await order();
+    assert.deepEqual(await order(), [own, X]);
+    await t.press('ctrl+shift+pagedown', 2);
+    await sleep(300);
+    assert.deepEqual(await order(), [own, X], 'already last');
+    await t.press('ctrl+shift+pageup', 2);
+    await until(async () => (await order())[0] === X, 'moved left');
+    assert.equal((await t.active(b)).id, X, 'the moved tab stays active');
+    await t.press('ctrl+shift+pagedown', 2);
+    await until(async () => (await order())[1] === X, 'moved right');
+
+    entries = await menu(b, X);
+    assert.deepEqual(entries.at(-1).items.map((x) => x.id), ['tab.moveToWindow:1']);
+    await invokeIn(g.ui, 'test_context_pick', { id: 'tab.moveToNewWindow' });
+    const c = await until(() => t.uiPage(3), 'third window interface');
+    await until(async () => (await t.active(c))?.id === X, 'the tab arrived in the new window');
+    assert.equal((await t.tabs(b)).length, 1);
+    assert.equal((await t.tabs(g.ui)).length, 1);
+  } finally {
+    await g.close();
+    srv.close();
+  }
+});
+
+test('a download in progress and an open login dialog do not stop a tab from moving', { timeout: 300000 }, async () => {
+  const srv = await startSlowServer({ size: 1024 * 1024, chunks: 20, interval: 200 });
+  const auth = await startAuthServer();
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-move-dl-'));
+  const g = await launchRaw({ language: 'en', env: { GUPPY_DOWNLOADS_DIR: folder } });
+  const sockets = [];
+  try {
+    const list = (page = g) => page.evaluate('window.guppy.tabs.list()');
+    const downloads = () => g.invoke('test_downloads');
+    const dialogs = async () => (await (await fetch(`http://127.0.0.1:${g.port}/json`)).json()).filter((x) => x.url.includes('auth.html')).length;
+    await until(async () => (await list()).find((x) => x.active)?.title === 'Home', 'home');
+    const [X] = await list();
+    await g.invoke('tabs_create', {});
+    await g.invoke('nav_go', { id: X.id, input: `${srv.url}/slow.bin` });
+    const first = await until(async () => (await downloads()).find((e) => e.name === 'slow.bin' && e.receivedBytes > 0), 'download started');
+
+    assert.equal(await g.invoke('test_shortcut', { chord: 'ctrl+n', window: 1 }), true);
+    const second = await until(async () => {
+      for (const target of (await (await fetch(`http://127.0.0.1:${g.port}/json`)).json()).filter((x) => x.type === 'page' && x.url.includes('tauri.localhost'))) {
+        const page = await attach(target);
+        if (await page.evaluate('window.__TAURI__.core.invoke("window_id")').catch(() => 0) === 2) return page;
+        page.socket.close();
+      }
+      return null;
+    }, 'second window interface');
+    sockets.push(second.socket);
+    await second.evaluate(`window.guppy.tabs.adopt(1, ${X.id})`);
+    await until(async () => (await list(second)).some((x) => x.id === X.id && x.active), 'the download tab moved');
+    const later = await until(async () => { const e = (await downloads()).find((x) => x.name === 'slow.bin'); return e.receivedBytes > first.receivedBytes && e; }, 'progress continues after the move');
+    assert.equal(later.state, 'progressing');
+    await until(async () => (await downloads()).find((x) => x.name === 'slow.bin').state === 'completed', 'the download completes', 40000);
+    assert.equal(sha(path.join(folder, 'slow.bin')), srv.hash);
+
+    const Y = await g.invoke('tabs_create', { url: `${auth.url}/` });
+    await until(async () => (await dialogs()) === 1, 'login dialog');
+    await second.evaluate(`window.guppy.tabs.adopt(1, ${Y})`);
+    await until(async () => (await list(second)).some((x) => x.id === Y && x.active), 'the auth tab moved');
+    await until(async () => (await dialogs()) === 0, 'dialog closed');
+    await until(async () => { const tab = (await list(second)).find((x) => x.id === Y); return tab && !tab.loading; }, 'tab settled after cancel');
+  } finally {
+    for (const socket of sockets) try { socket.close(); } catch {}
+    await g.close();
+    await srv.close();
+    await auth.close?.();
     fs.rmSync(folder, { recursive: true, force: true });
   }
 });

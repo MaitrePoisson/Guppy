@@ -11,6 +11,7 @@ pub enum Action {
     NewWindow,
     CloseTab,
     Cycle(i32),
+    Shift(i32),
     Nth(usize),
     Reopen,
     Omnibox,
@@ -28,6 +29,8 @@ pub const TABLE: &[(&str, Action)] = &[
     ("ctrl+w", Action::CloseTab),
     ("ctrl+tab", Action::Cycle(1)),
     ("ctrl+shift+tab", Action::Cycle(-1)),
+    ("ctrl+shift+pageup", Action::Shift(-1)),
+    ("ctrl+shift+pagedown", Action::Shift(1)),
     ("ctrl+shift+t", Action::Reopen),
     ("ctrl+1", Action::Nth(1)),
     ("ctrl+2", Action::Nth(2)),
@@ -91,6 +94,7 @@ fn run(app: &AppHandle, window: u64, action: Action) -> Result<(), String> {
         Action::NewTab => tabs::create(app, window, None).map(|_| ()),
         Action::CloseTab => tabs::close_active(app, window),
         Action::Cycle(dir) => tabs::cycle(app, window, dir),
+        Action::Shift(dir) => tabs::shift(app, window, dir),
         Action::Nth(n) => tabs::nth(app, window, n),
         Action::Reopen => tabs::reopen(app, window).map(|_| ()),
         Action::Omnibox => focus_omnibox(app, window),
@@ -242,6 +246,8 @@ mod tests {
         assert_eq!(lookup("ctrl+t"), Some(Action::NewTab));
         assert_eq!(lookup("ctrl+shift+t"), Some(Action::Reopen));
         assert_eq!(lookup("ctrl+9"), Some(Action::Nth(9)));
+        assert_eq!(lookup("ctrl+shift+pageup"), Some(Action::Shift(-1)));
+        assert_eq!(lookup("ctrl+shift+pagedown"), Some(Action::Shift(1)));
         assert_eq!(lookup("t"), None);
         assert_eq!(lookup("ctrl+alt+t"), None);
         assert_eq!(lookup("CTRL+T"), None);
