@@ -97,6 +97,8 @@ test('closing the active tab wakes the sleeping neighbour that becomes active', 
     const urlOf = (name) => `http://127.0.0.1:${port}/${name}`;
     await until(async () => (await tabs()).find((t) => t.active)?.title === 'Home', 'home');
     assert.deepEqual(await g.ui.evaluate(() => window.guppy.update.get()), { status: 'disabled' });
+    assert.deepEqual(await g.ui.evaluate(() => window.guppy.update.check()), { status: 'disabled' });
+    assert.equal(await g.ui.evaluate(() => window.guppy.update.install()), false);
     assert.equal(await g.ui.evaluate(() => window.guppy.windowId()), 1);
     const first = (await tabs())[0].id;
     await g.ui.evaluate(([id, u]) => window.guppy.tabs.navigate(id, u), [first, urlOf('a')]);

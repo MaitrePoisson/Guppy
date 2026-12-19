@@ -19,6 +19,8 @@ mod shortcuts;
 mod state;
 mod storage;
 mod tabs;
+#[allow(dead_code)]
+mod updater;
 mod url;
 mod webview2;
 mod windows;
@@ -74,6 +76,7 @@ pub fn run() {
         tauri::async_runtime::spawn(async move {
             tabs::open_session(&handle);
         });
+        updater::setup(app.handle());
         discard::spawn(app.handle().clone());
         windows::spawn_autosave(app.handle().clone());
         Ok(())
@@ -129,6 +132,8 @@ pub fn run() {
         commands::nav_action,
         commands::nav_zoom,
         commands::update_get,
+        commands::update_check,
+        commands::update_install,
         commands::window_id,
         commands::nav_open_url,
         commands::downloads_list,
@@ -204,6 +209,8 @@ pub fn run() {
         commands::nav_action,
         commands::nav_zoom,
         commands::update_get,
+        commands::update_check,
+        commands::update_install,
         commands::window_id,
         commands::nav_open_url,
         commands::downloads_list,

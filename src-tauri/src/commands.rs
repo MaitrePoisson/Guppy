@@ -3,6 +3,7 @@ use crate::history::Entry;
 use crate::i18n::I18nData;
 use crate::settings::Settings;
 use crate::state::AppState;
+use crate::updater::UpdateState;
 use crate::{auth, bookmarks_io, downloads, find, nav, tabs};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State, Webview, Window};
@@ -24,6 +25,7 @@ pub fn settings_set(app: AppHandle, patch: Value) -> Result<Settings, String> {
 pub fn apply_settings(app: &AppHandle, patch: &Value) -> Result<Settings, String> {
     let (settings, changed) = app.state::<AppState>().set_settings(patch)?;
     tabs::sync_all(app);
+    app.state::<AppState>().updater().refresh(settings.auto_update);
     let _ = app.emit("settings:changed", &settings);
     let _ = app.emit("ui:bookmarksBar", settings.bookmarks_bar);
     if let Some(data) = changed {
@@ -280,8 +282,20 @@ pub async fn nav_open_url(app: AppHandle, webview: Webview, url: String) -> Resu
 }
 
 #[tauri::command]
-pub fn update_get() -> Value {
-    serde_json::json!({ "status": "disabled" })
+pub fn update_get(state: State<AppState>) -> UpdateState {
+    state.updater().get()
+}
+
+#[tauri::command]
+pub fn update_check(state: State<AppState>) -> UpdateState {
+    let mut updater = state.updater();
+    updater.check(crate::updater::now_ms());
+    updater.get()
+}
+
+#[tauri::command]
+pub fn update_install(state: State<AppState>) -> bool {
+    state.updater().install_now()
 }
 
 #[tauri::command]

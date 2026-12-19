@@ -6,6 +6,7 @@ use crate::history::History;
 use crate::i18n::{self, I18nData};
 use crate::settings::{Settings, SettingsStore};
 use crate::storage::{migrate_legacy, JsonStore};
+use crate::updater::{NullFeed, Updater};
 use crate::windows::Windows;
 use serde_json::{json, Value};
 use std::io;
@@ -21,6 +22,7 @@ pub struct AppState {
     pub find: Find,
     pub windows: Mutex<Windows>,
     pub session: JsonStore,
+    pub updater: Mutex<Updater<NullFeed>>,
     pub locale: Option<String>,
 }
 
@@ -36,8 +38,12 @@ impl AppState {
         if let Some(legacy) = legacy {
             migrate_legacy(legacy, dir)?;
         }
+        let settings = SettingsStore::new(JsonStore::new(dir.join("settings.json"), json!({})));
+        let feed = std::env::var("GUPPY_UPDATE_URL").ok();
+        let delay = std::env::var("GUPPY_UPDATE_DELAY_MS").ok();
+        let updater = Updater::new(NullFeed, !cfg!(debug_assertions), feed.as_deref(), delay.as_deref(), settings.get().auto_update);
         Ok(Self {
-            settings: SettingsStore::new(JsonStore::new(dir.join("settings.json"), json!({}))),
+            settings,
             history: History::new(JsonStore::new(dir.join("history.json"), json!([]))),
             bookmarks: Bookmarks::new(JsonStore::new(dir.join("bookmarks.json"), json!([]))),
             downloads: Downloads::new(JsonStore::new(dir.join("downloads.json"), json!([])), dir.to_path_buf()),
@@ -45,12 +51,17 @@ impl AppState {
             find: Find::default(),
             windows: Mutex::new(first_window()),
             session: JsonStore::new(dir.join("session.json"), json!({})),
+            updater: Mutex::new(updater),
             locale: sys_locale::get_locale(),
         })
     }
 
     pub fn windows(&self) -> MutexGuard<'_, Windows> {
         self.windows.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn updater(&self) -> MutexGuard<'_, Updater<NullFeed>> {
+        self.updater.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     pub fn language(&self) -> &'static str {

@@ -49,6 +49,8 @@
     "allow-nav-action",
     "allow-nav-zoom",
     "allow-update-get",
+    "allow-update-check",
+    "allow-update-install",
     "allow-window-id",
     "allow-menu-popup",
     "allow-tabs-menu",
