@@ -25,8 +25,8 @@ const serve = () => new Promise((resolve) => {
 });
 
 const TRY = (command, args) => `(async () => {
-  if (!window.__TAURI__) return 'no-bridge';
-  try { await window.__TAURI__.core.invoke(${JSON.stringify(command)}, ${JSON.stringify(args || {})}); return 'ok'; } catch (e) { return 'refused'; }
+  if (!window.__TAURI_INTERNALS__) return 'no-bridge';
+  try { await window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)}, ${JSON.stringify(args || {})}); return 'ok'; } catch (e) { return 'refused'; }
 })()`;
 
 const PAGE_COMMANDS = ['settings_get', 'i18n_get', 'history_list', 'bookmarks_list', 'bookmarks_tree', 'downloads_list'];
@@ -57,7 +57,13 @@ test('isolation: a web page invokes nothing, a guppy:// page only its own comman
       assert.equal(await web.evaluate(TRY(command, { patch: { searchEngine: 'google' }, title: 'x', id: 'x', url: 'https://example.org/' })), 'refused', `web page ${command}`);
     }
     for (const [command, args] of TAB_COMMANDS) assert.equal(await web.evaluate(TRY(command, args)), 'refused', `web page ${command}`);
-    assert.equal(await web.evaluate(`(async () => { try { await window.__TAURI__.core.invoke('plugin:event|listen', { event: 'tabs:update', target: { kind: 'Any' }, handler: 1 }); return 'ok'; } catch (e) { return 'refused'; } })()`), 'refused', 'web page event listen');
+    assert.equal(await web.evaluate(`(async () => { try { await window.__TAURI_INTERNALS__.invoke('plugin:event|listen', { event: 'tabs:update', target: { kind: 'Any' }, handler: 1 }); return 'ok'; } catch (e) { return 'refused'; } })()`), 'refused', 'web page event listen');
+    const globals = `typeof window.__TAURI__`;
+    assert.equal(await web.evaluate(globals), 'undefined', 'a web page does not see the Tauri global API');
+    await web.evaluate(`new Promise((resolve) => { const f = document.createElement('iframe'); f.id = 'same'; f.src = '/'; f.onload = resolve; document.body.append(f); })`);
+    const inner = web.frames().find((f) => f !== web.mainFrame() && f.url().startsWith(base));
+    assert.equal(await inner.evaluate(globals), 'undefined', 'nor does a frame of that page');
+    assert.equal(await home.evaluate(`typeof window.__TAURI__`), 'object', 'a guppy:// page keeps its bridge');
     assert.equal(await web.evaluate(`typeof window.guppy + typeof window.guppyInternal`), 'undefinedundefined');
     assert.equal((await g.ui.evaluate(() => window.guppy.settings.get())).searchEngine !== 'google', true, 'settings untouched');
 

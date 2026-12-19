@@ -186,7 +186,7 @@ test('the dialog speaks the chosen language', { timeout: 240000 }, async () => {
 
 test('isolation: only the dialog reaches the authentication commands, and only its own', { timeout: 240000 }, async () => {
   const t = await start();
-  const TRY = (command, args) => `(async () => { if (!window.__TAURI__) return 'no-bridge'; try { await window.__TAURI__.core.invoke(${JSON.stringify(command)}, ${JSON.stringify(args || {})}); return 'ok'; } catch (e) { return 'refused'; } })()`;
+  const TRY = (command, args) => `(async () => { if (!window.__TAURI_INTERNALS__) return 'no-bridge'; try { await window.__TAURI_INTERNALS__.invoke(${JSON.stringify(command)}, ${JSON.stringify(args || {})}); return 'ok'; } catch (e) { return 'refused'; } })()`;
   try {
     for (const command of ['auth_info', 'auth_answer']) assert.equal(await t.g.ui.evaluate(TRY(command, { credentials: null })), 'refused', `interface ${command}`);
     const home = await t.g.page('guppy.localhost/home');

@@ -461,9 +461,9 @@ pub fn watch(app: &AppHandle, webview: &Webview, tab: u64) {
 }
 
 fn watch_now(app: &AppHandle, webview: &Webview, tab: u64) {
-    for _ in 0..50 {
+    webview2::retry(webview2::READY_ATTEMPTS, webview2::READY_WAIT, || {
         let (planner, sink) = (app.clone(), app.clone());
-        let armed = webview2::watch_downloads(
+        webview2::watch_downloads(
             webview,
             move |url, disposition, suggested| {
                 let name = &requested_name(disposition, url, suggested);
@@ -472,12 +472,9 @@ fn watch_now(app: &AppHandle, webview: &Webview, tab: u64) {
                 state.downloads.plan(&dir, name)
             },
             move |event| on_event(&sink, tab, event),
-        );
-        if armed.is_ok() {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    }
+        )
+        .is_ok()
+    });
 }
 
 pub fn notify(app: &AppHandle) {

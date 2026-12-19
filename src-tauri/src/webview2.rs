@@ -239,9 +239,26 @@ fn watch_permissions(core: &ICoreWebView2) {
     }
 }
 
-pub fn lock_down(webview: &Webview, tab: bool) {
-    let _ = webview.with_webview(move |platform| unsafe {
-        let Ok(core) = platform.controller().CoreWebView2() else { return };
+pub const HIDE_TAURI: &str = "(()=>{if(location.hostname!=='guppy.localhost')delete window.__TAURI__;})();";
+
+pub const READY_ATTEMPTS: u32 = 50;
+pub const READY_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
+
+pub fn retry(attempts: u32, wait: std::time::Duration, mut attempt: impl FnMut() -> bool) -> bool {
+    for turn in 0..attempts {
+        if attempt() {
+            return true;
+        }
+        if turn + 1 < attempts {
+            std::thread::sleep(wait);
+        }
+    }
+    false
+}
+
+fn apply_lock_down(platform: &tauri::webview::PlatformWebview, tab: bool) -> bool {
+    unsafe {
+        let Ok(core) = platform.controller().CoreWebView2() else { return false };
         if let Ok(settings) = core.Settings() {
             let _ = settings.SetIsStatusBarEnabled(false);
             let _ = settings.SetIsZoomControlEnabled(false);
@@ -256,6 +273,17 @@ pub fn lock_down(webview: &Webview, tab: bool) {
             }
         }
         watch_permissions(&core);
+    }
+    true
+}
+
+pub fn lock_down(webview: &Webview, tab: bool) {
+    let webview = webview.clone();
+    std::thread::spawn(move || {
+        let applied = retry(READY_ATTEMPTS, READY_WAIT, || on_main(&webview, move |platform| apply_lock_down(platform, tab)).unwrap_or(false));
+        if !applied {
+            eprintln!("lock_down: {} never became ready, its settings were not applied", webview.label());
+        }
     });
 }
 
@@ -710,19 +738,28 @@ pub fn watch_fullscreen<F>(webview: &Webview, changed: F)
 where
     F: Fn(bool) + Send + Sync + 'static,
 {
-    let _ = webview.with_webview(move |platform| unsafe {
-        let Ok(core) = platform.controller().CoreWebView2() else { return };
-        let _ = core.add_ContainsFullScreenElementChanged(
-            &ContainsFullScreenElementChangedEventHandler::create(Box::new(move |sender, _| {
-                if let Some(core) = sender {
-                    let mut contains = BOOL(0);
-                    let _ = core.ContainsFullScreenElement(&mut contains);
-                    changed(contains.as_bool());
-                }
-                Ok(())
-            })),
-            &mut Default::default(),
-        );
+    let changed = Arc::new(changed);
+    let webview = webview.clone();
+    std::thread::spawn(move || {
+        retry(READY_ATTEMPTS, READY_WAIT, || {
+            let changed = changed.clone();
+            on_main(&webview, move |platform| unsafe {
+                let Ok(core) = platform.controller().CoreWebView2() else { return false };
+                let _ = core.add_ContainsFullScreenElementChanged(
+                    &ContainsFullScreenElementChangedEventHandler::create(Box::new(move |sender, _| {
+                        if let Some(core) = sender {
+                            let mut contains = BOOL(0);
+                            let _ = core.ContainsFullScreenElement(&mut contains);
+                            changed(contains.as_bool());
+                        }
+                        Ok(())
+                    })),
+                    &mut Default::default(),
+                );
+                true
+            })
+            .unwrap_or(false)
+        });
     });
 }
 
@@ -856,6 +893,23 @@ pub fn has_focus(webview: &Webview) -> Option<bool> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn retry_waits_for_the_webview_then_gives_up() {
+        let none = std::time::Duration::ZERO;
+        let mut calls = 0;
+        assert!(super::retry(5, none, || {
+            calls += 1;
+            calls == 3
+        }));
+        assert_eq!(calls, 3);
+        let mut calls = 0;
+        assert!(!super::retry(4, none, || {
+            calls += 1;
+            false
+        }));
+        assert_eq!(calls, 4);
+    }
+
     use super::*;
 
     #[test]

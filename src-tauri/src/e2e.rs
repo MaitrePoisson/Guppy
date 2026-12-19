@@ -141,11 +141,7 @@ pub async fn test_watch(app: AppHandle, id: u64, what: String) -> Result<(), Str
             matches!(chord, "ctrl+t" | "f5" | "ctrl+shift+t")
         }),
         "fullscreen" => {
-            let window = app.get_window(tabs::MAIN_WINDOW).ok_or("no main window")?;
-            webview2::watch_fullscreen(&webview, move |on| {
-                note("fullscreen", json!(on));
-                let _ = window.set_fullscreen(on);
-            });
+            webview2::watch_fullscreen(&webview, |on| note("fullscreen", json!(on)));
         }
         other => return Err(format!("unknown watch: {other}")),
     }

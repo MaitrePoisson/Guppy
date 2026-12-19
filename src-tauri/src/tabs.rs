@@ -6,6 +6,7 @@ use crate::state::AppState;
 use crate::url::resolve_input;
 use crate::webview2;
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::webview::{NewWindowResponse, PageLoadEvent, WebviewBuilder};
@@ -468,6 +469,41 @@ pub fn toggle_bookmark(state: &AppState) -> Result<bool, String> {
 
 static OPERATIONS: Mutex<()> = Mutex::new(());
 static RETIRED: Mutex<Vec<u64>> = Mutex::new(Vec::new());
+static HTML_FULLSCREEN: AtomicU64 = AtomicU64::new(0);
+static WINDOW_WAS_FULLSCREEN: AtomicBool = AtomicBool::new(false);
+static UI_HIDDEN: AtomicBool = AtomicBool::new(false);
+
+pub fn covers_window(fullscreen: u64, active: Option<u64>) -> bool {
+    fullscreen != 0 && active == Some(fullscreen)
+}
+
+fn page_covers_window(app: &AppHandle) -> bool {
+    let active = app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).active();
+    covers_window(HTML_FULLSCREEN.load(Ordering::SeqCst), active)
+}
+
+pub fn set_html_fullscreen(app: &AppHandle, tab: u64, on: bool) {
+    let Some(window) = app.get_window(MAIN_WINDOW) else { return };
+    let current = HTML_FULLSCREEN.load(Ordering::SeqCst);
+    if on {
+        if current == 0 {
+            WINDOW_WAS_FULLSCREEN.store(window.is_fullscreen().unwrap_or(false), Ordering::SeqCst);
+        }
+        HTML_FULLSCREEN.store(tab, Ordering::SeqCst);
+        let _ = window.set_fullscreen(true);
+    } else if current == tab {
+        HTML_FULLSCREEN.store(0, Ordering::SeqCst);
+        let _ = window.set_fullscreen(WINDOW_WAS_FULLSCREEN.load(Ordering::SeqCst));
+    }
+    sync(app);
+}
+
+fn release_closed_fullscreen(app: &AppHandle, ids: &[u64]) {
+    let current = HTML_FULLSCREEN.load(Ordering::SeqCst);
+    if current != 0 && !ids.contains(&current) {
+        set_html_fullscreen(app, current, false);
+    }
+}
 
 pub fn exclusive<T>(work: impl FnOnce() -> T) -> T {
     let _turn = OPERATIONS.lock().unwrap_or_else(|e| e.into_inner());
@@ -503,20 +539,25 @@ fn rect(area: Area) -> Rect {
 fn areas(app: &AppHandle) -> Option<(Area, Area)> {
     let window = app.get_window(MAIN_WINDOW)?;
     let size = window.inner_size().ok()?.to_logical::<f64>(window.scale_factor().ok()?);
-    let chrome = chrome_height(app.state::<AppState>().settings.get().bookmarks_bar);
+    let chrome = if page_covers_window(app) { 0.0 } else { chrome_height(app.state::<AppState>().settings.get().bookmarks_bar) };
     Some(layout(size.width, size.height, chrome))
 }
 
 pub fn sync(app: &AppHandle) {
     let Some((ui, page)) = areas(app) else { return };
-    if let Some(webview) = app.get_webview(&labels::ui(labels::MAIN_ID)) {
-        let _ = webview.set_bounds(rect(ui));
-    }
     let (ids, active) = {
         let state = app.state::<AppState>();
         let list = state.tabs.lock().unwrap_or_else(|e| e.into_inner());
         (list.ids(), list.active())
     };
+    release_closed_fullscreen(app, &ids);
+    if let Some(webview) = app.get_webview(&labels::ui(labels::MAIN_ID)) {
+        let _ = webview.set_bounds(rect(ui));
+        let hidden = ui.height == 0.0;
+        if UI_HIDDEN.swap(hidden, Ordering::SeqCst) != hidden {
+            let _ = if hidden { webview.hide() } else { webview.show() };
+        }
+    }
     for id in ids {
         let Some(webview) = app.get_webview(&tab_label(id)) else { continue };
         if active == Some(id) {
@@ -597,6 +638,7 @@ fn build(app: &AppHandle, id: u64, target: tauri::Url) -> Result<(), String> {
     let loaded = app.clone();
     let builder = WebviewBuilder::new(tab_label(id), WebviewUrl::External(target))
         .initialization_script(webview2::DENIED_QUERIES)
+        .initialization_script(webview2::HIDE_TAURI)
         .on_navigation(move |target| match allow_navigation(&guard, id, target.as_str()) {
             security::Verdict::Allow => true,
             security::Verdict::External => {
@@ -657,6 +699,8 @@ fn build(app: &AppHandle, id: u64, target: tauri::Url) -> Result<(), String> {
     window.add_child(builder, LogicalPosition::new(page.x, page.y), LogicalSize::new(page.width, page.height)).map_err(|e| e.to_string())?;
     if let Some(webview) = app.get_webview(&tab_label(id)) {
         webview2::lock_down(&webview, true);
+        let fullscreen = app.clone();
+        webview2::watch_fullscreen(&webview, move |on| set_html_fullscreen(&fullscreen, id, on));
         crate::shortcuts::watch(app, &webview);
         crate::context_menu::watch(app, &webview);
         crate::downloads::watch(app, &webview, id);
@@ -882,6 +926,14 @@ mod tests {
     fn a_window_smaller_than_the_interface_leaves_no_page() {
         let (ui, page) = layout(480.0, 50.0, chrome_height(true));
         assert_eq!((ui.height, page.y, page.height), (50.0, 50.0, 0.0));
+    }
+
+    #[test]
+    fn only_the_fullscreen_tab_covers_the_window_while_it_is_active() {
+        assert!(covers_window(3, Some(3)));
+        assert!(!covers_window(3, Some(2)));
+        assert!(!covers_window(0, Some(3)));
+        assert!(!covers_window(3, None));
     }
 
     #[test]
