@@ -466,3 +466,120 @@ test('a download in progress and an open login dialog do not stop a tab from mov
     fs.rmSync(folder, { recursive: true, force: true });
   }
 });
+
+const MIME = 'application/x-guppy-tab';
+const dragEv = (page, type, o = {}) => page.evaluate(([type, o, MIME]) => {
+  if (o.payload !== undefined || type === 'dragstart') {
+    const dt = new DataTransfer(); let eff = 'none';
+    Object.defineProperty(dt, 'dropEffect', { get: () => eff, set: (v) => { eff = v; } });
+    if (o.payload !== undefined) dt.setData(MIME, o.payload);
+    window.__dt = dt;
+  }
+  if (o.effect) window.__dt.dropEffect = o.effect;
+  const tabs = document.querySelectorAll('#tabs .tab');
+  const target = o.tab !== undefined ? tabs[o.tab] : document.getElementById('tabbar');
+  const r = tabs[o.at ?? o.tab ?? 0].getBoundingClientRect();
+  target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: window.__dt, clientX: r.left + r.width * (o.side ? 0.75 : 0.25), clientY: o.y ?? r.top + 5, screenX: o.sx ?? 0, screenY: o.sy ?? 0 }));
+  return { effect: window.__dt.dropEffect, payload: window.__dt.getData(MIME), marks: [...document.querySelectorAll('#tabs .tab')].map((t) => (t.classList.contains('drop-before') ? 'B' : t.classList.contains('drop-after') ? 'A' : '-')).join('') };
+}, [type, o, MIME]);
+
+test('mouse drag between windows: detach, attach at an index, cancel, lone tab', { timeout: 300000 }, async () => {
+  const srv = await serve();
+  const g = await launchApp({ language: 'en' });
+  const t = tools(g);
+  const count = async () => (await t.state()).windows.length;
+  try {
+    const a = g.ui;
+    await t.ready(a);
+    await t.go(a, `${srv.url}/a`, 'Page a');
+    const X = (await t.active(a)).id;
+    const page = await g.page(`${srv.url}/a`);
+    await page.evaluate(() => { window.__kept = 11; });
+    await a.evaluate(() => window.guppy.tabs.create());
+    await a.evaluate(() => window.guppy.tabs.create());
+    await until(async () => (await t.tabs(a)).length === 3, 'A has 3 tabs');
+    const { work, scale } = await t.state().then((s) => ({ work: s.work, scale: s.scale }));
+    const slack = 16;
+    const OUT = 300;
+
+    const start = await dragEv(a, 'dragstart', { tab: 0 });
+    assert.deepEqual(JSON.parse(start.payload), { windowId: 1, tabId: X }, 'the payload names the window and the tab');
+
+    await a.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    await dragEv(a, 'dragend', { tab: 0, y: OUT, sx: 50, sy: 50 });
+    await sleep(500);
+    assert.equal(await count(), 1, 'cancelled drag: no new window');
+    assert.equal((await t.tabs(a)).length, 3);
+
+    await dragEv(a, 'dragstart', { tab: 0 });
+    assert.equal((await dragEv(a, 'dragover', { at: 2, side: 1 })).effect, 'move');
+    await dragEv(a, 'drop', {});
+    await dragEv(a, 'dragend', { tab: 0, y: OUT, effect: 'move' });
+    await until(async () => (await t.tabs(a)).at(-1).id === X, 'dropped on the origin bar: reordered');
+    await dragEv(a, 'dragstart', { tab: 0 });
+    await dragEv(a, 'dragend', { tab: 0, y: 10 });
+    await sleep(500);
+    assert.equal(await count(), 1, 'released inside the bar: no new window');
+    assert.equal((await t.tabs(a)).at(-1).id, X);
+
+    await dragEv(a, 'dragstart', { tab: 2 });
+    await dragEv(a, 'dragend', { tab: 2, y: OUT, sx: 160, sy: 110 });
+    const c = await until(() => t.uiPage(2), 'the new window interface');
+    await until(async () => (await t.active(c))?.id === X && (await t.active(c)).title === 'Page a', 'the tab is shown in the new window');
+    const outer = (await t.state('win-2')).outer;
+    const wanted = (point, from, size, space) => Math.min(Math.max(point * scale, from), from + space - size);
+    assert.ok(Math.abs(outer.x - wanted(160, work.x, outer.width, work.width)) <= slack, JSON.stringify([outer, work, scale]));
+    assert.ok(Math.abs(outer.y - wanted(110, work.y, outer.height, work.height)) <= slack, JSON.stringify([outer, work, scale]));
+    assert.equal((await t.tabs(c)).length, 1);
+    assert.equal((await t.tabs(a)).length, 2);
+    assert.equal(await page.evaluate(() => window.__kept), 11, 'page not reloaded');
+
+    await dragEv(c, 'dragstart', { tab: 0 });
+    await dragEv(c, 'dragend', { tab: 0, y: OUT, sx: 300, sy: 200 });
+    await sleep(600);
+    assert.equal(await count(), 2, 'a lone tab stays: no twin window');
+    assert.equal((await t.active(c)).id, X);
+
+    await c.evaluate(() => window.guppy.tabs.create());
+    await until(async () => (await t.tabs(c)).length === 2, 'C has 2 tabs');
+    const cTabs = (await t.tabs(c)).map((x) => x.id);
+    const Y = (await t.tabs(a))[0].id;
+    const payload = (await dragEv(a, 'dragstart', { tab: 0 })).payload;
+    assert.equal(JSON.parse(payload).tabId, Y);
+    const hover = await dragEv(c, 'dragover', { payload, at: 1, side: 0 });
+    assert.equal(hover.effect, 'move');
+    assert.equal(hover.marks, '-B', 'insertion bar before the 2nd tab');
+    await g.screenshot('tauri-m120-hover-a', a);
+    await g.screenshot('tauri-m120-hover-c', c);
+    assert.equal((await dragEv(c, 'dragleave', {})).marks, '--', 'insertion bar cleared when the pointer leaves');
+    await dragEv(c, 'dragover', { at: 1, side: 0 });
+    await dragEv(c, 'drop', {});
+    await until(async () => (await t.tabs(c)).map((x) => x.id).join() === [cTabs[0], Y, cTabs[1]].join(), 'tab inserted at index 1');
+    assert.equal((await t.active(c)).id, Y);
+    await dragEv(a, 'dragend', { tab: 0, y: OUT, effect: 'move' });
+    await until(async () => (await t.tabs(a)).length === 1, 'tab left A');
+    assert.equal(await count(), 2);
+
+    await dragEv(c, 'dragover', { payload: 'not json', at: 0 });
+    await dragEv(c, 'drop', {});
+    await dragEv(c, 'dragover', { payload: JSON.stringify({ windowId: 2, tabId: X }), at: 0 });
+    await dragEv(c, 'drop', {});
+    await dragEv(c, 'dragover', { payload: JSON.stringify({ windowId: 1, tabId: 99999 }), at: 0 });
+    await dragEv(c, 'drop', {});
+    await sleep(500);
+    assert.equal((await t.tabs(c)).length, 3, 'unusable drops are ignored');
+    assert.equal(await count(), 2);
+
+    const last = (await t.tabs(a))[0].id;
+    const p2 = (await dragEv(a, 'dragstart', { tab: 0 })).payload;
+    await dragEv(c, 'dragover', { payload: p2, at: 2, side: 1 });
+    await dragEv(c, 'drop', {});
+    await until(async () => (await t.tabs(c)).at(-1).id === last, 'tab appended at the end');
+    await dragEv(a, 'dragend', { tab: 0, y: OUT, effect: 'move' }).catch(() => {});
+    await until(async () => (await invokeIn(c, 'test_state')).windows.length === 1, 'A closed with its last tab');
+    assert.equal(await page.evaluate(() => window.__kept), 11, 'page still not reloaded');
+  } finally {
+    await g.close();
+    srv.close();
+  }
+});

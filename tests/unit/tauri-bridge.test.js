@@ -82,18 +82,21 @@ function fakeWindow() {
   const calls = [];
   const listeners = {};
   const offs = [];
+  const targets = [];
   const window = {
     __TAURI__: {
+      webview: { getCurrentWebview: () => ({ label: 'ui-2' }) },
       core: { invoke: (command, payload) => { calls.push({ command, payload }); return Promise.resolve(command); } },
       event: {
-        listen: (event, handler) => {
+        listen: (event, handler, options) => {
+          targets.push(options?.target);
           (listeners[event] ||= []).push(handler);
           return Promise.resolve(() => offs.push(event));
         },
       },
     },
   };
-  return { window, calls, listeners, offs };
+  return { window, calls, listeners, offs, targets };
 }
 
 const walkApi = (obj, prefix = '') => Object.entries(obj).flatMap(([key, value]) => (
@@ -104,7 +107,7 @@ const at = (obj, dotted) => dotted.split('.').reduce((o, k) => o[k], obj);
 for (const surface of SURFACES) {
   test(`bridge ${surface.kind}: same objects and methods as ${surface.file}`, async () => {
     const expected = readPreload(surface.file);
-    const { window, calls, listeners, offs } = fakeWindow();
+    const { window, calls, listeners, offs, targets } = fakeWindow();
     assert.strictEqual(install(window, surface.location), surface.kind);
     const names = Object.keys(window).filter((k) => k !== '__TAURI__').sort();
     assert.deepStrictEqual(names, Object.keys(expected).sort());
@@ -133,6 +136,7 @@ for (const surface of SURFACES) {
         await off();
         assert.ok(offs.includes(m.channel), `${name}.${m.path} unsubscribe`);
       }
+      assert.ok(targets.every((target) => target === 'ui-2'), 'listeners only hear the events sent to their own view');
     }
   });
 }

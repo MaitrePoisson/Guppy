@@ -126,7 +126,9 @@
   }).catch(toError);
 
   const listen = (host, event, withPayload, cb) => {
-    const pending = tauriOf(host).event.listen(event, (e) => (withPayload ? cb(e.payload) : cb()));
+    const tauri = tauriOf(host);
+    const label = tauri.webview?.getCurrentWebview?.().label;
+    const pending = tauri.event.listen(event, (e) => (withPayload ? cb(e.payload) : cb()), label ? { target: label } : undefined);
     return () => pending.then((off) => off());
   };
 
