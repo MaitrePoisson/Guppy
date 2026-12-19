@@ -84,7 +84,7 @@ fn on_result(app: &AppHandle, tab: u64, active: i32, matches: i32) {
 
 pub fn layout(app: &AppHandle) {
     let Some(webview) = app.get_webview(&labels::find(labels::MAIN_ID)) else { return };
-    let Some(window) = app.get_window(tabs::MAIN_WINDOW) else { return };
+    let Some(window) = app.get_window(&labels::win(labels::MAIN_ID)) else { return };
     let Some(size) = window.inner_size().ok().zip(window.scale_factor().ok()).map(|(size, scale)| size.to_logical::<f64>(scale)) else { return };
     let chrome = tabs::chrome_height(app.state::<AppState>().settings.get().bookmarks_bar);
     let area = bar_area(size.width, chrome);
@@ -100,8 +100,8 @@ pub fn open(app: &AppHandle) -> Result<(), String> {
         }
         return app.emit_to(label, "find:focus", ()).map_err(|e| e.to_string());
     }
-    let tab = state.tabs.lock().unwrap_or_else(|e| e.into_inner()).active().ok_or("no active tab")?;
-    let window = app.get_window(tabs::MAIN_WINDOW).ok_or("no main window")?;
+    let tab = state.windows().active(labels::MAIN_ID).ok_or("no active tab")?;
+    let window = app.get_window(&labels::win(labels::MAIN_ID)).ok_or("no main window")?;
     {
         let mut inner = state.find.lock();
         inner.open = true;

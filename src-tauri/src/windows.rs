@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 use crate::labels;
 use crate::tabs::{id_of_label, Area, Tab, TabList};
+use std::time::{Duration, Instant};
 
 pub const DEFAULT_SIZE: (f64, f64) = (1100.0, 720.0);
 
@@ -53,6 +54,44 @@ impl Windows {
 
     pub fn get_mut(&mut self, id: u64) -> Option<&mut Window> {
         self.list.iter_mut().find(|w| w.id == id)
+    }
+
+    pub fn list(&mut self, window: u64) -> Option<&mut TabList> {
+        self.get_mut(window).map(|w| &mut w.tabs)
+    }
+
+    pub fn tab_list(&mut self, tab: u64) -> Option<&mut TabList> {
+        self.list.iter_mut().map(|w| &mut w.tabs).find(|t| t.get(tab).is_some())
+    }
+
+    pub fn tab(&self, id: u64) -> Option<&Tab> {
+        self.list.iter().find_map(|w| w.tabs.get(id))
+    }
+
+    pub fn update_tab(&mut self, id: u64, change: impl FnOnce(&mut Tab)) -> Option<u64> {
+        let window = self.owner_of_tab(id)?;
+        self.list(window)?.update(id, change);
+        Some(window)
+    }
+
+    pub fn ids(&self, window: u64) -> Vec<u64> {
+        self.get(window).map(|w| w.tabs.ids()).unwrap_or_default()
+    }
+
+    pub fn active(&self, window: u64) -> Option<u64> {
+        self.get(window)?.tabs.active()
+    }
+
+    pub fn all_tab_ids(&self) -> Vec<u64> {
+        self.list.iter().flat_map(|w| w.tabs.ids()).collect()
+    }
+
+    pub fn sleepers(&self, now: Instant, delay: Duration) -> Vec<u64> {
+        self.list.iter().flat_map(|w| w.tabs.sleepers(now, delay)).collect()
+    }
+
+    pub fn current(&self) -> u64 {
+        self.focused(None).unwrap_or(labels::MAIN_ID)
     }
 
     pub fn new_tab_id(&mut self) -> u64 {
@@ -144,6 +183,20 @@ mod tests {
         assert_eq!((ids(&windows, a), ids(&windows, b)), (vec![1, 3], vec![2]));
         assert!(windows.add_tab(9, "https://x.example/").is_err());
         assert_eq!(windows.new_tab_id(), 4);
+    }
+
+    #[test]
+    fn every_window_spares_its_own_active_tab_when_sleeping() {
+        let (mut windows, a, b) = two();
+        for window in [a, a, b, b] {
+            let id = windows.add_tab(window, "https://x.example/").unwrap();
+            windows.update_tab(id, |tab| tab.loading = false);
+        }
+        windows.list(a).unwrap().activate(1).unwrap();
+        windows.list(b).unwrap().activate(3).unwrap();
+        let later = Instant::now() + Duration::from_secs(10);
+        assert_eq!(windows.sleepers(later, Duration::from_secs(1)), vec![2, 4]);
+        assert_eq!((windows.active(a), windows.active(b)), (Some(1), Some(3)));
     }
 
     #[test]

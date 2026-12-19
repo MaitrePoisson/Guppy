@@ -8,6 +8,14 @@ pub fn win(window: u64) -> String {
     }
 }
 
+pub fn window_number(label: &str) -> Option<u64> {
+    if label == "main" {
+        Some(MAIN_ID)
+    } else {
+        label.strip_prefix("win-")?.parse().ok().filter(|n| *n != MAIN_ID)
+    }
+}
+
 pub fn ui(window: u64) -> String {
     format!("ui-{window}")
 }
@@ -55,6 +63,11 @@ mod tests {
     #[test]
     fn the_first_window_is_main_and_the_others_are_numbered() {
         assert_eq!((win(1).as_str(), win(2).as_str(), win(13).as_str()), ("main", "win-2", "win-13"));
+    }
+
+    #[test]
+    fn a_window_label_maps_back_to_its_number() {
+        assert_eq!((window_number("main"), window_number(&win(2)), window_number("win-1"), window_number("win-x"), window_number("ui-1"), window_number("auth-1")), (Some(1), Some(2), None, None, None, None));
     }
 
     #[test]

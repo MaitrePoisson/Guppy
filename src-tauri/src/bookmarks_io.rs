@@ -463,7 +463,7 @@ fn choose(app: &AppHandle, lang: &str, save: bool) -> Option<PathBuf> {
     let title = i18n::translate(lang, if save { "bookmarks.export" } else { "bookmarks.import" }, &[]);
     let filter = i18n::translate(lang, "bookmarks.fileFilter", &[]);
     let mut dialog = app.dialog().file().set_title(title).add_filter(filter, &["html", "htm"]);
-    if let Some(window) = tauri::Manager::get_window(app, crate::tabs::MAIN_WINDOW) {
+    if let Some(window) = tauri::Manager::get_window(app, &crate::labels::win(crate::labels::MAIN_ID)) {
         dialog = dialog.set_parent(&window);
     }
     let picked = if save { dialog.set_file_name("bookmarks.html").blocking_save_file() } else { dialog.blocking_pick_file() };

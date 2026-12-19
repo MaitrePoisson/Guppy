@@ -215,7 +215,7 @@ fn open_next(app: &AppHandle) {
 }
 
 fn set_main_enabled(app: &AppHandle, enabled: bool) {
-    if let Some(main) = app.get_window(tabs::MAIN_WINDOW) {
+    if let Some(main) = app.get_window(&labels::win(labels::MAIN_ID)) {
         if let Ok(hwnd) = main.hwnd() {
             let _ = unsafe { EnableWindow(HWND(hwnd.0), enabled) };
         }
@@ -223,7 +223,7 @@ fn set_main_enabled(app: &AppHandle, enabled: bool) {
 }
 
 fn open_dialog(app: &AppHandle, challenge: &Challenge) -> Result<(), String> {
-    let main = app.get_window(tabs::MAIN_WINDOW).ok_or("no main window")?;
+    let main = app.get_window(&labels::win(labels::MAIN_ID)).ok_or("no main window")?;
     let label = labels::auth(challenge.id);
     let title = i18n::translate(app.state::<AppState>().language(), "auth.title", &[]);
     let scale = main.scale_factor().map_err(|e| e.to_string())?;
@@ -285,8 +285,8 @@ fn resume(app: &AppHandle, challenge: &Challenge) {
     let Some(webview) = app.get_webview(&tabs::tab_label(challenge.tab)) else { return };
     let page = {
         let state = app.state::<AppState>();
-        let list = state.tabs.lock().unwrap_or_else(|e| e.into_inner());
-        list.get(challenge.tab).and_then(|t| t.nav_url.clone())
+        let windows = state.windows();
+        windows.tab(challenge.tab).and_then(|t| t.nav_url.clone())
     };
     match challenge.uri.parse::<tauri::Url>() {
         Ok(target) if page.as_deref() == Some(challenge.uri.as_str()) => {

@@ -198,8 +198,8 @@ fn show_page(app: &AppHandle, webview: &Webview, request: &MenuRequest) -> Resul
     let state = app.state::<AppState>();
     let tab = tabs::id_of_label(webview.label());
     let page = tab.and_then(|id| {
-        let list = state.tabs.lock().unwrap_or_else(|e| e.into_inner());
-        list.get(id).map(|t| Page { can_back: t.can_go_back, can_forward: t.can_go_forward })
+        let windows = state.windows();
+        windows.tab(id).map(|t| Page { can_back: t.can_go_back, can_forward: t.can_go_forward })
     });
     let target = Target::from_request(request, page.is_some());
     let entries = entries(state.language(), page, &target);
@@ -243,10 +243,11 @@ pub fn popup_bookmarks(app: &AppHandle, window: Window, kind: &str, ids: &[Strin
 pub fn open_bookmark(app: &AppHandle, id: &str, new_tab: bool) -> Result<(), String> {
     let state = app.state::<AppState>();
     let url = find(&state.bookmarks.tree(), id).filter(|n| n["type"] == "bookmark").and_then(|n| n["url"].as_str().map(String::from)).ok_or("unknown bookmark")?;
-    let active = state.tabs.lock().unwrap_or_else(|e| e.into_inner()).active();
+    let window = tabs::window_for(app, None);
+    let active = state.windows().active(window);
     match active {
         Some(tab) if !new_tab => nav::go(app, tab, &url),
-        _ => tabs::create(app, Some(url)).map(|_| ()),
+        _ => tabs::create(app, window, Some(url)).map(|_| ()),
     }
 }
 
@@ -254,7 +255,7 @@ fn run_bookmark(app: &AppHandle, action: &str, id: &str) -> Result<(), String> {
     match action {
         "open" => open_bookmark(app, id, false),
         "tab" => open_bookmark(app, id, true),
-        "rename" => tabs::open_internal(app, "bookmarks"),
+        "rename" => tabs::open_internal(app, tabs::window_for(app, None), "bookmarks"),
         "delete" => app.state::<AppState>().bookmarks.remove(id).map(|_| ()),
         _ => Ok(()),
     }
@@ -263,8 +264,8 @@ fn run_bookmark(app: &AppHandle, action: &str, id: &str) -> Result<(), String> {
 pub fn popup_tab(app: &AppHandle, window: Window, id: u64, x: f64, y: f64) -> Result<(), String> {
     let state = app.state::<AppState>();
     let (count, can_reopen) = {
-        let list = state.tabs.lock().unwrap_or_else(|e| e.into_inner());
-        list.get(id).ok_or_else(|| format!("Unknown tab: {id}"))?;
+        let windows = state.windows();
+        let list = &windows.get(windows.owner_of_tab(id).ok_or_else(|| format!("Unknown tab: {id}"))?).ok_or("no such window")?.tabs;
         (list.tabs().len(), list.can_reopen())
     };
     popup_at(app, window, x, y, tab_entries(state.language(), count, can_reopen), Some(id))
@@ -297,7 +298,7 @@ fn run(app: &AppHandle, id: &str, pending: &Pending) -> Result<(), String> {
         Ok(())
     };
     match id {
-        "ctx.openLink" => tabs::create(app, target.link.clone()).map(|_| ()),
+        "ctx.openLink" => tabs::create(app, tabs::window_for(app, pending.tab), target.link.clone()).map(|_| ()),
         "ctx.copyLink" => copy_text(app, target.link.as_deref()),
         "ctx.copyImage" => copy_text(app, target.image.as_deref()),
         "act.cut" => edit("Cut"),
@@ -310,10 +311,10 @@ fn run(app: &AppHandle, id: &str, pending: &Pending) -> Result<(), String> {
         "ctx.inspect" => nav::action(app, tab, "devtools"),
         "tab.close" => tabs::close(app, tab),
         "tab.closeOthers" => tabs::close_others(app, tab),
-        "tab.reopen" => tabs::reopen(app).map(|_| ()),
+        "tab.reopen" => tabs::reopen(app, tabs::window_for(app, pending.tab)).map(|_| ()),
         "tab.duplicate" => {
-            let url = app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).get(tab).map(|t| tabs::shown_url(&t.url));
-            tabs::create(app, Some(url.ok_or("unknown tab")?)).map(|_| ())
+            let url = app.state::<AppState>().windows().tab(tab).map(|t| tabs::shown_url(&t.url));
+            tabs::create(app, tabs::window_for(app, Some(tab)), Some(url.ok_or("unknown tab")?)).map(|_| ())
         }
         _ => Ok(()),
     }
@@ -321,7 +322,7 @@ fn run(app: &AppHandle, id: &str, pending: &Pending) -> Result<(), String> {
 
 fn copy_text(app: &AppHandle, text: Option<&str>) -> Result<(), String> {
     let text = text.ok_or("nothing to copy")?;
-    let owner = app.get_window(tabs::MAIN_WINDOW).and_then(|w| w.hwnd().ok()).unwrap_or(HWND(std::ptr::null_mut()));
+    let owner = app.get_window(&crate::labels::win(crate::labels::MAIN_ID)).and_then(|w| w.hwnd().ok()).unwrap_or(HWND(std::ptr::null_mut()));
     set_clipboard(owner, text)
 }
 

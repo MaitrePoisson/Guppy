@@ -6,11 +6,11 @@ use crate::history::History;
 use crate::i18n::{self, I18nData};
 use crate::settings::{Settings, SettingsStore};
 use crate::storage::{migrate_legacy, JsonStore};
-use crate::tabs::{new_list, TabList};
+use crate::windows::Windows;
 use serde_json::{json, Value};
 use std::io;
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 
 pub struct AppState {
     pub settings: SettingsStore,
@@ -19,9 +19,15 @@ pub struct AppState {
     pub downloads: Downloads,
     pub auth: Auth,
     pub find: Find,
-    pub tabs: Mutex<TabList>,
+    pub windows: Mutex<Windows>,
     pub session: JsonStore,
     pub locale: Option<String>,
+}
+
+fn first_window() -> Windows {
+    let mut windows = Windows::default();
+    windows.add();
+    windows
 }
 
 impl AppState {
@@ -37,10 +43,14 @@ impl AppState {
             downloads: Downloads::new(JsonStore::new(dir.join("downloads.json"), json!([])), dir.to_path_buf()),
             auth: Auth::default(),
             find: Find::default(),
-            tabs: new_list(),
+            windows: Mutex::new(first_window()),
             session: JsonStore::new(dir.join("session.json"), json!({})),
             locale: sys_locale::get_locale(),
         })
+    }
+
+    pub fn windows(&self) -> MutexGuard<'_, Windows> {
+        self.windows.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     pub fn language(&self) -> &'static str {

@@ -6,6 +6,7 @@ use std::sync::Mutex;
 use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
 use tauri::webview::WebviewBuilder;
 use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, WebviewUrl, WindowBuilder};
+const MAIN_WINDOW: &str = "main";
 use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CONTROL, VK_F5, VK_MENU, VK_SHIFT,
@@ -29,7 +30,7 @@ pub fn setup(app: &tauri::App) -> tauri::Result<()> {
         app.set_menu(MenuBuilder::new(app).item(&submenu).build()?)?;
         app.on_menu_event(|_, event| note("menu", json!(event.id().as_ref())));
         if mode == "hidden" {
-            if let Some(window) = app.get_window(tabs::MAIN_WINDOW) {
+            if let Some(window) = app.get_window(MAIN_WINDOW) {
                 window.hide_menu()?;
             }
         }
@@ -74,7 +75,7 @@ pub async fn test_keys(chord: String) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn test_foreground(app: AppHandle, label: Option<String>) -> Result<bool, String> {
-    let window = app.get_window(label.as_deref().unwrap_or(tabs::MAIN_WINDOW)).ok_or("no such window")?;
+    let window = app.get_window(label.as_deref().unwrap_or(MAIN_WINDOW)).ok_or("no such window")?;
     let hwnd = HWND(window.hwnd().map_err(|e| e.to_string())?.0);
     send(&[key_input(VK_MENU, false), key_input(VK_MENU, true)])?;
     Ok(unsafe { SetForegroundWindow(hwnd) }.as_bool())
@@ -87,7 +88,7 @@ pub async fn test_focus(app: AppHandle, label: String) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn test_hit(app: AppHandle, x: f64, y: f64) -> Result<Option<String>, String> {
-    let window = app.get_window(tabs::MAIN_WINDOW).ok_or("no main window")?;
+    let window = app.get_window(MAIN_WINDOW).ok_or("no main window")?;
     let scale = window.scale_factor().map_err(|e| e.to_string())?;
     let parent = HWND(window.hwnd().map_err(|e| e.to_string())?.0);
     let hit = unsafe { ChildWindowFromPointEx(parent, POINT { x: (x * scale) as i32, y: (y * scale) as i32 }, CWP_SKIPINVISIBLE) };
@@ -106,7 +107,7 @@ pub async fn test_has_focus(app: AppHandle, label: String) -> Result<Option<bool
 
 #[tauri::command]
 pub async fn test_spike_webview(app: AppHandle, label: String, url: String, x: f64, y: f64, width: f64, height: f64) -> Result<(), String> {
-    let window = app.get_window(tabs::MAIN_WINDOW).ok_or("no main window")?;
+    let window = app.get_window(MAIN_WINDOW).ok_or("no main window")?;
     let target = url.parse().map_err(|e| format!("invalid url: {e}"))?;
     window
         .add_child(WebviewBuilder::new(label, WebviewUrl::External(target)), LogicalPosition::new(x, y), LogicalSize::new(width, height))

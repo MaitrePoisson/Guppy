@@ -79,19 +79,20 @@ pub fn watch(app: &AppHandle, webview: &Webview) {
 }
 
 fn run(app: &AppHandle, action: Action) -> Result<(), String> {
+    let window = tabs::window_for(app, None);
     match action {
-        Action::NewTab => tabs::create(app, None).map(|_| ()),
-        Action::CloseTab => tabs::close_active(app),
-        Action::Cycle(dir) => tabs::cycle(app, dir),
-        Action::Nth(n) => tabs::nth(app, n),
-        Action::Reopen => tabs::reopen(app).map(|_| ()),
+        Action::NewTab => tabs::create(app, window, None).map(|_| ()),
+        Action::CloseTab => tabs::close_active(app, window),
+        Action::Cycle(dir) => tabs::cycle(app, window, dir),
+        Action::Nth(n) => tabs::nth(app, window, n),
+        Action::Reopen => tabs::reopen(app, window).map(|_| ()),
         Action::Omnibox => focus_omnibox(app),
         Action::Find => crate::find::open(app),
         Action::Nav(name) => nav::on_active(app, name),
-        Action::Bookmark => tabs::toggle_bookmark(&app.state::<AppState>()).map(|_| ()),
-        Action::Zoom(dir) => nav::zoom(app, dir).map(|_| ()),
+        Action::Bookmark => tabs::toggle_bookmark(&app.state::<AppState>(), window).map(|_| ()),
+        Action::Zoom(dir) => nav::zoom(app, window, dir).map(|_| ()),
         Action::Fullscreen => toggle_fullscreen(app),
-        Action::OpenInternal(name) => tabs::open_internal(app, name),
+        Action::OpenInternal(name) => tabs::open_internal(app, window, name),
         Action::ToggleBookmarksBar => {
             let on = app.state::<AppState>().settings.get().bookmarks_bar;
             commands::apply_settings(app, &serde_json::json!({ "bookmarksBar": !on })).map(|_| ())
@@ -193,7 +194,7 @@ fn focus_omnibox(app: &AppHandle) -> Result<(), String> {
 }
 
 fn toggle_fullscreen(app: &AppHandle) -> Result<(), String> {
-    let window = app.get_window(tabs::MAIN_WINDOW).ok_or("no main window")?;
+    let window = app.get_window(&labels::win(labels::MAIN_ID)).ok_or("no main window")?;
     let on = window.is_fullscreen().map_err(|e| e.to_string())?;
     window.set_fullscreen(!on).map_err(|e| e.to_string())
 }

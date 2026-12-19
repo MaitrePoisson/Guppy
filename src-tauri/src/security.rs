@@ -110,13 +110,11 @@ pub fn is_authorized(command: &str, window: &str, label: &str, url: &str) -> boo
     if labels::is_auth(window) {
         return window == label && access_of(command) == Some(Access::Auth) && is_auth_page(url);
     }
-    if window != "main" {
-        return false;
-    }
+    let Some(number) = labels::window_number(window) else { return false };
     match access_of(command) {
         None => false,
         Some(access) => {
-            let ui = access != Access::Auth && labels::is_ui(label) && host_is(url, UI_HOST);
+            let ui = access != Access::Auth && labels::is_ui(label) && labels::window_of(label) == Some(number) && host_is(url, UI_HOST);
             let page = access == Access::Page && label.strip_prefix("tab-").is_some_and(|id| id.parse::<u64>().is_ok()) && host_is(url, PAGE_HOST);
             ui || page
         }
@@ -293,6 +291,20 @@ mod tests {
         assert!(!is_authorized("settings_get", "main", &labels::ui(labels::MAIN_ID), "https://example.org/"));
         assert!(!is_authorized("settings_get", "main", "other", ui));
         assert!(!is_authorized("settings_get", "second", &labels::ui(labels::MAIN_ID), ui));
+    }
+
+    #[test]
+    fn a_second_window_has_its_own_interface_and_nothing_else() {
+        let (ui, page) = ("http://tauri.localhost/index.html", "http://guppy.localhost/settings");
+        let win = labels::win(2);
+        assert!(is_authorized("tabs_create", &win, &labels::ui(2), ui));
+        assert!(is_authorized("settings_get", &win, &labels::find(2), ui));
+        assert!(is_authorized("settings_get", &win, "tab-9", page));
+        assert!(!is_authorized("tabs_create", &win, &labels::ui(1), ui), "the interface of the first window");
+        assert!(!is_authorized("settings_get", &win, &labels::find(1), ui));
+        assert!(!is_authorized("tabs_create", "main", &labels::ui(2), ui), "the interface of the second window");
+        assert!(!is_authorized("tabs_create", &win, "tab-9", page));
+        assert!(!is_authorized("settings_get", "second", &labels::ui(2), ui));
         assert!(!is_authorized("unknown_command", "main", &labels::ui(labels::MAIN_ID), ui));
         assert!(!is_authorized("settings_get", "main", "tab-3", ""));
     }

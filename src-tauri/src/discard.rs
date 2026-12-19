@@ -26,10 +26,10 @@ pub fn sweep(app: &AppHandle, delay: Duration) {
 fn sweep_now(app: &AppHandle, delay: Duration) {
     let due = {
         let state = app.state::<AppState>();
-        let mut list = state.tabs.lock().unwrap_or_else(|e| e.into_inner());
-        let due = list.sleepers(Instant::now(), delay);
+        let mut windows = state.windows();
+        let due = windows.sleepers(Instant::now(), delay);
         for id in &due {
-            list.update(*id, |tab| tab.discarded = true);
+            windows.update_tab(*id, |tab| tab.discarded = true);
         }
         due
     };
@@ -39,7 +39,7 @@ fn sweep_now(app: &AppHandle, delay: Duration) {
         }
     }
     if !due.is_empty() {
-        tabs::emit_update(app);
+        tabs::emit_update_all(app);
     }
 }
 

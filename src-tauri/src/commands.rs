@@ -7,6 +7,10 @@ use crate::{auth, bookmarks_io, downloads, find, nav, tabs};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State, Webview, Window};
 
+fn caller_window(state: &AppState, webview: &Webview) -> Result<u64, String> {
+    state.windows().context_for(webview.label(), |_| None).ok_or_else(|| format!("no window for {}", webview.label()))
+}
+
 #[tauri::command]
 pub fn settings_get(state: State<AppState>) -> Settings {
     state.settings.get()
@@ -19,7 +23,7 @@ pub fn settings_set(app: AppHandle, patch: Value) -> Result<Settings, String> {
 
 pub fn apply_settings(app: &AppHandle, patch: &Value) -> Result<Settings, String> {
     let (settings, changed) = app.state::<AppState>().set_settings(patch)?;
-    tabs::sync(app);
+    tabs::sync_all(app);
     let _ = app.emit("settings:changed", &settings);
     let _ = app.emit("ui:bookmarksBar", settings.bookmarks_bar);
     if let Some(data) = changed {
@@ -121,8 +125,9 @@ pub fn bookmarks_list(state: State<AppState>) -> Vec<Item> {
 }
 
 #[tauri::command]
-pub fn bookmarks_toggle(state: State<AppState>) -> Result<bool, String> {
-    tabs::toggle_bookmark(&state)
+pub fn bookmarks_toggle(state: State<AppState>, webview: Webview) -> Result<bool, String> {
+    let window = caller_window(&state, &webview)?;
+    tabs::toggle_bookmark(&state, window)
 }
 
 #[tauri::command]
@@ -192,13 +197,14 @@ pub fn bookmarks_remove(state: State<AppState>, id: String) -> Result<bool, Stri
 }
 
 #[tauri::command]
-pub fn tabs_list(state: State<AppState>) -> Vec<Value> {
-    tabs::states(&state)
+pub fn tabs_list(state: State<AppState>, webview: Webview) -> Vec<Value> {
+    tabs::states(&state, caller_window(&state, &webview).unwrap_or_default())
 }
 
 #[tauri::command]
-pub async fn tabs_create(app: AppHandle, url: Option<String>) -> Result<u64, String> {
-    tabs::create(&app, url)
+pub async fn tabs_create(app: AppHandle, webview: Webview, url: Option<String>) -> Result<u64, String> {
+    let window = caller_window(&app.state::<AppState>(), &webview)?;
+    tabs::create(&app, window, url)
 }
 
 #[tauri::command]
@@ -212,8 +218,9 @@ pub async fn tabs_activate(app: AppHandle, id: u64) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn tabs_reopen(app: AppHandle) -> Result<Option<u64>, String> {
-    tabs::reopen(&app)
+pub async fn tabs_reopen(app: AppHandle, webview: Webview) -> Result<Option<u64>, String> {
+    let window = caller_window(&app.state::<AppState>(), &webview)?;
+    tabs::reopen(&app, window)
 }
 
 #[tauri::command]
@@ -230,8 +237,9 @@ pub async fn nav_action(app: AppHandle, id: u64, name: String) -> Result<(), Str
 }
 
 #[tauri::command]
-pub async fn nav_zoom(app: AppHandle, dir: i32) -> Result<f64, String> {
-    nav::zoom(&app, dir)
+pub async fn nav_zoom(app: AppHandle, webview: Webview, dir: i32) -> Result<f64, String> {
+    let window = caller_window(&app.state::<AppState>(), &webview)?;
+    nav::zoom(&app, window, dir)
 }
 
 #[tauri::command]
@@ -246,8 +254,8 @@ pub fn update_get() -> Value {
 }
 
 #[tauri::command]
-pub fn window_id() -> u64 {
-    crate::labels::MAIN_ID
+pub fn window_id(state: State<AppState>, webview: Webview) -> Result<u64, String> {
+    caller_window(&state, &webview)
 }
 
 #[tauri::command]

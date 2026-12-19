@@ -59,7 +59,7 @@ fn open_main_window(app: &tauri::AppHandle) -> tauri::Result<()> {
 }
 
 fn focus_main(app: &tauri::AppHandle) {
-    if let Some(window) = app.get_window(tabs::MAIN_WINDOW) {
+    if let Some(window) = app.get_window(&labels::win(labels::MAIN_ID)) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
@@ -85,7 +85,7 @@ pub fn run() {
         let changed = app.handle().clone();
         app.state::<state::AppState>().bookmarks.on_change(move || {
             let _ = changed.emit("bookmarks:changed", ());
-            tabs::emit_update(&changed);
+            tabs::emit_update_all(&changed);
         });
         open_main_window(app.handle())?;
         #[cfg(feature = "e2e")]
@@ -104,8 +104,8 @@ pub fn run() {
         }
     })
     .on_window_event(|window, event| {
-        if window.label() == tabs::MAIN_WINDOW && matches!(event, WindowEvent::Resized(_)) {
-            tabs::sync(window.app_handle());
+        if let (Some(id), WindowEvent::Resized(_)) = (labels::window_number(window.label()), event) {
+            tabs::sync(window.app_handle(), id);
         }
     });
     #[cfg(feature = "e2e")]

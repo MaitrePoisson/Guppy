@@ -31,7 +31,11 @@ fn open(app: &AppHandle, id: u64, url: &str) -> Result<(), String> {
         crate::tabs::untrust(app, id);
         return Err(error.to_string());
     }
-    let active = app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).active() == Some(id);
+    let active = {
+        let state = app.state::<AppState>();
+        let windows = state.windows();
+        windows.owner_of_tab(id).and_then(|w| windows.active(w)) == Some(id)
+    };
     if active {
         let _ = webview.set_focus();
     }
@@ -56,7 +60,7 @@ pub fn open_from_page(app: &AppHandle, id: u64, input: &str) -> Result<(), Strin
 
 pub fn action(app: &AppHandle, id: u64, name: &str) -> Result<(), String> {
     let state = app.state::<AppState>();
-    let tab = state.tabs.lock().unwrap_or_else(|e| e.into_inner()).get(id).cloned().ok_or_else(|| format!("Unknown tab: {id}"))?;
+    let tab = state.windows().tab(id).cloned().ok_or_else(|| format!("Unknown tab: {id}"))?;
     let webview = webview_of(app, id)?;
     let error_page = shown_url(&tab.url) != tab.url;
     match name {
@@ -90,7 +94,8 @@ pub fn action(app: &AppHandle, id: u64, name: &str) -> Result<(), String> {
 }
 
 pub fn on_active(app: &AppHandle, name: &str) -> Result<(), String> {
-    let active = app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).active();
+    let window = crate::tabs::window_for(app, None);
+    let active = app.state::<AppState>().windows().active(window);
     active.map_or(Ok(()), |id| action(app, id, name))
 }
 
@@ -99,13 +104,13 @@ fn open_devtools(webview: &Webview) -> Result<(), String> {
     Ok(())
 }
 
-pub fn zoom(app: &AppHandle, dir: i32) -> Result<f64, String> {
+pub fn zoom(app: &AppHandle, window: u64, dir: i32) -> Result<f64, String> {
     let state = app.state::<AppState>();
     let (id, next) = {
-        let mut list = state.tabs.lock().unwrap_or_else(|e| e.into_inner());
-        let id = list.active().ok_or("no active tab")?;
+        let mut windows = state.windows();
+        let id = windows.active(window).ok_or("no active tab")?;
         let mut next = 1.0;
-        list.update(id, |tab| {
+        windows.update_tab(id, |tab| {
             tab.zoom = zoom_step(tab.zoom, dir);
             next = tab.zoom;
         });

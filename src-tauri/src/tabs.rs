@@ -12,7 +12,6 @@ use std::time::{Duration, Instant};
 use tauri::webview::{NewWindowResponse, PageLoadEvent, WebviewBuilder};
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, WebviewUrl};
 
-pub const MAIN_WINDOW: &str = "main";
 pub const UI_HEIGHT: f64 = 80.0;
 pub const BOOKMARKS_BAR_HEIGHT: f64 = 32.0;
 pub const WELCOME: &str = "guppy://welcome";
@@ -77,6 +76,7 @@ pub struct Removal {
 }
 
 impl TabList {
+    #[cfg(test)]
     pub fn add(&mut self, url: &str) -> u64 {
         self.add_with_id(self.last_id + 1, url)
     }
@@ -246,10 +246,10 @@ pub fn saved_session(saved: &Value) -> (Vec<String>, Option<usize>) {
     (urls, active)
 }
 
-pub fn window_title(state: &AppState) -> String {
-    let list = state.tabs.lock().unwrap_or_else(|e| e.into_inner());
+pub fn window_title(state: &AppState, window: u64) -> String {
+    let windows = state.windows();
     let language = state.language();
-    match list.active().and_then(|id| list.get(id)) {
+    match windows.active(window).and_then(|id| windows.tab(id)) {
         Some(tab) => format!("{} - Guppy", display_title(&tab.url, &shown_url(&tab.url), tab.title.as_deref(), language)),
         None => "Guppy".into(),
     }
@@ -307,11 +307,11 @@ pub fn error_url(failed: &str, code: &str) -> Option<String> {
     Some(format!("guppy://error?{query}"))
 }
 
-pub fn states(state: &AppState) -> Vec<Value> {
-    let list = state.tabs.lock().unwrap_or_else(|e| e.into_inner());
-    let active = list.active();
+pub fn states(state: &AppState, window: u64) -> Vec<Value> {
+    let windows = state.windows();
+    let active = windows.active(window);
     let language = state.language();
-    list.tabs()
+    windows.get(window).map_or(&[][..], |w| w.tabs.tabs())
         .iter()
         .map(|tab| {
             let shown = shown_url(&tab.url);
@@ -332,18 +332,25 @@ pub fn states(state: &AppState) -> Vec<Value> {
 }
 
 pub fn update(app: &AppHandle, id: u64, change: impl FnOnce(&mut Tab)) {
-    let changed = app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).update(id, change);
-    if changed {
-        emit_update(app);
+    let owner = app.state::<AppState>().windows().update_tab(id, change);
+    if let Some(window) = owner {
+        emit_update(app, window);
     }
+}
+
+pub fn window_for(app: &AppHandle, tab: Option<u64>) -> u64 {
+    let state = app.state::<AppState>();
+    let windows = state.windows();
+    tab.and_then(|t| windows.owner_of_tab(t)).unwrap_or_else(|| windows.current())
+}
+
+pub fn window_of_tab(app: &AppHandle, id: u64) -> Result<u64, String> {
+    app.state::<AppState>().windows().owner_of_tab(id).ok_or_else(|| format!("Unknown tab: {id}"))
 }
 
 pub fn load_failed(app: &AppHandle, id: u64, code: &str) {
     let state = app.state::<AppState>();
-    let failed = {
-        let list = state.tabs.lock().unwrap_or_else(|e| e.into_inner());
-        list.tabs().iter().find(|t| t.id == id).and_then(|t| t.nav_url.clone())
-    };
+    let failed = state.windows().tab(id).and_then(|t| t.nav_url.clone());
     let Some(target) = failed.and_then(|f| error_url(&f, code)) else { return };
     let Some(webview) = app.get_webview(&tab_label(id)) else { return };
     if let Ok(parsed) = to_webview_url(&target).parse() {
@@ -353,15 +360,14 @@ pub fn load_failed(app: &AppHandle, id: u64, code: &str) {
 }
 
 pub fn trust(app: &AppHandle, id: u64) {
-    app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).update(id, |tab| tab.trusted = true);
+    app.state::<AppState>().windows().update_tab(id, |tab| tab.trusted = true);
 }
 
 fn allow_navigation(app: &AppHandle, id: u64, target: &str) -> security::Verdict {
     let target = from_webview_url(target);
     let state = app.state::<AppState>();
-    let mut list = state.tabs.lock().unwrap_or_else(|e| e.into_inner());
     let (mut trusted, mut from) = (false, String::new());
-    list.update(id, |tab| {
+    state.windows().update_tab(id, |tab| {
         trusted = std::mem::take(&mut tab.trusted);
         from = tab.url.clone();
     });
@@ -375,8 +381,8 @@ fn allow_navigation(app: &AppHandle, id: u64, target: &str) -> security::Verdict
 pub fn crashed(app: &AppHandle, id: u64) {
     let shown = {
         let state = app.state::<AppState>();
-        let list = state.tabs.lock().unwrap_or_else(|e| e.into_inner());
-        list.get(id).filter(|t| !t.discarded).map(|t| shown_url(&t.url))
+        let windows = state.windows();
+        windows.tab(id).filter(|t| !t.discarded).map(|t| shown_url(&t.url))
     };
     let Some(shown) = shown else { return };
     let target = error_url(&shown, "crashed").unwrap_or(shown);
@@ -388,12 +394,12 @@ pub fn crashed(app: &AppHandle, id: u64) {
 }
 
 pub fn mark_stopped(app: &AppHandle, id: u64) {
-    app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).update(id, |tab| tab.stopped = tab.loading);
+    app.state::<AppState>().windows().update_tab(id, |tab| tab.stopped = tab.loading);
 }
 
 pub fn take_stopped(app: &AppHandle, id: u64, blocked: bool) -> Option<String> {
     let mut failed = None;
-    app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).update(id, |tab| {
+    app.state::<AppState>().windows().update_tab(id, |tab| {
         if std::mem::take(&mut tab.stopped) || blocked {
             failed = Some(tab.nav_url.clone().unwrap_or_default());
         }
@@ -402,7 +408,7 @@ pub fn take_stopped(app: &AppHandle, id: u64, blocked: bool) -> Option<String> {
 }
 
 pub fn supersede(app: &AppHandle, id: u64) {
-    app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).update(id, |tab| {
+    app.state::<AppState>().windows().update_tab(id, |tab| {
         if tab.loading {
             tab.superseded = tab.nav_id;
         }
@@ -410,11 +416,11 @@ pub fn supersede(app: &AppHandle, id: u64) {
 }
 
 pub fn is_superseded(app: &AppHandle, id: u64, nav: u64) -> bool {
-    app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).get(id).is_some_and(|tab| tab.superseded != 0 && tab.superseded == nav)
+    app.state::<AppState>().windows().tab(id).is_some_and(|tab| tab.superseded != 0 && tab.superseded == nav)
 }
 
 pub fn untrust(app: &AppHandle, id: u64) {
-    app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).update(id, |tab| tab.trusted = false);
+    app.state::<AppState>().windows().update_tab(id, |tab| tab.trusted = false);
 }
 
 pub fn visited(app: &AppHandle, url: &str, title: Option<&str>) {
@@ -424,15 +430,15 @@ pub fn visited(app: &AppHandle, url: &str, title: Option<&str>) {
 }
 
 pub fn apply_zoom(app: &AppHandle, webview: &tauri::Webview, id: u64) {
-    let zoom = app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).get(id).map_or(1.0, |t| t.zoom);
+    let zoom = app.state::<AppState>().windows().tab(id).map_or(1.0, |t| t.zoom);
     if zoom != 1.0 {
         let _ = webview.set_zoom(zoom);
     }
 }
 
-pub fn reopen(app: &AppHandle) -> Result<Option<u64>, String> {
-    let url = app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).reopen();
-    url.map(|url| create(app, Some(url))).transpose()
+pub fn reopen(app: &AppHandle, window: u64) -> Result<Option<u64>, String> {
+    let url = app.state::<AppState>().windows().list(window).and_then(|list| list.reopen());
+    url.map(|url| create(app, window, Some(url))).transpose()
 }
 
 pub fn cycled(ids: &[u64], active: Option<u64>, dir: i32) -> Option<u64> {
@@ -449,39 +455,39 @@ pub fn nth_id(ids: &[u64], n: usize) -> Option<u64> {
     }
 }
 
-pub fn close_active(app: &AppHandle) -> Result<(), String> {
-    let active = app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).active();
+pub fn close_active(app: &AppHandle, window: u64) -> Result<(), String> {
+    let active = app.state::<AppState>().windows().active(window);
     active.map_or(Ok(()), |id| close(app, id))
 }
 
-pub fn cycle(app: &AppHandle, dir: i32) -> Result<(), String> {
+pub fn cycle(app: &AppHandle, window: u64, dir: i32) -> Result<(), String> {
     let (ids, active) = {
         let state = app.state::<AppState>();
-        let list = state.tabs.lock().unwrap_or_else(|e| e.into_inner());
-        (list.ids(), list.active())
+        let windows = state.windows();
+        (windows.ids(window), windows.active(window))
     };
     cycled(&ids, active, dir).map_or(Ok(()), |id| activate(app, id))
 }
 
-pub fn nth(app: &AppHandle, n: usize) -> Result<(), String> {
-    let ids = app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).ids();
+pub fn nth(app: &AppHandle, window: u64, n: usize) -> Result<(), String> {
+    let ids = app.state::<AppState>().windows().ids(window);
     nth_id(&ids, n).map_or(Ok(()), |id| activate(app, id))
 }
 
-pub fn open_internal(app: &AppHandle, name: &str) -> Result<(), String> {
+pub fn open_internal(app: &AppHandle, window: u64, name: &str) -> Result<(), String> {
     let url = format!("guppy://{name}");
     let state = app.state::<AppState>();
-    let existing = state.tabs.lock().unwrap_or_else(|e| e.into_inner()).tabs().iter().find(|t| t.url == url).map(|t| t.id);
+    let existing = state.windows().get(window).and_then(|w| w.tabs.tabs().iter().find(|t| t.url == url).map(|t| t.id));
     match existing {
         Some(id) => activate(app, id),
-        None => create(app, Some(url)).map(|_| ()),
+        None => create(app, window, Some(url)).map(|_| ()),
     }
 }
 
-pub fn toggle_bookmark(state: &AppState) -> Result<bool, String> {
+pub fn toggle_bookmark(state: &AppState, window: u64) -> Result<bool, String> {
     let (url, title) = {
-        let list = state.tabs.lock().unwrap_or_else(|e| e.into_inner());
-        let tab = list.active().and_then(|id| list.get(id)).ok_or("no active tab")?;
+        let windows = state.windows();
+        let tab = windows.active(window).and_then(|id| windows.tab(id)).ok_or("no active tab")?;
         let shown = shown_url(&tab.url);
         let title = display_title(&tab.url, &shown, tab.title.as_deref(), state.language());
         (shown, title)
@@ -493,19 +499,20 @@ static OPERATIONS: Mutex<()> = Mutex::new(());
 static RETIRED: Mutex<Vec<u64>> = Mutex::new(Vec::new());
 static HTML_FULLSCREEN: AtomicU64 = AtomicU64::new(0);
 static WINDOW_WAS_FULLSCREEN: AtomicBool = AtomicBool::new(false);
-static UI_HIDDEN: AtomicBool = AtomicBool::new(false);
+static UI_HIDDEN: Mutex<Vec<u64>> = Mutex::new(Vec::new());
 
 pub fn covers_window(fullscreen: u64, active: Option<u64>) -> bool {
     fullscreen != 0 && active == Some(fullscreen)
 }
 
-fn page_covers_window(app: &AppHandle) -> bool {
-    let active = app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).active();
+fn page_covers_window(app: &AppHandle, window: u64) -> bool {
+    let active = app.state::<AppState>().windows().active(window);
     covers_window(HTML_FULLSCREEN.load(Ordering::SeqCst), active)
 }
 
 pub fn set_html_fullscreen(app: &AppHandle, tab: u64, on: bool) {
-    let Some(window) = app.get_window(MAIN_WINDOW) else { return };
+    let Ok(owner) = window_of_tab(app, tab) else { return };
+    let Some(window) = app.get_window(&labels::win(owner)) else { return };
     let current = HTML_FULLSCREEN.load(Ordering::SeqCst);
     if on {
         if current == 0 {
@@ -517,13 +524,16 @@ pub fn set_html_fullscreen(app: &AppHandle, tab: u64, on: bool) {
         HTML_FULLSCREEN.store(0, Ordering::SeqCst);
         let _ = window.set_fullscreen(WINDOW_WAS_FULLSCREEN.load(Ordering::SeqCst));
     }
-    sync(app);
+    sync(app, owner);
 }
 
-fn release_closed_fullscreen(app: &AppHandle, ids: &[u64]) {
+fn release_closed_fullscreen(app: &AppHandle, window: u64) {
     let current = HTML_FULLSCREEN.load(Ordering::SeqCst);
-    if current != 0 && !ids.contains(&current) {
-        set_html_fullscreen(app, current, false);
+    if current != 0 && !app.state::<AppState>().windows().all_tab_ids().contains(&current) {
+        HTML_FULLSCREEN.store(0, Ordering::SeqCst);
+        if let Some(window) = app.get_window(&labels::win(window)) {
+            let _ = window.set_fullscreen(WINDOW_WAS_FULLSCREEN.load(Ordering::SeqCst));
+        }
     }
 }
 
@@ -537,7 +547,7 @@ pub fn orphans<'a>(labels: impl IntoIterator<Item = &'a String>, ids: &[u64]) ->
 }
 
 pub fn reconcile(app: &AppHandle) {
-    let mut ids = app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).ids();
+    let mut ids = app.state::<AppState>().windows().all_tab_ids();
     ids.extend(RETIRED.lock().unwrap_or_else(|e| e.into_inner()).iter());
     let webviews = app.webviews();
     for label in orphans(webviews.keys(), &ids) {
@@ -547,10 +557,6 @@ pub fn reconcile(app: &AppHandle) {
     }
 }
 
-pub fn new_list() -> Mutex<TabList> {
-    Mutex::new(TabList::default())
-}
-
 fn rect(area: Area) -> Rect {
     Rect {
         position: LogicalPosition::new(area.x, area.y).into(),
@@ -558,25 +564,37 @@ fn rect(area: Area) -> Rect {
     }
 }
 
-fn areas(app: &AppHandle) -> Option<(Area, Area)> {
-    let window = app.get_window(MAIN_WINDOW)?;
+fn areas(app: &AppHandle, id: u64) -> Option<(Area, Area)> {
+    let window = app.get_window(&labels::win(id))?;
     let size = window.inner_size().ok()?.to_logical::<f64>(window.scale_factor().ok()?);
-    let chrome = if page_covers_window(app) { 0.0 } else { chrome_height(app.state::<AppState>().settings.get().bookmarks_bar) };
+    let chrome = if page_covers_window(app, id) { 0.0 } else { chrome_height(app.state::<AppState>().settings.get().bookmarks_bar) };
     Some(layout(size.width, size.height, chrome))
 }
 
-pub fn sync(app: &AppHandle) {
-    let Some((ui, page)) = areas(app) else { return };
+pub fn sync_all(app: &AppHandle) {
+    let windows: Vec<u64> = app.state::<AppState>().windows().all().iter().map(|w| w.id).collect();
+    for window in windows {
+        sync(app, window);
+    }
+}
+
+pub fn sync(app: &AppHandle, window: u64) {
+    let Some((ui, page)) = areas(app, window) else { return };
     let (ids, active) = {
         let state = app.state::<AppState>();
-        let list = state.tabs.lock().unwrap_or_else(|e| e.into_inner());
-        (list.ids(), list.active())
+        let windows = state.windows();
+        (windows.ids(window), windows.active(window))
     };
-    release_closed_fullscreen(app, &ids);
-    if let Some(webview) = app.get_webview(&labels::ui(labels::MAIN_ID)) {
+    release_closed_fullscreen(app, window);
+    if let Some(webview) = app.get_webview(&labels::ui(window)) {
         let _ = webview.set_bounds(rect(ui));
         let hidden = ui.height == 0.0;
-        if UI_HIDDEN.swap(hidden, Ordering::SeqCst) != hidden {
+        let mut hiding = UI_HIDDEN.lock().unwrap_or_else(|e| e.into_inner());
+        if hiding.contains(&window) != hidden {
+            hiding.retain(|w| *w != window);
+            if hidden {
+                hiding.push(window);
+            }
             let _ = if hidden { webview.hide() } else { webview.show() };
         }
     }
@@ -592,18 +610,25 @@ pub fn sync(app: &AppHandle) {
     crate::find::layout(app);
 }
 
-pub fn emit_update(app: &AppHandle) {
-    let state = app.state::<AppState>();
-    if let Some(window) = app.get_window(MAIN_WINDOW) {
-        let _ = window.set_title(&window_title(&state));
+pub fn emit_update_all(app: &AppHandle) {
+    let windows: Vec<u64> = app.state::<AppState>().windows().all().iter().map(|w| w.id).collect();
+    for window in windows {
+        emit_update(app, window);
     }
-    let _ = app.emit_to(labels::ui(labels::MAIN_ID), "tabs:update", states(&state));
+}
+
+pub fn emit_update(app: &AppHandle, id: u64) {
+    let state = app.state::<AppState>();
+    if let Some(window) = app.get_window(&labels::win(id)) {
+        let _ = window.set_title(&window_title(&state, id));
+    }
+    let _ = app.emit_to(labels::ui(id), "tabs:update", states(&state, id));
 }
 
 pub fn save_session(app: &AppHandle) {
     let state = app.state::<AppState>();
     let data = if state.settings.get().restore_tabs {
-        state.tabs.lock().unwrap_or_else(|e| e.into_inner()).snapshot()
+        state.windows().all().first().map_or_else(|| json!({}), |w| w.tabs.snapshot())
     } else {
         json!({})
     };
@@ -613,46 +638,47 @@ pub fn save_session(app: &AppHandle) {
 pub fn open_session(app: &AppHandle) {
     let state = app.state::<AppState>();
     let (urls, active) = if state.settings.get().restore_tabs { saved_session(&state.session.read()) } else { (Vec::new(), None) };
-    let ids: Vec<u64> = urls.into_iter().filter_map(|url| create(app, Some(url)).ok()).collect();
+    let window = state.windows().current();
+    let ids: Vec<u64> = urls.into_iter().filter_map(|url| create(app, window, Some(url)).ok()).collect();
     if let Some(id) = active.and_then(|i| ids.get(i)) {
         let _ = activate(app, *id);
     }
     if state.settings.get().language.is_none() {
-        let _ = create(app, Some(WELCOME.into()));
+        let _ = create(app, window, Some(WELCOME.into()));
     } else if ids.is_empty() {
-        let _ = create(app, None);
+        let _ = create(app, window, None);
     }
 }
 
-pub fn create(app: &AppHandle, input: Option<String>) -> Result<u64, String> {
+pub fn create(app: &AppHandle, window: u64, input: Option<String>) -> Result<u64, String> {
     exclusive(|| {
-        let created = create_now(app, input);
+        let created = create_now(app, window, input);
         reconcile(app);
         created
     })
 }
 
-fn create_now(app: &AppHandle, input: Option<String>) -> Result<u64, String> {
+fn create_now(app: &AppHandle, window: u64, input: Option<String>) -> Result<u64, String> {
     let state = app.state::<AppState>();
     let settings = state.settings.get();
     let url = start_url(input.as_deref(), &settings.search_engine, &settings.homepage);
     let target = to_webview_url(&url).parse().map_err(|e| format!("invalid url: {e}"))?;
-    let id = state.tabs.lock().unwrap_or_else(|e| e.into_inner()).add(&url);
-    if let Err(error) = build(app, id, target) {
-        let _ = state.tabs.lock().unwrap_or_else(|e| e.into_inner()).remove(id);
-        sync(app);
-        emit_update(app);
+    let id = state.windows().add_tab(window, &url)?;
+    if let Err(error) = build(app, window, id, target) {
+        let _ = state.windows().list(window).map(|list| list.remove(id));
+        sync(app, window);
+        emit_update(app, window);
         return Err(error);
     }
     crate::find::tab_changed(app, id);
-    sync(app);
-    emit_update(app);
+    sync(app, window);
+    emit_update(app, window);
     Ok(id)
 }
 
-fn build(app: &AppHandle, id: u64, target: tauri::Url) -> Result<(), String> {
-    let window = app.get_window(MAIN_WINDOW).ok_or("no main window")?;
-    let (_, page) = areas(app).ok_or("no window size")?;
+fn build(app: &AppHandle, owner: u64, id: u64, target: tauri::Url) -> Result<(), String> {
+    let window = app.get_window(&labels::win(owner)).ok_or("no such window")?;
+    let (_, page) = areas(app, owner).ok_or("no window size")?;
     let opener = app.clone();
     let flood = std::sync::Mutex::new(Vec::<u64>::new());
     let guard = app.clone();
@@ -702,14 +728,16 @@ fn build(app: &AppHandle, id: u64, target: tauri::Url) -> Result<(), String> {
         })
         .on_new_window(move |opened, _| {
             let opened = from_webview_url(opened.as_str());
-            let from = opener.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).get(id).map(|t| t.url.clone()).unwrap_or_default();
+            let from = opener.state::<AppState>().windows().tab(id).map(|t| t.url.clone()).unwrap_or_default();
             match security::page_navigation(&opened, &from) {
                 security::Verdict::Allow => {
                     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
                     if security::flood_allows(&mut flood.lock().unwrap_or_else(|e| e.into_inner()), now) {
                         let app = opener.clone();
                         tauri::async_runtime::spawn(async move {
-                            let _ = create(&app, Some(opened));
+                            if let Ok(window) = window_of_tab(&app, id) {
+                                let _ = create(&app, window, Some(opened));
+                            }
                         });
                     }
                 }
@@ -733,14 +761,11 @@ fn build(app: &AppHandle, id: u64, target: tauri::Url) -> Result<(), String> {
 }
 
 fn revive(app: &AppHandle, id: u64) -> Result<(), String> {
-    let url = {
-        let state = app.state::<AppState>();
-        let list = state.tabs.lock().unwrap_or_else(|e| e.into_inner());
-        list.get(id).filter(|t| t.discarded).map(|t| t.url.clone())
-    };
+    let url = app.state::<AppState>().windows().tab(id).filter(|t| t.discarded).map(|t| t.url.clone());
     let Some(url) = url else { return Ok(()) };
+    let window = window_of_tab(app, id)?;
     trust(app, id);
-    build(app, id, to_webview_url(&url).parse().map_err(|e| format!("invalid url: {e}"))?)?;
+    build(app, window, id, to_webview_url(&url).parse().map_err(|e| format!("invalid url: {e}"))?)?;
     update(app, id, |tab| {
         tab.discarded = false;
         tab.loading = true;
@@ -753,7 +778,8 @@ pub fn close(app: &AppHandle, id: u64) -> Result<(), String> {
 }
 
 pub fn close_others(app: &AppHandle, keep: u64) -> Result<(), String> {
-    let ids = app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).ids();
+    let window = window_of_tab(app, keep)?;
+    let ids = app.state::<AppState>().windows().ids(window);
     for id in ids.into_iter().filter(|id| *id != keep) {
         close(app, id)?;
     }
@@ -762,8 +788,8 @@ pub fn close_others(app: &AppHandle, keep: u64) -> Result<(), String> {
 
 pub fn is_fresh_extra(app: &AppHandle, id: u64) -> bool {
     let state = app.state::<AppState>();
-    let list = state.tabs.lock().unwrap_or_else(|e| e.into_inner());
-    list.tabs().len() > 1 && list.get(id).is_some_and(|t| t.fresh)
+    let windows = state.windows();
+    windows.owner_of_tab(id).and_then(|w| windows.get(w)).is_some_and(|w| w.tabs.tabs().len() > 1) && windows.tab(id).is_some_and(|t| t.fresh)
 }
 
 pub fn retire(app: &AppHandle, id: u64) {
@@ -779,8 +805,10 @@ fn leave_and_reconcile(app: &AppHandle, id: u64, destroy: bool) -> Result<(), St
 
 fn leave(app: &AppHandle, id: u64, destroy: bool) -> Result<(), String> {
     let state = app.state::<AppState>();
+    let window = window_of_tab(app, id)?;
     let empty = {
-        let mut list = state.tabs.lock().unwrap_or_else(|e| e.into_inner());
+        let mut windows = state.windows();
+        let list = windows.list(window).ok_or("no such window")?;
         list.remove_with(id, destroy)?;
         list.tabs().is_empty()
     };
@@ -790,14 +818,14 @@ fn leave(app: &AppHandle, id: u64, destroy: bool) -> Result<(), String> {
         let _ = if destroy { webview.close() } else { webview.hide() };
     }
     if empty {
-        create_now(app, None)?;
+        create_now(app, window, None)?;
     } else {
-        let active = state.tabs.lock().unwrap_or_else(|e| e.into_inner()).active();
+        let active = state.windows().active(window);
         if let Some(id) = active {
             revive(app, id)?;
         }
-        sync(app);
-        emit_update(app);
+        sync(app, window);
+        emit_update(app, window);
     }
     Ok(())
 }
@@ -811,14 +839,15 @@ pub fn activate(app: &AppHandle, id: u64) -> Result<(), String> {
 }
 
 fn activate_now(app: &AppHandle, id: u64) -> Result<(), String> {
-    app.state::<AppState>().tabs.lock().unwrap_or_else(|e| e.into_inner()).activate(id)?;
+    let window = window_of_tab(app, id)?;
+    app.state::<AppState>().windows().list(window).ok_or("no such window")?.activate(id)?;
     crate::find::tab_changed(app, id);
     revive(app, id)?;
-    sync(app);
+    sync(app, window);
     if let Some(webview) = app.get_webview(&tab_label(id)) {
         let _ = webview.set_focus();
     }
-    emit_update(app);
+    emit_update(app, window);
     Ok(())
 }
 
@@ -1063,7 +1092,7 @@ mod tests {
     #[test]
     fn labels_map_back_to_ids() {
         assert_eq!(id_of_label("tab-12"), Some(12));
-        assert_eq!(id_of_label(&labels::ui(labels::MAIN_ID)), None);
+        assert_eq!(id_of_label(&labels::ui(1)), None);
         assert_eq!(id_of_label("tab-x"), None);
     }
 
