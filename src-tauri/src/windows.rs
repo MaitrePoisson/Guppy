@@ -1,9 +1,18 @@
 #![allow(dead_code)]
 use crate::labels;
-use crate::tabs::{id_of_label, Area, Tab, TabList};
+use crate::state::AppState;
+use crate::tabs::{self, id_of_label, Area, Tab, TabList};
+use crate::{auth, find, shortcuts, webview2};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
+use tauri::webview::WebviewBuilder;
+use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, WebviewUrl, WindowBuilder};
 
-pub const DEFAULT_SIZE: (f64, f64) = (1100.0, 720.0);
+pub const DEFAULT_SIZE: (f64, f64) = (1200.0, 800.0);
+const CASCADE: f64 = 32.0;
+const AUTOSAVE: Duration = Duration::from_secs(30);
+
+static QUITTING: AtomicBool = AtomicBool::new(false);
 
 #[derive(Debug)]
 pub struct Window {
@@ -23,6 +32,7 @@ pub struct Detached {
 pub struct Windows {
     last_window: u64,
     last_tab: u64,
+    focus: Option<u64>,
     list: Vec<Window>,
 }
 
@@ -37,6 +47,9 @@ impl Windows {
     pub fn remove(&mut self, id: u64) -> bool {
         let before = self.list.len();
         self.list.retain(|w| w.id != id);
+        if self.focus == Some(id) {
+            self.focus = None;
+        }
         self.list.len() != before
     }
 
@@ -116,9 +129,16 @@ impl Windows {
         self.get(window).map(|w| w.id)
     }
 
+    pub fn set_focus(&mut self, id: u64) {
+        if self.get(id).is_some() {
+            self.focus = Some(id);
+        }
+    }
+
     pub fn focused(&self, label: Option<&str>) -> Option<u64> {
         let named = label.and_then(|l| self.list.iter().find(|w| w.label == l));
-        named.or(self.list.last()).map(|w| w.id)
+        let focus = self.focus.and_then(|id| self.get(id));
+        named.or(focus).or(self.list.last()).map(|w| w.id)
     }
 
     pub fn detach(&mut self, from: u64, tab: u64) -> Result<Detached, String> {
@@ -134,6 +154,77 @@ impl Windows {
         let window = self.get_mut(to).ok_or_else(|| format!("Unknown window: {to}"))?;
         window.tabs.adopt(tab, index)
     }
+}
+
+fn beside(window: &tauri::Window) -> Option<Area> {
+    let scale = window.scale_factor().ok()?;
+    let at = window.outer_position().ok()?.to_logical::<f64>(scale);
+    let work = window.current_monitor().ok()??.work_area().clone();
+    let (corner, size) = (work.position.to_logical::<f64>(scale), work.size.to_logical::<f64>(scale));
+    Some(place_window(at.x + CASCADE, at.y + CASCADE, Area { x: corner.x, y: corner.y, width: size.width, height: size.height }, DEFAULT_SIZE))
+}
+
+pub fn open(app: &AppHandle, id: u64, from: Option<u64>) -> tauri::Result<()> {
+    let builder = WindowBuilder::new(app, labels::win(id)).title("Guppy").min_inner_size(600.0, 400.0);
+    let builder = match from.and_then(|from| app.get_window(&labels::win(from))).and_then(|w| beside(&w)) {
+        Some(spot) => builder.inner_size(spot.width, spot.height).position(spot.x, spot.y),
+        None => builder.inner_size(DEFAULT_SIZE.0, DEFAULT_SIZE.1),
+    };
+    let window = builder.build()?;
+    let size = window.inner_size()?.to_logical::<f64>(window.scale_factor()?);
+    let ui = window.add_child(
+        WebviewBuilder::new(labels::ui(id), WebviewUrl::App("index.html".into())),
+        LogicalPosition::new(0.0, 0.0),
+        LogicalSize::new(size.width, tabs::UI_HEIGHT.min(size.height)),
+    )?;
+    webview2::lock_down(&ui, false);
+    shortcuts::watch(app, &ui);
+    crate::context_menu::watch(app, &ui);
+    Ok(())
+}
+
+pub fn create(app: &AppHandle, from: Option<u64>) -> Result<u64, String> {
+    let id = app.state::<AppState>().windows().add();
+    if let Err(error) = open(app, id, from) {
+        app.state::<AppState>().windows().remove(id);
+        return Err(error.to_string());
+    }
+    tabs::create(app, id, None)?;
+    Ok(id)
+}
+
+pub fn closing(app: &AppHandle, id: u64) {
+    if !QUITTING.load(Ordering::SeqCst) && app.state::<AppState>().windows().count() == 1 {
+        tabs::save_session(app, Some(id));
+    }
+}
+
+pub fn closed(app: &AppHandle, id: u64) {
+    let state = app.state::<AppState>();
+    let ids = state.windows().ids(id);
+    find::window_closed(app, id);
+    for tab in &ids {
+        auth::closed(app, *tab);
+        webview2::forget_tab(*tab);
+    }
+    tabs::window_closed(id, &ids);
+    state.windows().remove(id);
+}
+
+pub fn quit(app: &AppHandle) {
+    if !QUITTING.swap(true, Ordering::SeqCst) {
+        tabs::save_session(app, None);
+    }
+}
+
+pub fn spawn_autosave(app: AppHandle) {
+    let every = std::env::var("GUPPY_SESSION_MS").ok().and_then(|v| v.parse().ok()).map_or(AUTOSAVE, Duration::from_millis);
+    std::thread::spawn(move || loop {
+        std::thread::sleep(every);
+        if !QUITTING.load(Ordering::SeqCst) {
+            tabs::save_session(&app, None);
+        }
+    });
 }
 
 pub fn place_window(x: f64, y: f64, work: Area, size: (f64, f64)) -> Area {
@@ -230,6 +321,21 @@ mod tests {
     }
 
     #[test]
+    fn focus_follows_the_last_focused_window_and_falls_back_when_it_goes() {
+        let (mut windows, a, b) = two();
+        assert_eq!(windows.focused(None), Some(b));
+        windows.set_focus(a);
+        assert_eq!(windows.focused(None), Some(a));
+        assert_eq!(windows.focused(Some(&labels::win(2))), Some(b));
+        windows.set_focus(99);
+        assert_eq!(windows.focused(None), Some(a));
+        windows.remove(a);
+        assert_eq!(windows.focused(None), Some(b));
+        windows.remove(b);
+        assert_eq!(windows.focused(None), None);
+    }
+
+    #[test]
     fn detach_removes_the_tab_and_the_next_one_becomes_active() {
         let (mut windows, a, _) = two();
         for _ in 0..3 {
@@ -310,10 +416,10 @@ mod tests {
     #[test]
     fn a_dropped_window_stays_inside_the_work_area() {
         let work = area(0.0, 0.0, 1920.0, 1040.0);
-        assert_eq!(place_window(100.0, 50.0, work, DEFAULT_SIZE), area(100.0, 50.0, 1100.0, 720.0));
-        assert_eq!(place_window(1900.0, 1000.0, work, DEFAULT_SIZE), area(820.0, 320.0, 1100.0, 720.0));
-        assert_eq!(place_window(-500.0, -9.0, work, DEFAULT_SIZE), area(0.0, 0.0, 1100.0, 720.0));
+        assert_eq!(place_window(100.0, 50.0, work, DEFAULT_SIZE), area(100.0, 50.0, 1200.0, 800.0));
+        assert_eq!(place_window(1900.0, 1000.0, work, DEFAULT_SIZE), area(720.0, 240.0, 1200.0, 800.0));
+        assert_eq!(place_window(-500.0, -9.0, work, DEFAULT_SIZE), area(0.0, 0.0, 1200.0, 800.0));
         let left = area(-1920.0, 0.0, 1280.0, 680.0);
-        assert_eq!(place_window(-1900.0, 10.0, left, DEFAULT_SIZE), area(-1900.0, 0.0, 1100.0, 680.0));
+        assert_eq!(place_window(-1900.0, 10.0, left, DEFAULT_SIZE), area(-1900.0, 0.0, 1200.0, 680.0));
     }
 }

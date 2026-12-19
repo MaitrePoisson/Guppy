@@ -267,6 +267,7 @@ pub fn test_window(app: AppHandle, action: String, width: Option<f64>, height: O
     let window = frame(&app, window.as_deref())?;
     let done = match action.as_str() {
         "size" => window.set_size(tauri::LogicalSize::new(width.unwrap_or(900.0), height.unwrap_or(600.0))),
+        "close" => window.close(),
         "maximize" => window.maximize(),
         "unmaximize" => window.unmaximize(),
         "fullscreen" => window.set_fullscreen(true),

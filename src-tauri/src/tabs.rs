@@ -625,14 +625,27 @@ pub fn emit_update(app: &AppHandle, id: u64) {
     let _ = app.emit_to(labels::ui(id), "tabs:update", states(&state, id));
 }
 
-pub fn save_session(app: &AppHandle) {
+pub fn save_session(app: &AppHandle, window: Option<u64>) {
     let state = app.state::<AppState>();
     let data = if state.settings.get().restore_tabs {
-        state.windows().all().first().map_or_else(|| json!({}), |w| w.tabs.snapshot())
+        let windows = state.windows();
+        match window.or_else(|| windows.focused(None)).and_then(|id| windows.get(id)) {
+            Some(w) => w.tabs.snapshot(),
+            None => return,
+        }
     } else {
         json!({})
     };
-    let _ = state.session.write(&data);
+    if state.session.read() != data {
+        let _ = state.session.write(&data);
+    }
+}
+
+pub fn window_closed(window: u64, tabs: &[u64]) {
+    UI_HIDDEN.lock().unwrap_or_else(|e| e.into_inner()).retain(|w| *w != window);
+    if tabs.contains(&HTML_FULLSCREEN.load(Ordering::SeqCst)) {
+        HTML_FULLSCREEN.store(0, Ordering::SeqCst);
+    }
 }
 
 pub fn open_session(app: &AppHandle) {

@@ -24,11 +24,7 @@ mod webview2;
 mod windows;
 
 use std::path::PathBuf;
-use tauri::webview::WebviewBuilder;
-use tauri::{Emitter, LogicalPosition, LogicalSize, Manager, RunEvent, WebviewUrl, WindowBuilder, WindowEvent};
-
-const WINDOW_WIDTH: f64 = 1200.0;
-const WINDOW_HEIGHT: f64 = 800.0;
+use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 
 fn open_state(app: &tauri::AppHandle) -> Result<state::AppState, Box<dyn std::error::Error>> {
     match std::env::var_os("GUPPY_USER_DATA") {
@@ -38,24 +34,6 @@ fn open_state(app: &tauri::AppHandle) -> Result<state::AppState, Box<dyn std::er
             Ok(state::AppState::open(&app.path().app_data_dir()?, Some(&legacy))?)
         }
     }
-}
-
-fn open_window(app: &tauri::AppHandle, id: u64) -> tauri::Result<()> {
-    let window = WindowBuilder::new(app, labels::win(id))
-        .title("Guppy")
-        .inner_size(WINDOW_WIDTH, WINDOW_HEIGHT)
-        .min_inner_size(600.0, 400.0)
-        .build()?;
-    let size = window.inner_size()?.to_logical::<f64>(window.scale_factor()?);
-    let ui = window.add_child(
-        WebviewBuilder::new(labels::ui(id), WebviewUrl::App("index.html".into())),
-        LogicalPosition::new(0.0, 0.0),
-        LogicalSize::new(size.width, tabs::UI_HEIGHT.min(size.height)),
-    )?;
-    webview2::lock_down(&ui, false);
-    shortcuts::watch(app, &ui);
-    context_menu::watch(app, &ui);
-    Ok(())
 }
 
 fn focus_main(app: &tauri::AppHandle) {
@@ -89,7 +67,7 @@ pub fn run() {
             tabs::emit_update_all(&changed);
         });
         let first = app.state::<state::AppState>().windows().all()[0].id;
-        open_window(app.handle(), first)?;
+        windows::open(app.handle(), first, None)?;
         #[cfg(feature = "e2e")]
         e2e::setup(app)?;
         let handle = app.handle().clone();
@@ -97,6 +75,7 @@ pub fn run() {
             tabs::open_session(&handle);
         });
         discard::spawn(app.handle().clone());
+        windows::spawn_autosave(app.handle().clone());
         Ok(())
     })
     .on_menu_event(|app, event| {
@@ -106,8 +85,14 @@ pub fn run() {
         }
     })
     .on_window_event(|window, event| {
-        if let (Some(id), WindowEvent::Resized(_)) = (labels::window_number(window.label()), event) {
-            tabs::sync(window.app_handle(), id);
+        let Some(id) = labels::window_number(window.label()) else { return };
+        let app = window.app_handle();
+        match event {
+            WindowEvent::Resized(_) => tabs::sync(app, id),
+            WindowEvent::Focused(true) => app.state::<state::AppState>().windows().set_focus(id),
+            WindowEvent::CloseRequested { .. } => windows::closing(app, id),
+            WindowEvent::Destroyed => windows::closed(app, id),
+            _ => {}
         }
     });
     #[cfg(feature = "e2e")]
@@ -236,8 +221,8 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("erreur au lancement de Guppy")
         .run(|app, event| {
-            if let RunEvent::Exit = event {
-                tabs::save_session(app);
+            if matches!(event, RunEvent::ExitRequested { code: Some(_), .. } | RunEvent::Exit) {
+                windows::quit(app);
             }
         });
 }

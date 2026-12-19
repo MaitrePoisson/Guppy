@@ -195,7 +195,7 @@ test('shortcuts reach the app from the interface and the tabs, never from the wr
   }
 });
 
-test('remaining shortcuts: history, downloads, bookmark manager, bar toggle, DevTools, inert Ctrl+N', { timeout: 180000 }, async () => {
+test('remaining shortcuts: history, downloads, bookmark manager, bar toggle, DevTools', { timeout: 180000 }, async () => {
   const srv = await serve();
   const g = await launchApp({ language: 'en' });
   const t = api(g);
@@ -211,11 +211,6 @@ test('remaining shortcuts: history, downloads, bookmark manager, bar toggle, Dev
       assert.equal((await t.list()).length, count, `${chord} reuses the open tab`);
       assert.equal((await t.active()).url, url);
     }
-    const count = (await t.list()).length;
-    await t.press('ctrl+n');
-    await sleep(400);
-    assert.equal((await t.list()).length, count, 'Ctrl+N does nothing yet');
-
     const bar = () => t.invoke('settings_get').then((s) => s.bookmarksBar);
     assert.equal(await bar(), false);
     await t.press('ctrl+shift+b');

@@ -235,6 +235,11 @@ pub fn navigated(app: &AppHandle, id: u64, current: &str, target: &str) {
     }
 }
 
+pub fn window_closed(app: &AppHandle, window: u64) {
+    close(app, window);
+    app.state::<AppState>().find.lock().remove(&window);
+}
+
 pub fn tab_closed(app: &AppHandle, id: u64) {
     if let Some(window) = app.state::<AppState>().find.window_of_tab(id) {
         close(app, window);
