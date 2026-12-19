@@ -259,6 +259,8 @@ pub async fn test_state(app: AppHandle, window: Option<String>) -> Value {
         "title": main.as_ref().and_then(|w| w.title().ok()),
         "fullscreen": main.as_ref().and_then(|w| w.is_fullscreen().ok()),
         "scale": scale,
+        "outer": main.as_ref().and_then(|w| Some(json!({ "x": w.outer_position().ok()?.x, "y": w.outer_position().ok()?.y, "width": w.outer_size().ok()?.width, "height": w.outer_size().ok()?.height }))),
+        "work": main.as_ref().and_then(|w| w.current_monitor().ok()?).map(|m| json!({ "x": m.work_area().position.x, "y": m.work_area().position.y, "width": m.work_area().size.width, "height": m.work_area().size.height })),
     })
 }
 

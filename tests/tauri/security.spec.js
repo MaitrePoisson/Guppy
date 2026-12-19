@@ -31,7 +31,7 @@ const TRY = (command, args) => `(async () => {
 
 const PAGE_COMMANDS = ['settings_get', 'i18n_get', 'history_list', 'bookmarks_list', 'bookmarks_tree', 'downloads_list'];
 const DOWNLOAD_COMMANDS = ['downloads_pause', 'downloads_resume', 'downloads_cancel', 'downloads_open', 'downloads_show_in_folder', 'downloads_remove', 'downloads_clear_finished'];
-const TAB_COMMANDS = [['tabs_list'], ['tabs_create', { url: 'https://example.org/' }], ['tabs_close', { id: 1 }], ['tabs_activate', { id: 1 }], ['tabs_reopen'], ['nav_go', { id: 1, input: 'x.org' }], ['nav_action', { id: 1, name: 'reload' }], ['nav_zoom', { dir: 1 }], ['bookmarks_toggle'], ['find_search', { text: 'x' }], ['find_close'], ['test_quit'], ['test_state'], ['test_window', { action: 'close' }]];
+const TAB_COMMANDS = [['tabs_list'], ['tabs_create', { url: 'https://example.org/' }], ['tabs_close', { id: 1 }], ['tabs_activate', { id: 1 }], ['tabs_reopen'], ['tabs_detach', { id: 1, x: 1, y: 1 }], ['tabs_adopt', { sourceWindowId: 2, id: 1 }], ['nav_go', { id: 1, input: 'x.org' }], ['nav_action', { id: 1, name: 'reload' }], ['nav_zoom', { dir: 1 }], ['bookmarks_toggle'], ['find_search', { text: 'x' }], ['find_close'], ['test_quit'], ['test_state'], ['test_window', { action: 'close' }]];
 
 test('isolation: a web page invokes nothing, a guppy:// page only its own commands', { timeout: 240000 }, async () => {
   const srv = await serve();

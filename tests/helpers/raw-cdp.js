@@ -70,4 +70,4 @@ async function launchRaw({ language = 'en', env = {}, userDataDir } = {}) {
   };
 }
 
-module.exports = { launchRaw };
+module.exports = { launchRaw, attach };

@@ -215,6 +215,28 @@ pub async fn tabs_close(app: AppHandle, id: u64) -> Result<(), String> {
     tabs::close(&app, id)
 }
 
+fn whole_pixel(value: f64) -> bool {
+    value.fract() == 0.0 && value.abs() < 20000.0
+}
+
+#[tauri::command]
+pub async fn tabs_detach(app: AppHandle, id: u64, x: f64, y: f64) -> Result<(), String> {
+    if !whole_pixel(x) || !whole_pixel(y) {
+        return Err("invalid arguments".into());
+    }
+    crate::windows::move_tab(&app, id, crate::windows::Target::Pointer(x, y)).map(|_| ())
+}
+
+#[tauri::command]
+pub async fn tabs_adopt(app: AppHandle, webview: Webview, source_window_id: u64, id: u64, index: Option<usize>) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let to = caller_window(&state, &webview)?;
+    if source_window_id == to || state.windows().owner_of_tab(id) != Some(source_window_id) {
+        return Err("unknown source tab".into());
+    }
+    crate::windows::move_tab(&app, id, crate::windows::Target::Window(to, index)).map(|_| ())
+}
+
 #[tauri::command]
 pub async fn tabs_activate(app: AppHandle, id: u64) -> Result<(), String> {
     tabs::activate(&app, id)

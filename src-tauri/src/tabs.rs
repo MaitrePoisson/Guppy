@@ -844,6 +844,48 @@ fn leave(app: &AppHandle, id: u64, destroy: bool) -> Result<(), String> {
     Ok(())
 }
 
+pub fn transfer(app: &AppHandle, id: u64, to: u64, index: Option<usize>) -> Result<bool, String> {
+    exclusive(|| {
+        let moved = transfer_now(app, id, to, index);
+        reconcile(app);
+        moved
+    })
+}
+
+fn transfer_now(app: &AppHandle, id: u64, to: u64, index: Option<usize>) -> Result<bool, String> {
+    let state = app.state::<AppState>();
+    let from = window_of_tab(app, id)?;
+    let target = app.get_window(&labels::win(to)).ok_or("no such window")?;
+    let webview = app.get_webview(&tab_label(id));
+    if let Some(webview) = &webview {
+        webview.reparent(&target).map_err(|e| e.to_string())?;
+    }
+    crate::find::tab_closed(app, id);
+    crate::auth::closed(app, id);
+    let emptied = {
+        let mut windows = state.windows();
+        let detached = windows.detach(from, id)?;
+        windows.adopt(to, detached.tab, index)?;
+        detached.emptied
+    };
+    if !emptied {
+        let active = state.windows().active(from);
+        if let Some(active) = active {
+            revive(app, active)?;
+            crate::find::tab_changed(app, from, active);
+        }
+        sync(app, from);
+        emit_update(app, from);
+    }
+    crate::find::tab_changed(app, to, id);
+    sync(app, to);
+    if let Some(webview) = webview {
+        let _ = webview.set_focus();
+    }
+    emit_update(app, to);
+    Ok(emptied)
+}
+
 pub fn activate(app: &AppHandle, id: u64) -> Result<(), String> {
     exclusive(|| {
         let activated = activate_now(app, id);

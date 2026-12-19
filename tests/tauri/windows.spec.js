@@ -6,6 +6,7 @@ const os = require('os');
 const path = require('path');
 const { execSync } = require('child_process');
 const { launchApp } = require('../helpers/tauri-launch');
+const { launchRaw, attach } = require('../helpers/raw-cdp');
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -213,5 +214,149 @@ test('the session is written while running and app exit keeps the focused window
     await g.close();
     srv.close();
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a tab moves between windows without reloading: page state, observers and closing follow', { timeout: 300000 }, async () => {
+  const srv = await serve();
+  const g = await launchApp({ language: 'en' });
+  const t = tools(g);
+  try {
+    await t.ready(g.ui);
+    await t.go(g.ui, `${srv.url}/page`, 'Page page');
+    const X = (await t.active(g.ui)).id;
+    const page = await g.page(`${srv.url}/page`);
+    const origin = await page.evaluate(() => { window.__marker = 42; return performance.timeOrigin; });
+    await g.ui.evaluate(() => window.guppy.tabs.create());
+    const b = await t.open(1, 2);
+    const own = (await t.active(b)).id;
+
+    await b.evaluate(([from, id]) => window.guppy.tabs.adopt(from, id), [1, X]);
+    await until(async () => (await t.active(b)).id === X, 'the tab is active in the second window');
+    assert.ok(!(await t.tabs(g.ui)).some((x) => x.id === X), 'gone from the first window');
+    assert.equal((await t.active(g.ui)).url, 'guppy://home');
+    assert.deepEqual((await t.tabs(b)).map((x) => x.id), [own, X]);
+    const views = (await t.state()).webviews;
+    assert.equal(views.find((w) => w.label === `tab-${X}`).visible, true);
+    assert.equal(views.find((w) => w.label === `tab-${own}`).visible, false);
+    assert.equal(await page.evaluate(() => window.__marker), 42, 'the page keeps its JavaScript state');
+    assert.equal(await page.evaluate(() => performance.timeOrigin), origin, 'the page was not reloaded');
+
+    await page.evaluate(() => { document.title = 'Moved title'; });
+    await until(async () => (await t.active(b)).title === 'Moved title', 'title changes reach the new window');
+    assert.ok(!(await t.tabs(g.ui)).some((x) => x.title === 'Moved title'));
+
+    await t.press('ctrl+f', 2);
+    await until(async () => (await t.labels()).includes('find-2'), 'Ctrl+F opens the find bar of the new window');
+    assert.ok(!(await t.labels()).includes('find-1'));
+    await t.press('escape', 2).catch(() => {});
+
+    await invokeIn(g.ui, 'test_foreground', { label: 'win-2' }).catch(() => false);
+    await invokeIn(g.ui, 'test_focus', { label: `tab-${X}` });
+    const physical = await invokeIn(g.ui, 'test_keys', { chord: 'ctrl+t' }).then(() => true, () => false);
+    if (physical) await until(async () => (await t.tabs(b)).length === 3, 'the shortcut observer follows the moved view');
+    else console.log('SendInput blocked (locked desktop): physical arrival of the shortcut is not verified');
+
+    const active = (await t.active(b)).id;
+    await t.press('ctrl+w', 2);
+    await until(async () => !(await t.tabs(b)).some((x) => x.id === active), 'Ctrl+W closes the active tab of the new window');
+    if (active === X) await until(async () => !(await t.labels()).includes(`tab-${X}`), 'the closed tab view is destroyed');
+    assert.ok((await t.tabs(g.ui)).length >= 1);
+    assert.equal(await invokeIn(b, 'window_id'), 2);
+
+    await assert.rejects(invokeIn(b, 'tabs_adopt', { sourceWindowId: 1, id: 99999 }), /unknown source tab/);
+    await assert.rejects(invokeIn(b, 'tabs_adopt', { sourceWindowId: 2, id: own }), /unknown source tab/);
+    await assert.rejects(invokeIn(b, 'tabs_adopt', { sourceWindowId: 101, id: 1 }), /unknown source tab/);
+    await assert.rejects(invokeIn(b, 'tabs_detach', { id: 99999, x: 10, y: 10 }), /Unknown tab/);
+  } finally {
+    await g.close();
+    srv.close();
+  }
+});
+
+test('detaching opens a window at the pointer clamped to the work area; moving the only tab closes its window', { timeout: 300000 }, async () => {
+  const srv = await serve();
+  const g = await launchApp({ language: 'en' });
+  const t = tools(g);
+  try {
+    await t.ready(g.ui);
+    await t.go(g.ui, `${srv.url}/a`, 'Page a');
+    const X = (await t.active(g.ui)).id;
+    const page = await g.page(`${srv.url}/a`);
+    await page.evaluate(() => { window.__marker = 7; });
+    await g.ui.evaluate(() => window.guppy.tabs.create());
+    const { work, scale } = await t.state().then((s) => ({ work: s.work, scale: s.scale }));
+    const slack = 16;
+    const inside = (outer) => outer.x >= work.x - slack && outer.y >= work.y - slack && outer.x + outer.width <= work.x + work.width + slack && outer.y + outer.height <= work.y + work.height + slack;
+
+    await g.ui.evaluate(([id, x, y]) => window.guppy.tabs.detach(id, x, y), [X, 120, 90]);
+    const c = await until(() => t.uiPage(2), 'the new window interface');
+    await until(async () => (await t.active(c))?.id === X && (await t.active(c)).title === 'Page a', 'the tab is shown in the new window');
+    assert.equal((await t.tabs(c)).length, 1, 'no extra home tab');
+    assert.ok(!(await t.tabs(g.ui)).some((x) => x.id === X));
+    assert.equal(await page.evaluate(() => window.__marker), 7, 'the page was not reloaded');
+    const outer = (await t.state('win-2')).outer;
+    const wanted = (point, from, size, space) => Math.min(Math.max(point * scale, from), from + space - size);
+    assert.ok(Math.abs(outer.x - wanted(120, work.x, outer.width, work.width)) <= slack, JSON.stringify([outer, work, scale]));
+    assert.ok(Math.abs(outer.y - wanted(90, work.y, outer.height, work.height)) <= slack, JSON.stringify([outer, work, scale]));
+    assert.ok(inside(outer));
+
+    await c.evaluate(([id, x, y]) => window.guppy.tabs.detach(id, x, y), [X, 19000, 19000]).catch(() => {});
+    await until(async () => (await t.state()).windows.includes('win-3') && !(await t.state()).windows.includes('win-2'), 'window 2 closed, window 3 open');
+    const d = await until(() => t.uiPage(3), 'the third window interface');
+    await until(async () => (await t.active(d))?.id === X, 'the tab is in the third window');
+    const far = (await t.state('win-3')).outer;
+    assert.ok(inside(far), JSON.stringify([far, work]));
+    assert.ok(far.x > work.x + work.width / 4 || work.width < far.width * 1.5, 'the window sits near the far corner');
+    assert.equal(await page.evaluate(() => window.__marker), 7);
+    await until(async () => !(await t.labels()).some((l) => ['ui-2', 'find-2'].includes(l)), 'the closed window views are released');
+
+    await assert.rejects(invokeIn(d, 'tabs_detach', { id: X, x: 1e9, y: 0 }), /invalid/);
+    await assert.rejects(invokeIn(d, 'tabs_detach', { id: X, x: 1.5, y: 0 }), /invalid/);
+  } finally {
+    await g.close();
+    srv.close();
+  }
+});
+
+test('a download started after the move is saved while the tab lives in the arrival window', { timeout: 240000 }, async () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-move-'));
+  const web = http.createServer((request, response) => {
+    if (request.url === '/dl') {
+      response.writeHead(200, { 'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="moved.txt"' });
+      return response.end('after the move');
+    }
+    response.setHeader('content-type', 'text/html; charset=utf-8');
+    response.end('<!doctype html><title>Page dl</title><h1>dl</h1>');
+  });
+  await new Promise((resolve) => web.listen(0, '127.0.0.1', resolve));
+  const origin = `127.0.0.1:${web.address().port}`;
+  const g = await launchRaw({ language: 'en', env: { GUPPY_DOWNLOADS_DIR: folder } });
+  try {
+    const list = () => g.evaluate('window.guppy.tabs.list()');
+    await until(async () => (await list()).find((x) => x.active)?.title === 'Home', 'home');
+    const [first] = await list();
+    await g.invoke('nav_go', { id: first.id, input: `http://${origin}/` });
+    await until(async () => (await list())[0].title === 'Page dl', 'page loaded');
+    await g.invoke('tabs_create', {});
+    assert.equal(await g.invoke('test_shortcut', { chord: 'ctrl+n', window: 1 }), true);
+    const second = await until(async () => {
+      for (const target of (await (await fetch(`http://127.0.0.1:${g.port}/json`)).json()).filter((x) => x.type === 'page' && x.url.includes('tauri.localhost'))) {
+        const page = await attach(target);
+        if (await page.evaluate('window.__TAURI__.core.invoke("window_id")').catch(() => 0) === 2) return page;
+        page.socket.close();
+      }
+      return null;
+    }, 'second window interface');
+    await second.evaluate(`window.guppy.tabs.adopt(1, ${first.id})`);
+    await until(async () => (await second.evaluate('window.guppy.tabs.list()')).some((x) => x.id === first.id && x.active), 'the tab moved');
+    const page = await g.page(`${origin}/`);
+    await page.evaluate("location.href = '/dl'");
+    assert.equal(await until(() => fs.existsSync(path.join(folder, 'moved.txt')) && fs.readFileSync(path.join(folder, 'moved.txt'), 'utf8'), 'the download is saved'), 'after the move');
+    second.socket.close();
+  } finally {
+    await g.close();
+    web.close();
+    fs.rmSync(folder, { recursive: true, force: true });
   }
 });

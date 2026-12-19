@@ -156,21 +156,59 @@ impl Windows {
     }
 }
 
-fn beside(window: &tauri::Window) -> Option<Area> {
+pub struct Wish {
+    pub x: f64,
+    pub y: f64,
+    pub work: Area,
+}
+
+fn beside(window: &tauri::Window) -> Option<Wish> {
     let scale = window.scale_factor().ok()?;
     let at = window.outer_position().ok()?.to_logical::<f64>(scale);
     let work = window.current_monitor().ok()??.work_area().clone();
     let (corner, size) = (work.position.to_logical::<f64>(scale), work.size.to_logical::<f64>(scale));
-    Some(place_window(at.x + CASCADE, at.y + CASCADE, Area { x: corner.x, y: corner.y, width: size.width, height: size.height }, DEFAULT_SIZE))
+    Some(Wish { x: at.x + CASCADE, y: at.y + CASCADE, work: Area { x: corner.x, y: corner.y, width: size.width, height: size.height } })
 }
 
-pub fn open(app: &AppHandle, id: u64, from: Option<u64>) -> tauri::Result<()> {
+fn fit(window: &tauri::Window, wish: &Wish) -> Option<()> {
+    let scale = window.scale_factor().ok()?;
+    let outer = window.outer_size().ok()?.to_logical::<f64>(scale);
+    let inner = window.inner_size().ok()?.to_logical::<f64>(scale);
+    let (frame_width, frame_height) = (outer.width - inner.width, outer.height - inner.height);
+    let spot = place_window(wish.x, wish.y, wish.work, (outer.width, outer.height));
+    window.set_size(LogicalSize::new(spot.width - frame_width, spot.height - frame_height)).ok()?;
+    window.set_position(LogicalPosition::new(spot.x, spot.y)).ok()
+}
+
+fn work_at(app: &AppHandle, x: f64, y: f64) -> Option<Area> {
+    let areas: Vec<Area> = app
+        .available_monitors()
+        .ok()?
+        .iter()
+        .map(|monitor| {
+            let scale = monitor.scale_factor();
+            let work = monitor.work_area();
+            let (corner, size) = (work.position.to_logical::<f64>(scale), work.size.to_logical::<f64>(scale));
+            Area { x: corner.x, y: corner.y, width: size.width, height: size.height }
+        })
+        .collect();
+    let inside = |a: &&Area| x >= a.x && x < a.x + a.width && y >= a.y && y < a.y + a.height;
+    areas.iter().find(inside).or(areas.first()).cloned()
+}
+
+pub fn open(app: &AppHandle, id: u64, wish: Option<Wish>) -> tauri::Result<()> {
     let builder = WindowBuilder::new(app, labels::win(id)).title("Guppy").min_inner_size(600.0, 400.0);
-    let builder = match from.and_then(|from| app.get_window(&labels::win(from))).and_then(|w| beside(&w)) {
-        Some(spot) => builder.inner_size(spot.width, spot.height).position(spot.x, spot.y),
+    let builder = match &wish {
+        Some(wish) => {
+            let spot = place_window(wish.x, wish.y, wish.work, DEFAULT_SIZE);
+            builder.inner_size(spot.width, spot.height).position(spot.x, spot.y)
+        }
         None => builder.inner_size(DEFAULT_SIZE.0, DEFAULT_SIZE.1),
     };
     let window = builder.build()?;
+    if let Some(wish) = &wish {
+        fit(&window, wish);
+    }
     let size = window.inner_size()?.to_logical::<f64>(window.scale_factor()?);
     let ui = window.add_child(
         WebviewBuilder::new(labels::ui(id), WebviewUrl::App("index.html".into())),
@@ -185,12 +223,61 @@ pub fn open(app: &AppHandle, id: u64, from: Option<u64>) -> tauri::Result<()> {
 
 pub fn create(app: &AppHandle, from: Option<u64>) -> Result<u64, String> {
     let id = app.state::<AppState>().windows().add();
-    if let Err(error) = open(app, id, from) {
+    let wish = from.and_then(|from| app.get_window(&labels::win(from))).and_then(|w| beside(&w));
+    if let Err(error) = open(app, id, wish) {
         app.state::<AppState>().windows().remove(id);
         return Err(error.to_string());
     }
     tabs::create(app, id, None)?;
     Ok(id)
+}
+
+pub enum Target {
+    Window(u64, Option<usize>),
+    Pointer(f64, f64),
+}
+
+pub fn move_tab(app: &AppHandle, tab: u64, target: Target) -> Result<u64, String> {
+    let from = tabs::window_of_tab(app, tab)?;
+    let state = app.state::<AppState>();
+    let (to, index, fresh) = match target {
+        Target::Window(to, index) => {
+            if to == from || state.windows().get(to).is_none() {
+                return Err(format!("Unknown destination window: {to}"));
+            }
+            (to, index, false)
+        }
+        Target::Pointer(x, y) => {
+            let wish = work_at(app, x, y).map(|work| Wish { x, y, work });
+            let id = state.windows().add();
+            if let Err(error) = open(app, id, wish) {
+                state.windows().remove(id);
+                return Err(error.to_string());
+            }
+            (id, None, true)
+        }
+    };
+    match tabs::transfer(app, tab, to, index) {
+        Ok(emptied) => {
+            if emptied {
+                if let Some(window) = app.get_window(&labels::win(from)) {
+                    let _ = window.destroy();
+                }
+            }
+            if let Some(window) = app.get_window(&labels::win(to)) {
+                let _ = window.set_focus();
+            }
+            Ok(to)
+        }
+        Err(error) => {
+            if fresh {
+                if let Some(window) = app.get_window(&labels::win(to)) {
+                    let _ = window.destroy();
+                }
+            }
+            Err(error)
+        }
+    }
 }
 
 pub fn closing(app: &AppHandle, id: u64) {
