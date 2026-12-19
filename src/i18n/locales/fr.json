@@ -170,7 +170,7 @@
   "update.failed": "Échec de la mise à jour",
   "update.confirm": "Guppy va redémarrer pour installer la mise à jour. Continuer ?",
   "settings.update.title": "Mises à jour",
-  "settings.update.hint": "Les mises à jour se téléchargent en arrière-plan et s’installent à la fermeture de Guppy.",
+  "settings.update.hint": "Les mises à jour se téléchargent en arrière-plan ; redémarrez depuis la barre d’outils pour les installer.",
   "settings.update.auto": "Rechercher les mises à jour automatiquement",
   "settings.discard.title": "Onglets inactifs",
   "settings.discard.hint": "Libère la mémoire des onglets que vous n'avez pas utilisés depuis un moment. Ils restent dans la barre et se rechargent à l'ouverture.",

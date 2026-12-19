@@ -212,6 +212,24 @@ pub fn test_log(kind: String, clear: Option<bool>) -> Vec<Value> {
     found
 }
 
+#[tauri::command]
+pub fn test_update_event(app: AppHandle, name: String, arg: Option<Value>) -> Result<(), String> {
+    use crate::updater::Event;
+    let arg = arg.unwrap_or(Value::Null);
+    let version = arg["version"].as_str().map(str::to_string);
+    let event = match name.as_str() {
+        "checking-for-update" => Event::Checking,
+        "update-available" => Event::Available(version),
+        "update-not-available" => Event::NotAvailable,
+        "download-progress" => Event::Progress(arg["percent"].as_f64().unwrap_or(0.0)),
+        "update-downloaded" => Event::Downloaded(version),
+        "error" => Event::Error(arg["message"].as_str().unwrap_or("error").to_string()),
+        other => return Err(format!("unknown update event: {other}")),
+    };
+    app.state::<AppState>().updater().event(event, crate::updater::now_ms());
+    Ok(())
+}
+
 fn is_visible(webview: &tauri::Webview) -> Option<bool> {
     let (sender, receiver) = std::sync::mpsc::channel();
     webview

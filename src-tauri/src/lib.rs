@@ -54,6 +54,7 @@ pub fn run() {
     }
     let builder = builder
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .register_uri_scheme_protocol(protocol::SCHEME, |ctx, request| protocol::handle(ctx.app_handle(), &request))
         .setup(|app| {
         #[allow(unused_mut)]
@@ -171,6 +172,7 @@ pub fn run() {
         e2e::test_downloads,
         e2e::test_download_act,
         e2e::test_log,
+        e2e::test_update_event,
         e2e::test_state,
         e2e::test_window,
         e2e::test_quit

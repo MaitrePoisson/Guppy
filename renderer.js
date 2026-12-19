@@ -264,7 +264,7 @@ function syncUpdate() {
 }
 upd.onclick = () => {
   if (updState.status === 'error') { updDismissed = updState.error; syncUpdate(); }
-  else if (updState.status === 'ready' && confirm(tr('update.confirm', 'Guppy will restart to install the update. Continue?'))) window.guppy.update.install();
+  else if (updState.status === 'ready') Promise.resolve(confirm(tr('update.confirm', 'Guppy will restart to install the update. Continue?'))).then((ok) => ok && window.guppy.update.install(), () => {}); // Tauri's confirm is asynchronous
 };
 const onUpdate = (s) => { updState = s; if (s.status !== 'error') updDismissed = null; syncUpdate(); };
 window.guppy.update.onState(onUpdate);

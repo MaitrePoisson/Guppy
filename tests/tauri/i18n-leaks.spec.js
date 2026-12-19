@@ -43,8 +43,8 @@ function leaks(texts, lang) {
   return found;
 }
 
-const SHOWN = ['home.', 'error.', 'welcome.', 'settings.', 'history.', 'bookmarks.'];
-const UNSEEN_OK = ['history.yesterday', 'bookmarks.error', 'bookmarks.fileFilter'];
+const SHOWN = ['home.', 'error.', 'welcome.', 'settings.', 'history.', 'bookmarks.', 'update.'];
+const UNSEEN_OK = ['history.yesterday', 'bookmarks.error', 'bookmarks.fileFilter', 'update.confirm'];
 
 const fixture = (name) => path.join(__dirname, '..', 'fixtures', name);
 
@@ -52,7 +52,7 @@ async function visit(lang, base) {
   const dialogDir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-leak-dialog-'));
   const dialogFile = path.join(dialogDir, 'dialog.json');
   const answer = (open, save) => () => fs.writeFileSync(dialogFile, JSON.stringify({ open: open ?? null, save: save ?? null }));
-  const g = await launchApp({ language: lang, env: { GUPPY_E2E_DIALOG_FILE: dialogFile } });
+  const g = await launchApp({ language: lang, env: { GUPPY_E2E_DIALOG_FILE: dialogFile, GUPPY_TEST_UPDATER: 'fake' } });
   const texts = [];
   try {
     const win = g.ui;
@@ -78,6 +78,11 @@ async function visit(lang, base) {
     };
 
     push('window', await win.evaluate(collect));
+    for (const [name, arg] of [['update-available', { version: '9.9.9' }], ['download-progress', { percent: 42 }], ['error', { message: 'network down' }], ['update-downloaded', { version: '9.9.9' }]]) {
+      await win.evaluate(([n, a]) => window.__TAURI__.core.invoke('test_update_event', { name: n, arg: a }), [name, arg]);
+      await sleep(300);
+      push(`window (${name})`, await win.evaluate(collect));
+    }
     texts.push(...await menuTexts(win, 'three-dot menu'));
     await page('home (empty)', 'guppy://home');
     await page('bookmarks (empty)', 'guppy://bookmarks');

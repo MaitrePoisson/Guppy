@@ -69,6 +69,7 @@ test_context_pick e2e
 test_downloads e2e
 test_download_act e2e
 test_log e2e
+test_update_event e2e
 test_state e2e
 test_window e2e
 test_quit e2e

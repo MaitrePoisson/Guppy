@@ -25,6 +25,7 @@
     "allow-test-downloads",
     "allow-test-download-act",
     "allow-test-log",
+    "allow-test-update-event",
     "allow-test-state",
     "allow-test-window",
     "allow-test-quit"

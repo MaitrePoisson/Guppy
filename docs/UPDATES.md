@@ -55,3 +55,7 @@ User data in `%APPDATA%\Guppy` is kept.
 It checks: newer version downloaded, sha512 verified, state `ready`; forged package (other bytes, same sha512) rejected with state `error`; same or lower version ignored; unreachable server without crash; `autoUpdate=false` sends no request. The update is never installed (the app is killed, not quit).
 
 Limit: the positive path with a correctly signed package (accepted) needs a certificate Windows trusts and cannot be tested here; check it by hand (TEST_GUIDE 23). The full check also runs the interface tests with a fake updater (`GUPPY_TEST_UPDATER=fake`, ignored by a packaged build).
+
+## The Tauri build
+
+The Tauri build uses `tauri-plugin-updater`. A background thread wakes the state machine (`updater.rs`) every 250 ms: the first check runs 30 s after start, then every 6 hours. The plugin reads `latest.json` from the endpoint set in `src-tauri/tauri.conf.json` (`GUPPY_UPDATE_URL` overrides it for tests: https anywhere, plain http only towards this computer), downloads the installer and verifies its minisign signature against the public key of the same file. Nothing is installed by itself: the toolbar button "Restart to update" asks for a confirmation, then runs the installer and restarts. A missing release (HTTP 404) means "up to date", never an error. With the setting off there is no button and no network request.

@@ -6,7 +6,7 @@ use crate::history::History;
 use crate::i18n::{self, I18nData};
 use crate::settings::{Settings, SettingsStore};
 use crate::storage::{migrate_legacy, JsonStore};
-use crate::updater::{NullFeed, Updater};
+use crate::updater::{AppFeed, Updater};
 use crate::windows::Windows;
 use serde_json::{json, Value};
 use std::io;
@@ -22,7 +22,7 @@ pub struct AppState {
     pub find: Find,
     pub windows: Mutex<Windows>,
     pub session: JsonStore,
-    pub updater: Mutex<Updater<NullFeed>>,
+    pub updater: Mutex<Updater<AppFeed>>,
     pub locale: Option<String>,
 }
 
@@ -41,7 +41,7 @@ impl AppState {
         let settings = SettingsStore::new(JsonStore::new(dir.join("settings.json"), json!({})));
         let feed = std::env::var("GUPPY_UPDATE_URL").ok();
         let delay = std::env::var("GUPPY_UPDATE_DELAY_MS").ok();
-        let updater = Updater::new(NullFeed, !cfg!(debug_assertions), feed.as_deref(), delay.as_deref(), settings.get().auto_update);
+        let updater = Updater::new(AppFeed::new(), !cfg!(debug_assertions) || crate::updater::fake_requested(), feed.as_deref(), delay.as_deref(), settings.get().auto_update);
         Ok(Self {
             settings,
             history: History::new(JsonStore::new(dir.join("history.json"), json!([]))),
@@ -60,7 +60,7 @@ impl AppState {
         self.windows.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    pub fn updater(&self) -> MutexGuard<'_, Updater<NullFeed>> {
+    pub fn updater(&self) -> MutexGuard<'_, Updater<AppFeed>> {
         self.updater.lock().unwrap_or_else(|e| e.into_inner())
     }
 

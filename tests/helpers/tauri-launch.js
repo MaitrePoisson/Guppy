@@ -18,7 +18,7 @@ function ensureBuilt() {
   buildUi();
   let result;
   for (let attempt = 0; attempt < 3; attempt++) {
-    result = spawnSync('cargo', ['build', '--manifest-path', path.join(ROOT, 'src-tauri', 'Cargo.toml'), '--features', 'e2e', '--quiet'], { cwd: ROOT, stdio: 'inherit', timeout: 840000 });
+    result = spawnSync('cargo', ['build', '--manifest-path', path.join(ROOT, 'src-tauri', 'Cargo.toml'), '--features', 'e2e', '--quiet'], { cwd: ROOT, stdio: 'inherit', timeout: 840000, env: { ...process.env, TAURI_CONFIG: JSON.stringify({ plugins: { updater: { dangerousInsecureTransportProtocol: true } } }) } });
     if (result.status === 0 && fs.existsSync(EXE)) break;
     spawnSync(process.execPath, ['-e', 'setTimeout(() => {}, 4000)']);
   }
