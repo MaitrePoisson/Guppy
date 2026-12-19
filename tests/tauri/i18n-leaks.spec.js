@@ -315,3 +315,31 @@ test('I18n: the page and tab context menus show no text of the other language, a
     srv.close();
   }
 });
+
+test('I18n: a second window shows no text of the previous language after a live switch from the first', { timeout: 300000 }, async () => {
+  for (const [from, to] of [['en', 'fr'], ['fr', 'en']]) {
+    const g = await launchApp({ language: from });
+    try {
+      const invoke = (page, command, args = {}) => page.evaluate(({ c, a }) => window.__TAURI__.core.invoke(c, a), { c: command, a: args });
+      const ids = async () => {
+        const found = {};
+        for (const page of g.pages().filter((p) => p.url().includes('tauri.localhost'))) found[await invoke(page, 'window_id').catch(() => 0)] = page;
+        return found;
+      };
+      const loaded = async (page) => { const t = (await page.evaluate(() => window.guppy.tabs.list())).find((x) => x.active); return t && t.title && !t.loading; };
+      await until(() => loaded(g.ui), 'first window loaded');
+      assert.strictEqual(await invoke(g.ui, 'test_shortcut', { chord: 'ctrl+n' }), true);
+      const second = await until(async () => (await ids())[2], 'second window interface', 15000);
+      await until(() => loaded(second), 'second window loaded');
+      await invoke(g.ui, 'settings_set', { patch: { language: to } });
+      await until(async () => (await second.evaluate(() => document.getElementById('reload').getAttribute('aria-label'))) === (to === 'fr' ? 'Actualiser' : 'Reload'), 'language reached the second window');
+      await sleep(300);
+      const texts = [];
+      for (const [where, page] of [['first window', g.ui], ['second window', second]]) for (const text of await page.evaluate(collect)) texts.push({ where, text });
+      for (const text of menuLabels(await invoke(second, 'test_menu'))) texts.push({ where: 'menu', text });
+      assert.deepStrictEqual(leaks(texts, to), [], `${from} -> ${to}: leaks`);
+    } finally {
+      await g.close();
+    }
+  }
+});

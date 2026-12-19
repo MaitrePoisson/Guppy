@@ -117,6 +117,51 @@ test('two independent windows: tabs, navigation, find, shortcuts, closing', { ti
   }
 });
 
+test('language, bookmarks and the bookmarks bar follow in every window without reloading', { timeout: 240000 }, async () => {
+  const srv = await serve();
+  const g = await launchApp({ language: 'en' });
+  const t = tools(g);
+  try {
+    await t.ready(g.ui);
+    await t.go(g.ui, `${srv.url}/a`, 'Page a');
+    const b = await t.open(1, 2);
+    await b.evaluate(() => { window.__bm = 0; window.__keep = 1; window.guppy.bookmarks.onChange(() => window.__bm++); });
+    const reload = (page) => page.evaluate(() => document.getElementById('reload').getAttribute('aria-label'));
+    const bar = (page) => page.evaluate(() => !document.getElementById('bookmarks-bar').hidden);
+    const pageTop = async (page) => {
+      const label = 'tab-' + (await t.active(page)).id;
+      return (await t.state()).webviews.find((w) => w.label === label).y;
+    };
+    const both = (fn) => Promise.all([g.ui, b].map(fn));
+    assert.deepEqual(await both(reload), ['Reload', 'Reload']);
+    const top = await both(pageTop);
+    assert.equal(top[0], top[1], 'both pages start at the same height');
+
+    await invokeIn(g.ui, 'settings_set', { patch: { language: 'fr' } });
+    await until(async () => (await both(reload)).every((l) => l === 'Actualiser'), 'French in both windows');
+    assert.equal(await b.evaluate(() => window.__keep), 1, 'the second window was not reloaded');
+    const menu = JSON.stringify(await invokeIn(g.ui, 'test_menu'));
+    assert.ok(menu.includes('Nouvel onglet') && !menu.includes('New Tab'), 'the native menu follows the language');
+
+    assert.equal(await g.ui.evaluate(() => window.guppy.bookmarks.toggle()), true);
+    await until(() => b.evaluate(() => window.__bm > 0), 'bookmarks:changed in the second window');
+    assert.ok((await b.evaluate(() => window.guppy.bookmarks.list())).some((x) => x.url === `${srv.url}/a`));
+
+    await invokeIn(b, 'settings_set', { patch: { bookmarksBar: true } });
+    await until(async () => (await both(bar)).every(Boolean), 'bookmarks bar in both windows');
+    const scale = await g.ui.evaluate(() => window.devicePixelRatio);
+    await until(async () => (await both(pageTop)).every((y, i) => y === top[i] + Math.round(32 * scale)), 'both page areas lowered by the bar');
+    await until(() => b.evaluate(() => document.querySelectorAll('#bookmarks-bar a, #bookmarks-bar button').length > 0), 'the bookmark shown in the second bar');
+
+    await invokeIn(g.ui, 'settings_set', { patch: { bookmarksBar: false } });
+    await until(async () => (await both(bar)).every((on) => !on), 'bookmarks bar hidden in both windows');
+    await until(async () => (await both(pageTop)).every((y, i) => y === top[i]), 'both page areas back to the original height');
+  } finally {
+    await g.close();
+    srv.close();
+  }
+});
+
 test('the welcome screen belongs to the first window and settings are shared', { timeout: 240000 }, async () => {
   const g = await launchApp({ language: null });
   const t = tools(g);
