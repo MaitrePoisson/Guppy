@@ -1,0 +1,266 @@
+#![allow(dead_code)]
+use crate::labels;
+use crate::tabs::{id_of_label, Area, Tab, TabList};
+
+pub const DEFAULT_SIZE: (f64, f64) = (1100.0, 720.0);
+
+#[derive(Debug)]
+pub struct Window {
+    pub id: u64,
+    pub label: String,
+    pub tabs: TabList,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Detached {
+    pub tab: Tab,
+    pub next_active: Option<u64>,
+    pub emptied: bool,
+}
+
+#[derive(Debug, Default)]
+pub struct Windows {
+    last_window: u64,
+    last_tab: u64,
+    list: Vec<Window>,
+}
+
+impl Windows {
+    pub fn add(&mut self) -> u64 {
+        self.last_window += 1;
+        let id = self.last_window;
+        self.list.push(Window { id, label: labels::win(id), tabs: TabList::default() });
+        id
+    }
+
+    pub fn remove(&mut self, id: u64) -> bool {
+        let before = self.list.len();
+        self.list.retain(|w| w.id != id);
+        self.list.len() != before
+    }
+
+    pub fn all(&self) -> &[Window] {
+        &self.list
+    }
+
+    pub fn count(&self) -> usize {
+        self.list.len()
+    }
+
+    pub fn get(&self, id: u64) -> Option<&Window> {
+        self.list.iter().find(|w| w.id == id)
+    }
+
+    pub fn get_mut(&mut self, id: u64) -> Option<&mut Window> {
+        self.list.iter_mut().find(|w| w.id == id)
+    }
+
+    pub fn new_tab_id(&mut self) -> u64 {
+        self.last_tab += 1;
+        self.last_tab
+    }
+
+    pub fn add_tab(&mut self, window: u64, url: &str) -> Result<u64, String> {
+        self.get(window).ok_or_else(|| format!("Unknown window: {window}"))?;
+        let id = self.new_tab_id();
+        self.get_mut(window).map(|w| w.tabs.add_with_id(id, url)).ok_or_else(|| format!("Unknown window: {window}"))
+    }
+
+    pub fn owner_of_tab(&self, tab: u64) -> Option<u64> {
+        self.list.iter().find(|w| w.tabs.get(tab).is_some()).map(|w| w.id)
+    }
+
+    pub fn context_for(&self, label: &str, dialog_tab: impl Fn(u64) -> Option<u64>) -> Option<u64> {
+        let window = labels::window_of(label)
+            .or_else(|| id_of_label(label).and_then(|tab| self.owner_of_tab(tab)))
+            .or_else(|| labels::dialog_of(label).and_then(dialog_tab).and_then(|tab| self.owner_of_tab(tab)))?;
+        self.get(window).map(|w| w.id)
+    }
+
+    pub fn focused(&self, label: Option<&str>) -> Option<u64> {
+        let named = label.and_then(|l| self.list.iter().find(|w| w.label == l));
+        named.or(self.list.last()).map(|w| w.id)
+    }
+
+    pub fn detach(&mut self, from: u64, tab: u64) -> Result<Detached, String> {
+        let window = self.get_mut(from).ok_or_else(|| format!("Unknown window: {from}"))?;
+        let (tab, removal) = window.tabs.detach(tab)?;
+        Ok(Detached { tab, next_active: removal.next_active, emptied: window.tabs.tabs().is_empty() })
+    }
+
+    pub fn adopt(&mut self, to: u64, tab: Tab, index: Option<usize>) -> Result<(), String> {
+        if self.owner_of_tab(tab.id).is_some() {
+            return Err(format!("Tab {} is already here", tab.id));
+        }
+        let window = self.get_mut(to).ok_or_else(|| format!("Unknown window: {to}"))?;
+        window.tabs.adopt(tab, index)
+    }
+}
+
+pub fn place_window(x: f64, y: f64, work: Area, size: (f64, f64)) -> Area {
+    let width = size.0.min(work.width);
+    let height = size.1.min(work.height);
+    Area {
+        x: x.min(work.x + work.width - width).max(work.x),
+        y: y.min(work.y + work.height - height).max(work.y),
+        width,
+        height,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn two() -> (Windows, u64, u64) {
+        let mut windows = Windows::default();
+        let (a, b) = (windows.add(), windows.add());
+        (windows, a, b)
+    }
+
+    fn ids(windows: &Windows, window: u64) -> Vec<u64> {
+        windows.get(window).unwrap().tabs.ids()
+    }
+
+    fn area(x: f64, y: f64, width: f64, height: f64) -> Area {
+        Area { x, y, width, height }
+    }
+
+    #[test]
+    fn windows_get_increasing_ids_and_labels() {
+        let (mut windows, a, b) = two();
+        assert_eq!((a, b, windows.count()), (1, 2, 2));
+        assert_eq!((windows.get(a).unwrap().label.as_str(), windows.get(b).unwrap().label.as_str()), ("main", labels::win(2).as_str()));
+        assert!(windows.remove(b) && !windows.remove(b));
+        assert_eq!(windows.add(), 3);
+        assert_eq!(windows.all().iter().map(|w| w.id).collect::<Vec<_>>(), [1, 3]);
+    }
+
+    #[test]
+    fn tab_ids_are_unique_across_windows() {
+        let (mut windows, a, b) = two();
+        let made = [windows.add_tab(a, "https://x.example/").unwrap(), windows.add_tab(b, "https://y.example/").unwrap(), windows.add_tab(a, "https://z.example/").unwrap()];
+        assert_eq!(made, [1, 2, 3]);
+        assert_eq!((ids(&windows, a), ids(&windows, b)), (vec![1, 3], vec![2]));
+        assert!(windows.add_tab(9, "https://x.example/").is_err());
+        assert_eq!(windows.new_tab_id(), 4);
+    }
+
+    #[test]
+    fn a_label_finds_the_window_of_its_view() {
+        let (mut windows, a, b) = two();
+        let tab = windows.add_tab(b, "https://x.example/").unwrap();
+        let dialog = |id: u64| (id == 7).then_some(tab);
+        assert_eq!(windows.context_for(&labels::ui(a), dialog), Some(a));
+        assert_eq!(windows.context_for(&labels::find(b), dialog), Some(b));
+        assert_eq!(windows.context_for(&crate::tabs::tab_label(tab), dialog), Some(b));
+        assert_eq!(windows.context_for(&labels::auth(7), dialog), Some(b));
+        assert_eq!(windows.context_for(&labels::auth(8), dialog), None);
+        assert_eq!(windows.context_for(&labels::ui(9), dialog), None);
+        assert_eq!(windows.context_for(&crate::tabs::tab_label(99), dialog), None);
+        assert_eq!(windows.context_for("elsewhere", dialog), None);
+        windows.remove(b);
+        assert_eq!(windows.context_for(&labels::ui(b), dialog), None);
+        assert_eq!(windows.context_for(&crate::tabs::tab_label(tab), dialog), None);
+    }
+
+    #[test]
+    fn focused_is_the_named_window_else_the_most_recent_one() {
+        let (mut windows, a, b) = two();
+        assert_eq!(windows.focused(Some(&labels::win(a))), Some(a));
+        assert_eq!(windows.focused(None), Some(b));
+        assert_eq!(windows.focused(Some("elsewhere")), Some(b));
+        windows.remove(b);
+        assert_eq!(windows.focused(Some(&labels::win(b))), Some(a));
+        windows.remove(a);
+        assert_eq!(windows.focused(None), None);
+    }
+
+    #[test]
+    fn detach_removes_the_tab_and_the_next_one_becomes_active() {
+        let (mut windows, a, _) = two();
+        for _ in 0..3 {
+            windows.add_tab(a, "https://x.example/").unwrap();
+        }
+        windows.get_mut(a).unwrap().tabs.activate(2).unwrap();
+        let moved = windows.detach(a, 2).unwrap();
+        assert_eq!((moved.tab.id, moved.next_active, moved.emptied), (2, Some(3), false));
+        assert_eq!(ids(&windows, a), [1, 3]);
+        assert!(!windows.get(a).unwrap().tabs.can_reopen());
+        assert!(windows.detach(a, 2).unwrap_err().contains("Unknown tab"));
+        assert!(windows.detach(9, 1).is_err());
+    }
+
+    #[test]
+    fn detaching_an_inactive_tab_keeps_the_active_one() {
+        let (mut windows, a, _) = two();
+        for _ in 0..3 {
+            windows.add_tab(a, "https://x.example/").unwrap();
+        }
+        let moved = windows.detach(a, 1).unwrap();
+        assert_eq!((moved.next_active, windows.get(a).unwrap().tabs.active()), (Some(3), Some(3)));
+    }
+
+    #[test]
+    fn detaching_the_last_tab_empties_the_window() {
+        let (mut windows, a, _) = two();
+        windows.add_tab(a, "https://x.example/").unwrap();
+        let moved = windows.detach(a, 1).unwrap();
+        assert_eq!((moved.next_active, moved.emptied), (None, true));
+        assert_eq!(windows.get(a).unwrap().tabs.active(), None);
+    }
+
+    #[test]
+    fn adopt_puts_the_tab_at_a_clamped_index_and_activates_it() {
+        let (mut windows, a, b) = two();
+        for _ in 0..3 {
+            windows.add_tab(a, "https://x.example/").unwrap();
+        }
+        let first = windows.add_tab(b, "https://y.example/").unwrap();
+        let moved = windows.detach(b, first).unwrap().tab;
+        windows.adopt(a, moved, Some(1)).unwrap();
+        assert_eq!((ids(&windows, a), windows.get(a).unwrap().tabs.active()), (vec![1, 4, 2, 3], Some(4)));
+        assert_eq!(windows.owner_of_tab(4), Some(a));
+        let far = windows.detach(a, 1).unwrap().tab;
+        windows.adopt(b, far, Some(99)).unwrap();
+        assert_eq!((ids(&windows, b), windows.get(b).unwrap().tabs.active()), (vec![1], Some(1)));
+        let again = windows.detach(a, 3).unwrap().tab;
+        windows.adopt(b, again, None).unwrap();
+        let head = windows.detach(a, 2).unwrap().tab;
+        windows.adopt(b, head, Some(0)).unwrap();
+        assert_eq!(ids(&windows, b), [2, 1, 3]);
+    }
+
+    #[test]
+    fn adopting_into_a_window_makes_the_previous_active_tab_idle() {
+        let (mut windows, a, b) = two();
+        let own = windows.add_tab(a, "https://x.example/").unwrap();
+        let other = windows.add_tab(b, "https://y.example/").unwrap();
+        let moved = windows.detach(b, other).unwrap().tab;
+        windows.adopt(a, moved, None).unwrap();
+        let tabs = &windows.get(a).unwrap().tabs;
+        assert!(tabs.get(own).unwrap().inactive_since.is_some() && tabs.get(other).unwrap().inactive_since.is_none());
+    }
+
+    #[test]
+    fn adopt_refuses_a_tab_that_is_already_somewhere_and_an_unknown_window() {
+        let (mut windows, a, b) = two();
+        let id = windows.add_tab(a, "https://x.example/").unwrap();
+        let copy = windows.get(a).unwrap().tabs.get(id).unwrap().clone();
+        assert!(windows.adopt(a, copy.clone(), None).unwrap_err().contains("already here"));
+        assert!(windows.adopt(b, copy.clone(), None).unwrap_err().contains("already here"));
+        let moved = windows.detach(a, id).unwrap().tab;
+        assert!(windows.adopt(9, moved, None).unwrap_err().contains("Unknown window"));
+        assert_eq!(windows.owner_of_tab(id), None);
+    }
+
+    #[test]
+    fn a_dropped_window_stays_inside_the_work_area() {
+        let work = area(0.0, 0.0, 1920.0, 1040.0);
+        assert_eq!(place_window(100.0, 50.0, work, DEFAULT_SIZE), area(100.0, 50.0, 1100.0, 720.0));
+        assert_eq!(place_window(1900.0, 1000.0, work, DEFAULT_SIZE), area(820.0, 320.0, 1100.0, 720.0));
+        assert_eq!(place_window(-500.0, -9.0, work, DEFAULT_SIZE), area(0.0, 0.0, 1100.0, 720.0));
+        let left = area(-1920.0, 0.0, 1280.0, 680.0);
+        assert_eq!(place_window(-1900.0, 10.0, left, DEFAULT_SIZE), area(-1900.0, 0.0, 1100.0, 680.0));
+    }
+}

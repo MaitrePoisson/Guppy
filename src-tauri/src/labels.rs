@@ -1,5 +1,13 @@
 pub const MAIN_ID: u64 = 1;
 
+pub fn win(window: u64) -> String {
+    if window == MAIN_ID {
+        "main".into()
+    } else {
+        format!("win-{window}")
+    }
+}
+
 pub fn ui(window: u64) -> String {
     format!("ui-{window}")
 }
@@ -20,6 +28,14 @@ pub fn is_ui(label: &str) -> bool {
     numbered(label, &["ui-", "find-"])
 }
 
+pub fn window_of(label: &str) -> Option<u64> {
+    ["ui-", "find-"].iter().find_map(|prefix| label.strip_prefix(prefix)?.parse().ok())
+}
+
+pub fn dialog_of(label: &str) -> Option<u64> {
+    label.strip_prefix("auth-")?.parse().ok()
+}
+
 pub fn is_auth(label: &str) -> bool {
     numbered(label, &["auth-"])
 }
@@ -34,6 +50,17 @@ mod tests {
         assert_eq!(ui(1), "ui-1");
         assert_eq!(find(3), "find-3");
         assert_eq!(auth(7), "auth-7");
+    }
+
+    #[test]
+    fn the_first_window_is_main_and_the_others_are_numbered() {
+        assert_eq!((win(1).as_str(), win(2).as_str(), win(13).as_str()), ("main", "win-2", "win-13"));
+    }
+
+    #[test]
+    fn interface_and_dialog_labels_map_back_to_numbers() {
+        assert_eq!((window_of(&ui(3)), window_of(&find(4)), window_of("ui-x"), window_of("tab-3"), window_of(&auth(5))), (Some(3), Some(4), None, None, None));
+        assert_eq!((dialog_of(&auth(5)), dialog_of(&ui(5)), dialog_of("auth-x")), (Some(5), None, None));
     }
 
     #[test]
@@ -56,7 +83,7 @@ mod tests {
                 continue;
             }
             let text = fs::read_to_string(&path).unwrap();
-            for literal in ["\"ui\"", "\"find\"", "\"ui-", "\"find-", "\"auth-"] {
+            for literal in ["\"ui\"", "\"find\"", "\"ui-", "\"find-", "\"auth-", "\"win-"] {
                 assert!(!text.contains(literal), "{} spells {literal}", path.display());
             }
         }

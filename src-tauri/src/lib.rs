@@ -21,6 +21,7 @@ mod storage;
 mod tabs;
 mod url;
 mod webview2;
+mod windows;
 
 use std::path::PathBuf;
 use tauri::webview::WebviewBuilder;

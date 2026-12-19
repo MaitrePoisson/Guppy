@@ -78,11 +78,33 @@ pub struct Removal {
 
 impl TabList {
     pub fn add(&mut self, url: &str) -> u64 {
+        self.add_with_id(self.last_id + 1, url)
+    }
+
+    pub fn add_with_id(&mut self, id: u64, url: &str) -> u64 {
         self.leave_active();
-        self.last_id += 1;
-        self.tabs.push(Tab::new(self.last_id, url));
-        self.active = Some(self.last_id);
-        self.last_id
+        self.last_id = self.last_id.max(id);
+        self.tabs.push(Tab::new(id, url));
+        self.active = Some(id);
+        id
+    }
+
+    pub fn detach(&mut self, id: u64) -> Result<(Tab, Removal), String> {
+        let tab = self.get(id).cloned().ok_or_else(|| format!("Unknown tab: {id}"))?;
+        let removal = self.remove_with(id, false)?;
+        Ok((tab, removal))
+    }
+
+    pub fn adopt(&mut self, mut tab: Tab, index: Option<usize>) -> Result<(), String> {
+        if self.get(tab.id).is_some() {
+            return Err(format!("Tab {} is already here", tab.id));
+        }
+        self.leave_active();
+        tab.inactive_since = None;
+        self.active = Some(tab.id);
+        let at = index.map_or(self.tabs.len(), |i| i.min(self.tabs.len()));
+        self.tabs.insert(at, tab);
+        Ok(())
     }
 
     pub fn remove(&mut self, id: u64) -> Result<Removal, String> {
