@@ -147,6 +147,10 @@ impl Windows {
         Ok(Detached { tab, next_active: removal.next_active, emptied: window.tabs.tabs().is_empty() })
     }
 
+    pub fn adoptable(&self, to: u64, source: u64, tab: u64) -> bool {
+        source != to && self.owner_of_tab(tab) == Some(source)
+    }
+
     pub fn adopt(&mut self, to: u64, tab: Tab, index: Option<usize>) -> Result<(), String> {
         if self.owner_of_tab(tab.id).is_some() {
             return Err(format!("Tab {} is already here", tab.id));
@@ -504,6 +508,17 @@ mod tests {
         let moved = windows.detach(a, id).unwrap().tab;
         assert!(windows.adopt(9, moved, None).unwrap_err().contains("Unknown window"));
         assert_eq!(windows.owner_of_tab(id), None);
+    }
+
+    #[test]
+    fn only_a_tab_of_another_window_can_be_adopted() {
+        let (mut windows, a, b) = two();
+        let id = windows.add_tab(a, "https://x.example/").unwrap();
+        assert!(windows.adoptable(b, a, id));
+        assert!(!windows.adoptable(a, a, id));
+        assert!(!windows.adoptable(a, b, id));
+        assert!(!windows.adoptable(b, a, id + 1));
+        assert!(!windows.adoptable(b, 7, id));
     }
 
     #[test]

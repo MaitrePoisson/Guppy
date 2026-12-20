@@ -233,7 +233,7 @@ pub async fn tabs_detach(app: AppHandle, id: u64, x: f64, y: f64) -> Result<(), 
 pub async fn tabs_adopt(app: AppHandle, webview: Webview, source_window_id: u64, id: u64, index: Option<usize>) -> Result<(), String> {
     let state = app.state::<AppState>();
     let to = caller_window(&state, &webview)?;
-    if source_window_id == to || state.windows().owner_of_tab(id) != Some(source_window_id) {
+    if !state.windows().adoptable(to, source_window_id, id) {
         return Err("unknown source tab".into());
     }
     crate::windows::move_tab(&app, id, crate::windows::Target::Window(to, index)).map(|_| ())
@@ -335,4 +335,17 @@ pub async fn find_next(app: AppHandle, webview: Webview, forward: Option<bool>) 
 pub async fn find_close(app: AppHandle, webview: Webview) -> Result<(), String> {
     find::close(&app, caller_window(&app.state::<AppState>(), &webview)?);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::whole_pixel;
+
+    #[test]
+    fn a_drop_point_is_a_whole_pixel_inside_the_screen_range() {
+        assert!(whole_pixel(300.0) && whole_pixel(-40.0) && whole_pixel(0.0));
+        for bad in [1.5, 99999.0, -20000.0, f64::NAN, f64::INFINITY] {
+            assert!(!whole_pixel(bad), "{bad}");
+        }
+    }
 }
