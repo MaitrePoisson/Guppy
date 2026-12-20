@@ -127,7 +127,11 @@ pub async fn test_raise(app: AppHandle, label: String) -> Result<Option<bool>, S
 pub async fn test_reparent(app: AppHandle, label: String, window: String) -> Result<(), String> {
     let target = match app.get_window(&window) {
         Some(existing) => existing,
-        None => WindowBuilder::new(&app, window).inner_size(900.0, 600.0).build().map_err(|e| e.to_string())?,
+        None => {
+            let built = WindowBuilder::new(&app, window).inner_size(900.0, 600.0).build().map_err(|e| e.to_string())?;
+            tauri::async_runtime::spawn_blocking(|| std::thread::sleep(std::time::Duration::from_millis(500))).await.map_err(|e| e.to_string())?;
+            built
+        }
     };
     let webview = app.get_webview(&label).ok_or("no such webview")?;
     webview.reparent(&target).map_err(|e| e.to_string())?;

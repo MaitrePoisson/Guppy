@@ -1,5 +1,5 @@
 {
-  "measured": "2026-12-20T04:50:43.268Z",
+  "measured": "2026-12-20T18:44:38.736Z",
   "os": "Windows_NT 10.0.26300",
   "tabs": 20,
   "passes": 3,
@@ -7,9 +7,9 @@
     "version": "1.2.0",
     "loaded": {
       "bytes": [
-        490160128,
-        490582016,
-        502484992
+        490479616,
+        492318720,
+        482639872
       ],
       "counts": [
         25,
@@ -17,19 +17,19 @@
         25
       ],
       "types": {
-        "main": 63070208,
-        "renderer": 366227456,
-        "utility": 10915840,
-        "gpu-process": 62271488
+        "main": 63344640,
+        "renderer": 346595328,
+        "utility": 10833920,
+        "gpu-process": 61865984
       },
-      "median": 490582016,
+      "median": 490479616,
       "count": 25
     },
     "asleep": {
       "bytes": [
-        490160128,
-        490582016,
-        502484992
+        490479616,
+        492318720,
+        482639872
       ],
       "counts": [
         25,
@@ -37,57 +37,57 @@
         25
       ],
       "types": {
-        "main": 63070208,
-        "renderer": 366227456,
-        "utility": 10915840,
-        "gpu-process": 62271488
+        "main": 63344640,
+        "renderer": 346595328,
+        "utility": 10833920,
+        "gpu-process": 61865984
       },
-      "median": 490582016,
+      "median": 490479616,
       "count": 25
     }
   },
   "tauri": {
-    "version": "1.2.0",
+    "version": "1.3.0",
     "loaded": {
       "bytes": [
-        487071744,
-        465899520,
-        465059840
+        463081472,
+        465416192,
+        466907136
       ],
       "counts": [
-        28,
+        27,
         27,
         27
       ],
       "types": {
-        "main": 72458240,
-        "renderer": 99340288,
-        "utility": 12275712,
-        "gpu-process": 279236608,
-        "crashpad-handler": 1748992
+        "main": 72757248,
+        "renderer": 101310464,
+        "utility": 12451840,
+        "gpu-process": 278568960,
+        "crashpad-handler": 1818624
       },
-      "median": 465899520,
+      "median": 465416192,
       "count": 27
     },
     "asleep": {
       "bytes": [
-        204460032,
-        197869568,
-        200699904
+        207904768,
+        210972672,
+        218746880
       ],
       "counts": [
         8,
         8,
-        8
+        9
       ],
       "types": {
-        "main": 62509056,
-        "renderer": 57638912,
-        "utility": 12275712,
-        "gpu-process": 66555904,
-        "crashpad-handler": 1720320
+        "main": 81334272,
+        "renderer": 57348096,
+        "utility": 12533760,
+        "gpu-process": 65744896,
+        "crashpad-handler": 1785856
       },
-      "median": 200699904,
+      "median": 210972672,
       "count": 8
     }
   },
@@ -98,9 +98,9 @@
       "installedFolder": 377349473
     },
     "tauri": {
-      "installer": 4354440,
-      "mainExe": 6937088,
-      "installedFolder": 7018192
+      "installer": 4374255,
+      "mainExe": 6940672,
+      "installedFolder": 7023824
     }
   }
 }

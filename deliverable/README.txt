@@ -9,9 +9,9 @@ Windows (64-bit) - installer (recommended)
   Windows SmartScreen may show a warning while the installer is not digitally signed ("More info" > "Run anyway"); see docs/SIGNING.md.
 
 Windows (64-bit) - no installation
-  Unzip Guppy-win-x64.zip into any folder and run Guppy.exe. Requires the Microsoft Edge WebView2 Runtime (included in Windows 11 and up-to-date Windows 10). Data stays in %APPDATA%\Guppy, like the installed version.
+  Unzip Guppy-win-x64.zip into any folder and run Guppy.exe. Requires the Microsoft Edge WebView2 Runtime (included in Windows 11 and up-to-date Windows 10). Data stays in %APPDATA%\org.guppy.browser, like the installed version.
 
 Language: English or French, asked at first launch; change it in Settings > Language (stored in settings.json).
-Data: %APPDATA%\Guppy (bookmarks, history, downloads list, settings, tabs; HTTP passwords are never saved). Delete this folder to start from scratch.
+Data: %APPDATA%\org.guppy.browser (bookmarks, history, downloads list, settings, tabs; HTTP passwords are never saved). Delete this folder to start from scratch.
 Updates: checked automatically (Settings > Updates to turn off); see docs/UPDATES.md.
 Shortcuts and test checklist: TEST_GUIDE.md at the project root.

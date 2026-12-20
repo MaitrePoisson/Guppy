@@ -120,8 +120,8 @@ Measured by `node tools/measure.js` on Windows 11 (20 tabs of text pages, median
 
 | Measure | Electron 1.2.0 | Tauri | Change |
 | --- | --- | --- | --- |
-| Private memory, 20 tabs loaded (median of 3) | 467.9 MB | 444.3 MB | -5 % |
-| Private memory, tabs asleep | 467.9 MB | 191.4 MB | -59 % |
+| Private memory, 20 tabs loaded (median of 3) | 467.8 MB | 443.9 MB | -5 % |
+| Private memory, tabs asleep | 467.8 MB | 201.2 MB | -57 % |
 | Processes, 20 tabs loaded | 25 | 27 | |
 | Processes, tabs asleep | 25 | 8 | |
 | Installer | 116.1 MB | 4.2 MB | -96 % |

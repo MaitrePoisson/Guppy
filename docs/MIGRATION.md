@@ -98,8 +98,8 @@ Result (Windows 11 10.0.26300, 20 tabs, median of 3, `docs/measurements.json`):
 
 | Measure | Electron 1.2.0 | Tauri | Change |
 | --- | --- | --- | --- |
-| Private memory, 20 tabs loaded | 467.9 MB | 444.3 MB | -5 % |
-| Private memory, tabs asleep | 467.9 MB | 191.4 MB | -59 % |
+| Private memory, 20 tabs loaded | 467.8 MB | 443.9 MB | -5 % |
+| Private memory, tabs asleep | 467.8 MB | 201.2 MB | -57 % |
 | Processes, 20 tabs loaded | 25 | 27 | |
 | Processes, tabs asleep | 25 | 8 | |
 | Installer | 116.1 MB | 4.2 MB | -96 % |
@@ -109,7 +109,7 @@ Result (Windows 11 10.0.26300, 20 tabs, median of 3, `docs/measurements.json`):
 Reading, without flattering:
 
 - Weight is the clear win (installer 28 times smaller), but Tauri does not embed a browser: it uses the WebView2 runtime of the system (Evergreen, shared with Edge and other applications, not counted in the folder or the installer; the installer only carries its bootstrapper). On a PC without WebView2 the runtime is downloaded once.
-- With all 20 tabs alive, Tauri is only 5 % under Electron. Per process type (MB, last pass): Electron main 60, renderers 349, GPU 59; Tauri main 69, renderers 95, GPU 266. Every WebView2 tab has its own surface in the shared GPU process, which costs more than Electron's views; Tauri wins on renderers.
+- With all 20 tabs alive, Tauri is only 5 % under Electron. Per process type (MB, last pass): Electron main 60, renderers 331, GPU 59; Tauri main 69, renderers 97, GPU 266. Every WebView2 tab has its own surface in the shared GPU process, which costs more than Electron's views; Tauri wins on renderers.
 - The first measure of the production binary was 657 MB (35 % **above** Electron): background tabs were only hidden. Hidden tabs now ask WebView2 for the low memory target (`ICoreWebView2_19::SetMemoryUsageTargetLevel`, `webview2::memory_target`, set in `tabs::sync`; normal again when the tab is shown): renderers went from 297 to 95 MB.
-- The big gain is the sleep of idle tabs (default: after 30 minutes): 191 MB, 59 % under Electron, 8 processes instead of 25. The WebView2 browser and GPU processes stay, shared with the system's runtime if Edge or another WebView2 application is running; their private memory is counted here because they belong to Guppy's profile.
+- The big gain is the sleep of idle tabs (default: after 30 minutes): 201 MB, 57 % under Electron, 8 processes instead of 25. The WebView2 browser and GPU processes stay, shared with the system's runtime if Edge or another WebView2 application is running; their private memory is counted here because they belong to Guppy's profile.
 - Single-machine measure, one page set (same origin, text only): heavier pages move both numbers, and the margin of the loaded reading (-5 %) is inside the variation between machines. Do not quote it as a promise.
