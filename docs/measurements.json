@@ -1,0 +1,106 @@
+{
+  "measured": "2026-12-20T04:50:43.268Z",
+  "os": "Windows_NT 10.0.26300",
+  "tabs": 20,
+  "passes": 3,
+  "electron": {
+    "version": "1.2.0",
+    "loaded": {
+      "bytes": [
+        490160128,
+        490582016,
+        502484992
+      ],
+      "counts": [
+        25,
+        25,
+        25
+      ],
+      "types": {
+        "main": 63070208,
+        "renderer": 366227456,
+        "utility": 10915840,
+        "gpu-process": 62271488
+      },
+      "median": 490582016,
+      "count": 25
+    },
+    "asleep": {
+      "bytes": [
+        490160128,
+        490582016,
+        502484992
+      ],
+      "counts": [
+        25,
+        25,
+        25
+      ],
+      "types": {
+        "main": 63070208,
+        "renderer": 366227456,
+        "utility": 10915840,
+        "gpu-process": 62271488
+      },
+      "median": 490582016,
+      "count": 25
+    }
+  },
+  "tauri": {
+    "version": "1.2.0",
+    "loaded": {
+      "bytes": [
+        487071744,
+        465899520,
+        465059840
+      ],
+      "counts": [
+        28,
+        27,
+        27
+      ],
+      "types": {
+        "main": 72458240,
+        "renderer": 99340288,
+        "utility": 12275712,
+        "gpu-process": 279236608,
+        "crashpad-handler": 1748992
+      },
+      "median": 465899520,
+      "count": 27
+    },
+    "asleep": {
+      "bytes": [
+        204460032,
+        197869568,
+        200699904
+      ],
+      "counts": [
+        8,
+        8,
+        8
+      ],
+      "types": {
+        "main": 62509056,
+        "renderer": 57638912,
+        "utility": 12275712,
+        "gpu-process": 66555904,
+        "crashpad-handler": 1720320
+      },
+      "median": 200699904,
+      "count": 8
+    }
+  },
+  "weights": {
+    "electron": {
+      "installer": 121756800,
+      "mainExe": 250777088,
+      "installedFolder": 377349473
+    },
+    "tauri": {
+      "installer": 4354440,
+      "mainExe": 6937088,
+      "installedFolder": 7018192
+    }
+  }
+}

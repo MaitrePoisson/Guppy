@@ -75,3 +75,29 @@ The hooks in `src-tauri/nsis/hooks.nsh` bridge the two installers (same app id, 
 - The result is one folder, one "Guppy" entry in Apps (the Tauri one, `HKCU\...\Uninstall\Guppy`, with its `uninstall.exe`) and the Tauri executable. `%APPDATA%\Guppy` is never touched: the first launch of the Tauri build copies its files to `%APPDATA%\org.guppy.browser` (see "User data").
 
 `node tools/test-installer.js bridge` checks it with the real installers: Electron installed in a temporary folder, then Tauri without `/D`: same folder, no Electron file left, a single uninstall entry, shortcuts to the new executable, `%APPDATA%\Guppy` unchanged, the installed binary stays alive, then the uninstall removes everything. Not covered there: the migration itself on a real profile (covered by the unit tests of `migrate_legacy`, because the test must not write into the real user profile).
+
+## Measurements
+
+`node tools/measure.js` measures Electron 1.2.0 (the baseline of `$TOOLS/guppy-baseline/1.2.0/`, `win-unpacked`) and the Tauri production binary (`src-tauri/target/release/Guppy.exe`, without the `e2e` feature, installer `dist-tauri/GuppySetup.exe`), then writes `docs/measurements.json` and prints the table. `GUPPY_MEASURE_PASSES=1` runs a single pass for a quick look. Run it before Electron leaves the repository.
+
+Protocol: a local server serves 20 distinct pages (40 paragraphs each). Each pass launches the application on a throwaway profile, navigates the first tab and opens 19 more through `window.guppy.tabs`, waits until the 20 tabs are loaded, lets it settle for 5 seconds, then sums the **private working set** (`WorkingSetPrivate`) of the whole process tree: `guppy.exe` and its descendants, plus every `msedgewebview2.exe` whose command line holds the profile folder (Electron: tree of `Guppy.exe`). Three passes, median. Tauri is measured twice: with the default settings (all 20 tabs alive) and after the tabs went to sleep (`GUPPY_DISCARD_MS=3000`: the 19 background tabs are closed, only the active one stays). Electron has no sleep, its second reading is the first one. Application folders are closed and removed between passes and the tool fails if a process is left behind. Weights: the installers, the main executable, and the whole installed folder (Electron: `win-unpacked`; Tauri: the real installer run silently into a temporary folder, then uninstalled).
+
+Result (Windows 11 10.0.26300, 20 tabs, median of 3, `docs/measurements.json`):
+
+| Measure | Electron 1.2.0 | Tauri | Change |
+| --- | --- | --- | --- |
+| Private memory, 20 tabs loaded | 467.9 MB | 444.3 MB | -5 % |
+| Private memory, tabs asleep | 467.9 MB | 191.4 MB | -59 % |
+| Processes, 20 tabs loaded | 25 | 27 | |
+| Processes, tabs asleep | 25 | 8 | |
+| Installer | 116.1 MB | 4.2 MB | -96 % |
+| Main executable | 239.2 MB | 6.6 MB | -97 % |
+| Installed folder | 359.9 MB | 6.7 MB | -98 % |
+
+Reading, without flattering:
+
+- Weight is the clear win (installer 28 times smaller), but Tauri does not embed a browser: it uses the WebView2 runtime of the system (Evergreen, shared with Edge and other applications, not counted in the folder or the installer; the installer only carries its bootstrapper). On a PC without WebView2 the runtime is downloaded once.
+- With all 20 tabs alive, Tauri is only 5 % under Electron. Per process type (MB, last pass): Electron main 60, renderers 349, GPU 59; Tauri main 69, renderers 95, GPU 266. Every WebView2 tab has its own surface in the shared GPU process, which costs more than Electron's views; Tauri wins on renderers.
+- The first measure of the production binary was 657 MB (35 % **above** Electron): background tabs were only hidden. Hidden tabs now ask WebView2 for the low memory target (`ICoreWebView2_19::SetMemoryUsageTargetLevel`, `webview2::memory_target`, set in `tabs::sync`; normal again when the tab is shown): renderers went from 297 to 95 MB.
+- The big gain is the sleep of idle tabs (default: after 30 minutes): 191 MB, 59 % under Electron, 8 processes instead of 25. The WebView2 browser and GPU processes stay, shared with the system's runtime if Edge or another WebView2 application is running; their private memory is counted here because they belong to Guppy's profile.
+- Single-machine measure, one page set (same origin, text only): heavier pages move both numbers, and the margin of the loaded reading (-5 %) is inside the variation between machines. Do not quote it as a promise.

@@ -9,7 +9,7 @@ use std::sync::Arc;
 use tauri::{AppHandle, Webview};
 use webview2_com::take_pwstr;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2, ICoreWebView2DownloadOperation, ICoreWebView2Environment15, ICoreWebView2Find, ICoreWebView2_28, ICoreWebView2NavigationCompletedEventArgs2, ICoreWebView2Settings3, ICoreWebView2Settings4, ICoreWebView2_10, ICoreWebView2_11, ICoreWebView2_15, COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_IMAGE, ICoreWebView2_4,
+    ICoreWebView2, ICoreWebView2DownloadOperation, ICoreWebView2Environment15, ICoreWebView2Find, ICoreWebView2_28, ICoreWebView2NavigationCompletedEventArgs2, ICoreWebView2Settings3, ICoreWebView2Settings4, ICoreWebView2_10, ICoreWebView2_11, ICoreWebView2_15, ICoreWebView2_19, COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_IMAGE, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL, ICoreWebView2_4,
     COREWEBVIEW2_PERMISSION_STATE_ALLOW, COREWEBVIEW2_PERMISSION_STATE_DENY, COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED,
 };
 use webview2_com::{
@@ -150,6 +150,14 @@ pub fn run(webview: &Webview, op: Op) {
                 core.CallDevToolsProtocolMethod(w!("Page.reload"), w!("{\"ignoreCache\":true}"), &done)
             }
         };
+    });
+}
+
+pub fn memory_target(webview: &Webview, low: bool) {
+    let _ = webview.with_webview(move |platform| unsafe {
+        let Ok(core) = platform.controller().CoreWebView2() else { return };
+        let Ok(core) = core.cast::<ICoreWebView2_19>() else { return };
+        let _ = core.SetMemoryUsageTargetLevel(if low { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL });
     });
 }
 

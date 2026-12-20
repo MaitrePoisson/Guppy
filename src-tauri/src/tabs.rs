@@ -635,10 +635,12 @@ pub fn sync(app: &AppHandle, window: u64) {
     for id in ids {
         let Some(webview) = app.get_webview(&tab_label(id)) else { continue };
         if active == Some(id) {
+            crate::webview2::memory_target(&webview, false);
             let _ = webview.set_bounds(rect(page));
             let _ = webview.show();
         } else {
             let _ = webview.hide();
+            crate::webview2::memory_target(&webview, true);
         }
     }
     crate::find::layout(app, window);
