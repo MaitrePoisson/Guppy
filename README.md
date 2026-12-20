@@ -105,6 +105,7 @@ When a site (Basic or Digest) or a proxy asks for a login, Guppy shows a modal d
 
 ## Updates and signing
 
+- **Tauri build**: the update button is the same in every window and follows one shared state; releases are checked with a minisign signature, and an installed 1.2.0 (Electron) updates itself to the Tauri build. See [docs/UPDATES.md](docs/UPDATES.md).
 - **Updates**: Guppy checks for a new release 30 seconds after start and every 6 hours, downloads it in the background, and installs it when it quits. A discreet toolbar button appears only when something is happening (*Update available*, *Downloading N%*, *Restart to update*, *Update failed*). Turn it all off with **Settings → Updates**. Packaged builds only. See [docs/UPDATES.md](docs/UPDATES.md).
 - **Update integrity**: the downloaded package is always checked against the SHA-512 in `latest.yml`; the publisher's signature is checked too only for a signed build with `GUPPY_PUBLISHER_NAME` set. An unsigned build therefore trusts whoever controls the update server or repository. No published release (HTTP 404) simply counts as "up to date".
 - **From 1.1.0**: that version has no updater, so moving to 1.2.0 is manual (run the new `GuppySetup.exe` over it); later versions update themselves.
@@ -114,7 +115,7 @@ When a site (Basic or Digest) or a proxy asks for a login, Guppy shows a modal d
 
 Guppy is being moved from Electron to Tauri 2 with WebView2 (Rust back end in `src-tauri/`, same interface in `src/`). Electron is still the shipped build and the reference the port is compared with; the Tauri build is not released yet.
 
-Stages 1 and 2 are done: tabs, navigation, history, bookmarks (bar, import and export), settings, the French language, the `guppy://` pages, tab restoration, sleeping inactive tabs, find in page, keyboard shortcuts, native menus, downloads, HTTP authentication, robustness and the isolation of commands are ported and tested end to end (`tests/tauri/`, including `full-journey.spec.js`). Stages 3 and 4 (several windows, updates, installer, removal of Electron) are still to do. [docs/MIGRATION.md](docs/MIGRATION.md) lists what is ported, what is not, and the user data that moves.
+Stages 1 to 3 are done (stage 3: several windows, tabs moved between them, automatic updates, NSIS installer and the bridge from 1.2.0): tabs, navigation, history, bookmarks (bar, import and export), settings, the French language, the `guppy://` pages, tab restoration, sleeping inactive tabs, find in page, keyboard shortcuts, native menus, downloads, HTTP authentication, robustness and the isolation of commands are ported and tested end to end (`tests/tauri/`, including `full-journey.spec.js`). Stages 3 and 4 (several windows, updates, installer, removal of Electron) are still to do. [docs/MIGRATION.md](docs/MIGRATION.md) lists what is ported, what is not, and the user data that moves.
 
 ```
 cargo test --manifest-path src-tauri/Cargo.toml                 # Rust unit tests

@@ -204,3 +204,63 @@ test('advanced journey: shortcuts, find, download, bookmarks bar, import and exp
     fs.rmSync(files, { recursive: true, force: true });
   }
 });
+
+test('multi-window journey: two windows, a tab moved, an update shown in both, relaunch with the focused window session', { timeout: 420000 }, async () => {
+  const web = http.createServer((request, response) => {
+    response.setHeader('content-type', 'text/html');
+    response.end(`<title>Page ${request.url.slice(1)}</title>${request.url}`);
+  });
+  await new Promise((resolve) => web.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${web.address().port}`;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-multi-'));
+  const invokeIn = (page, command, args = {}) => page.evaluate(({ c, a }) => window.__TAURI__.core.invoke(c, a), { c: command, a: args });
+  const uiPage = async (g, id) => {
+    for (const page of g.pages().filter((p) => p.url().includes('tauri.localhost'))) {
+      if ((await invokeIn(page, 'window_id').catch(() => null)) === id) return page;
+    }
+    return null;
+  };
+  const tabs = (page) => page.evaluate(() => window.guppy.tabs.list());
+  const active = async (page) => (await tabs(page)).find((t) => t.active);
+  const go = async (page, url, title) => {
+    await invokeIn(page, 'nav_go', { id: (await active(page)).id, input: url });
+    await until(async () => { const t = await active(page); return t.url === url && t.title === title && !t.loading; }, `navigation to ${url}`);
+  };
+  const updateText = (page) => page.evaluate(() => (document.getElementById('update').hidden ? '' : document.querySelector('#update span').textContent.trim()));
+  let g = await launchApp({ userDataDir: dir, language: 'en', env: { GUPPY_TEST_UPDATER: 'fake' } });
+  try {
+    await until(async () => (await active(g.ui))?.title === 'Home', 'home');
+    await go(g.ui, `${base}/a`, 'Page a');
+    const moved = (await active(g.ui)).id;
+    const page = await g.page(`${base}/a`);
+    const origin = await page.evaluate(() => { window.__marker = 7; return performance.timeOrigin; });
+    await g.ui.evaluate(() => window.guppy.tabs.create());
+
+    assert.equal(await invokeIn(g.ui, 'test_shortcut', { chord: 'ctrl+n', window: 1 }), true);
+    const second = await until(() => uiPage(g, 2), 'second window interface', 20000);
+    await until(async () => (await active(second))?.title === 'Home', 'second window home');
+    await go(second, `${base}/b`, 'Page b');
+
+    await second.evaluate(([from, id]) => window.guppy.tabs.adopt(from, id), [1, moved]);
+    await until(async () => (await active(second)).id === moved, 'the moved tab is active in the second window');
+    assert.ok(!(await tabs(g.ui)).some((t) => t.id === moved), 'gone from the first window');
+    assert.equal(await page.evaluate(() => window.__marker), 7, 'the moved page keeps its state');
+    assert.equal(await page.evaluate(() => performance.timeOrigin), origin, 'the moved page was not reloaded');
+    await g.screenshot('tauri-m128-two-windows');
+
+    await invokeIn(g.ui, 'test_update_event', { name: 'update-downloaded', arg: { version: '9.9.9' } });
+    await until(async () => (await updateText(g.ui)) === 'Restart to update' && (await updateText(second)) === 'Restart to update', 'the update is shown in both windows');
+  } finally {
+    await g.close();
+  }
+
+  g = await launchApp({ userDataDir: dir, language: 'en' });
+  try {
+    await until(async () => { const urls = (await tabs(g.ui)).map((t) => t.url); return urls.includes(`${base}/a`) && urls.includes(`${base}/b`); }, 'the focused window session is restored');
+    assert.equal((await invokeIn(g.ui, 'test_state')).windows.filter((w) => w === 'main' || w.startsWith('win-')).length, 1, 'one window comes back');
+  } finally {
+    await g.close();
+    web.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
