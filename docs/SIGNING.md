@@ -4,6 +4,10 @@
 
 Nothing secret is stored in the repository: `.gitignore` excludes `*.pfx`, `*.p12`, `*.cer`, `*.pem`, `*.key` and `.signing-test/`, a unit test checks that no tracked file is one, and `src-tauri/tauri.conf.json` contains no certificate setting, only the command to run.
 
+## Two separate signatures
+
+Authenticode (this document) signs `Guppy.exe` and `GuppySetup.exe` for Windows and SmartScreen. The minisign signature that protects automatic updates is a different key, made by `tools/make-update-key.js`, kept outside the repository and backed up by the owner ([UPDATES.md](UPDATES.md#the-signing-key)). An unsigned (Authenticode) build still verifies every update by minisign.
+
 ## How it works
 
 Tauri calls `bundle.windows.signCommand` (`node ../tools/sign-file.js "%1"`) for every file it must sign: `Guppy.exe`, the NSIS plugins and the installer. `tools/sign-file.js` runs `signtool sign` (SHA-256, RFC 3161 timestamp) with the certificate named by the variables below. Without them it prints `Not signed (CSC_LINK / CSC_KEY_PASSWORD not set)` and leaves the file alone, so the same build works with or without a certificate.
