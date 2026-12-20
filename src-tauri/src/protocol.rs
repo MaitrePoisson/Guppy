@@ -8,9 +8,9 @@ pub const SCHEME: &str = "guppy";
 pub const PAGES: [&str; 7] = ["home", "history", "bookmarks", "downloads", "settings", "error", "welcome"];
 
 const WEBVIEW_PREFIX: &str = "http://guppy.localhost/";
+const UNKNOWN_PREFIX: &str = "http://guppy.localhost/~/";
 const INTERNAL_HOSTS: [&str; 2] = ["guppy.localhost", "tauri.localhost"];
 const ASSET_DIR: &str = "src/internal/";
-const ERROR_PAGE: &str = "error.html";
 const EXTENSIONS: [&str; 5] = ["html", "js", "css", "svg", "png"];
 const BLOCKED_DESTINATIONS: [&str; 4] = ["iframe", "frame", "embed", "object"];
 const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost; base-uri 'none'; frame-ancestors 'none'";
@@ -24,13 +24,23 @@ pub fn to_webview_url(url: &str) -> String {
     match strip_prefix_ignore_case(url, "guppy://") {
         Some(rest) => {
             let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-            format!("{WEBVIEW_PREFIX}{}{}", rest[..end].to_ascii_lowercase(), &rest[end..])
+            let host = rest[..end].to_ascii_lowercase();
+            let tail = &rest[end..];
+            let path = &tail[..tail.find(['?', '#']).unwrap_or(tail.len())];
+            if PAGES.contains(&host.as_str()) && (path.is_empty() || path == "/") {
+                format!("{WEBVIEW_PREFIX}{host}{tail}")
+            } else {
+                format!("{UNKNOWN_PREFIX}{rest}")
+            }
         }
         None => url.to_string(),
     }
 }
 
 pub fn from_webview_url(url: &str) -> String {
+    if let Some(rest) = strip_prefix_ignore_case(url, UNKNOWN_PREFIX) {
+        return format!("guppy://{rest}");
+    }
     match strip_prefix_ignore_case(url, WEBVIEW_PREFIX) {
         Some(rest) => format!("guppy://{rest}"),
         None => url.to_string(),
@@ -103,12 +113,8 @@ pub struct Reply {
     pub body: Vec<u8>,
 }
 
-fn not_found(load: &impl Fn(&str) -> Option<Vec<u8>>) -> Reply {
-    Reply {
-        status: 404,
-        mime: mime_for(ERROR_PAGE),
-        body: load(&format!("{ASSET_DIR}{ERROR_PAGE}")).unwrap_or_default(),
-    }
+fn not_found() -> Reply {
+    Reply { status: 404, mime: "text/plain; charset=utf-8", body: b"Not found".to_vec() }
 }
 
 pub fn respond(path: &str, caller: &Caller, load: impl Fn(&str) -> Option<Vec<u8>>) -> Reply {
@@ -117,11 +123,11 @@ pub fn respond(path: &str, caller: &Caller, load: impl Fn(&str) -> Option<Vec<u8
     }
     let name = match route(path) {
         Route::Page(name) | Route::Asset(name) => name,
-        Route::Unknown => return not_found(&load),
+        Route::Unknown => return not_found(),
     };
     match load(&format!("{ASSET_DIR}{name}")) {
         Some(body) => Reply { status: 200, mime: mime_for(&name), body },
-        None => not_found(&load),
+        None => not_found(),
     }
 }
 
@@ -195,6 +201,18 @@ mod tests {
     }
 
     #[test]
+    fn only_the_known_pages_are_addressable() {
+        for u in ["guppy://history.html", "guppy://internal.css", "guppy://settings/settings.js", "guppy://nothing", "guppy://", "guppy://home/x", "guppy://home.js?a=1"] {
+            let mapped = to_webview_url(u);
+            assert_eq!(route(&mapped["http://guppy.localhost".len()..]), Route::Unknown, "{u}");
+            assert_eq!(from_webview_url(&mapped), u);
+        }
+        assert_eq!(to_webview_url("guppy://home/"), "http://guppy.localhost/home/");
+        assert_eq!(to_webview_url("guppy://settings/?a=1#b"), "http://guppy.localhost/settings/?a=1#b");
+        assert_eq!(to_webview_url("guppy://history#x"), "http://guppy.localhost/history#x");
+    }
+
+    #[test]
     fn routes_pages_and_flat_assets() {
         assert_eq!(route("/home"), Route::Page("home.html".into()));
         assert_eq!(route("/home/"), Route::Page("home.html".into()));
@@ -234,10 +252,10 @@ mod tests {
     }
 
     #[test]
-    fn unknown_or_missing_serves_error_page_404() {
-        for p in ["/nope", "/../home", "/missing.js", "/history", "/"] {
+    fn unknown_or_missing_answers_plain_not_found_404() {
+        for p in ["/nope", "/../home", "/missing.js", "/history", "/", "/~/history.html"] {
             let r = respond(p, &Caller::default(), fake);
-            assert_eq!((r.status, r.mime, r.body.as_slice()), (404, "text/html; charset=utf-8", b"ERROR".as_slice()), "{p}");
+            assert_eq!((r.status, r.mime, r.body.as_slice()), (404, "text/plain; charset=utf-8", b"Not found".as_slice()), "{p}");
         }
     }
 
@@ -289,12 +307,5 @@ mod tests {
                 }
             }
         }
-    }
-
-    #[test]
-    fn error_page_content_is_the_error_html() {
-        let r = respond("/anything/at/all", &Caller::default(), disk);
-        assert_eq!(r.status, 404);
-        assert_eq!(r.body, std::fs::read(internal_dir().join("error.html")).unwrap());
     }
 }

@@ -98,3 +98,21 @@ test('internal guppy:// pages: home, limited API, served files, validated openUr
     retrySrv?.close();
   }
 });
+
+test('guppy:// addresses name a page and nothing else: other names answer a plain 404', { timeout: 240000 }, async () => {
+  const g = await launchApp({ language: 'en' });
+  try {
+    const act = async () => (await g.ui.evaluate(() => window.guppy.tabs.list())).find((t) => t.active);
+    await until(async () => (await act())?.title === 'Home', 'home loaded');
+    for (const url of ['guppy://history.html', 'guppy://settings.html', 'guppy://internal.css', 'guppy://settings/settings.js', 'guppy://nothing', 'guppy://home/x']) {
+      await g.ui.evaluate(([id, u]) => window.guppy.tabs.navigate(id, u), [(await act()).id, url]);
+      await until(async () => { const t = await act(); return t.url === url && !t.loading; }, `navigation to ${url}`);
+      const body = await g.page('guppy.localhost/~/').then((p) => p.evaluate(() => document.body.innerText));
+      assert.equal(body.trim(), 'Not found', url);
+    }
+    await g.ui.evaluate(([id, u]) => window.guppy.tabs.navigate(id, u), [(await act()).id, 'guppy://history']);
+    await until(async () => (await act()).title === 'History', 'a real page still opens');
+  } finally {
+    await g.close();
+  }
+});

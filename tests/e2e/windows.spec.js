@@ -583,3 +583,62 @@ test('mouse drag between windows: detach, attach at an index, cancel, lone tab',
     srv.close();
   }
 });
+
+test('a sleeping tab wakes when it is moved to another window, by adoption or by detaching', { timeout: 300000 }, async () => {
+  const srv = await serve();
+  const g = await launchApp({ language: 'en', env: { GUPPY_DISCARD_MS: '1500' } });
+  const t = tools(g);
+  try {
+    await t.ready(g.ui);
+    const b = await t.open(1, 2);
+    const ids = [];
+    for (const n of [1, 2, 3]) ids.push(await invokeIn(b, 'tabs_create', { url: `${srv.url}/sleeper${n}` }));
+    await until(async () => (await t.tabs(b)).filter((x) => x.discarded).length >= 2, 'two tabs sleep', 25000);
+    const sleepers = (await t.tabs(b)).filter((x) => x.discarded && !x.active).map((x) => x.id);
+    const woken = async (id, label) => {
+      const tab = await until(async () => { const x = (await t.tabs(label === 'adopt' ? g.ui : await t.uiPage(3))).find((y) => y.id === id); return x?.active && !x.discarded && x; }, `${label}: the moved tab is awake`);
+      await until(async () => (await t.labels()).includes(`tab-${id}`), `${label}: the moved tab has its view`);
+      return tab;
+    };
+    await invokeIn(g.ui, 'tabs_adopt', { sourceWindowId: 2, id: sleepers[0], index: 0 });
+    await woken(sleepers[0], 'adopt');
+    await invokeIn(b, 'tabs_detach', { id: sleepers[1], x: 300, y: 300 });
+    await until(() => t.uiPage(3), 'the detached window');
+    await woken(sleepers[1], 'detach');
+  } finally {
+    await g.close();
+    srv.close();
+  }
+});
+
+test('closing a window drops its running download and the half-written file', { timeout: 240000 }, async () => {
+  const slow = await startSlowServer({ size: 4 * 1024 * 1024, chunks: 40, interval: 250 });
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-closedl-'));
+  const g = await launchRaw({ language: 'en', env: { GUPPY_DOWNLOADS_DIR: folder } });
+  try {
+    const downloads = () => g.invoke('test_downloads');
+    await until(async () => (await g.evaluate('window.guppy.tabs.list()')).find((x) => x.active)?.title === 'Home', 'home');
+    assert.equal(await g.invoke('test_shortcut', { chord: 'ctrl+n', window: 1 }), true);
+    const second = await until(async () => {
+      for (const target of (await (await fetch(`http://127.0.0.1:${g.port}/json`)).json()).filter((x) => x.type === 'page' && x.url.includes('tauri.localhost'))) {
+        const page = await attach(target);
+        if (await page.evaluate('window.__TAURI__.core.invoke("window_id")').catch(() => 0) === 2) return page;
+        page.socket.close();
+      }
+      return null;
+    }, 'second window interface');
+    const { id } = (await until(async () => (await second.evaluate('window.guppy.tabs.list()'))[0]?.title === 'Home' && (await second.evaluate('window.guppy.tabs.list()')), 'second home'))[0];
+    await second.evaluate(`window.__TAURI__.core.invoke('nav_go', { id: ${id}, input: '${slow.url}/slow.bin' })`);
+    await until(async () => (await downloads()).find((e) => e.name === 'slow.bin' && e.receivedBytes > 0), 'the download progresses');
+    assert.ok(fs.existsSync(path.join(folder, 'slow.bin')));
+    await g.invoke('test_window', { action: 'close', window: 'win-2' });
+    const entry = await until(async () => (await downloads()).find((e) => e.name === 'slow.bin' && e.state === 'interrupted'), 'the entry is interrupted');
+    assert.ok(entry.endedAt);
+    await until(async () => !fs.existsSync(path.join(folder, 'slow.bin')), 'the partial file is deleted', 20000);
+    second.socket.close();
+  } finally {
+    await g.close();
+    slow.close();
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
+});

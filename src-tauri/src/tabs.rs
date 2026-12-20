@@ -914,8 +914,9 @@ fn transfer_now(app: &AppHandle, id: u64, to: u64, index: Option<usize>) -> Resu
         emit_update(app, from);
     }
     crate::find::tab_changed(app, to, id);
+    revive(app, id)?;
     sync(app, to);
-    if let Some(webview) = webview {
+    if let Some(webview) = webview.or_else(|| app.get_webview(&tab_label(id))) {
         let _ = webview.set_focus();
     }
     emit_update(app, to);

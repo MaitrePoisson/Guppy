@@ -392,6 +392,24 @@ impl Downloads {
         self.lock().live.values().any(|l| l.tab == tab)
     }
 
+    pub fn abandon(&self, tabs: Option<&[u64]>, at: Instant) -> Vec<PathBuf> {
+        let mut inner = self.lock();
+        let ids: Vec<String> = inner.live.iter().filter(|(_, l)| tabs.is_none_or(|t| t.contains(&l.tab))).map(|(id, _)| id.clone()).collect();
+        let mut files = Vec::new();
+        for id in &ids {
+            if let Some(entry) = inner.entries.iter_mut().find(|e| e.id == *id) {
+                entry.state = State::Interrupted;
+                entry.ended_at = Some(now_ms());
+                files.push(PathBuf::from(&entry.save_path));
+            }
+            inner.finish(id);
+        }
+        if !ids.is_empty() {
+            inner.persist(&self.store, true, at);
+        }
+        files
+    }
+
     pub fn retire(&self, tab: u64) {
         self.lock().retired.insert(tab);
     }
@@ -475,6 +493,27 @@ fn watch_now(app: &AppHandle, webview: &Webview, tab: u64) {
         )
         .is_ok()
     });
+}
+
+pub fn window_closed(app: &AppHandle, tabs: &[u64]) {
+    let files = app.state::<AppState>().downloads.abandon(Some(tabs), Instant::now());
+    if files.is_empty() {
+        return;
+    }
+    notify(app);
+    std::thread::spawn(move || {
+        for _ in 0..40 {
+            files.iter().for_each(|f| drop(std::fs::remove_file(f)));
+            if files.iter().all(|f| !f.exists()) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(250));
+        }
+    });
+}
+
+pub fn quit(app: &AppHandle) {
+    app.state::<AppState>().downloads.abandon(None, Instant::now());
 }
 
 pub fn notify(app: &AppHandle) {
@@ -701,6 +740,24 @@ mod tests {
         assert!(failed.ended_at.is_some());
         assert!(!d.is_downloading(1));
         assert_eq!(d.update(5, 10, 1000, None, now), None);
+    }
+
+    #[test]
+    fn abandoning_ends_only_the_running_downloads_of_the_given_tabs() {
+        let (d, dir) = engine();
+        let a = start(&d, &dir, "a.bin", 1);
+        let b = d.plan(&dir.join("dl"), "b.bin");
+        d.begin(&b, "https://a.test/b.bin", 1000, 2, 9, Instant::now());
+        let files = d.abandon(Some(&[1]), Instant::now());
+        assert_eq!(files, vec![dir.join("dl").join("a.bin")]);
+        let list = d.list();
+        assert_eq!((list[0].state, list[1].state), (State::Progressing, State::Interrupted));
+        assert_eq!(list[1].id, a);
+        assert!(list[1].ended_at.is_some() && !d.is_downloading(1) && d.is_downloading(9));
+        assert_eq!(d.update(1, 5, 1000, None, Instant::now()), None);
+        d.abandon(None, Instant::now());
+        assert!(d.list().iter().all(|e| e.state == State::Interrupted));
+        assert!(on_disk(&dir).iter().all(|e| e["state"] == "interrupted" && !e["endedAt"].is_null()));
     }
 
     #[test]

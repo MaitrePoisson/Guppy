@@ -2,7 +2,7 @@
 use crate::labels;
 use crate::state::AppState;
 use crate::tabs::{self, id_of_label, Area, Tab, TabList};
-use crate::{auth, find, shortcuts, webview2};
+use crate::{auth, downloads, find, shortcuts, webview2};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tauri::webview::WebviewBuilder;
@@ -305,12 +305,14 @@ pub fn closed(app: &AppHandle, id: u64) {
         webview2::forget_tab(*tab);
     }
     tabs::window_closed(id, &ids);
+    downloads::window_closed(app, &ids);
     state.windows().remove(id);
 }
 
 pub fn quit(app: &AppHandle) {
     if !QUITTING.swap(true, Ordering::SeqCst) {
         tabs::save_session(app, None);
+        downloads::quit(app);
     }
 }
 
