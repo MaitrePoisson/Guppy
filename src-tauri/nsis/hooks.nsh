@@ -23,3 +23,16 @@ InstallDirRegKey HKCU "${ELECTRON_APPKEY}" "InstallLocation"
   Pop $1
   Pop $0
 !macroend
+
+; electron-updater's "Restart to update" runs the installer with `/S --updated --force-run`: start the new app, as it does after its own installer.
+!macro NSIS_HOOK_POSTINSTALL
+  Push $0
+  Push $1
+  ${GetParameters} $0
+  ${GetOptions} $0 "--force-run" $1
+  ${IfNot} ${Errors}
+    nsis_tauri_utils::RunAsUser "$INSTDIR\${MAINBINARYNAME}.exe" ""
+  ${EndIf}
+  Pop $1
+  Pop $0
+!macroend

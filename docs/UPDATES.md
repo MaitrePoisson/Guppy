@@ -97,3 +97,14 @@ The tool runs `tauri signer generate`, refuses to write inside the repository or
 - after `update_install`: the installed `Guppy.exe` and the uninstall entry are the new version, there is still one entry, the profile is kept.
 
 Like `tools/test-installer.js` it writes to HKCU and the Start Menu, so it refuses to run when Guppy is already installed, and removes everything at the end.
+
+## Upgrading from 1.2.0 (Electron)
+
+An installed Guppy 1.2.0 is the Electron build. It knows nothing about `latest.json`: it reads `latest.yml` from the GitHub release (`electron-updater`), downloads the installer that file names and runs it with `/S --updated` (installed when Guppy is closed) or `/S --updated --force-run` (the button *Restart to update*). The Tauri installer is that installer, so publishing it with a `latest.yml` is all that is needed:
+
+- `latest.yml` must stay published, with the same name for the installer (`GuppySetup.exe`), for as long as a 1.2.0 install may exist. Its `version` must be higher than 1.2.0; the sha512 and size are those of the Tauri installer (`tools/make-update-feed.js` writes them).
+- The Tauri installer ignores `--updated`, reuses the folder of the Electron install, removes the Electron uninstaller and its registry keys, and keeps `%APPDATA%\Guppy` (see [MIGRATION.md](MIGRATION.md)). With `--force-run` it starts the new app, as an Electron installer does.
+- The release has no `GuppySetup.exe.blockmap` for the Tauri installer: electron-updater then downloads the whole file (4 MB) instead of a differential update.
+- Nothing is signed by Authenticode, so a 1.2.0 install checks the sha512 only: the integrity of the first Tauri build rests on https and on the GitHub account. From the Tauri build on, every update also needs the minisign signature.
+
+`node tools/test-update-bridge.js` checks it with the real installers (`dist/GuppySetup.exe` from `npm run installer` and `dist-tauri/GuppySetup.exe`) and a local `latest.yml`: Guppy 1.2.0 is installed, run on a throwaway profile, downloads the update, and then (1) is closed: the Tauri build replaces it in the same folder with one uninstall entry, the same shortcuts and `%APPDATA%\Guppy` unchanged, and nothing starts by itself; (2) *Restart to update* is used: the Tauri app starts again and has copied `bookmarks.json` into `%APPDATA%\org.guppy.browser` (deleted at the end; the test refuses to run when that folder, an install or a shortcut already exists).
