@@ -18,7 +18,7 @@ const regKey = `${uninstallRoot}\\${guid}`;
 const wizard = process.argv.includes('--wizard');
 const defaultDir = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Guppy');
 const flavors = {
-  electron: { setup: path.join(root, 'dist', 'GuppySetup.exe'), key: regKey, uninstaller: 'Uninstall Guppy.exe', build: 'npm run installer', launch: (profile) => ({ args: [`--user-data-dir=${profile}`], env: {} }) },
+  electron: { setup: process.env.GUPPY_ELECTRON_SETUP || path.join(root, 'dist', 'GuppySetup.exe'), key: regKey, uninstaller: 'Uninstall Guppy.exe', build: 'npm run installer', launch: (profile) => ({ args: [`--user-data-dir=${profile}`], env: {} }) },
   tauri: { setup: path.join(root, 'dist-tauri', 'GuppySetup.exe'), key: `${uninstallRoot}\\Guppy`, uninstaller: 'uninstall.exe', build: 'npm run installer:tauri', launch: (profile) => ({ args: [], env: { GUPPY_USER_DATA: profile, WEBVIEW2_USER_DATA_FOLDER: path.join(profile, 'webview2') } }) },
 };
 const setup = flavors.electron.setup;

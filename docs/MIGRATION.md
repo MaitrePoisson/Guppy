@@ -61,6 +61,10 @@ Every webview (tabs, `ui`, `find`, the authentication dialog) handles `ContextMe
 
 Known gaps found by the independent test and review at the end of stage 2 are fixed first: tab operation lock against orphan webviews, page title kept on reload, blob and multiple downloads, HTML fullscreen, web pages seeing `__TAURI__`. Then `windows.rs` (window registry, labels `main` and `win-N`, tab ids shared between windows, `Webview::reparent` to detach and attach tabs, drag and drop, settings, language, bookmarks bar and update state shared between windows), then `updater.rs` on `tauri-plugin-updater` (minisign key, `latest.json`), and an NSIS installer with the same folder and uninstall key as the Electron installer. A 1.2.0 Electron install also receives a `latest.yml` pointing to the Tauri installer, so it replaces itself by the Tauri build.
 
+## Electron baseline
+
+`node tools/build-electron-baseline.js` rebuilds the published Electron 1.2.0 from the `v1.2.0` tag in a temporary git worktree and keeps `GuppySetup.exe`, `latest.yml`, `win-unpacked/` and `manifest.json` (version, commit, sha256) in `$TOOLS/guppy-baseline/1.2.0/`, outside the repository. A second run answers "already up to date" without rebuilding. The update-bridge tests and the before/after measurements use this folder, so they keep working once Electron is removed from the repository. The build is unsigned and never touches `%APPDATA%\Guppy`. If the tag cannot be built, the script falls back to a copy of the current `dist/` and marks `manifest.json` with `"fallback": "dist"`. To rebuild from scratch, delete `$TOOLS/guppy-baseline/1.2.0/` and run the script again (several minutes: `npm ci` and `electron-builder` run in `$TOOLS/guppy-baseline/work`, which is removed afterwards).
+
 ## Installer: replacing an Electron installation
 
 `npm run installer:tauri` builds the Tauri NSIS installer (`src-tauri/tauri.conf.json`, `bundle.windows.nsis`: current user, French, WebView2 bootstrapper embedded, product name `Guppy`, main binary `Guppy.exe`) and copies it to `dist-tauri/GuppySetup.exe`; `npm run deliver:tauri` also copies it to `deliverable/`. The Electron output stays in `dist/`.
