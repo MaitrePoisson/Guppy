@@ -1,11 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const fs = require('node:fs');
-const path = require('node:path');
-const acorn = require('acorn');
 const { CHANNELS, pick, install } = require('../../tauri-bridge');
 
-const ROOT = path.join(__dirname, '..', '..');
+const API = require('../fixtures/guppy-api.json');
 const COMMAND_EXCEPTIONS = {
   'tabs:navigate': 'nav_go',
   'tabs:action': 'nav_action',
@@ -16,64 +13,11 @@ const COMMAND_EXCEPTIONS = {
 const NO_PAYLOAD = ['bookmarks:changed', 'ui:focus-omnibox', 'downloads:changed', 'history:changed', 'find:focus'];
 
 const SURFACES = [
-  { kind: 'ui', file: 'preload.js', location: { protocol: 'http:', hostname: 'tauri.localhost', pathname: '/index.html' } },
-  { kind: 'internal', file: 'src/internal/internal-preload.js', location: { protocol: 'guppy:', hostname: 'home', pathname: '/' } },
-  { kind: 'find', file: 'src/find/find-preload.js', location: { protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/find/find.html' } },
-  { kind: 'auth', file: 'src/auth/auth-preload.js', location: { protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/auth/auth.html' } },
+  { kind: 'ui', location: { protocol: 'http:', hostname: 'tauri.localhost', pathname: '/index.html' } },
+  { kind: 'internal', location: { protocol: 'guppy:', hostname: 'home', pathname: '/' } },
+  { kind: 'find', location: { protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/find/find.html' } },
+  { kind: 'auth', location: { protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/auth/auth.html' } },
 ];
-
-const children = (node) => Object.values(node).flatMap((v) => (Array.isArray(v) ? v : [v])).filter((v) => v && typeof v.type === 'string');
-
-function descendants(node, found = []) {
-  found.push(node);
-  children(node).forEach((child) => descendants(child, found));
-  return found;
-}
-
-function readPreload(file) {
-  const source = fs.readFileSync(path.join(ROOT, file), 'utf8');
-  const program = acorn.parse(source, { ecmaVersion: 'latest' });
-  const declared = {};
-  descendants(program).filter((n) => n.type === 'VariableDeclarator').forEach((d) => { declared[d.id.name] = d.init; });
-  const resolve = (node) => (node.type === 'Identifier' && declared[node.name] ? declared[node.name] : node);
-  const exposed = {};
-  const methods = (objectNode, prefix, out) => {
-    for (const prop of objectNode.properties) {
-      if (prop.type === 'SpreadElement') {
-        const mapCall = prop.argument.arguments[0];
-        const inner = mapCall.arguments[0].body.elements[1];
-        for (const action of mapCall.callee.object.elements) {
-          out.push(describe(`${prefix}.${action.value}`, inner, source, action.value));
-        }
-        continue;
-      }
-      const value = resolve(prop.value);
-      const name = prefix ? `${prefix}.${prop.key.name}` : prop.key.name;
-      if (value.type === 'ObjectExpression') methods(value, name, out);
-      else out.push(describe(name, value, source));
-    }
-    return out;
-  };
-  for (const call of descendants(program)) {
-    const callee = call.type === 'CallExpression' && call.callee;
-    if (callee && callee.type === 'MemberExpression' && callee.property.name === 'exposeInMainWorld') {
-      exposed[call.arguments[0].value] = methods(call.arguments[1], '', []);
-    }
-  }
-  return exposed;
-}
-
-function describe(name, fn, source, action) {
-  const path = name.replace(/^\./, '');
-  const calls = descendants(fn).filter((n) => n.type === 'CallExpression' && n.arguments.length);
-  const call = calls.find((c) => c.callee.type === 'MemberExpression' && ['invoke', 'on'].includes(c.callee.property.name))
-    || calls.find((c) => c.callee.type === 'Identifier' && c.callee.name === 'on');
-  const arg = call && call.arguments[0];
-  const channel = arg && (arg.type === 'Literal' ? arg.value : arg.quasis.map((q) => q.value.cooked).join(action));
-  const kind = !call ? 'other' : call.callee.property && call.callee.property.name === 'invoke' ? 'invoke' : 'on';
-  const nullable = [...source.slice(fn.start, fn.end).matchAll(/(\w+) \?\? null/g)].map((m) => m[1]);
-  return { path: name, params: fn.params.map((p) => p.name), channel, kind, nullable };
-}
 
 const expectedCommand = (channel) => COMMAND_EXCEPTIONS[channel]
   || channel.replace(/^internal:/, '').replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`).replace(/:/g, '_');
@@ -105,8 +49,8 @@ const walkApi = (obj, prefix = '') => Object.entries(obj).flatMap(([key, value])
 const at = (obj, dotted) => dotted.split('.').reduce((o, k) => o[k], obj);
 
 for (const surface of SURFACES) {
-  test(`bridge ${surface.kind}: same objects and methods as ${surface.file}`, async () => {
-    const expected = readPreload(surface.file);
+  test(`bridge ${surface.kind}: same objects and methods as the frozen API (tests/fixtures/guppy-api.json)`, async () => {
+    const expected = API[surface.kind];
     const { window, calls, listeners, offs, targets } = fakeWindow();
     assert.strictEqual(install(window, surface.location), surface.kind);
     const names = Object.keys(window).filter((k) => k !== '__TAURI__').sort();

@@ -1,0 +1,648 @@
+{
+  "ui": {
+    "guppy": [
+      {
+        "path": "settings.get",
+        "params": [],
+        "channel": "settings:get",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "settings.set",
+        "params": [
+          "patch"
+        ],
+        "channel": "settings:set",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "i18n.get",
+        "params": [
+          "lang"
+        ],
+        "channel": "i18n:get",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "i18n.onChange",
+        "params": [
+          "cb"
+        ],
+        "channel": "i18n:changed",
+        "kind": "on",
+        "nullable": []
+      },
+      {
+        "path": "bookmarks.list",
+        "params": [],
+        "channel": "bookmarks:list",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "bookmarks.toggle",
+        "params": [],
+        "channel": "bookmarks:toggle",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "bookmarks.barItems",
+        "params": [],
+        "channel": "bookmarks:tree",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "bookmarks.open",
+        "params": [
+          "id"
+        ],
+        "channel": "bookmarks:open",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "bookmarks.folderMenu",
+        "params": [
+          "id",
+          "x",
+          "y"
+        ],
+        "channel": "bookmarks:folderMenu",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "bookmarks.itemMenu",
+        "params": [
+          "id",
+          "x",
+          "y"
+        ],
+        "channel": "bookmarks:itemMenu",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "bookmarks.overflowMenu",
+        "params": [
+          "ids",
+          "x",
+          "y"
+        ],
+        "channel": "bookmarks:overflowMenu",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "bookmarks.onChange",
+        "params": [
+          "cb"
+        ],
+        "channel": "bookmarks:changed",
+        "kind": "on",
+        "nullable": []
+      },
+      {
+        "path": "ui.popupMenu",
+        "params": [
+          "x",
+          "y"
+        ],
+        "channel": "menu:popup",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "ui.onBookmarksBar",
+        "params": [
+          "cb"
+        ],
+        "channel": "ui:bookmarksBar",
+        "kind": "on",
+        "nullable": []
+      },
+      {
+        "path": "ui.onFocusOmnibox",
+        "params": [
+          "cb"
+        ],
+        "channel": "ui:focus-omnibox",
+        "kind": "on",
+        "nullable": []
+      },
+      {
+        "path": "update.get",
+        "params": [],
+        "channel": "update:get",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "update.check",
+        "params": [],
+        "channel": "update:check",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "update.install",
+        "params": [],
+        "channel": "update:install",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "update.onState",
+        "params": [
+          "cb"
+        ],
+        "channel": "update:state",
+        "kind": "on",
+        "nullable": []
+      },
+      {
+        "path": "windowId",
+        "params": [],
+        "channel": "window:id",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "tabs.list",
+        "params": [],
+        "channel": "tabs:list",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "tabs.create",
+        "params": [
+          "url"
+        ],
+        "channel": "tabs:create",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "tabs.close",
+        "params": [
+          "id"
+        ],
+        "channel": "tabs:close",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "tabs.activate",
+        "params": [
+          "id"
+        ],
+        "channel": "tabs:activate",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "tabs.move",
+        "params": [
+          "id",
+          "index"
+        ],
+        "channel": "tabs:move",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "tabs.detach",
+        "params": [
+          "id",
+          "x",
+          "y"
+        ],
+        "channel": "tabs:detach",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "tabs.adopt",
+        "params": [
+          "sourceWindowId",
+          "id",
+          "index"
+        ],
+        "channel": "tabs:adopt",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "tabs.menu",
+        "params": [
+          "id",
+          "x",
+          "y"
+        ],
+        "channel": "tabs:menu",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "tabs.navigate",
+        "params": [
+          "id",
+          "input"
+        ],
+        "channel": "tabs:navigate",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "tabs.action",
+        "params": [
+          "id",
+          "name"
+        ],
+        "channel": "tabs:action",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "tabs.onUpdate",
+        "params": [
+          "cb"
+        ],
+        "channel": "tabs:update",
+        "kind": "on",
+        "nullable": []
+      }
+    ]
+  },
+  "internal": {
+    "guppyInternal": [
+      {
+        "path": "settings.get",
+        "params": [],
+        "channel": "internal:settings:get",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "settings.set",
+        "params": [
+          "patch"
+        ],
+        "channel": "internal:settings:set",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "i18n.get",
+        "params": [
+          "lang"
+        ],
+        "channel": "internal:i18n:get",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "i18n.onChange",
+        "params": [
+          "cb"
+        ],
+        "channel": "i18n:changed",
+        "kind": "on",
+        "nullable": []
+      },
+      {
+        "path": "bookmarks.list",
+        "params": [],
+        "channel": "internal:bookmarks:list",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "bookmarks.tree",
+        "params": [],
+        "channel": "internal:bookmarks:tree",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "bookmarks.addFolder",
+        "params": [
+          "title",
+          "parentId"
+        ],
+        "channel": "internal:bookmarks:addFolder",
+        "kind": "invoke",
+        "nullable": [
+          "parentId"
+        ]
+      },
+      {
+        "path": "bookmarks.rename",
+        "params": [
+          "id",
+          "title"
+        ],
+        "channel": "internal:bookmarks:rename",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "bookmarks.move",
+        "params": [
+          "id",
+          "parentId",
+          "index"
+        ],
+        "channel": "internal:bookmarks:move",
+        "kind": "invoke",
+        "nullable": [
+          "parentId"
+        ]
+      },
+      {
+        "path": "bookmarks.remove",
+        "params": [
+          "id"
+        ],
+        "channel": "internal:bookmarks:remove",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "bookmarks.import",
+        "params": [],
+        "channel": "internal:bookmarks:import",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "bookmarks.export",
+        "params": [],
+        "channel": "internal:bookmarks:export",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "bookmarks.onChange",
+        "params": [
+          "cb"
+        ],
+        "channel": "bookmarks:changed",
+        "kind": "on",
+        "nullable": []
+      },
+      {
+        "path": "history.list",
+        "params": [
+          "q"
+        ],
+        "channel": "internal:history:list",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "history.remove",
+        "params": [
+          "id"
+        ],
+        "channel": "internal:history:remove",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "history.clear",
+        "params": [],
+        "channel": "internal:history:clear",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "history.open",
+        "params": [
+          "id"
+        ],
+        "channel": "internal:history:open",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "history.onChange",
+        "params": [
+          "cb"
+        ],
+        "channel": "history:changed",
+        "kind": "on",
+        "nullable": []
+      },
+      {
+        "path": "downloads.list",
+        "params": [],
+        "channel": "internal:downloads:list",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "downloads.pause",
+        "params": [
+          "id"
+        ],
+        "channel": "internal:downloads:pause",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "downloads.resume",
+        "params": [
+          "id"
+        ],
+        "channel": "internal:downloads:resume",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "downloads.cancel",
+        "params": [
+          "id"
+        ],
+        "channel": "internal:downloads:cancel",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "downloads.open",
+        "params": [
+          "id"
+        ],
+        "channel": "internal:downloads:open",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "downloads.showInFolder",
+        "params": [
+          "id"
+        ],
+        "channel": "internal:downloads:showInFolder",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "downloads.remove",
+        "params": [
+          "id"
+        ],
+        "channel": "internal:downloads:remove",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "downloads.clearFinished",
+        "params": [],
+        "channel": "internal:downloads:clearFinished",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "downloads.onChange",
+        "params": [
+          "cb"
+        ],
+        "channel": "downloads:changed",
+        "kind": "on",
+        "nullable": []
+      },
+      {
+        "path": "openUrl",
+        "params": [
+          "url"
+        ],
+        "channel": "internal:openUrl",
+        "kind": "invoke",
+        "nullable": []
+      }
+    ]
+  },
+  "find": {
+    "guppyInternal": [
+      {
+        "path": "i18n.get",
+        "params": [],
+        "channel": "find:i18n",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "i18n.onChange",
+        "params": [
+          "cb"
+        ],
+        "channel": "i18n:changed",
+        "kind": "on",
+        "nullable": []
+      }
+    ],
+    "guppyFind": [
+      {
+        "path": "search",
+        "params": [
+          "text"
+        ],
+        "channel": "find:search",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "matchCase",
+        "params": [
+          "on"
+        ],
+        "channel": "find:matchCase",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "next",
+        "params": [
+          "forward"
+        ],
+        "channel": "find:next",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "close",
+        "params": [],
+        "channel": "find:close",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "onResult",
+        "params": [
+          "cb"
+        ],
+        "channel": "find:result",
+        "kind": "on",
+        "nullable": []
+      },
+      {
+        "path": "onOptions",
+        "params": [
+          "cb"
+        ],
+        "channel": "find:options",
+        "kind": "on",
+        "nullable": []
+      },
+      {
+        "path": "onFocus",
+        "params": [
+          "cb"
+        ],
+        "channel": "find:focus",
+        "kind": "on",
+        "nullable": []
+      }
+    ]
+  },
+  "auth": {
+    "guppyInternal": [
+      {
+        "path": "i18n.get",
+        "params": [],
+        "kind": "other",
+        "nullable": []
+      },
+      {
+        "path": "i18n.onChange",
+        "params": [],
+        "kind": "other",
+        "nullable": []
+      }
+    ],
+    "guppyAuth": [
+      {
+        "path": "info",
+        "params": [],
+        "channel": "auth:info",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "answer",
+        "params": [
+          "credentials"
+        ],
+        "channel": "auth:answer",
+        "kind": "invoke",
+        "nullable": []
+      }
+    ]
+  }
+}
