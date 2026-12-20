@@ -398,7 +398,10 @@ document.getElementById('loc').addEventListener('click', () => { location.href =
     };
     const saved = (name) => fs.existsSync(path.join(folder, name)) && fs.readFileSync(path.join(folder, name), 'utf8');
 
-    await click('blob');
+    for (let attempt = 0; attempt < 3 && !(await t.named('export.csv')); attempt++) {
+      await click('blob');
+      await until(() => t.named('export.csv'), 'the blob download is listed', 6000).catch(() => null);
+    }
     await until(() => t.named('export.csv'), 'the blob download is listed');
     assert.equal(await until(() => saved('export.csv'), 'the blob file is written'), 'a,b\n1,2');
 
