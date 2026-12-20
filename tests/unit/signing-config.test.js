@@ -63,3 +63,10 @@ test('sign-file leaves the file alone without variables and builds the signtool 
   assert.deepStrictEqual(signtoolArgs('a.pfx', 'pw', ''), ['sign', '/fd', 'sha256', '/f', 'a.pfx', '/p', 'pw']);
   assert.deepStrictEqual(signtoolArgs('a.pfx', 'pw').slice(-4), ['/tr', DEFAULT_TIMESTAMP, '/td', 'sha256']);
 });
+
+test('the signing test is wired into check.sh and rebuilds the Tauri installer', () => {
+  assert.match(read('.athanor/check.sh'), /node tools\/test-signing\.js/);
+  const script = read('tools/test-signing.js');
+  assert.match(script, /tauri\.js/);
+  assert.match(script, /GuppySetup\.exe/);
+});

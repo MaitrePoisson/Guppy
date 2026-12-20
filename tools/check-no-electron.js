@@ -28,7 +28,6 @@ const PENDING = new Set([
   'README.md',
   'TEST_GUIDE.md',
   'deliverable/README.txt',
-  'tools/test-signing.js',
   'tools/update-server.js'
 ]);
 

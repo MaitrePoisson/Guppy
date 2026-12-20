@@ -58,6 +58,8 @@ Every signature is timestamped, so it stays valid after the certificate expires.
 
 Check a result by hand: `node tools/verify-signature.js dist-tauri/GuppySetup.exe --subject "Guppy Test Signing"` (or `--unsigned`). A self-signed certificate is reported `UnknownError` or `NotTrusted`: that is expected, what matters is the signer and an intact hash. The installed `Guppy.exe` carries the same signature (Tauri signs a copy of the binary: the file left in `src-tauri/target/release` stays unsigned).
 
+`node tools/test-signing.js` runs the whole proof (also a step of the full check): strict mode refuses without variables, the build without variables is unsigned, a build with the throwaway certificate gives a signed `GuppySetup.exe` and a signed installed `Guppy.exe` (silent install in a temp folder, uninstalled after), and one modified byte turns the signature into `HashMismatch`. It restores the unsigned installer and deletes `.signing-test/` at the end.
+
 ## Getting a real certificate (for the owner)
 
 A certificate issued by a public authority (OV or EV code-signing certificate) is required to remove the SmartScreen warning. Export it as `.pfx`, then set `CSC_LINK` and `CSC_KEY_PASSWORD` and run `npm run installer:signed`.
