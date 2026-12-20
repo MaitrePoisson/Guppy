@@ -18,7 +18,6 @@ tests/helpers/slow-server.js
 tests/unit/icons.test.js
 tools/check-commits.js
 tools/check-english.js
-tools/make-deliverable.js
 tools/make-icons.js
 tools/make-test-cert.js
 tools/require-signing-env.js

@@ -27,7 +27,6 @@ const ALLOWED = new Set([
 const PENDING = new Set([
   'README.md',
   'TEST_GUIDE.md',
-  'deliverable/README.txt',
   'tools/update-server.js'
 ]);
 

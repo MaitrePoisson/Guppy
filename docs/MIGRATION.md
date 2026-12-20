@@ -67,7 +67,7 @@ Known gaps found by the independent test and review at the end of stage 2 are fi
 
 ## Installer: replacing an Electron installation
 
-`npm run installer:tauri` builds the Tauri NSIS installer (`src-tauri/tauri.conf.json`, `bundle.windows.nsis`: current user, French, WebView2 bootstrapper embedded, product name `Guppy`, main binary `Guppy.exe`) and copies it to `dist-tauri/GuppySetup.exe`; `npm run deliver:tauri` also copies it to `deliverable/`. The Electron output stays in `dist/`.
+`npm run installer` builds the Tauri NSIS installer (`src-tauri/tauri.conf.json`, `bundle.windows.nsis`: current user, French, WebView2 bootstrapper embedded, product name `Guppy`, main binary `Guppy.exe`) and copies it to `dist-tauri/GuppySetup.exe`; `npm run deliver` also fills `deliverable/`: `GuppySetup.exe`, `Guppy-win-x64.zip` (the production `Guppy.exe`, signed when the signing variables are set, plus a portable `README.txt`; the data stays in `%APPDATA%\Guppy` like the installed version) and, only when a minisign signature of the installer exists, `latest.json` and `latest.yml`.
 
 The hooks in `src-tauri/nsis/hooks.nsh` bridge the two installers (same app id, `org.guppy.browser`):
 - The Electron installer registers its folder in `HKCU\Software\<GUID>\InstallLocation` and its uninstall entry under the same GUID (UUID v5 of the app id). `InstallDirRegKey` makes that folder the default, so the Tauri installer proposes the folder of the existing installation; an explicit `/D=` still wins.
