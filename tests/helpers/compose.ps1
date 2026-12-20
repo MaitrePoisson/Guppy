@@ -1,4 +1,3 @@
-# Stacks PNG layers into one image (capturePage leaves the window's child views out): compose.ps1 out.png width height file x y [file x y ...]
 param([string]$Out, [int]$W, [int]$H)
 Add-Type -AssemblyName System.Drawing
 $bmp = New-Object System.Drawing.Bitmap $W, $H

@@ -113,7 +113,7 @@ mod tests {
     }
 
     #[test]
-    fn resolves_like_electron() {
+    fn resolves_like_the_previous_release() {
         let cases: Vec<(&str, &str, String)> = vec![
             ("example.com", "duckduckgo", "https://example.com".into()),
             ("  example.com  ", "duckduckgo", "https://example.com".into()),

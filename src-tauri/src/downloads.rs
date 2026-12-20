@@ -827,7 +827,7 @@ mod tests {
     }
 
     #[test]
-    fn the_electron_profile_downloads_are_read() {
+    fn the_previous_profile_downloads_are_read() {
         let dir = tmp();
         let legacy = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/profile-1.2.0/downloads.json");
         std::fs::copy(legacy, dir.join("downloads.json")).unwrap();

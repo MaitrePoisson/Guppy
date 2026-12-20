@@ -1,6 +1,3 @@
-# Drives the Guppy installer wizard (NSIS) with button messages and saves a PNG of each page.
-# Usage: powershell -File wizard-capture.ps1 -Setup <GuppySetup.exe> -Dir <install dir> -Out <png prefix> [-CancelAt <page>]
-# Pages: welcome, directory, progress (after Install), finish. -CancelAt stops there with Cancel (no install).
 param([string]$Setup, [string]$Dir, [string]$Out, [string]$CancelAt = '')
 Add-Type -AssemblyName System.Drawing
 $ErrorActionPreference = 'Stop'
@@ -72,20 +69,19 @@ try {
   function Cancel() { [W]::Click([W]::Btn($main, 2)); $null = $p.WaitForExit(15000); Write-Output "CANCELLED exit=$($p.ExitCode)" }
   Page 'welcome'
   if ($CancelAt -eq 'welcome') { Cancel; return }
-  [W]::Click([W]::Btn($main, 1)); Start-Sleep -Milliseconds 800     # Next -> directory page
+  [W]::Click([W]::Btn($main, 1)); Start-Sleep -Milliseconds 800
   Page 'directory'
   if ($CancelAt -eq 'directory') { Cancel; return }
-  [W]::Click([W]::Btn($main, 1))                                     # Install
-  for ($i = 0; $i -lt 120; $i++) {                                   # wait for the finish page: the Close button text changes and Next is enabled
+  [W]::Click([W]::Btn($main, 1))
+  for ($i = 0; $i -lt 120; $i++) {
     Start-Sleep -Milliseconds 500
     if ($p.HasExited) { throw 'installer exited before the finish page' }
     $txt = [W]::Controls($main) -join ' ; '
     if ($i -eq 0) { Page 'progress' }
-    if ($txt -match 'Lancer' -or ($txt -match 'Terminer' )) { break } # check-english: allow
+    if ($txt -match 'Lancer' -or ($txt -match 'Terminer' )) { break }
   }
   Page 'finish'
-  # The run-after-finish checkbox must be ticked by default; untick it so the test never starts Guppy on the real profile.
-  $cb = [W]::FindText($main, 'Lancer') # check-english: allow
+  $cb = [W]::FindText($main, 'Lancer')
   if ($cb -ne [IntPtr]::Zero) { Write-Output "RUNBOX checked=$([W]::Checked($cb))"; if ([W]::Checked($cb) -eq 1) { [W]::Click($cb) } } else { Write-Output 'RUNBOX not found' }
   [W]::Click([W]::Btn($main, 1)); $null = $p.WaitForExit(15000)
   Write-Output "FINISHED exit=$($p.ExitCode)"

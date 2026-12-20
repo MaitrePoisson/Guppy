@@ -1,10 +1,10 @@
-Guppy 1.2.0 - a minimalist web browser (Tauri, WebView2)
+Guppy - a minimalist web browser (Tauri, WebView2)
 
 Windows (64-bit) - installer (recommended)
   1. Run GuppySetup.exe (the wizard is in French; no administrator rights needed).
-  2. Choose the folder (default: %LOCALAPPDATA%\Programs\Guppy), click Install, keep "Run Guppy" ticked.
+  2. Choose the folder (default: %LOCALAPPDATA%\Guppy), click Install, keep "Run Guppy" ticked.
   3. Shortcuts named "Guppy" are created on the Desktop and in the Start Menu.
-  Update: Guppy updates itself; moving from the previous 1.2.0 installer is automatic (it installs over the old version and keeps your data).
+  Update: Guppy updates itself; an installed 1.2.0 is replaced in place by this installer, which keeps your data.
   Uninstall: Settings > Apps > Installed apps > Guppy > Uninstall. Your data is kept.
   Windows SmartScreen may show a warning while the installer is not digitally signed ("More info" > "Run anyway"); see docs/SIGNING.md.
 

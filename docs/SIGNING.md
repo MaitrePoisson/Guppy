@@ -12,7 +12,7 @@ Authenticode (this document) signs `Guppy.exe` and `GuppySetup.exe` for Windows 
 
 Tauri calls `bundle.windows.signCommand` (`node ../tools/sign-file.js "%1"`) for every file it must sign: `Guppy.exe`, the NSIS plugins and the installer. `tools/sign-file.js` runs `signtool sign` (SHA-256, RFC 3161 timestamp) with the certificate named by the variables below. Without them it prints `Not signed (CSC_LINK / CSC_KEY_PASSWORD not set)` and leaves the file alone, so the same build works with or without a certificate.
 
-`signtool.exe` comes from the Windows SDK (`C:\Program Files (x86)\Windows Kits\10\bin\<version>\x64`) or from `%TOOLS%\windows\signtool.exe`. The signing computer needs it; an unsigned build does not.
+`signtool.exe` comes from the Windows SDK (`C:\Program Files (x86)\Windows Kits\10\bin\<version>\x64`). The signing computer needs it; an unsigned build does not.
 
 ## Builds
 

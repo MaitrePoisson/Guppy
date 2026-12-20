@@ -4,7 +4,7 @@ const path = require('path');
 
 const SKIP_FILES = new Set(['package-lock.json', 'tools/check-english.js']);
 const SKIP_EXT = /\.(png|ico|svg|zip|jpe?g|gif|webp|woff2?|ttf|exe|dll|asar)$/i;
-const FRENCH_WIZARD = { 'tools/test-installer.js': /Choisissez le dossier|Fin de l'installation|Lancer Guppy/ };
+const FRENCH_WIZARD = { 'tools/test-installer.js': /Choisissez le dossier|Fin de l'installation|Lancer Guppy/, 'tools/wizard-capture.ps1': /Lancer|Terminer/ };
 const ACCENTS = /[àâçéèêëîïôùûüœÀÂÇÉÈÊËÎÏÔÙÛÜŒ«»]/;
 const WORDS = /\b(pour|avec|dans|les|des|une|est|sont|vers|aussi|cette|chaque|fichier|dossier|lancer|ajouter)\b/i;
 

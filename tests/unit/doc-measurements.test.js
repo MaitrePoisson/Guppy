@@ -18,10 +18,10 @@ test('the CHANGELOG 1.3.0 entry quotes the figures of docs/measurements.json', (
   const { electron: e, tauri: t, weights: w } = measured;
   const entry = read('CHANGELOG.md').split('## [1.3.0]')[1].split('\n## [')[0];
   for (const text of [
-    `installer ${mb(w.tauri.installer)} MB instead of ${mb(w.electron.installer)} MB (${pct(w.electron.installer, w.tauri.installer)} %)`,
-    `installed folder ${mb(w.tauri.installedFolder)} MB instead of ${mb(w.electron.installedFolder)} MB (${pct(w.electron.installedFolder, w.tauri.installedFolder)} %)`,
-    `${mb(t.loaded.median)} MB instead of ${mb(e.loaded.median)} MB with every tab loaded (${pct(e.loaded.median, t.loaded.median)} %)`,
-    `${mb(t.asleep.median)} MB once the idle tabs are asleep (${pct(e.asleep.median, t.asleep.median)} %)`,
+    `installer ${mb(w.tauri.installer)} MiB instead of ${mb(w.electron.installer)} MiB (${pct(w.electron.installer, w.tauri.installer)} %)`,
+    `installed folder ${mb(w.tauri.installedFolder)} MiB instead of ${mb(w.electron.installedFolder)} MiB (${pct(w.electron.installedFolder, w.tauri.installedFolder)} %)`,
+    `${mb(t.loaded.median)} MiB instead of ${mb(e.loaded.median)} MiB with every tab loaded (${pct(e.loaded.median, t.loaded.median)} %)`,
+    `${mb(t.asleep.median)} MiB once the idle tabs are asleep (${pct(e.asleep.median, t.asleep.median)} %)`,
   ]) assert.ok(entry.includes(text), text);
 });
 
@@ -30,4 +30,8 @@ test('the version is the same in every manifest', () => {
   assert.strictEqual(JSON.parse(read('src-tauri/tauri.conf.json')).version, version);
   assert.match(read('src-tauri/Cargo.toml'), new RegExp(`^version = "${version.replace(/\./g, '\\.')}"$`, 'm'));
   assert.ok(read('CHANGELOG.md').includes(`## [${version}]`));
+});
+
+test('the deliverable README names no version number', () => {
+  assert.ok(!/^Guppy \d/.test(read('deliverable/README.txt')));
 });

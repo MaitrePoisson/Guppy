@@ -1,6 +1,6 @@
 # Guppy
 
-A small, minimalist desktop web browser for Windows, built on Tauri 2 and WebView2: tabs, a smart address bar (URL or search), bookmarks, history and basic security. A Rust back end and a plain JavaScript interface; the installer weighs about 4 MB.
+A small, minimalist desktop web browser for Windows, built on Tauri 2 and WebView2: tabs, a smart address bar (URL or search), bookmarks, history and basic security. A Rust back end and a plain JavaScript interface; the installer weighs about 4 MiB.
 
 ## Repository description
 
@@ -83,7 +83,7 @@ Internal pages: `guppy://home`, `guppy://bookmarks`, `guppy://history`, `guppy:/
 - **Where**: star a page or press `Ctrl+D` to add it at the end of the root; `guppy://bookmarks` is the manager (folders up to 5 levels deep, rename in place, move up / down or "Move to…", drag and drop, delete — a non-empty folder asks for confirmation). Up to 5000 items.
 - **Bookmarks bar**: `Ctrl+Shift+B` (or ⋮ menu) shows or hides it; the choice is the `bookmarksBar` setting (hidden by default). Click opens the page, a folder opens a menu, right-click offers new tab / rename / delete, and what does not fit goes behind the overflow button at the right end of the bar.
 - **Format on disk**: `bookmarks.json` in the data folder holds a flat list of `{id, type, title, url, parentId, addedAt}` items (`type` is `bookmark` or `folder`). A file written by an earlier version (a plain list of bookmarks) is read as root bookmarks and rewritten in the new format at the next change, with nothing lost.
-- **Import** (`guppy://bookmarks` → *Import bookmarks…*): a Netscape bookmarks HTML file, as exported by Chrome, Edge, Firefox and others. The folder tree is kept, folders with the same name are merged, a bookmark whose address already exists in the same folder is skipped, and only valid `http(s)` addresses are kept. The result is shown as `3 added, 0 duplicates skipped`. A file that is not a bookmarks file (JSON, binary, empty, a web page, over 5 MB) shows a clear message and changes nothing.
+- **Import** (`guppy://bookmarks` → *Import bookmarks…*): a Netscape bookmarks HTML file, as exported by Chrome, Edge, Firefox and others. The folder tree is kept, folders with the same name are merged, a bookmark whose address already exists in the same folder is skipped, and only valid `http(s)` addresses are kept. The result is shown as `3 added, 0 duplicates skipped`. A file that is not a bookmarks file (JSON, binary, empty, a web page, over 5 MiB) shows a clear message and changes nothing.
 - **Export** (*Export bookmarks…*): writes the whole tree to a Netscape HTML file (UTF-8) that the same browsers can import. Guppy opens the file dialogs itself; the page never sees a path.
 
 ## Downloads
@@ -111,7 +111,7 @@ When a site (Basic or Digest) or a proxy asks for a login, Guppy shows a modal d
 ## Updates and signing
 
 - **Updates**: Guppy checks for a new release 30 seconds after start and every 6 hours, downloads it in the background and installs it when you click **Restart to update**. A discreet toolbar button appears only when something is happening (*Update available*, *Downloading N%*, *Restart to update*, *Update failed*); it is the same in every window. Turn it all off with **Settings → Updates**. Installed builds only. Every package is checked against a minisign signature whose public key ships with the application. See [docs/UPDATES.md](docs/UPDATES.md).
-- **From 1.2.0**: the 1.2.0 release was built on Electron. It finds this version through a `latest.yml` feed, replaces itself in the same folder and keeps your bookmarks, history and settings (copied to the new data folder at the first launch). Version 1.3.0 is the first Tauri release.
+- **From 1.2.0**: the 1.2.0 release was built on Electron. It finds this version through a `latest.yml` feed, replaces itself in the same folder and keeps your bookmarks, history and settings (copied to the new data folder at the first launch). Version 1.3.0 is the first Tauri release; it is built and delivered in `deliverable/` but its GitHub release (tag, `GuppySetup.exe`, `latest.json`, `latest.yml`) is still to be published by the owner (see [UPDATES.md](docs/UPDATES.md#publishing-a-release)).
 - **Signing**: `CSC_LINK` and `CSC_KEY_PASSWORD` sign `Guppy.exe` and the installer with Authenticode; without them the build is unsigned and says so. See [docs/SIGNING.md](docs/SIGNING.md).
 
 ## Memory and size
@@ -120,13 +120,13 @@ Measured by `node tools/measure.js` on Windows 11 (20 tabs of text pages, median
 
 | Measure | Electron 1.2.0 | Tauri | Change |
 | --- | --- | --- | --- |
-| Private memory, 20 tabs loaded (median of 3) | 467.8 MB | 443.9 MB | -5 % |
-| Private memory, tabs asleep | 467.8 MB | 201.2 MB | -57 % |
+| Private memory, 20 tabs loaded (median of 3) | 467.8 MiB | 443.9 MiB | -5 % |
+| Private memory, tabs asleep | 467.8 MiB | 201.2 MiB | -57 % |
 | Processes, 20 tabs loaded | 25 | 27 | |
 | Processes, tabs asleep | 25 | 8 | |
-| Installer | 116.1 MB | 4.2 MB | -96 % |
-| Main executable | 239.2 MB | 6.6 MB | -97 % |
-| Installed folder | 359.9 MB | 6.7 MB | -98 % |
+| Installer | 116.1 MiB | 4.2 MiB | -96 % |
+| Main executable | 239.2 MiB | 6.6 MiB | -97 % |
+| Installed folder | 359.9 MiB | 6.7 MiB | -98 % |
 
 Without flattering: the weight is the clear win, but Guppy does not embed a browser, it uses the WebView2 runtime of Windows (shared with Edge and other applications, not counted above). With every tab alive the memory is only 5 % lower; the real gain is the sleep of inactive tabs (after 30 minutes by default, `discardAfterMinutes` in the settings), which closes the page and reloads it when you come back. One machine and one page set: do not read these figures as a promise.
 
@@ -147,7 +147,7 @@ The Windows installer is built by `tauri build` (NSIS, configuration in `src-tau
 | Command | Result |
 |---|---|
 | `npm run build` | `tauri build`: the release binary `src-tauri/target/release/Guppy.exe` and the bundles |
-| `npm run installer` | NSIS installer copied to `dist-tauri/GuppySetup.exe` (about 4 MB) |
+| `npm run installer` | NSIS installer copied to `dist-tauri/GuppySetup.exe` (about 4 MiB) |
 | `npm run installer:signed` | same, and stops unless `CSC_LINK` and `CSC_KEY_PASSWORD` are set |
 | `npm run deliver` | runs `installer`, then fills `deliverable/` with `GuppySetup.exe` and `Guppy-win-x64.zip` (neither is versioned), plus `latest.json` and `latest.yml` when a minisign signature of the installer exists |
 
@@ -157,9 +157,9 @@ The Windows installer is built by `tauri build` (NSIS, configuration in `src-tau
 
 ### Windows installer
 
-- **Where**: `dist-tauri/GuppySetup.exe` after a build, copied to `deliverable/GuppySetup.exe` by `npm run deliver` (about 4 MB, 64-bit Windows). The WebView2 bootstrapper is embedded: on a PC without the runtime it is downloaded once.
+- **Where**: `dist-tauri/GuppySetup.exe` after a build, copied to `deliverable/GuppySetup.exe` by `npm run deliver` (about 4 MiB, 64-bit Windows). The WebView2 bootstrapper is embedded: on a PC without the runtime it is downloaded once.
 - **What the wizard does** (French interface): welcome page, folder choice, progress, finish page. It creates a Desktop and a Start Menu shortcut named "Guppy" and an entry in "Apps & features".
-- **Per-user, no administrator rights**: installs to `%LOCALAPPDATA%\Programs\Guppy` by default and writes only to the current user's registry hive.
+- **Per-user, no administrator rights**: installs to `%LOCALAPPDATA%\Guppy` by default and writes only to the current user's registry hive.
 - **Update**: run the newer `GuppySetup.exe` over the existing version, or let Guppy update itself. **Uninstall**: "Apps & features" → Guppy → Uninstall, or `uninstall.exe` in the install folder. In both cases the data in `%APPDATA%\org.guppy.browser` (bookmarks, history, settings) is kept.
 - **Replacing 1.2.0**: the installer takes the folder of an existing Electron install, runs its uninstaller (keeping `%APPDATA%\Guppy`) and leaves one folder and one "Guppy" entry.
 - **One instance**: starting Guppy again brings the running window back instead of opening a second process.

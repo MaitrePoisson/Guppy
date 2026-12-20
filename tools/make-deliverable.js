@@ -10,7 +10,7 @@ const out = path.join(root, 'deliverable');
 const setup = path.join(root, 'dist-tauri', 'GuppySetup.exe');
 const binary = path.join(root, 'src-tauri', 'target', 'release', 'Guppy.exe');
 const version = require(path.join(root, 'src-tauri', 'tauri.conf.json')).version;
-const mb = (file) => `${(fs.statSync(file).size / 1048576).toFixed(1)} MB`;
+const mb = (file) => `${(fs.statSync(file).size / 1048576).toFixed(1)} MiB`;
 
 function portableZip(zip) {
   const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-portable-'));
@@ -41,4 +41,4 @@ if (fs.existsSync(sig)) {
 }
 console.log('written:', path.join(out, 'GuppySetup.exe'), mb(path.join(out, 'GuppySetup.exe')));
 console.log('written:', zip, mb(zip));
-if (fs.statSync(zip).size > 15 * 1048576) throw new Error(`${zip} is larger than 15 MB`);
+if (fs.statSync(zip).size > 15 * 1048576) throw new Error(`${zip} is larger than 15 MiB`);

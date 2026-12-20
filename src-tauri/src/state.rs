@@ -87,7 +87,7 @@ mod tests {
     use crate::storage::testutil::tmp;
 
     #[test]
-    fn a_first_launch_adopts_the_1_2_0_electron_profile() {
+    fn a_first_launch_adopts_the_1_2_0_profile() {
         let legacy = Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/profile-1.2.0");
         let dir = tmp().join("data");
         let state = AppState::open(&dir, Some(&legacy)).unwrap();

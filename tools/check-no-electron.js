@@ -21,15 +21,7 @@ const ALLOWED = new Set([
   'tests/unit/check-no-electron.test.js',
   'tests/unit/doc-measurements.test.js',
   'tests/e2e/polish.spec.js',
-  'src-tauri/nsis/hooks.nsh',
-  'src-tauri/src/state.rs',
-  'src-tauri/src/downloads.rs',
-  'src-tauri/src/url.rs',
-  'src-tauri/tauri.conf.json'
-]);
-
-const PENDING = new Set([
-  'tools/update-server.js'
+  'src-tauri/nsis/hooks.nsh'
 ]);
 
 const SKIPPED = /(^|\/)package-lock\.json$/;
@@ -37,7 +29,7 @@ const SKIPPED = /(^|\/)package-lock\.json$/;
 function offenders(root, files) {
   const found = [];
   for (const file of files) {
-    if (ALLOWED.has(file) || PENDING.has(file) || SKIPPED.test(file)) continue;
+    if (ALLOWED.has(file) || SKIPPED.test(file)) continue;
     const full = path.join(root, file);
     if (!fs.existsSync(full) || !fs.statSync(full).isFile()) continue;
     const data = fs.readFileSync(full);
@@ -63,4 +55,4 @@ if (require.main === module) {
   console.log('no trace of Electron outside the allow list');
 }
 
-module.exports = { offenders, ALLOWED, PENDING };
+module.exports = { offenders, ALLOWED };

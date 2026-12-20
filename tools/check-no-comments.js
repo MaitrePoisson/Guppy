@@ -6,7 +6,7 @@ const acorn = require('acorn');
 const root = path.join(__dirname, '..');
 const BACKSLASH = String.fromCharCode(92);
 const CHAR_LITERAL = new RegExp(["^'(?:", BACKSLASH, BACKSLASH, "(?:x[0-9a-fA-F]{2}|u", BACKSLASH, "{[0-9a-fA-F_]+", BACKSLASH, "}|.)|[^", BACKSLASH, BACKSLASH, "'])'"].join(''));
-const EXTENSIONS = new Set(['.rs', '.js', '.css', '.html', '.json']);
+const EXTENSIONS = new Set(['.rs', '.js', '.css', '.html', '.json', '.nsh', '.ps1', '.toml', '.gitignore', '.gitattributes']);
 const EXCLUDED = [/^src-tauri\/gen\//, /^src-tauri\/target\//, /^\.build\//, /(^|\/)node_modules\//, /(^|\/)package-lock\.json$/];
 
 function jsComments(source) {
@@ -118,6 +118,28 @@ function htmlComments(source) {
   return found;
 }
 
+function lineComments(markers) {
+  return (source) => {
+    const found = [];
+    let offset = 0;
+    for (const line of source.split('\n')) {
+      let quote = '';
+      for (let i = 0; i < line.length; i++) {
+        const c = line[i];
+        if (quote) {
+          if (c === quote) quote = '';
+        } else if (c === '"' || c === "'") quote = c;
+        else if (markers.includes(c) && (i === 0 || /\s/.test(line[i - 1]))) {
+          found.push([offset + i, offset + line.replace(/\r$/, '').length]);
+          break;
+        }
+      }
+      offset += line.length + 1;
+    }
+    return found;
+  };
+}
+
 function jsonComments(source) {
   try {
     JSON.parse(source);
@@ -127,10 +149,10 @@ function jsonComments(source) {
   }
 }
 
-const ANALYZERS = { '.js': jsComments, '.rs': rustComments, '.css': cssComments, '.html': htmlComments, '.json': jsonComments };
+const ANALYZERS = { '.js': jsComments, '.rs': rustComments, '.css': cssComments, '.html': htmlComments, '.json': jsonComments, '.nsh': lineComments(['#', ';']), '.ps1': lineComments(['#']), '.toml': lineComments(['#']), '.gitignore': lineComments(['#']), '.gitattributes': lineComments(['#']) };
 
 function commentRanges(file, source) {
-  return ANALYZERS[path.extname(file)](source);
+  return ANALYZERS[path.extname(file) || path.basename(file)](source);
 }
 
 function commentOffsets(file, source) {
@@ -143,7 +165,7 @@ function lineOf(source, offset) {
 
 function listFiles() {
   const out = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 });
-  return out.split('\0').filter((f) => f && EXTENSIONS.has(path.extname(f)) && !EXCLUDED.some((r) => r.test(f)) && fs.existsSync(path.join(root, f)));
+  return out.split('\0').filter((f) => f && EXTENSIONS.has(path.extname(f) || path.basename(f)) && !EXCLUDED.some((r) => r.test(f)) && fs.existsSync(path.join(root, f)));
 }
 
 function run() {

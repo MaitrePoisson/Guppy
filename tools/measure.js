@@ -193,7 +193,7 @@ function table(result) {
   const e = result.electron;
   const t = result.tauri;
   const w = result.weights;
-  const line = (label, ea, ta) => `| ${label} | ${mb(ea)} MB | ${mb(ta)} MB | ${(((ta - ea) / ea) * 100).toFixed(0)} % |`;
+  const line = (label, ea, ta) => `| ${label} | ${mb(ea)} MiB | ${mb(ta)} MiB | ${(((ta - ea) / ea) * 100).toFixed(0)} % |`;
   return [
     '| Measure | Electron 1.2.0 | Tauri | Change |',
     '| --- | --- | --- | --- |',
@@ -230,7 +230,7 @@ async function main() {
       samples.tauriAsleep.push(await runOnce({ base, launch: (dir, env) => launchTauri(tauri.exe, dir, env), sleepEnv: { GUPPY_DISCARD_MS: '3000' } }));
       const show = (sample) => Object.entries(sample.types).map(([k, v]) => `${k} ${(v / MB).toFixed(0)}`).join(', ');
       console.log(`  electron: ${show(samples.electron.at(-1))}\n  tauri: ${show(samples.tauriLoaded.at(-1))}\n  tauri asleep: ${show(samples.tauriAsleep.at(-1))}`);
-      console.log(`pass ${pass}/${PASSES}: electron ${(samples.electron.at(-1).bytes / MB).toFixed(0)} MB, tauri ${(samples.tauriLoaded.at(-1).bytes / MB).toFixed(0)} MB, tauri asleep ${(samples.tauriAsleep.at(-1).bytes / MB).toFixed(0)} MB`);
+      console.log(`pass ${pass}/${PASSES}: electron ${(samples.electron.at(-1).bytes / MiB).toFixed(0)} MiB, tauri ${(samples.tauriLoaded.at(-1).bytes / MiB).toFixed(0)} MiB, tauri asleep ${(samples.tauriAsleep.at(-1).bytes / MiB).toFixed(0)} MiB`);
     }
   } finally {
     server.close();

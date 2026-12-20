@@ -9,7 +9,7 @@ Guppy 1.3.0 is the Tauri 2 build on WebView2. Every feature of the Electron 1.2.
 - The saved session is the one of the last window closed (the other windows' tabs are not restored, as in 1.2.0); a hard kill keeps the last session written (every 30 s and on each window close).
 - Web permission prompts are not offered at all: every request is denied (`multiple-downloads` is the one granted). NTLM and Negotiate (integrated Windows authentication) are answered by WebView2 and never shown as a prompt; WebView2 cannot clear Chromium's HTTP authentication cache.
 - Cookies and site storage are not migrated (see below).
-- The release has no blockmap, so an installed 1.2.0 downloads the whole 4 MB installer; nothing is signed by Authenticode until the owner provides a certificate ([SIGNING.md](SIGNING.md)), so SmartScreen warns on first launch and a 1.2.0 install checks only the sha512 of the first Tauri build.
+- The release has no blockmap, so an installed 1.2.0 downloads the whole 4 MiB installer; nothing is signed by Authenticode until the owner provides a certificate ([SIGNING.md](SIGNING.md)), so SmartScreen warns on first launch and a 1.2.0 install checks only the sha512 of the first Tauri build.
 - A positive update with a real release and the profile migration on a real profile are covered only by throwaway-profile tests (`tools/test-update.js`, `tools/test-update-bridge.js`, the `migrate_legacy` unit tests).
 - The second launch brings the first window back but Windows may refuse to give it the foreground (foreground lock); on a locked session `SendInput` is refused, so physical keyboard delivery is re-checked by hand (TEST_GUIDE).
 - Tauri uses the WebView2 runtime of the system (Evergreen); on a PC without it the installer downloads it once.
@@ -23,7 +23,7 @@ The bridge is everything that lets an installed Electron 1.2.0 become the Tauri 
 - `migrate_legacy` copies the JSON files at first launch ([User data](#user-data)).
 - `tools/build-electron-baseline.js` rebuilds the real 1.2.0 outside the repository ([Electron baseline](#electron-baseline)) for `tools/test-installer.js bridge`, `tools/test-update-bridge.js` and `tools/measure.js`.
 
-Once no 1.2.0 install is expected any more, remove `latest.yml` from the releases, the `hooks.nsh` Electron sections, `tools/make-update-feed.js`'s `latest.yml`, the baseline and bridge tools, and shrink the allowance of `check-no-electron.js`.
+Once no 1.2.0 install is expected any more (the maintainer decides, at the first patch release after that), remove `latest.yml` from the releases, the `hooks.nsh` Electron sections, `tools/make-update-feed.js`'s `latest.yml`, the baseline and bridge tools, and shrink the allowance of `check-no-electron.js`.
 
 ## User data
 
@@ -31,7 +31,7 @@ On first launch, Guppy copies `bookmarks.json`, `history.json`, `settings.json`,
 
 File formats are unchanged: old bookmarks (no type, no folders) and old history entries (no title) are normalized when read. `settings.json` gains `discardAfterMinutes` (0 = never, 1440 at most, 30 by default).
 
-Inactive tabs are put to sleep: after `discardAfterMinutes` without being the active tab (never while loading or downloading), the page is closed to free its memory, the tab stays in the bar (dimmed) and reloads the same address when selected. On five loaded tabs this took the WebView2 process family from 12 to 7 processes and from about 830 MB to 430 MB of working set.
+Inactive tabs are put to sleep: after `discardAfterMinutes` without being the active tab (never while loading or downloading), the page is closed to free its memory, the tab stays in the bar (dimmed) and reloads the same address when selected.
 
 ## What is not migrated
 
@@ -75,7 +75,7 @@ Every webview (tabs, `ui`, `find`, the authentication dialog) handles `ContextMe
 
 ## Electron baseline
 
-`node tools/build-electron-baseline.js` rebuilds the published Electron 1.2.0 from the `v1.2.0` tag in a temporary git worktree and keeps `GuppySetup.exe`, `latest.yml`, `win-unpacked/` and `manifest.json` (version, commit, sha256) in `$TOOLS/guppy-baseline/1.2.0/`, outside the repository. A second run answers "already up to date" without rebuilding. The update-bridge tests and the before/after measurements use this folder, so they keep working once Electron is removed from the repository. The build is unsigned and never touches `%APPDATA%\Guppy`. If the tag cannot be built, the script falls back to a copy of the current `dist/` and marks `manifest.json` with `"fallback": "dist"`. To rebuild from scratch, delete `$TOOLS/guppy-baseline/1.2.0/` and run the script again (several minutes: `npm ci` and `electron-builder` run in `$TOOLS/guppy-baseline/work`, which is removed afterwards). `tools/baseline.js` (`ensureBaseline`) runs it when that folder is missing; `tools/test-installer.js` (Electron and bridge parts) and `tools/test-update-bridge.js` take the Electron 1.2.0 installer from there, never from `dist/`, so they no longer depend on the current Electron packaging.
+`node tools/build-electron-baseline.js` rebuilds the published Electron 1.2.0 from the `v1.2.0` tag in a temporary git worktree and keeps `GuppySetup.exe`, `latest.yml`, `win-unpacked/` and `manifest.json` (version, commit, sha256) in `guppy-baseline/1.2.0/` in the tools folder (the `TOOLS` environment variable, `%USERPROFILE%\.guppy-tools` by default), outside the repository. A second run answers "already up to date" without rebuilding. The update-bridge tests and the before/after measurements use this folder, so they keep working once Electron is removed from the repository. The build is unsigned and never touches `%APPDATA%\Guppy`. If the tag cannot be built, the script falls back to a copy of the current `dist/` and marks `manifest.json` with `"fallback": "dist"`. To rebuild from scratch, delete `$TOOLS/guppy-baseline/1.2.0/` and run the script again (several minutes: `npm ci` and `electron-builder` run in `$TOOLS/guppy-baseline/work`, which is removed afterwards). `tools/baseline.js` (`ensureBaseline`) runs it when that folder is missing; `tools/test-installer.js` (Electron and bridge parts) and `tools/test-update-bridge.js` take the Electron 1.2.0 installer from there, never from `dist/`, so they no longer depend on the current Electron packaging.
 
 ## Installer: replacing an Electron installation
 
@@ -90,7 +90,7 @@ The hooks in `src-tauri/nsis/hooks.nsh` bridge the two installers (same app id, 
 
 ## Measurements
 
-`node tools/measure.js` measures Electron 1.2.0 (the baseline of `$TOOLS/guppy-baseline/1.2.0/`, `win-unpacked`) and the Tauri production binary (`src-tauri/target/release/Guppy.exe`, without the `e2e` feature, installer `dist-tauri/GuppySetup.exe`), then writes `docs/measurements.json` and prints the table. `GUPPY_MEASURE_PASSES=1` runs a single pass for a quick look. It needs the Electron baseline of `$TOOLS/guppy-baseline/1.2.0/` (built on demand).
+`node tools/measure.js` measures Electron 1.2.0 (the baseline of `guppy-baseline/1.2.0/` of the tools folder, `win-unpacked`) and the Tauri production binary (`src-tauri/target/release/Guppy.exe`, without the `e2e` feature, installer `dist-tauri/GuppySetup.exe`), then writes `docs/measurements.json` and prints the table. `GUPPY_MEASURE_PASSES=1` runs a single pass for a quick look. It needs the Electron baseline of `$TOOLS/guppy-baseline/1.2.0/` (built on demand).
 
 Protocol: a local server serves 20 distinct pages (40 paragraphs each). Each pass launches the application on a throwaway profile, navigates the first tab and opens 19 more through `window.guppy.tabs`, waits until the 20 tabs are loaded, lets it settle for 5 seconds, then sums the **private working set** (`WorkingSetPrivate`) of the whole process tree: `guppy.exe` and its descendants, plus every `msedgewebview2.exe` whose command line holds the profile folder (Electron: tree of `Guppy.exe`). Three passes, median. Tauri is measured twice: with the default settings (all 20 tabs alive) and after the tabs went to sleep (`GUPPY_DISCARD_MS=3000`: the 19 background tabs are closed, only the active one stays). Electron has no sleep, its second reading is the first one. Application folders are closed and removed between passes and the tool fails if a process is left behind. Weights: the installers, the main executable, and the whole installed folder (Electron: `win-unpacked`; Tauri: the real installer run silently into a temporary folder, then uninstalled).
 
@@ -98,18 +98,18 @@ Result (Windows 11 10.0.26300, 20 tabs, median of 3, `docs/measurements.json`):
 
 | Measure | Electron 1.2.0 | Tauri | Change |
 | --- | --- | --- | --- |
-| Private memory, 20 tabs loaded | 467.8 MB | 443.9 MB | -5 % |
-| Private memory, tabs asleep | 467.8 MB | 201.2 MB | -57 % |
+| Private memory, 20 tabs loaded | 467.8 MiB | 443.9 MiB | -5 % |
+| Private memory, tabs asleep | 467.8 MiB | 201.2 MiB | -57 % |
 | Processes, 20 tabs loaded | 25 | 27 | |
 | Processes, tabs asleep | 25 | 8 | |
-| Installer | 116.1 MB | 4.2 MB | -96 % |
-| Main executable | 239.2 MB | 6.6 MB | -97 % |
-| Installed folder | 359.9 MB | 6.7 MB | -98 % |
+| Installer | 116.1 MiB | 4.2 MiB | -96 % |
+| Main executable | 239.2 MiB | 6.6 MiB | -97 % |
+| Installed folder | 359.9 MiB | 6.7 MiB | -98 % |
 
 Reading, without flattering:
 
 - Weight is the clear win (installer 28 times smaller), but Tauri does not embed a browser: it uses the WebView2 runtime of the system (Evergreen, shared with Edge and other applications, not counted in the folder or the installer; the installer only carries its bootstrapper). On a PC without WebView2 the runtime is downloaded once.
 - With all 20 tabs alive, Tauri is only 5 % under Electron. Per process type (MB, last pass): Electron main 60, renderers 331, GPU 59; Tauri main 69, renderers 97, GPU 266. Every WebView2 tab has its own surface in the shared GPU process, which costs more than Electron's views; Tauri wins on renderers.
-- The first measure of the production binary was 657 MB (35 % **above** Electron): background tabs were only hidden. Hidden tabs now ask WebView2 for the low memory target (`ICoreWebView2_19::SetMemoryUsageTargetLevel`, `webview2::memory_target`, set in `tabs::sync`; normal again when the tab is shown): renderers went from 297 to 95 MB.
-- The big gain is the sleep of idle tabs (default: after 30 minutes): 201 MB, 57 % under Electron, 8 processes instead of 25. The WebView2 browser and GPU processes stay, shared with the system's runtime if Edge or another WebView2 application is running; their private memory is counted here because they belong to Guppy's profile.
+- The first measure of the production binary was 657 MiB (35 % **above** Electron): background tabs were only hidden. Hidden tabs now ask WebView2 for the low memory target (`ICoreWebView2_19::SetMemoryUsageTargetLevel`, `webview2::memory_target`, set in `tabs::sync`; normal again when the tab is shown): renderers went from 297 to 95 MiB.
+- The big gain is the sleep of idle tabs (default: after 30 minutes): 201 MiB, 57 % under Electron, 8 processes instead of 25. The WebView2 browser and GPU processes stay, shared with the system's runtime if Edge or another WebView2 application is running; their private memory is counted here because they belong to Guppy's profile.
 - Single-machine measure, one page set (same origin, text only): heavier pages move both numbers, and the margin of the loaded reading (-5 %) is inside the variation between machines. Do not quote it as a promise.
