@@ -191,6 +191,7 @@ fn present(app: &AppHandle, window: Window, at: tauri::Position, entries: Vec<En
     menu_of(app, &entries)?.popup_at(window, at).map_err(|e| e.to_string())
 }
 
+#[cfg(feature = "e2e")]
 pub fn take() -> Value {
     std::mem::take(&mut *LAST.lock().unwrap_or_else(|e| e.into_inner()))
 }

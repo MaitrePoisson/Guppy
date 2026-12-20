@@ -66,6 +66,16 @@ test('the installed production binary has no test command and still browses', { 
       assert.ok(answer.error && !('ok' in answer), `${command} must not be reachable in production, got ${JSON.stringify(answer).slice(0, 120)}`);
     }
     await g.screenshot('tauri-packaged');
+
+    const exe = path.join(dir, 'Guppy.exe');
+    const windowState = (action) => spawnSync('powershell', ['-NoProfile', '-File', path.join(ROOT, 'tests', 'helpers', 'window-state.ps1'), String(g.pid), action], { encoding: 'utf8' }).stdout.trim();
+    const processes = () => Number(spawnSync('powershell', ['-NoProfile', '-Command', `@(Get-Process guppy -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq '${exe}' }).Count`], { encoding: 'utf8' }).stdout);
+    assert.match(windowState('minimize'), /ICONIC 1/, 'the window is minimized before the second launch');
+    const second = spawnSync(exe, [], { env: { ...process.env, GUPPY_USER_DATA: path.join(tmp, 'profile') }, timeout: 60000 });
+    assert.equal(second.status, 0, 'the second launch exits at once');
+    await until(() => /ICONIC 0/.test(windowState('state')), 'the existing window is restored to the screen', 20000);
+    assert.equal(processes(), 1, 'no second instance is running');
+    assert.equal(g.pages().filter((p) => p.url().includes('tauri.localhost')).length, 1, 'still one window');
   } finally {
     if (g) await g.close().catch(() => {});
     await uninstall(dir);

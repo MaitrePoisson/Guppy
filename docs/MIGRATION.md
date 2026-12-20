@@ -22,7 +22,7 @@ Inactive tabs are put to sleep: after `discardAfterMinutes` without being the ac
 
 - Cookies and site storage (`localStorage`, `IndexedDB`): they belong to the web engine and cannot be converted, so you have to sign in to sites again.
 
-The `GUPPY_USER_DATA` environment variable replaces the data folder (tests, isolated profiles); no migration happens then.
+The `GUPPY_USER_DATA` environment variable replaces the data folder (tests, isolated profiles); no migration happens then. Guppy runs a single instance whatever the data folder: a second launch brings the existing window back (restored if minimized) and exits; only the test builds read `GUPPY_SINGLE_INSTANCE=off` to run several instances side by side. This lock is new compared with 1.2.0, which started a second process.
 
 ## WebView2 spikes (decisions)
 

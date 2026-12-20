@@ -1,4 +1,3 @@
-#![allow(dead_code)]
 
 use crate::storage::JsonStore;
 use serde::Serialize;

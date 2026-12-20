@@ -1,4 +1,3 @@
-#![allow(dead_code)]
 use crate::labels;
 use crate::state::AppState;
 use crate::tabs::{self, id_of_label, Area, Tab, TabList};
@@ -71,10 +70,6 @@ impl Windows {
 
     pub fn list(&mut self, window: u64) -> Option<&mut TabList> {
         self.get_mut(window).map(|w| &mut w.tabs)
-    }
-
-    pub fn tab_list(&mut self, tab: u64) -> Option<&mut TabList> {
-        self.list.iter_mut().map(|w| &mut w.tabs).find(|t| t.get(tab).is_some())
     }
 
     pub fn tab(&self, id: u64) -> Option<&Tab> {

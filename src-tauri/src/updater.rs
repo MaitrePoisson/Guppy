@@ -35,11 +35,13 @@ impl UpdateState {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
+    #[cfg(any(test, feature = "e2e"))]
     Checking,
     Available(Option<String>),
     NotAvailable,
     Progress(f64),
     Downloaded(Option<String>),
+    #[cfg(any(test, feature = "e2e"))]
     Error(String),
 }
 
@@ -112,6 +114,7 @@ pub struct Updater<F: Feed> {
     available: bool,
     auto_update: bool,
     feed_url: Option<String>,
+    #[cfg(test)]
     test_run: bool,
     first_delay: u64,
     first_at: Option<u64>,
@@ -131,6 +134,7 @@ impl<F: Feed> Updater<F> {
             state: UpdateState::of(Status::Idle),
             available: packaged || feed_url.is_some(),
             auto_update,
+            #[cfg(test)]
             test_run,
             first_delay: if test_run { delay.unwrap_or(FIRST_CHECK_MS) } else { FIRST_CHECK_MS },
             feed_url,
@@ -154,6 +158,7 @@ impl<F: Feed> Updater<F> {
         self.feed_url.as_deref()
     }
 
+    #[cfg(test)]
     pub fn whole_package_only(&self) -> bool {
         self.test_run
     }
@@ -162,6 +167,7 @@ impl<F: Feed> Updater<F> {
         self.available && self.auto_update
     }
 
+    #[cfg(test)]
     pub fn install_at_quit(&self) -> bool {
         self.enabled()
     }
@@ -188,8 +194,10 @@ impl<F: Feed> Updater<F> {
         matches!(self.state.status, Status::Checking | Status::Available | Status::Downloading | Status::Ready)
     }
 
+    #[cfg_attr(not(any(test, feature = "e2e")), allow(unused_variables))]
     pub fn event(&mut self, event: Event, now: u64) {
         match event {
+            #[cfg(any(test, feature = "e2e"))]
             Event::Checking => self.set(UpdateState::of(Status::Checking)),
             Event::Available(version) => self.set(UpdateState { version, ..UpdateState::of(Status::Available) }),
             Event::NotAvailable => self.set(UpdateState::of(Status::Idle)),
@@ -202,6 +210,7 @@ impl<F: Feed> Updater<F> {
                 let version = version.or_else(|| self.state.version.clone());
                 self.set(UpdateState { version, ..UpdateState::of(Status::Ready) });
             }
+            #[cfg(any(test, feature = "e2e"))]
             Event::Error(message) => self.fail(&message, now),
         }
     }
@@ -274,6 +283,7 @@ impl<F: Feed> Updater<F> {
         self.loop_at = Some(now + EVERY_MS);
     }
 
+    #[cfg(test)]
     pub fn next_wakeup(&self) -> Option<u64> {
         [self.first_at, self.loop_at, self.error_until].into_iter().flatten().min()
     }
@@ -296,6 +306,7 @@ impl<F: Feed> Updater<F> {
         }
     }
 
+    #[cfg(test)]
     pub fn dispose(&mut self) {
         self.first_at = None;
         self.loop_at = None;

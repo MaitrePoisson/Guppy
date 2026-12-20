@@ -21,7 +21,7 @@ async function call(method, route, body) {
 
 test('tauri-driver opens the application and reads the interface', { skip: !fs.existsSync(DRIVER) || !fs.existsSync(EDGE_DRIVER) || !fs.existsSync(EXE) }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-driver-'));
-  const driver = spawn(DRIVER, ['--port', String(PORT), '--native-port', '4445', '--native-driver', EDGE_DRIVER], { env: { ...process.env, GUPPY_USER_DATA: dir, WEBVIEW2_USER_DATA_FOLDER: path.join(dir, 'webview2') }, stdio: 'ignore' });
+  const driver = spawn(DRIVER, ['--port', String(PORT), '--native-port', '4445', '--native-driver', EDGE_DRIVER], { env: { ...process.env, GUPPY_USER_DATA: dir, GUPPY_SINGLE_INSTANCE: 'off', WEBVIEW2_USER_DATA_FOLDER: path.join(dir, 'webview2') }, stdio: 'ignore' });
   let session;
   try {
     for (let i = 0; i < 40; i++) {

@@ -1,7 +1,6 @@
 use crate::state::AppState;
 use crate::{tabs, webview2};
 use serde_json::{json, Value};
-use std::path::PathBuf;
 use std::sync::Mutex;
 use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
 use tauri::webview::WebviewBuilder;

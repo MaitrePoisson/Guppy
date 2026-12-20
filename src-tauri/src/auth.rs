@@ -168,6 +168,7 @@ impl Auth {
         self.lock().started.insert(tab, url.to_string()).is_some_and(|before| before != url)
     }
 
+    #[cfg(test)]
     pub fn forget(&self) {
         let mut inner = self.lock();
         inner.saved.clear();

@@ -203,7 +203,8 @@ test('history, bookmarks, zoom, closed tabs and DevTools', { timeout: 240000 }, 
 test('security: blocked schemes, external links and redirects never navigate', { timeout: 180000 }, async () => {
   const srv = await serve();
   const base = `http://127.0.0.1:${srv.port}`;
-  const g = await launchApp({ language: 'en' });
+  const hook = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-nav-ext-')), 'opened.txt');
+  const g = await launchApp({ language: 'en', env: { GUPPY_E2E_EXTERNAL_FILE: hook } });
   const t = api(g);
   try {
     await until(async () => (await t.list()).length === 1, 'initial tab');
@@ -219,6 +220,7 @@ test('security: blocked schemes, external links and redirects never navigate', {
       assert.equal(tab.loading, false);
     }
     assert.equal((await t.list()).length, 2, 'no new tab opened by the blocked links');
+    assert.deepEqual(fs.readFileSync(hook, 'utf8').split(/\r?\n/).filter(Boolean), ['mailto:someone@example.org', 'tel:+33123456789'], 'only mailto and tel reach the system');
 
     await t.invoke('nav_go', { id, input: `${base}/redirect` });
     await sleep(1500);

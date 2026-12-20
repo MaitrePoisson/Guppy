@@ -1,4 +1,3 @@
-#![allow(dead_code)]
 
 use tauri::http::{header, Method, Request, Response};
 use tauri::{AppHandle, Runtime};

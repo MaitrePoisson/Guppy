@@ -1,4 +1,3 @@
-#![allow(dead_code)]
 
 use crate::labels;
 use tauri::ipc::Invoke;
@@ -77,10 +76,6 @@ pub fn is_navigation_allowed(url: &str, user_initiated: bool) -> bool {
 pub fn is_redirect_allowed(url: &str) -> bool {
     let lower = url.to_ascii_lowercase();
     lower.starts_with("http:") || lower.starts_with("https:")
-}
-
-pub fn is_frame_navigation_allowed(url: &str, is_main_frame: bool) -> bool {
-    is_main_frame || !url.to_ascii_lowercase().starts_with("guppy:")
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -195,15 +190,11 @@ mod tests {
     }
 
     #[test]
-    fn redirects_and_subframes() {
+    fn redirects_stay_on_http() {
         assert!(is_redirect_allowed("https://a.org") && is_redirect_allowed("HTTP://a.org"));
         for u in ["file:///x", "guppy://home", "data:text/html,x", "javascript:1"] {
             assert!(!is_redirect_allowed(u), "{u}");
         }
-        assert!(is_frame_navigation_allowed("guppy://settings", true));
-        assert!(!is_frame_navigation_allowed("guppy://settings", false));
-        assert!(!is_frame_navigation_allowed("GUPPY://settings", false));
-        assert!(is_frame_navigation_allowed("https://a.org", false));
     }
 
     #[test]

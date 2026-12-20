@@ -19,7 +19,6 @@ mod shortcuts;
 mod state;
 mod storage;
 mod tabs;
-#[allow(dead_code)]
 mod updater;
 mod url;
 mod webview2;
@@ -39,17 +38,27 @@ fn open_state(app: &tauri::AppHandle) -> Result<state::AppState, Box<dyn std::er
 }
 
 fn focus_main(app: &tauri::AppHandle) {
-    let first = app.state::<state::AppState>().windows().all().first().map(|w| w.id);
-    if let Some(window) = first.and_then(|id| app.get_window(&labels::win(id))) {
+    let current = app.state::<state::AppState>().windows().current();
+    if let Some(window) = app.get_window(&labels::win(current)) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
     }
 }
 
+#[cfg(feature = "e2e")]
+fn single_instance_off() -> bool {
+    std::env::var("GUPPY_SINGLE_INSTANCE").is_ok_and(|v| v == "off")
+}
+
+#[cfg(not(feature = "e2e"))]
+fn single_instance_off() -> bool {
+    false
+}
+
 pub fn run() {
     let mut builder = tauri::Builder::default();
-    if std::env::var_os("GUPPY_USER_DATA").is_none() {
+    if !single_instance_off() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| focus_main(app)));
     }
     let builder = builder

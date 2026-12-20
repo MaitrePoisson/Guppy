@@ -106,6 +106,7 @@ async function launchApp({ userDataDir, language, locale, env: extraEnv, timeout
   const env = {
     ...process.env,
     ...(locale ? { GUPPY_LOCALE: locale } : {}),
+    GUPPY_SINGLE_INSTANCE: 'off',
     ...extraEnv,
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
     WEBVIEW2_USER_DATA_FOLDER: webviewDir,

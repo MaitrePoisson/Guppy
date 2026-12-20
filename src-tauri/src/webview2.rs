@@ -19,8 +19,12 @@ use webview2_com::{
 };
 use windows::Win32::Foundation::{HWND, POINT};
 use std::cell::Cell;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
-use windows::Win32::UI::WindowsAndMessaging::{IsChild, SetWindowPos, HWND_TOP, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE};
+#[cfg(feature = "e2e")]
+use windows::Win32::UI::Input::KeyboardAndMouse::GetFocus;
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
+#[cfg(feature = "e2e")]
+use windows::Win32::UI::WindowsAndMessaging::IsChild;
+use windows::Win32::UI::WindowsAndMessaging::{SetWindowPos, HWND_TOP, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE};
 use windows_core::{w, Interface, BOOL, HSTRING, PWSTR};
 
 const OPERATION_CANCELED: i32 = 14;
@@ -365,7 +369,7 @@ pub fn attach(webview: &Webview, app: AppHandle, id: u64) {
                         let _ = args.SetCancel(true);
                         return Ok(());
                     }
-                    let current = sender.and_then(|core| text(|v| unsafe { core.Source(v) })).map(|u| crate::protocol::from_webview_url(&u)).unwrap_or_default();
+                    let current = sender.and_then(|core| text(|v| core.Source(v))).map(|u| crate::protocol::from_webview_url(&u)).unwrap_or_default();
                     crate::find::navigated(&handle, id, &current, &target);
                     tabs::update(&handle, id, |tab| {
                         tab.loading = true;
@@ -422,7 +426,7 @@ pub fn attach(webview: &Webview, app: AppHandle, id: u64) {
                     tabs::update(&handle, id, |tab| tab.fresh = false);
                 }
                 if !success.as_bool() && take_download_nav(id) {
-                    let shown = sender.and_then(|core| text(|v| unsafe { core.Source(v) })).map(|u| crate::protocol::from_webview_url(&u));
+                    let shown = sender.and_then(|core| text(|v| core.Source(v))).map(|u| crate::protocol::from_webview_url(&u));
                     tabs::update(&handle, id, |tab| {
                         tab.loading = false;
                         if let Some(url) = shown {
@@ -452,7 +456,7 @@ pub fn attach(webview: &Webview, app: AppHandle, id: u64) {
                     }
                 } else if let Some(code) = load_error(false, status.0, http) {
                     if status.0 == CONNECTION_ABORTED {
-                        let shown = sender.and_then(|core| text(|v| unsafe { core.Source(v) })).map(|u| crate::protocol::from_webview_url(&u));
+                        let shown = sender.and_then(|core| text(|v| core.Source(v))).map(|u| crate::protocol::from_webview_url(&u));
                         let handle = handle.clone();
                         std::thread::spawn(move || {
                             std::thread::sleep(std::time::Duration::from_millis(300));
@@ -743,10 +747,6 @@ pub fn challenge_field(challenge: &str, name: &str) -> Option<String> {
     }
 }
 
-pub fn challenge_scheme(challenge: &str) -> String {
-    challenge.split_whitespace().next().unwrap_or_default().to_ascii_lowercase()
-}
-
 pub fn watch_fullscreen<F>(webview: &Webview, changed: F)
 where
     F: Fn(bool) + Send + Sync + 'static,
@@ -896,6 +896,7 @@ pub fn raise(webview: &Webview) -> Option<bool> {
     unsafe { SetWindowPos(parent, Some(HWND_TOP), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) }.ok().map(|_| true)
 }
 
+#[cfg(feature = "e2e")]
 pub fn has_focus(webview: &Webview) -> Option<bool> {
     let parent = container(webview)?;
     on_main(webview, move |_| unsafe {
@@ -928,10 +929,8 @@ mod tests {
     #[test]
     fn a_challenge_gives_its_scheme_and_realm() {
         let basic = "Basic realm=\"Guppy Test Realm\"";
-        assert_eq!(challenge_scheme(basic), "basic");
         assert_eq!(challenge_field(basic, "realm").as_deref(), Some("Guppy Test Realm"));
         let digest = "Digest realm=\"Zone, privee\", qop=\"auth\", nonce=\"abc\", algorithm=MD5";
-        assert_eq!(challenge_scheme(digest), "digest");
         assert_eq!(challenge_field(digest, "realm").as_deref(), Some("Zone, privee"));
         assert_eq!(challenge_field(digest, "algorithm").as_deref(), Some("MD5"));
         assert_eq!(challenge_field("Negotiate", "realm"), None);

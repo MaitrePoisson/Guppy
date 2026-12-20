@@ -1,4 +1,3 @@
-#![allow(dead_code)]
 
 use crate::history::now_ms;
 use crate::state::AppState;
@@ -335,6 +334,7 @@ impl Downloads {
         Some((op, tab))
     }
 
+    #[cfg(any(test, feature = "e2e"))]
     pub fn list(&self) -> Vec<Entry> {
         self.lock().entries.clone()
     }

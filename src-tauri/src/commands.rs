@@ -8,6 +8,14 @@ use crate::{auth, bookmarks_io, downloads, find, nav, tabs};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State, Webview, Window};
 
+fn own_tab(app: &AppHandle, window: u64, id: u64) -> Result<(), String> {
+    if app.state::<AppState>().windows().owner_of_tab(id) == Some(window) {
+        Ok(())
+    } else {
+        Err(format!("Unknown tab: {id}"))
+    }
+}
+
 fn caller_window(state: &AppState, webview: &Webview) -> Result<u64, String> {
     state.windows().context_for(webview.label(), |_| None).ok_or_else(|| format!("no window for {}", webview.label()))
 }
@@ -213,7 +221,8 @@ pub async fn tabs_create(app: AppHandle, webview: Webview, url: Option<String>) 
 }
 
 #[tauri::command]
-pub async fn tabs_close(app: AppHandle, id: u64) -> Result<(), String> {
+pub async fn tabs_close(app: AppHandle, webview: Webview, id: u64) -> Result<(), String> {
+    own_tab(&app, caller_window(&app.state::<AppState>(), &webview)?, id)?;
     tabs::close(&app, id)
 }
 
@@ -222,7 +231,8 @@ fn whole_pixel(value: f64) -> bool {
 }
 
 #[tauri::command]
-pub async fn tabs_detach(app: AppHandle, id: u64, x: f64, y: f64) -> Result<(), String> {
+pub async fn tabs_detach(app: AppHandle, webview: Webview, id: u64, x: f64, y: f64) -> Result<(), String> {
+    own_tab(&app, caller_window(&app.state::<AppState>(), &webview)?, id)?;
     if !whole_pixel(x) || !whole_pixel(y) {
         return Err("invalid arguments".into());
     }
@@ -246,7 +256,8 @@ pub async fn tabs_move(app: AppHandle, webview: Webview, id: u64, index: i64) ->
 }
 
 #[tauri::command]
-pub async fn tabs_activate(app: AppHandle, id: u64) -> Result<(), String> {
+pub async fn tabs_activate(app: AppHandle, webview: Webview, id: u64) -> Result<(), String> {
+    own_tab(&app, caller_window(&app.state::<AppState>(), &webview)?, id)?;
     tabs::activate(&app, id)
 }
 
@@ -257,12 +268,14 @@ pub async fn tabs_reopen(app: AppHandle, webview: Webview) -> Result<Option<u64>
 }
 
 #[tauri::command]
-pub async fn nav_go(app: AppHandle, id: u64, input: String) -> Result<(), String> {
+pub async fn nav_go(app: AppHandle, webview: Webview, id: u64, input: String) -> Result<(), String> {
+    own_tab(&app, caller_window(&app.state::<AppState>(), &webview)?, id)?;
     nav::go(&app, id, &input)
 }
 
 #[tauri::command]
-pub async fn nav_action(app: AppHandle, id: u64, name: String) -> Result<(), String> {
+pub async fn nav_action(app: AppHandle, webview: Webview, id: u64, name: String) -> Result<(), String> {
+    own_tab(&app, caller_window(&app.state::<AppState>(), &webview)?, id)?;
     match name.as_str() {
         "reloadHard" | "devtools" => Err(format!("Unknown action: {name}")),
         _ => nav::action(&app, id, &name),
@@ -310,6 +323,7 @@ pub async fn menu_popup(app: AppHandle, window: Window, x: f64, y: f64) -> Resul
 
 #[tauri::command]
 pub async fn tabs_menu(app: AppHandle, window: Window, id: u64, x: f64, y: f64) -> Result<(), String> {
+    own_tab(&app, crate::labels::window_number(window.label()).ok_or("not a window")?, id)?;
     crate::context_menu::popup_tab(&app, window, id, x, y)
 }
 

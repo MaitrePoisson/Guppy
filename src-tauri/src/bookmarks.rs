@@ -1,4 +1,3 @@
-#![allow(dead_code)]
 
 use crate::bookmarks_io::Node;
 use crate::history::now_ms;
