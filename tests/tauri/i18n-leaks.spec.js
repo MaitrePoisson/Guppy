@@ -138,7 +138,7 @@ async function visit(lang, base) {
 
 test('I18n: the leak detector sees a leak and tolerates the whitelist', () => {
   assert.strictEqual(leaks([{ where: 'x', text: 'Page: Retry' }], 'fr').length, 1);
-  assert.strictEqual(leaks([{ where: 'x', text: 'Tab 3' }], 'fr').length, 1);
+  assert.strictEqual(leaks([{ where: 'x', text: '3 of 7' }], 'fr').length, 1);
   assert.strictEqual(leaks([{ where: 'x', text: 'R\u00e9essayer' }], 'en').length, 1);
   assert.deepStrictEqual(leaks([{ where: 'x', text: 'Guppy — Zoom' }, { where: 'x', text: 'Accueil' }], 'fr'), []);
 });

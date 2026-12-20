@@ -34,7 +34,7 @@ async function uninstall(dir) {
   await until(() => guppyKeys() === 0, 'uninstall entry removed', 60000).catch(() => {});
 }
 
-test('the installed production binary has no test command and still browses', { timeout: 300000, skip: !fs.existsSync(SETUP) && 'dist-tauri/GuppySetup.exe missing (npm run installer:tauri)' }, async () => {
+test('the installed production binary has no test command and still browses', { timeout: 300000, skip: !fs.existsSync(SETUP) && 'dist-tauri/GuppySetup.exe missing (npm run installer)' }, async () => {
   assert.equal(guppyKeys(), 0, 'Guppy is already installed: uninstall it first');
   assert.ok(testCommands.length > 10, 'e2e commands read from commands.txt');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-packaged-'));

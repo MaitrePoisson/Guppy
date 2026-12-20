@@ -64,7 +64,7 @@ async function uninstall(dir) {
 async function main() {
   check(process.platform === 'win32', 'Windows only');
   ensureBaseline();
-  check(fs.existsSync(tauriSetup), 'dist-tauri/GuppySetup.exe missing: run npm run installer:tauri');
+  check(fs.existsSync(tauriSetup), 'dist-tauri/GuppySetup.exe missing: run npm run installer');
   check(guppyKeys() === 0, 'Guppy is already installed: uninstall it first, this test would overwrite it');
   check(!fs.existsSync(tauriData), `${tauriData} exists: this test would write into it, remove it first`);
   check(fs.existsSync(path.join(legacy, 'bookmarks.json')), `${legacy}\\bookmarks.json missing: nothing to check the migration against`);

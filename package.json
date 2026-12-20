@@ -1,46 +1,33 @@
 {
   "name": "guppy",
   "version": "1.2.0",
-  "description": "Guppy - a small, minimalist desktop web browser built on Electron",
-  "main": "main.js",
+  "description": "Guppy - a small, minimalist desktop web browser built on Tauri and WebView2",
   "private": true,
   "scripts": {
-    "start": "electron .",
-    "test": "node --test \"tests/unit/*.test.js\"",
-    "test:e2e": "node --test --test-concurrency=1 \"tests/e2e/*.spec.js\"",
-    "test:update": "node tools/test-update.js",
-    "test:update:electron": "node tools/test-update-electron.js",
-    "dist": "electron-builder",
-    "dist:dir": "electron-builder --dir --win",
-    "dist:win": "node tools/require-signing-env.js --warn && electron-builder --win nsis",
-    "dist:signed": "node tools/require-signing-env.js && electron-builder --win nsis",
-    "installer": "node tools/require-signing-env.js --warn && electron-builder --win nsis",
-    "dist:mac": "electron-builder --mac",
-    "dist:linux": "electron-builder --linux",
+    "start": "npm run ui:build && tauri dev",
+    "build": "npm run ui:build && tauri build",
+    "installer": "node tools/build-tauri-installer.js",
     "deliver": "npm run installer && node tools/make-deliverable.js",
+    "test": "node --test \"tests/unit/*.test.js\"",
+    "test:e2e": "node --test --test-concurrency=1 \"tests/tauri/*.spec.js\"",
+    "test:update": "node tools/test-update.js",
     "ui:build": "node tools/build-ui.js",
-    "tauri:dev": "npm run ui:build && tauri dev",
-    "tauri:build": "npm run ui:build && tauri build",
-    "installer:tauri": "node tools/build-tauri-installer.js",
-    "deliver:tauri": "npm run installer:tauri && node tools/make-deliverable.js --tauri",
     "tauri": "tauri"
   },
   "license": "MIT",
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.1",
     "acorn": "^8.19.2",
-    "electron": "^45.7.0",
-    "electron-builder": "^26.18.0",
     "playwright-core": "^1.66.0"
   },
   "author": "Kyllian",
   "keywords": [
     "browser",
     "web-browser",
-    "electron",
     "desktop",
     "tabs",
-    "bookmarks"
+    "bookmarks",
+    "tauri"
   ],
   "repository": {
     "type": "git",
@@ -49,8 +36,5 @@
   "homepage": "https://github.com/MaitrePoisson/Guppy#readme",
   "bugs": {
     "url": "https://github.com/MaitrePoisson/Guppy/issues"
-  },
-  "dependencies": {
-    "electron-updater": "^6.8.11"
   }
 }

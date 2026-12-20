@@ -1,5 +1,5 @@
 // Installer test, in three parts (all by default, or name some: `electron`, `tauri`, `bridge`; `--wizard` drives the Electron wizard):
-//   electron / tauri: silent install into a temp folder, launch, update by reinstalling, uninstall (Electron: the 1.2.0 baseline of `tools/build-electron-baseline.js`; Tauri: `npm run installer:tauri`);
+//   electron / tauri: silent install into a temp folder, launch, update by reinstalling, uninstall (Electron: the 1.2.0 baseline of `tools/build-electron-baseline.js`; Tauri: `npm run installer`);
 //   bridge: the Tauri installer over an Electron install replaces it in the same folder with one uninstall entry.
 // Writes to HKCU and the Desktop / Start Menu, hence the refusal if Guppy is already installed.
 const { execFileSync, spawn } = require('child_process');
@@ -17,7 +17,7 @@ const wizard = process.argv.includes('--wizard');
 const defaultDir = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Guppy');
 const flavors = {
   electron: { setup: baselineSetup, key: regKey, uninstaller: 'Uninstall Guppy.exe', build: 'node tools/build-electron-baseline.js', launch: (profile) => ({ args: [`--user-data-dir=${profile}`], env: {} }) },
-  tauri: { setup: path.join(root, 'dist-tauri', 'GuppySetup.exe'), key: `${uninstallRoot}\\Guppy`, uninstaller: 'uninstall.exe', build: 'npm run installer:tauri', launch: (profile) => ({ args: [], env: { GUPPY_USER_DATA: profile, WEBVIEW2_USER_DATA_FOLDER: path.join(profile, 'webview2') } }) },
+  tauri: { setup: path.join(root, 'dist-tauri', 'GuppySetup.exe'), key: `${uninstallRoot}\\Guppy`, uninstaller: 'uninstall.exe', build: 'npm run installer', launch: (profile) => ({ args: [], env: { GUPPY_USER_DATA: profile, WEBVIEW2_USER_DATA_FOLDER: path.join(profile, 'webview2') } }) },
 };
 const setup = flavors.electron.setup;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

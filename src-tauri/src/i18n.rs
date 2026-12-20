@@ -148,9 +148,9 @@ mod tests {
 
     #[test]
     fn t_parameters_fallback_to_english_then_to_the_key() {
-        assert_eq!(translate("en", "tabs.n", &[("n", "3")]), "Tab 3");
-        assert_eq!(translate("fr", "tabs.n", &[("n", "3")]), dictionary("fr").unwrap()["tabs.n"].replace("{n}", "3"));
-        assert_eq!(translate("en", "tabs.n", &[]), "Tab {n}");
+        assert_eq!(translate("en", "find.count", &[("n", "3"), ("total", "7")]), "3 of 7");
+        assert_eq!(translate("fr", "find.count", &[("n", "3"), ("total", "7")]), dictionary("fr").unwrap()["find.count"].replace("{n}", "3").replace("{total}", "7"));
+        assert_eq!(translate("en", "find.count", &[]), "{n} of {total}");
         assert_eq!(translate("xx", "toolbar.back", &[]), "Back");
         assert_eq!(translate("fr", "no.such.key", &[]), "no.such.key");
         assert_eq!(translate("fr", "toString", &[]), "toString");
@@ -202,7 +202,7 @@ mod tests {
         let mut files = Vec::new();
         sources(&root.join("src"), &mut files);
         sources(&root.join("src-tauri").join("src"), &mut files);
-        files.extend(["main.js", "renderer.js", "preload.js", "index.html"].map(|f| root.join(f)));
+        files.extend(["renderer.js", "index.html"].map(|f| root.join(f)));
         let mut used: BTreeSet<String> = dynamic_keys().into_iter().collect();
         for f in files.iter().filter(|f| f.is_file() && !f.ends_with("i18n.rs")) {
             let text = fs::read_to_string(f).unwrap_or_default();

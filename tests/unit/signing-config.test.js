@@ -8,18 +8,12 @@ const { problemWithSigned } = require('../../tools/verify-signature');
 
 const root = path.join(__dirname, '..', '..');
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
-const scripts = JSON.parse(read('package.json')).scripts;
 
 test('no certificate or key file is tracked, and .gitignore keeps them out', () => {
   const tracked = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' }).split('\n');
   assert.deepStrictEqual(tracked.filter((f) => /\.(pfx|p12|cer|pem|key)$/i.test(f)), []);
   const ignore = read('.gitignore').split(/\r?\n/);
   for (const p of ['*.pfx', '*.p12', '*.cer', '.signing-test/']) assert.ok(ignore.includes(p), `.gitignore lacks ${p}`);
-});
-
-test('electron-builder.yml holds no signing secret', () => {
-  const yml = read('electron-builder.yml');
-  assert.ok(!/certificate(File|Password)|cscLink|cscKeyPassword|CSC_|\.pfx/i.test(yml));
 });
 
 test('missingSigningEnv lists absent and blank variables', () => {
@@ -44,13 +38,6 @@ test('the CLI exits 1 when strict, 0 when permissive', () => {
   const run = (args) => { try { execFileSync(process.execPath, ['tools/require-signing-env.js', ...args], { cwd: root, env, stdio: 'pipe' }); return 0; } catch (e) { return e.status; } };
   assert.strictEqual(run([]), 1);
   assert.strictEqual(run(['--warn']), 0);
-});
-
-test('npm scripts: dist:signed is strict, installer, deliver and dist:win stay unsigned-capable', () => {
-  assert.match(scripts['dist:signed'], /^node tools\/require-signing-env\.js && electron-builder/);
-  assert.doesNotMatch(scripts['dist:signed'], /--warn/);
-  for (const n of ['installer', 'dist:win']) assert.match(scripts[n], /^node tools\/require-signing-env\.js --warn && electron-builder/);
-  assert.match(scripts.deliver, /^npm run installer /);
 });
 
 test('problemWithSigned accepts untrusted self-signed, rejects NotSigned, HashMismatch and other signers', () => {

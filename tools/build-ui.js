@@ -6,7 +6,6 @@ const out = path.join(root, '.build', 'ui');
 
 const FILES = ['index.html', 'styles.css', 'renderer.js'];
 const DIRS = ['src/internal', 'src/find', 'src/auth', 'src/i18n'];
-const SKIP = /preload\.js$/;
 
 function copyDir(from, to) {
   fs.mkdirSync(to, { recursive: true });
@@ -14,7 +13,7 @@ function copyDir(from, to) {
     const src = path.join(from, entry.name);
     const dst = path.join(to, entry.name);
     if (entry.isDirectory()) copyDir(src, dst);
-    else if (!SKIP.test(entry.name)) fs.copyFileSync(src, dst);
+    else fs.copyFileSync(src, dst);
   }
 }
 

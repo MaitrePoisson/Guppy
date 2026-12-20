@@ -29,9 +29,9 @@ test('every language has the same keys and the same parameters as English', () =
 });
 
 test('t: parameters, fallback to English, then to the key', () => {
-  assert.equal(createTranslator('en')('tabs.n', { n: 3 }), 'Tab 3');
-  assert.equal(createTranslator('fr')('tabs.n', { n: 3 }), LOCALES.fr['tabs.n'].replace('{n}', '3'));
-  assert.equal(createTranslator('en')('tabs.n'), 'Tab {n}');
+  assert.equal(createTranslator('en')('find.count', { n: 3, total: 7 }), '3 of 7');
+  assert.equal(createTranslator('fr')('find.count', { n: 3, total: 7 }), LOCALES.fr['find.count'].replace('{n}', '3').replace('{total}', '7'));
+  assert.equal(createTranslator('en')('find.count'), '{n} of {total}');
   assert.equal(createTranslator('xx')('toolbar.back'), 'Back');
   assert.equal(createTranslator('fr')('no.such.key'), 'no.such.key');
   assert.equal(createTranslator('fr')('toString'), 'toString');
@@ -43,7 +43,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ROOT = path.join(__dirname, '..', '..');
 const en = LOCALES.en;
-const ELECTRON_MENU_KEYS = ['tabs.last', 'menu.tabs', 'menu.navigation', 'menu.view', 'menu.edit', 'menu.nextTab', 'menu.prevTab', 'menu.moveTabLeft', 'menu.moveTabRight', 'menu.omnibox', 'menu.reloadF5', 'menu.reloadHard', 'menu.devtoolsAlt', 'menu.bookmark', 'menu.bookmarksKey', 'menu.zoomInPlus', 'edit.undo', 'edit.redo', 'menu.find'];
 const DYNAMIC_KEYS = [...['progressing', 'paused', 'completed', 'cancelled', 'interrupted'].map((s) => `downloads.state.${s}`), ...['cancel', 'open', 'showInFolder', 'remove'].map((a) => `downloads.${a}`)];
 
 const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -53,7 +52,7 @@ const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =
 const sources = [...walk(path.join(ROOT, 'src')), ...fs.readdirSync(path.join(ROOT, 'src-tauri', 'src')).map((f) => path.join(ROOT, 'src-tauri', 'src', f)), ...['renderer.js', 'index.html'].map((f) => path.join(ROOT, f))];
 const prefixes = [...new Set(Object.keys(en).map((k) => k.split('.')[0]))];
 const KEY = new RegExp(`['"\`]((?:${prefixes.join('|')})(?:\\.[A-Za-z0-9]+)+)['"\`]`, 'g');
-const used = new Set([...DYNAMIC_KEYS, ...ELECTRON_MENU_KEYS]);
+const used = new Set(DYNAMIC_KEYS);
 for (const f of sources) for (const m of fs.readFileSync(f, 'utf8').matchAll(KEY)) if (!/\.(json|js|html|css)$/.test(m[1])) used.add(m[1]);
 
 test('every key used in the code exists in en.json', () => {

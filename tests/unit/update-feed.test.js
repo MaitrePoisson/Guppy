@@ -9,7 +9,6 @@ const { makeKey } = require('../../tools/make-update-key');
 const { makeFeed } = require('../../tools/make-update-feed');
 const { startUpdateServer } = require('../../tools/update-server');
 const { verify, parsePublicKey } = require('../../tools/minisign');
-const { parseUpdateInfo, getFileList } = require('electron-updater/out/providers/Provider');
 
 const root = path.join(__dirname, '..', '..');
 const cli = require.resolve('@tauri-apps/cli/tauri.js');
@@ -47,17 +46,15 @@ test('latest.json has the fields of tauri-plugin-updater', () => {
   assert.deepStrictEqual(json.platforms, { 'windows-x86_64': { signature, url: 'https://example.org/dl/GuppySetup.exe' } });
 });
 
-test('latest.yml is read by electron-updater with the right hash, size and path', () => {
-  const out = path.join(dir, 'feed');
-  const info = parseUpdateInfo(fs.readFileSync(path.join(out, 'latest.yml'), 'utf8'), 'latest.yml', new URL('https://example.org/dl/latest.yml'));
+test('latest.yml carries the version, the path, the size and the sha512 of the installer', () => {
+  const yml = fs.readFileSync(path.join(dir, 'feed', 'latest.yml'), 'utf8');
   const sum = crypto.createHash('sha512').update(installer).digest('base64');
-  assert.strictEqual(info.version, realConf.version);
-  assert.strictEqual(info.path, 'GuppySetup.exe');
-  assert.strictEqual(info.sha512, sum);
-  const [file] = getFileList(info);
-  assert.strictEqual(file.url, 'GuppySetup.exe');
-  assert.strictEqual(file.sha512, sum);
-  assert.strictEqual(file.size, installer.length);
+  const field = (name) => yml.match(new RegExp('^\\s*(?:- )?' + name + ': (.+)$', 'm'))[1].replace(/^['"]|['"]$/g, '');
+  assert.strictEqual(field('version'), realConf.version);
+  assert.strictEqual(field('path'), 'GuppySetup.exe');
+  assert.strictEqual(field('url'), 'GuppySetup.exe');
+  assert.strictEqual(field('sha512'), sum);
+  assert.strictEqual(Number(field('size')), installer.length);
 });
 
 test('the signature accepts the installer, refuses it changed by one byte, and refuses another key', () => {
