@@ -58,6 +58,7 @@
     "allow-find-search",
     "allow-find-match-case",
     "allow-find-next",
-    "allow-find-close"
+    "allow-find-close",
+    "allow-find-ready"
   ]
 }

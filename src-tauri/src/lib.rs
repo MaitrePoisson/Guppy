@@ -162,6 +162,7 @@ pub fn run() {
         commands::find_match_case,
         commands::find_next,
         commands::find_close,
+        commands::find_ready,
         e2e::test_nav,
         e2e::test_keys,
         e2e::test_foreground,
@@ -239,7 +240,8 @@ pub fn run() {
         commands::find_search,
         commands::find_match_case,
         commands::find_next,
-        commands::find_close
+        commands::find_close,
+        commands::find_ready
     ]));
     builder
         .build(tauri::generate_context!())

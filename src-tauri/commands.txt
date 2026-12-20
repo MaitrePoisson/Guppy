@@ -48,6 +48,7 @@ find_search ui
 find_match_case ui
 find_next ui
 find_close ui
+find_ready ui
 auth_info auth
 auth_answer auth
 test_nav e2e

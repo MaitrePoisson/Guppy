@@ -15,6 +15,9 @@ toggle.addEventListener('click', () => setCase(toggle.getAttribute('aria-pressed
 document.getElementById('prev').addEventListener('click', () => find.next(false));
 document.getElementById('next').addEventListener('click', () => find.next(true));
 document.getElementById('close').addEventListener('click', () => find.close());
-find.onResult((text) => { document.getElementById('count').textContent = text; });
-find.onOptions((o) => toggle.setAttribute('aria-pressed', String(o.matchCase)));
-find.onFocus(select);
+const listeners = [
+  find.onResult((text) => { document.getElementById('count').textContent = text; }),
+  find.onOptions((o) => toggle.setAttribute('aria-pressed', String(o.matchCase))),
+  find.onFocus(select),
+];
+Promise.all(listeners.map((off) => off.ready)).then(() => window.__TAURI__.core.invoke('find_ready'));

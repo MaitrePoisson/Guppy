@@ -108,6 +108,13 @@ pub fn layout(app: &AppHandle, window: u64) {
     let _ = webview.set_bounds(Rect { position: LogicalPosition::new(area.x, area.y).into(), size: LogicalSize::new(area.width, area.height).into() });
 }
 
+pub fn ready(app: &AppHandle, window: u64) {
+    let match_case = app.state::<AppState>().find.read(window, |i| i.match_case).unwrap_or(false);
+    let target = labels::find(window);
+    let _ = app.emit_to(target.clone(), "find:options", serde_json::json!({ "matchCase": match_case }));
+    let _ = app.emit_to(target, "find:focus", ());
+}
+
 pub fn open(app: &AppHandle, window: u64) -> Result<(), String> {
     let state = app.state::<AppState>();
     let label = labels::find(window);
@@ -125,15 +132,7 @@ pub fn open(app: &AppHandle, window: u64) -> Result<(), String> {
         inner.query.clear();
         inner.result = None;
     });
-    let ready = app.clone();
-    let builder = WebviewBuilder::new(&label, WebviewUrl::App(PAGE.into())).on_page_load(move |_, payload| {
-        if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
-            let match_case = ready.state::<AppState>().find.read(window, |i| i.match_case).unwrap_or(false);
-            let target = labels::find(window);
-            let _ = ready.emit_to(target.clone(), "find:options", serde_json::json!({ "matchCase": match_case }));
-            let _ = ready.emit_to(target, "find:focus", ());
-        }
-    });
+    let builder = WebviewBuilder::new(&label, WebviewUrl::App(PAGE.into()));
     if let Err(error) = frame.add_child(builder, LogicalPosition::new(0.0, 0.0), LogicalSize::new(WIDTH, HEIGHT)) {
         state.find.write(window, |inner| inner.open = false);
         return Err(error.to_string());

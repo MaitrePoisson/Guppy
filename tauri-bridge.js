@@ -129,7 +129,9 @@
     const tauri = tauriOf(host);
     const label = tauri.webview?.getCurrentWebview?.().label;
     const pending = tauri.event.listen(event, (e) => (withPayload ? cb(e.payload) : cb()), label ? { target: label } : undefined);
-    return () => pending.then((off) => off());
+    const off = () => pending.then((unlisten) => unlisten());
+    off.ready = pending.then(() => {});
+    return off;
   };
 
   const setPath = (target, path, fn) => {

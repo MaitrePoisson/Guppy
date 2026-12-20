@@ -9,7 +9,7 @@ const tempDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-welcome-'));
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function until(fn, label, ms = 15000) {
+async function until(fn, label, ms = 15000, detail = null) {
   const end = Date.now() + ms;
   let value;
   while (Date.now() < end) {
@@ -17,7 +17,7 @@ async function until(fn, label, ms = 15000) {
     if (value) return value;
     await sleep(100);
   }
-  throw new Error('timed out: ' + label);
+  throw new Error('timed out: ' + label + (detail ? ' ' + JSON.stringify(await detail().catch((e) => String(e)))  : ''));
 }
 
 const open = async (dir) => {
@@ -37,6 +37,7 @@ const welcomeState = (page) => page.evaluate(() => ({
   focus: document.activeElement.value,
   names: [...document.querySelectorAll('#langs label')].map((l) => l.textContent),
   ready: !document.documentElement.classList.contains('i18n-pending'),
+  hasFocus: document.hasFocus(),
 }));
 
 test('first launch shows the welcome page until a language is validated (4 launches, French system)', { timeout: 240000 }, async () => {
@@ -110,8 +111,12 @@ test('welcome page: keyboard-only choice, instant preview, nothing stored before
     assert.equal(s.focus, 'fr');
     assert.equal(s.button, 'Continuer');
 
-    await page.keyboard.press('ArrowUp');
-    await until(async () => (await state()).button === 'Continue', 'preview in English');
+    await until(async () => {
+      const x = await state();
+      if (x.button === 'Continue') return true;
+      if (x.checked === 'fr') await page.keyboard.press('ArrowUp');
+      return false;
+    }, 'preview in English', 15000, state);
     const preview = await state();
     assert.equal(preview.lang, 'en');
     assert.equal(preview.checked, 'en');

@@ -267,8 +267,9 @@ upd.onclick = () => {
   else if (updState.status === 'ready') Promise.resolve(confirm(tr('update.confirm', 'Guppy will restart to install the update. Continue?'))).then((ok) => ok && window.guppy.update.install(), () => {}); // Tauri's confirm is asynchronous
 };
 const onUpdate = (s) => { updState = s; if (s.status !== 'error') updDismissed = null; syncUpdate(); };
-window.guppy.update.onState(onUpdate);
-window.guppy.update.get().then(onUpdate);
+let updPushed = false;
+const offUpdate = window.guppy.update.onState((s) => { updPushed = true; onUpdate(s); });
+offUpdate.ready.then(() => window.guppy.update.get()).then((s) => { if (!updPushed) onUpdate(s); });
 
 // Translates the static markup (data-i18n-title / -aria-label / -placeholder) and the dynamic labels.
 function applyLanguage({ lang, messages }) {

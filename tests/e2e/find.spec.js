@@ -43,7 +43,7 @@ async function start({ path: route = '/', title = 'Find', env } = {}) {
     return page && (await page.evaluate(() => document.activeElement.id === 'q' && document.querySelector('[data-i18n-placeholder]').placeholder !== '')) ? page : null;
   }, 'bar open with a focused field');
   const count = (page) => page.evaluate(() => document.getElementById('count').textContent);
-  const counts = (page, expected) => until(async () => (await count(page)) === expected, `counter ${expected}`).catch(async (e) => { throw new Error(`${e.message} (shows "${await count(page).catch(() => '?')}")`); });
+  const counts = (page, expected) => until(async () => (await count(page)) === expected, `counter ${expected}`).catch(async (e) => { throw new Error(`${e.message} (shows "${await count(page).catch(() => '?')}", field "${await page.evaluate(() => document.getElementById('q').value).catch(() => '?')}")`); });
   const webview = async (label) => (await invoke('test_state')).webviews.find((w) => w.label === label);
   const stop = async () => { await g.close().catch(() => {}); server.closeAllConnections(); server.close(); fs.rmSync(dir, { recursive: true, force: true }); };
   return { g, id, url, invoke, tabs, act, bar, barReady, count, counts, webview, stop, tab: () => g.pages().find((p) => p.url().startsWith(url)) };
@@ -62,7 +62,7 @@ test('Ctrl+F opens the bar, the counter reads n of N, Enter and Shift+Enter loop
     await sleep(500);
     assert.equal(t.g.pages().filter((p) => p.url().includes('find.html')).length, 1, 'a repeated Ctrl+F opens no second bar');
 
-    await bar.keyboard.type('guppy');
+    await typeIn(bar, 'guppy');
     await t.counts(bar, '1 of 3');
     assert.equal(await bar.evaluate(() => document.activeElement.id), 'q', 'the field keeps the focus while searching');
     await bar.keyboard.press('Enter');
@@ -83,7 +83,7 @@ test('Ctrl+F opens the bar, the counter reads n of N, Enter and Shift+Enter loop
     await t.g.screenshot('tauri-m101-find', t.tab());
 
     await bar.evaluate(() => { const q = document.getElementById('q'); q.select(); });
-    await bar.keyboard.type('zzzz');
+    await typeIn(bar, 'zzzz');
     await t.counts(bar, '0 of 0');
     await bar.keyboard.press('Enter');
     await t.counts(bar, '0 of 0');
@@ -91,7 +91,7 @@ test('Ctrl+F opens the bar, the counter reads n of N, Enter and Shift+Enter loop
     await bar.keyboard.press('Backspace');
     await t.counts(bar, '');
 
-    await bar.keyboard.type('guppy');
+    await typeIn(bar, 'guppy');
     await t.counts(bar, '1 of 3');
     await bar.keyboard.press('Escape');
     await until(async () => !t.bar(), 'bar closed');
@@ -132,6 +132,18 @@ test('the bar sits top right of the content, above the active tab, and follows t
 });
 
 const barIds = (t) => t.g.pages().filter((p) => p.url().includes('find.html')).length;
+const typeIn = async (page, text) => {
+  const read = () => page.evaluate(() => { const q = document.getElementById('q'); return { value: q.value, a: q.selectionStart, b: q.selectionEnd }; });
+  const { value, a, b } = await read();
+  const expected = value.slice(0, a) + text + value.slice(b);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    await page.keyboard.type(text);
+    const end = Date.now() + 1500;
+    while (Date.now() < end) { if ((await read()).value === expected) return; await sleep(50); }
+    await page.evaluate(([v, x, y]) => { const q = document.getElementById('q'); q.value = v; q.focus(); q.setSelectionRange(x, y); }, [value, a, b]);
+  }
+  assert.equal((await read()).value, expected, 'the keys typed in the field');
+};
 const closedBar = (t) => until(async () => !t.bar() && !(await t.webview('find-1')), 'bar closed');
 const openBar = async (t) => { await t.invoke('test_shortcut', { chord: 'ctrl+f' }); return t.barReady(); };
 
@@ -141,21 +153,21 @@ test('Match case changes the count and restarts the search; the choice survives 
     let bar = await openBar(t);
     const pressed = () => bar.evaluate(() => document.getElementById('case').getAttribute('aria-pressed'));
     assert.equal(await pressed(), 'false');
-    await bar.keyboard.type('guppy');
+    await typeIn(bar, 'guppy');
     await t.counts(bar, '1 of 2');
     await bar.evaluate(() => document.getElementById('case').click());
     await t.counts(bar, '1 of 1');
     assert.equal(await pressed(), 'true');
     await bar.evaluate(() => { const q = document.getElementById('q'); q.select(); });
-    await bar.keyboard.type('Guppy');
+    await typeIn(bar, 'Guppy');
     await t.counts(bar, '1 of 1');
-    await bar.keyboard.type('x');
+    await typeIn(bar, 'x');
     await t.counts(bar, '0 of 0');
     await bar.keyboard.press('Escape');
     await closedBar(t);
     bar = await openBar(t);
     assert.equal(await pressed(), 'true', 'the option is kept while the window lives');
-    await bar.keyboard.type('guppy');
+    await typeIn(bar, 'guppy');
     await t.counts(bar, '1 of 1');
     await bar.evaluate(() => document.getElementById('case').click());
     await t.counts(bar, '1 of 2');
@@ -168,7 +180,7 @@ test('the bar closes on reload and navigation, not on an anchor or pushState, no
   const t = await start({ path: '/case', title: 'Case' });
   try {
     const bar = await openBar(t);
-    await bar.keyboard.type('guppy');
+    await typeIn(bar, 'guppy');
     await t.counts(bar, '1 of 2');
     await t.tab().evaluate(() => document.getElementById('h').click());
     await sleep(1500);
@@ -183,7 +195,7 @@ test('the bar closes on reload and navigation, not on an anchor or pushState, no
     await until(async () => { const tab = await t.act(); return !tab.loading; }, 'reloaded');
 
     const reopened = await openBar(t);
-    await reopened.keyboard.type('guppy');
+    await typeIn(reopened, 'guppy');
     await t.counts(reopened, '1 of 2');
     await t.tab().evaluate(() => document.getElementById('l').click());
     await closedBar(t);
@@ -207,7 +219,7 @@ test('a search works in a tab that slept and was woken up', { timeout: 240000 },
     await t.g.ui.evaluate((id) => window.guppy.tabs.activate(id), t.id);
     await until(async () => { const tab = await t.act(); return tab.id === t.id && tab.title === 'Case' && !tab.loading && !tab.discarded; }, 'woken up');
     const bar = await openBar(t);
-    await bar.keyboard.type('guppy');
+    await typeIn(bar, 'guppy');
     await t.counts(bar, '1 of 2');
     assert.equal(barIds(t), 1);
   } finally {

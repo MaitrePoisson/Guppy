@@ -351,6 +351,12 @@ pub async fn find_close(app: AppHandle, webview: Webview) -> Result<(), String> 
     Ok(())
 }
 
+#[tauri::command]
+pub async fn find_ready(app: AppHandle, webview: Webview) -> Result<(), String> {
+    find::ready(&app, caller_window(&app.state::<AppState>(), &webview)?);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::whole_pixel;
