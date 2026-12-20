@@ -7,6 +7,7 @@
     "start": "npm run ui:build && tauri dev",
     "build": "npm run ui:build && tauri build",
     "installer": "node tools/build-tauri-installer.js",
+    "installer:signed": "node tools/build-tauri-installer.js --strict",
     "deliver": "npm run installer && node tools/make-deliverable.js",
     "test": "node --test \"tests/unit/*.test.js\"",
     "test:e2e": "node --test --test-concurrency=1 \"tests/e2e/*.spec.js\"",

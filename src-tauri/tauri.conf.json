@@ -41,6 +41,13 @@
         "installerIcon": "icons/icon.ico",
         "installerHooks": "nsis/hooks.nsh",
         "compression": "lzma"
+      },
+      "signCommand": {
+        "cmd": "node",
+        "args": [
+          "../tools/sign-file.js",
+          "%1"
+        ]
       }
     }
   },
