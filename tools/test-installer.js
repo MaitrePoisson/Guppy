@@ -1,24 +1,22 @@
 // Installer test, in three parts (all by default, or name some: `electron`, `tauri`, `bridge`; `--wizard` drives the Electron wizard):
-//   electron / tauri: silent install into a temp folder, launch, update by reinstalling, uninstall (needs `npm run installer` / `npm run installer:tauri`);
+//   electron / tauri: silent install into a temp folder, launch, update by reinstalling, uninstall (Electron: the 1.2.0 baseline of `tools/build-electron-baseline.js`; Tauri: `npm run installer:tauri`);
 //   bridge: the Tauri installer over an Electron install replaces it in the same folder with one uninstall entry.
 // Writes to HKCU and the Desktop / Start Menu, hence the refusal if Guppy is already installed.
 const { execFileSync, spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { UUID } = require('builder-util-runtime');
+const { ensureBaseline, baselineSetup } = require('./baseline');
 
 const root = path.join(__dirname, '..');
 const pkg = require(path.join(root, 'package.json'));
 const uninstallRoot = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall';
-// Same derivation as electron-builder: UUID v5 of the appId (electron-builder.yml) in its own namespace.
-const appId = /^appId:\s*(\S+)/m.exec(fs.readFileSync(path.join(root, 'electron-builder.yml'), 'utf8'))[1];
-const guid = UUID.v5(appId, UUID.parse('50e065bc-3134-11e6-9bab-38c9862bdaf3'));
+const guid = '8ed09cb1-e3aa-5a24-9df2-28e89597667a';
 const regKey = `${uninstallRoot}\\${guid}`;
 const wizard = process.argv.includes('--wizard');
 const defaultDir = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Guppy');
 const flavors = {
-  electron: { setup: process.env.GUPPY_ELECTRON_SETUP || path.join(root, 'dist', 'GuppySetup.exe'), key: regKey, uninstaller: 'Uninstall Guppy.exe', build: 'npm run installer', launch: (profile) => ({ args: [`--user-data-dir=${profile}`], env: {} }) },
+  electron: { setup: baselineSetup, key: regKey, uninstaller: 'Uninstall Guppy.exe', build: 'node tools/build-electron-baseline.js', launch: (profile) => ({ args: [`--user-data-dir=${profile}`], env: {} }) },
   tauri: { setup: path.join(root, 'dist-tauri', 'GuppySetup.exe'), key: `${uninstallRoot}\\Guppy`, uninstaller: 'uninstall.exe', build: 'npm run installer:tauri', launch: (profile) => ({ args: [], env: { GUPPY_USER_DATA: profile, WEBVIEW2_USER_DATA_FOLDER: path.join(profile, 'webview2') } }) },
 };
 const setup = flavors.electron.setup;
@@ -193,6 +191,7 @@ async function main() {
   const todo = wizard ? ['wizard'] : names.length ? names : ['electron', 'tauri', 'bridge'];
   for (const n of todo) check(['wizard', 'bridge', ...Object.keys(flavors)].includes(n), `unknown part: ${n}`);
   for (const f of new Set(todo.flatMap((n) => n === 'bridge' ? ['electron', 'tauri'] : n === 'wizard' ? ['electron'] : [n]))) {
+    if (f === 'electron') ensureBaseline();
     check(fs.existsSync(flavors[f].setup), `${path.relative(root, flavors[f].setup)} missing: run ${flavors[f].build}`);
   }
   check(!regExists(regKey) && guppyKeys() === 0, 'Guppy is already installed: uninstall it first, this test would overwrite it');

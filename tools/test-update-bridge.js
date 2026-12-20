@@ -6,7 +6,7 @@ const { _electron: electron } = require('playwright-core');
 const { startUpdateServer } = require('./update-server');
 
 const root = path.join(__dirname, '..');
-const electronSetup = path.join(root, 'dist', 'GuppySetup.exe');
+const { ensureBaseline, baselineSetup: electronSetup } = require('./baseline');
 const tauriSetup = path.join(root, 'dist-tauri', 'GuppySetup.exe');
 const current = require('../package.json').version;
 const [maj, min, patch] = current.split('.').map(Number);
@@ -63,7 +63,8 @@ async function uninstall(dir) {
 
 async function main() {
   check(process.platform === 'win32', 'Windows only');
-  for (const f of [electronSetup, tauriSetup]) check(fs.existsSync(f), `${path.relative(root, f)} missing: run npm run installer / npm run installer:tauri`);
+  ensureBaseline();
+  check(fs.existsSync(tauriSetup), 'dist-tauri/GuppySetup.exe missing: run npm run installer:tauri');
   check(guppyKeys() === 0, 'Guppy is already installed: uninstall it first, this test would overwrite it');
   check(!fs.existsSync(tauriData), `${tauriData} exists: this test would write into it, remove it first`);
   check(fs.existsSync(path.join(legacy, 'bookmarks.json')), `${legacy}\\bookmarks.json missing: nothing to check the migration against`);
@@ -82,7 +83,7 @@ async function main() {
     await sleep(8000);
     checkBridged(dir, lnks, legacyBefore, 'on close');
     check(running(dir) === 0, 'on close: the app was started again without --force-run');
-    console.log(`BRIDGE UPDATE (${current} Electron -> Tauri on close: same folder, one entry, Tauri exe, shortcuts, data untouched): OK`);
+    console.log(`BRIDGE UPDATE (1.2.0 Electron -> Tauri on close: same folder, one entry, Tauri exe, shortcuts, data untouched): OK`);
     await uninstall(dir);
     check(!fs.existsSync(tauriData), 'on close: the Tauri data folder exists before any Tauri launch');
 
