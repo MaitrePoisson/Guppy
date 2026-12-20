@@ -100,7 +100,7 @@ Like `tools/test-installer.js` it writes to HKCU and the Start Menu, so it refus
 
 ### One update state for every window
 
-The update state lives in Rust (`updater.rs`), not in a page. Each window asks for it when its toolbar loads (`update_get`) and then follows `update:state`, which is sent to every window: *Update available*, *Downloading N%* and *Restart to update* appear in all of them at once, and a window opened later shows the current state straight away. The confirmation and `update_install` can be started from any window; the installer closes the whole application. `tests/tauri/update-ui.spec.js` checks the states and the shared button, and `tests/tauri/full-journey.spec.js` checks it again with a moved tab and a relaunch.
+The update state lives in Rust (`updater.rs`), not in a page. Each window asks for it when its toolbar loads (`update_get`) and then follows `update:state`, which is sent to every window: *Update available*, *Downloading N%* and *Restart to update* appear in all of them at once, and a window opened later shows the current state straight away. The confirmation and `update_install` can be started from any window; the installer closes the whole application. `tests/e2e/update-ui.spec.js` checks the states and the shared button, and `tests/e2e/full-journey.spec.js` checks it again with a moved tab and a relaunch.
 
 ## Upgrading from 1.2.0 (Electron)
 

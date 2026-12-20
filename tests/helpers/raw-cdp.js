@@ -3,7 +3,7 @@ const net = require('net');
 const os = require('os');
 const path = require('path');
 const { spawn, execSync } = require('child_process');
-const { EXE, ensureBuilt } = require('./tauri-launch');
+const { EXE, ensureBuilt } = require('./launch');
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const freePort = () => new Promise((resolve) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); }); });

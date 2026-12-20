@@ -118,7 +118,7 @@ async function launchElectron(setup, dir) {
 }
 
 async function launchTauri(exe, dir, env) {
-  const { launchApp } = require('../tests/helpers/tauri-launch');
+  const { launchApp } = require('../tests/helpers/launch');
   const g = await launchApp({ exe, userDataDir: dir, language: 'en', env, timeout: 60000 });
   return { pid: g.pid, ui: g.ui, close: () => g.close() };
 }

@@ -1,0 +1,96 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('http');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { launchApp } = require('../helpers/launch');
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function until(fn, label, ms = 15000) {
+  const end = Date.now() + ms;
+  let value;
+  while (Date.now() < end) {
+    value = await fn();
+    if (value) return value;
+    await sleep(100);
+  }
+  throw new Error('timed out: ' + label);
+}
+
+test('settings: engine, home page, language, restore, auto update, settings:changed, persistence', { timeout: 240000 }, async () => {
+  const srv = http.createServer((_q, res) => { res.setHeader('content-type', 'text/html'); res.end('<title>My home</title>ok'); });
+  await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  const site = `http://127.0.0.1:${srv.address().port}/`;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-settings-e2e-'));
+  let g = await launchApp({ userDataDir: dir, language: 'en' });
+  try {
+    const act = async () => (await g.ui.evaluate(() => window.guppy.tabs.list())).find((t) => t.active);
+    const go = async (url, title) => {
+      await g.ui.evaluate(([id, u]) => window.guppy.tabs.navigate(id, u), [(await act()).id, url]);
+      await until(async () => { const t = await act(); return t.url === url && t.title === title && !t.loading; }, 'navigation ' + url);
+    };
+    const inSettings = async (code) => (await g.page('guppy.localhost/settings')).evaluate(code);
+    const search = async (text) => { await g.ui.locator('#omnibox').fill(text); await g.ui.locator('#omnibox').press('Enter'); };
+    const reached = async (prefix) => { const u = (await act()).url; return u.startsWith(prefix) || (u.startsWith('guppy://error') && decodeURIComponent(u).includes(prefix)); };
+    const events = () => g.ui.evaluate(() => window.__events);
+    await g.ui.evaluate(() => { window.__events = []; return window.__TAURI__.event.listen('settings:changed', (e) => window.__events.push(e.payload)); });
+
+    await until(async () => (await act())?.title === 'Home', 'home');
+    await search('red fish');
+    await until(async () => (await reached('https://duckduckgo.com/?q=red')), 'DuckDuckGo by default', 45000);
+
+    await go('guppy://settings', 'Settings');
+    await until(() => inSettings('document.querySelector("input[name=engine]:checked")?.value === "duckduckgo" && document.getElementById("homepage").value === "guppy://home"'), 'initial state');
+    assert.equal(await inSettings('document.getElementById("restore").checked && document.getElementById("autoUpdate").checked && document.getElementById("language").value'), 'en');
+    await inSettings('document.querySelector("input[name=engine][value=google]").click()');
+    await until(() => inSettings('document.getElementById("status").textContent === "Saved."'), 'engine saved');
+    await until(async () => (await events()).some((s) => s.searchEngine === 'google'), 'settings:changed with the new engine');
+    await g.screenshot('tauri-m89-settings', await g.page('guppy.localhost/settings'));
+
+    await g.ui.evaluate(() => window.guppy.tabs.create('guppy://home'));
+    await until(async () => (await act()).title === 'Home', 'new home');
+    await search('red fish');
+    await until(async () => (await reached('https://www.google.com/search?q=red')), 'Google search at once');
+
+    await g.ui.evaluate(() => window.guppy.tabs.create('guppy://settings'));
+    await until(async () => (await act()).url === 'guppy://settings' && (await act()).title === 'Settings', 'settings in a new tab');
+    const setHome = (v) => inSettings(`(() => { const h = document.getElementById('homepage'); h.value = ${JSON.stringify(v)}; document.getElementById('home-form').requestSubmit(); })()`);
+    const before = (await events()).length;
+    await setHome('javascript:alert(1)');
+    await until(() => inSettings('document.getElementById("status").classList.contains("bad") && document.getElementById("homepage").value === "guppy://home"'), 'value rejected');
+    assert.equal((await events()).length, before, 'a refused change emits nothing');
+    await setHome(site);
+    await until(() => inSettings(`document.getElementById("homepage").value === ${JSON.stringify(site)} && document.getElementById("status").textContent === "Saved."`), 'home saved');
+    await g.ui.locator('#home').click();
+    await until(async () => (await act()).title === 'My home', 'home button -> chosen page');
+    await g.ui.evaluate(() => window.guppy.tabs.create());
+    await until(async () => (await act()).url === site, 'new tab = chosen page');
+
+    await go('guppy://settings', 'Settings');
+    await inSettings('document.getElementById("autoUpdate").click()');
+    await until(() => inSettings('document.getElementById("status").textContent === "Saved."'), 'auto update saved');
+    await inSettings('document.getElementById("restore").click()');
+    await until(async () => (await g.ui.evaluate(() => window.guppy.settings.get())).restoreTabs === false, 'restore off');
+    await inSettings('(() => { const l = document.getElementById("language"); l.value = "fr"; l.dispatchEvent(new Event("change")); })()');
+    await until(async () => (await act()).title === 'Param\u00e8tres', 'language fr applied live');
+    await g.ui.evaluate(() => window.guppy.settings.set({ bookmarksBar: true }));
+    await until(async () => (await events()).some((s) => s.bookmarksBar === true), 'bookmarksBar change announced');
+
+    const http_ = await g.ui.evaluate(([i]) => window.guppy.tabs.create(i), [site]);
+    await until(async () => (await act()).id === http_, 'web tab');
+    const web = await until(() => g.pages().find((p) => p.url() === site), 'web page');
+    assert.equal(await web.evaluate(() => typeof window.guppyInternal), 'undefined');
+    assert.notEqual(await web.evaluate(() => window.__TAURI__?.core.invoke('settings_get').then(() => 'ok', () => 'refused') ?? 'none'), 'ok');
+    await g.close();
+
+    g = await launchApp({ userDataDir: dir });
+    assert.deepEqual(await g.ui.evaluate(() => window.guppy.settings.get()), { searchEngine: 'google', homepage: site, restoreTabs: false, bookmarksBar: true, autoUpdate: false, language: 'fr', discardAfterMinutes: 30 });
+    await until(async () => (await act())?.title === 'My home', 'persistent home at startup');
+  } finally {
+    await g.close();
+    srv.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -115,11 +115,11 @@ When a site (Basic or Digest) or a proxy asks for a login, Guppy shows a modal d
 
 Guppy is being moved from Electron to Tauri 2 with WebView2 (Rust back end in `src-tauri/`, same interface in `src/`). Electron is still the shipped build and the reference the port is compared with; the Tauri build is not released yet.
 
-Stages 1 to 3 are done (stage 3: several windows, tabs moved between them, automatic updates, NSIS installer and the bridge from 1.2.0): tabs, navigation, history, bookmarks (bar, import and export), settings, the French language, the `guppy://` pages, tab restoration, sleeping inactive tabs, find in page, keyboard shortcuts, native menus, downloads, HTTP authentication, robustness and the isolation of commands are ported and tested end to end (`tests/tauri/`, including `full-journey.spec.js`). Stages 3 and 4 (several windows, updates, installer, removal of Electron) are still to do. [docs/MIGRATION.md](docs/MIGRATION.md) lists what is ported, what is not, and the user data that moves.
+Stages 1 to 3 are done (stage 3: several windows, tabs moved between them, automatic updates, NSIS installer and the bridge from 1.2.0): tabs, navigation, history, bookmarks (bar, import and export), settings, the French language, the `guppy://` pages, tab restoration, sleeping inactive tabs, find in page, keyboard shortcuts, native menus, downloads, HTTP authentication, robustness and the isolation of commands are ported and tested end to end (`tests/e2e/`, including `full-journey.spec.js`). Stages 3 and 4 (several windows, updates, installer, removal of Electron) are still to do. [docs/MIGRATION.md](docs/MIGRATION.md) lists what is ported, what is not, and the user data that moves.
 
 ```
 cargo test --manifest-path src-tauri/Cargo.toml                 # Rust unit tests
-node --test --test-concurrency=1 tests/tauri/*.spec.js          # end-to-end tests of the Tauri build
+node --test --test-concurrency=1 tests/e2e/*.spec.js          # end-to-end tests of the Tauri build
 ```
 
 ## Tests
@@ -157,7 +157,7 @@ Notes:
 - **Per-user, no administrator rights**: installs to `%LOCALAPPDATA%\Programs\Guppy` by default and writes only to the current user's registry hive.
 - **Update**: run the newer `GuppySetup.exe`; it installs over the existing version. **Uninstall**: "Apps & features" → Guppy → Uninstall, or `Uninstall Guppy.exe` in the install folder. In both cases the data in `%APPDATA%\Guppy` (bookmarks, history, settings) is kept.
 - **Silent install** (for tests): `GuppySetup.exe /S /D=C:\path\Guppy`.
-- **Test**: `node tools/test-installer.js` installs silently into a temporary folder, checks files, shortcuts and registry entry, launches Guppy, reinstalls over it, uninstalls and checks that nothing is left. It covers the Electron installer (`dist/`), the Tauri installer (`dist-tauri/`, same install, update, uninstall cases) and the bridge from an Electron install to the Tauri one; name `electron`, `tauri` or `bridge` to run one part. `--wizard` drives the real Electron wizard and captures its pages. `tests/tauri/packaged.spec.js` installs the Tauri installer and runs the installed production binary: one window and tab, navigation, `guppy://settings`, and none of the `test_*` commands reachable. `cargo test` fails if a command is in one `generate_handler!` list of `lib.rs` and not in `commands.txt`. The installer test refuses to run if Guppy is already installed on the PC.
+- **Test**: `node tools/test-installer.js` installs silently into a temporary folder, checks files, shortcuts and registry entry, launches Guppy, reinstalls over it, uninstalls and checks that nothing is left. It covers the Electron installer (`dist/`), the Tauri installer (`dist-tauri/`, same install, update, uninstall cases) and the bridge from an Electron install to the Tauri one; name `electron`, `tauri` or `bridge` to run one part. `--wizard` drives the real Electron wizard and captures its pages. `tests/e2e/packaged.spec.js` installs the Tauri installer and runs the installed production binary: one window and tab, navigation, `guppy://settings`, and none of the `test_*` commands reachable. `cargo test` fails if a command is in one `generate_handler!` list of `lib.rs` and not in `commands.txt`. The installer test refuses to run if Guppy is already installed on the PC.
 
 Troubleshooting:
 - *SmartScreen "Windows protected your PC"*: the installer is not signed (see docs/SIGNING.md). Click "More info" → "Run anyway".

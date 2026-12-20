@@ -9,7 +9,7 @@ const os = require('os');
 const path = require('path');
 const { makeKey } = require('./make-update-key');
 const { startUpdateServer } = require('./update-server');
-const { launchApp } = require('../tests/helpers/tauri-launch');
+const { launchApp } = require('../tests/helpers/launch');
 
 const root = path.join(__dirname, '..');
 const conf = require('../src-tauri/tauri.conf.json');

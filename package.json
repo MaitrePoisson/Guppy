@@ -9,7 +9,7 @@
     "installer": "node tools/build-tauri-installer.js",
     "deliver": "npm run installer && node tools/make-deliverable.js",
     "test": "node --test \"tests/unit/*.test.js\"",
-    "test:e2e": "node --test --test-concurrency=1 \"tests/tauri/*.spec.js\"",
+    "test:e2e": "node --test --test-concurrency=1 \"tests/e2e/*.spec.js\"",
     "test:update": "node tools/test-update.js",
     "ui:build": "node tools/build-ui.js",
     "tauri": "tauri"
