@@ -1,8 +1,6 @@
 const crypto = require('crypto');
 const http = require('http');
 
-// Local HTTP server whose /slow.bin is a deterministic attachment sent in slow chunks (downloads can be paused, cancelled, interrupted).
-// /slow.bin and /other.bin carry the same bytes under two names; /fast.txt is a tiny attachment.
 async function startSlowServer({ size = 2 * 1024 * 1024, chunks = 20, interval = 150 } = {}) {
   const body = Buffer.alloc(size);
   for (let i = 0; i < size; i++) body[i] = (i * 31 + (i >> 8)) & 255;

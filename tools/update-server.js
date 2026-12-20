@@ -1,13 +1,9 @@
-// Tiny update server for tests and manual trials: serves `latest.yml` (electron-updater) and, given a signature, `latest.json` (tauri-plugin-updater) plus the package they describe.
-// Usage as a module: const s = await startUpdateServer({ version, pkg: Buffer, name?, signature?, notes?, tamper? }); s.url; s.requests; await s.close().
-// `tamper` changes one byte of the package actually sent (the feeds and the signature still describe the original): the updater must refuse it.
-// Usage as a script: node tools/update-server.js <version> <package file> [port] [--sig <.sig file>] [--tamper]
 const http = require('http');
 const { latestYml, latestJson, sha512 } = require('./make-update-feed');
 
 function startUpdateServer({ version, pkg, name = 'GuppySetup.exe', served = pkg, port = 0, signature, notes = '', tamper = false }) {
   if (tamper) { served = Buffer.from(served); served[served.length >> 1] ^= 1; }
-  const requests = []; // every path asked for, in order: the tests count them
+  const requests = [];
   const yml = latestYml({ version, name, pkg });
   const server = http.createServer((req, res) => {
     const p = decodeURIComponent(new URL(req.url, 'http://x').pathname);

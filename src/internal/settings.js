@@ -6,7 +6,7 @@ const status = document.getElementById('status');
 const autoUpdate = document.getElementById('autoUpdate');
 const discard = document.getElementById('discard');
 const language = document.getElementById('language');
-let last = null; // [key, bad]: the status message is retranslated when the language changes
+let last = null;
 
 function show(key, bad) {
   last = key && [key, !!bad];
@@ -14,7 +14,6 @@ function show(key, bad) {
   status.classList.toggle('bad', !!bad);
 }
 
-// Main validates; on refusal the display is reset to the value actually stored.
 async function save(patch) {
   try {
     render(await api.set(patch));
@@ -46,7 +45,6 @@ document.getElementById('home-reset').addEventListener('click', () => save({ hom
 discard.addEventListener('change', () => save({ discardAfterMinutes: discard.valueAsNumber }));
 language.addEventListener('change', () => save({ language: language.value }));
 api.get().then(render);
-// The select lists the languages by native name; its value follows the effective language.
 window.i18nReady.then(async () => {
   const d = await window.guppyInternal.i18n.get();
   for (const l of d.languages) language.add(new Option(l.name, l.code));

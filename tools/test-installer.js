@@ -1,7 +1,3 @@
-// Installer test, in three parts (all by default, or name some: `electron`, `tauri`, `bridge`; `--wizard` drives the Electron wizard):
-//   electron / tauri: silent install into a temp folder, launch, update by reinstalling, uninstall (Electron: the 1.2.0 baseline of `tools/build-electron-baseline.js`; Tauri: `npm run installer`);
-//   bridge: the Tauri installer over an Electron install replaces it in the same folder with one uninstall entry.
-// Writes to HKCU and the Desktop / Start Menu, hence the refusal if Guppy is already installed.
 const { execFileSync, spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -23,7 +19,6 @@ const setup = flavors.electron.setup;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const ps = (cmd) => execFileSync('powershell', ['-NoProfile', '-Command', cmd], { encoding: 'utf8' }).trim();
-// Registry value of the uninstall key ('' if missing).
 function regValue(key, name) {
   try {
     const out = execFileSync('reg', ['query', key, '/v', name], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
@@ -40,7 +35,6 @@ const shortcutTarget = (lnk) => ps(`(New-Object -ComObject WScript.Shell).Create
 function fail(msg) { throw new Error(msg); }
 function check(cond, msg) { if (!cond) fail(msg); }
 
-// Runs an installer / uninstaller and waits for it to finish (timeout → kill and fail).
 function run(exe, args, label, ms = 180000) {
   return new Promise((resolve, reject) => {
     const p = spawn(exe, args, { windowsVerbatimArguments: true, stdio: 'ignore' });
@@ -50,7 +44,6 @@ function run(exe, args, label, ms = 180000) {
   });
 }
 
-// Launches Guppy with a throwaway profile and checks it stays alive for 8 s without printing an error.
 async function checkLaunch(exe, profile, flavor = flavors.electron) {
   const { args, env } = flavor.launch(profile);
   const p = spawn(exe, args, { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, ...env } });
@@ -63,7 +56,6 @@ async function checkLaunch(exe, profile, flavor = flavors.electron) {
   check(!/Uncaught|FATAL|Error:/.test(err), `Guppy.exe wrote an error: ${err.slice(0, 300)}`);
 }
 
-// Files, shortcuts and uninstall key of a complete install.
 function checkInstalled(dir, lnks, flavor = flavors.electron) {
   const exe = path.join(dir, 'Guppy.exe');
   check(fs.existsSync(exe), 'Guppy.exe missing from the install folder');
@@ -78,7 +70,6 @@ function checkInstalled(dir, lnks, flavor = flavors.electron) {
   }
 }
 
-// Drives the real wizard (tools/wizard-capture.ps1): French pages with screenshots, then cancellation leaves nothing behind.
 async function wizardTest(tmp, dir, lnks) {
   const shots = path.join(root, '.athanor', 'screenshots', 'installer');
   const drive = (extra, dirArg) => execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'wizard-capture.ps1'),
@@ -90,11 +81,9 @@ async function wizardTest(tmp, dir, lnks) {
   };
   check(!fs.existsSync(defaultDir), `${defaultDir} already exists: remove it first`);
 
-  // Cancel button on the folder page, default folder (no /D): nothing is created.
   let out = drive(['-CancelAt', 'directory'], '');
   check(/CANCELLED exit=1/.test(out), 'Cancel did not end the installer with exit code 1');
   nothingLeft('Cancel button');
-  // Installer killed before the copy: nothing is created either.
   const p = spawn(setup, [], { stdio: 'ignore' });
   await sleep(4000);
   execFileSync('taskkill', ['/PID', String(p.pid), '/T', '/F'], { stdio: 'ignore' });
@@ -102,14 +91,13 @@ async function wizardTest(tmp, dir, lnks) {
   nothingLeft('taskkill before the copy');
   console.log('WIZARD (cancel + kill leave nothing): OK');
 
-  // Full run: every page in French, folder field editable, "Lancer Guppy" ticked by default (the script unticks it). // check-english: allow
   out = drive([], dir);
   const has = (re, msg) => check(re.test(out), `wizard: ${msg}`);
   has(/PAGE welcome \| title=Installation de Guppy .*Annuler/, 'welcome page not in French');
-  has(/PAGE directory .*Choisissez le dossier d'installation.*Espace requis.*Edit\|.*Guppy\s+\(enabled=True, readonly=False\)/, 'folder page: French text, required space or editable folder field missing'); // check-english: allow
+  has(/PAGE directory .*Choisissez le dossier d'installation.*Espace requis.*Edit\|.*Guppy\s+\(enabled=True, readonly=False\)/, 'folder page: French text, required space or editable folder field missing');
   has(/PAGE progress .*Installation en cours/, 'progress page not in French');
-  has(/PAGE finish .*Fin de l'installation de Guppy.*Lancer Guppy/s, 'finish page: title or "Lancer Guppy" box missing'); // check-english: allow
-  has(/RUNBOX checked=1/, '"Lancer Guppy" box not ticked by default'); // check-english: allow
+  has(/PAGE finish .*Fin de l'installation de Guppy.*Lancer Guppy/s, 'finish page: title or "Lancer Guppy" box missing');
+  has(/RUNBOX checked=1/, '"Lancer Guppy" box not ticked by default');
   has(/FINISHED exit=0/, 'wizard did not finish cleanly');
   checkInstalled(dir, lnks);
   await run(path.join(dir, 'Uninstall Guppy.exe'), ['/S'], 'uninstaller', 120000);
@@ -118,7 +106,6 @@ async function wizardTest(tmp, dir, lnks) {
   console.log('WIZARD (pages + install): OK, screenshots in .athanor/screenshots/installer-*.png');
 }
 
-// Install, launch, update by reinstalling over the same folder, uninstall: the three cases, for one installer.
 async function lifecycle(name, tmp, lnks) {
   const f = flavors[name];
   const dir = path.join(tmp, name, 'Guppy');
@@ -132,7 +119,6 @@ async function lifecycle(name, tmp, lnks) {
   await checkLaunch(exe, profile, f);
   console.log(`${tag} INSTALLER TEST (install + launch): OK`);
 
-  // Update simulation: reinstall over the same folder; the profile (never the real one) must survive.
   const marker = path.join(profile, 'installer-test-marker.txt');
   fs.mkdirSync(profile, { recursive: true });
   fs.writeFileSync(marker, 'keep me');
@@ -143,7 +129,6 @@ async function lifecycle(name, tmp, lnks) {
   await checkLaunch(exe, profile, f);
   console.log(`${tag} INSTALLER TEST (update over existing install): OK`);
 
-  // Uninstall: the uninstaller may relaunch itself from %TEMP% and return early, so poll for the end.
   await run(path.join(dir, f.uninstaller), ['/S'], `${name} uninstaller`, 120000);
   await until(() => !regExists(f.key) && !fs.existsSync(exe), 'Guppy still installed after uninstall');
   check(!fs.existsSync(dir) || fs.readdirSync(dir).length === 0, `install folder not empty after uninstall: ${fs.existsSync(dir) ? fs.readdirSync(dir).join(', ') : ''}`);
@@ -152,7 +137,6 @@ async function lifecycle(name, tmp, lnks) {
   console.log(`${tag} INSTALLER TEST (uninstall): OK`);
 }
 
-// The Tauri installer run (without /D) over an Electron install: same folder, one uninstall entry, Tauri files only, data kept.
 async function bridge(tmp, lnks) {
   const dir = path.join(tmp, 'bridge', 'Guppy');
   const exe = path.join(dir, 'Guppy.exe');
@@ -200,7 +184,6 @@ async function main() {
   const desktop = ps("[Environment]::GetFolderPath('Desktop')");
   const startMenu = path.join(process.env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs');
   const lnks = [path.join(desktop, 'Guppy.lnk'), path.join(startMenu, 'Guppy.lnk')];
-  // Before the try: the finally block must never delete shortcuts that were not made by this test.
   check(!lnks.some(fs.existsSync), 'a Guppy.lnk shortcut already exists on the Desktop or Start Menu: remove it first');
   try {
     for (const n of todo) {
@@ -214,7 +197,6 @@ async function main() {
   }
 }
 
-// Safety net after a failure: uninstalls whatever is left (keeping %APPDATA%\Guppy), then removes shortcuts and the temp folder.
 async function cleanup(tmp, lnks) {
   for (const dir of ['electron', 'tauri', 'bridge', 'wizard'].map((n) => path.join(tmp, n, 'Guppy'))) {
     for (const [file, args] of [['uninstall.exe', ['/S']], ['Uninstall Guppy.exe', ['/S', '/KEEP_APP_DATA']]]) {

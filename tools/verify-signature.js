@@ -1,8 +1,3 @@
-// Reads the Authenticode signature of a file with PowerShell (Get-AuthenticodeSignature).
-// CLI: node tools/verify-signature.js FILE [--unsigned | --subject CN [--thumbprint SHA1]]
-//   --unsigned           expects NotSigned
-//   --subject / --thumbprint   expects a signature by that certificate, hash intact (any status but NotSigned / HashMismatch:
-//                        a self-signed certificate is reported NotTrusted / UnknownError, which is expected)
 const { execFileSync } = require('child_process');
 
 function signatureOf(file) {
@@ -13,7 +8,6 @@ function signatureOf(file) {
   return JSON.parse(out);
 }
 
-// Problem description, or '' when the file is signed by the expected certificate with an intact hash.
 function problemWithSigned(sig, { subject, thumbprint } = {}) {
   if (sig.status === 'NotSigned') return 'not signed';
   if (sig.status === 'HashMismatch') return 'hash does not match the signature (file altered after signing)';

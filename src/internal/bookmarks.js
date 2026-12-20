@@ -5,11 +5,11 @@ const errorBox = document.getElementById('error');
 const resultBox = document.getElementById('result');
 const api = window.guppyInternal.bookmarks;
 
-let roots = []; // the tree as last loaded
-const collapsed = new Set(); // folder ids closed by the user (kept in memory only)
-let edit = null; // { id, mode: 'rename' | 'confirm' | 'moveTo' }: a row being edited (refreshes wait for it to end)
-let drag = null; // id being dragged
-let refocus = null; // { id, act }: the button to focus again after the next render
+let roots = [];
+const collapsed = new Set();
+let edit = null;
+let drag = null;
+let refocus = null;
 
 const walk = (nodes, fn, parent = null) => nodes.forEach((n) => { fn(n, parent); if (n.children) walk(n.children, fn, n); });
 const find = (id) => { let hit; walk(roots, (n, parent) => { if (n.id === id) hit = { node: n, parent }; }); return hit; };
@@ -18,7 +18,6 @@ const countIn = (n) => { let c = 0; walk(n.children ?? [], () => c++); return c;
 const isInside = (node, id) => { let hit = node.id === id; walk(node.children ?? [], (n) => { if (n.id === id) hit = true; }); return hit; };
 
 const fail = () => { errorBox.textContent = t('bookmarks.error'); };
-// Runs one change on the main side; a refusal (too deep, unknown item...) is announced, never silent.
 async function run(call) {
   errorBox.textContent = '';
   try { await call(); } catch { fail(); }
@@ -79,7 +78,6 @@ function titleCell(n) {
   return box;
 }
 
-// Folders other than the item itself and its content, indented by depth, with the top level first.
 function moveSelect(n) {
   const sel = document.createElement('select');
   sel.ariaLabel = `${t('bookmarks.moveToLabel')}: ${n.title}`;
@@ -177,7 +175,6 @@ function node(n, level, flat) {
   return li;
 }
 
-// Where a drop on `row` (the node `n`) would put the dragged item, or null when it is refused.
 function dropAt(n, row, e) {
   if (!drag || drag === n.id || filter.value.trim()) return null;
   const dragged = find(drag)?.node;
@@ -187,9 +184,9 @@ function dropAt(n, row, e) {
   const into = n.type === 'folder' && y > 0.25 && y < 0.75;
   const where = into ? 'into' : y < 0.5 ? 'before' : 'after';
   const parent = into ? n : find(n.id).parent;
-  if (parent && isInside(dragged, parent.id)) return null; // never into itself or its content
+  if (parent && isInside(dragged, parent.id)) return null;
   const parentId = parent?.id ?? null;
-  const sibs = (parent?.children ?? roots).filter((s) => s.id !== drag); // positions count without the moved item
+  const sibs = (parent?.children ?? roots).filter((s) => s.id !== drag);
   const index = into ? sibs.length : sibs.indexOf(n) + (where === 'after' ? 1 : 0);
   return { where, parentId, index };
 }
@@ -197,12 +194,11 @@ const mark = (row, where) => { clearMarks(); row.classList.add('drop-' + where);
 const clearMarks = () => list.querySelectorAll('.drop-before, .drop-after, .drop-into').forEach((r) => r.classList.remove('drop-before', 'drop-after', 'drop-into'));
 
 function render() {
-  // A refresh (the star elsewhere, a second render after a change) keeps the keyboard where it was.
   const f = document.activeElement;
   if (!refocus && list.contains(f) && f.dataset.act) refocus = { id: f.closest('li').dataset.id, act: f.dataset.act };
   const q = filter.value.trim().toLowerCase();
   let items;
-  if (q) { // flat results: bookmarks whose title or address matches
+  if (q) {
     items = [];
     walk(roots, (n) => { if (n.type === 'bookmark' && (n.title.toLowerCase().includes(q) || n.url.toLowerCase().includes(q))) items.push(n); });
     list.setAttribute('role', 'list');
@@ -235,7 +231,6 @@ document.getElementById('new-folder').addEventListener('click', async () => {
     render();
   } catch { fail(); }
 });
-// Import / export: the dialogs and the file stay on the main side; a cancelled dialog says nothing.
 async function transfer(call, done) {
   errorBox.textContent = resultBox.textContent = '';
   let r;
@@ -247,6 +242,6 @@ async function transfer(call, done) {
 document.getElementById('import').addEventListener('click', () => transfer(api.import, (r) => t('bookmarks.importResult', r)));
 document.getElementById('export').addEventListener('click', () => transfer(api.export, () => t('bookmarks.exportDone')));
 filter.addEventListener('input', render);
-api.onChange(() => { if (!edit && !drag) load(); }); // a star click elsewhere; waits while a row is edited or dragged
+api.onChange(() => { if (!edit && !drag) load(); });
 window.i18nReady.then(load);
 window.onLanguage(render);

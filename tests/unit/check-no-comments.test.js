@@ -38,3 +38,28 @@ test('JSON: valid JSON has no comments, a commented one is flagged', () => {
   assert.strictEqual(commentOffsets('a.json', '{"a": "// x"}').length, 0);
   assert.strictEqual(commentOffsets('a.json', '{"a": 1} // c').length, 1);
 });
+
+test('JS: a shebang is not a comment, URLs, regexes and templates hide none', () => {
+  assert.strictEqual(commentOffsets('a.js', '#!/usr/bin/env node' + String.fromCharCode(10) + 'run();').length, 0);
+  assert.strictEqual(commentOffsets('a.js', 'const u = `http://x/${a}// y /* z */`;').length, 0);
+  assert.strictEqual(commentOffsets('a.js', 'const r = /\\/\\/[/*]/; const u = ' + "'//x'" + ';').length, 0);
+});
+
+const { strip, verify } = require('../../tools/strip-comments');
+
+test('strip: removes only comments, keeps strings, regexes, templates, URLs and the shebang', () => {
+  const nl = String.fromCharCode(10);
+  const source = ['#!/usr/bin/env node', '// header', 'const u = "http://x"; // tail', 'const r = /\\/\\//g;', 'const t = `a // b ${u /* in */}`;', '/* block', ' * more */', 'return_(1 /* mid */ + 2);', ''].join(nl);
+  const result = strip('a.js', source);
+  assert.strictEqual(result, ['#!/usr/bin/env node', 'const u = "http://x";', 'const r = /\\/\\//g;', 'const t = `a // b ${u }`;', 'return_(1 + 2);', ''].join(nl));
+  verify('a.js', source, result);
+  assert.strictEqual(commentOffsets('a.js', result).length, 0);
+});
+
+test('strip: glued tokens stay apart and a comment in an HTML script goes', () => {
+  assert.strictEqual(strip('a.js', 'return/**/1;'), 'return 1;');
+  const html = '<!-- c --><script>let a = 1; // c' + String.fromCharCode(10) + '</script><style>a{} /* c */</style>';
+  const result = strip('a.html', html);
+  assert.strictEqual(commentOffsets('a.html', result).length, 0);
+  assert.ok(result.includes('let a = 1;') && result.includes('a{}'));
+});

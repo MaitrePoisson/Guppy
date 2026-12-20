@@ -1,7 +1,7 @@
 const list = document.getElementById('list');
 const empty = document.getElementById('empty');
 const api = window.guppyInternal.downloads;
-const rows = new Map(); // id -> { li, ... }: a row is updated in place so the focus and a click in progress survive the live refresh
+const rows = new Map();
 
 const lang = () => document.documentElement.lang;
 const size = (n) => {
@@ -12,7 +12,6 @@ const size = (n) => {
 };
 const host = (u) => { try { return new URL(u).hostname || u; } catch { return u; } };
 
-// Buttons are created once per row; only their label, visibility and disabled state change.
 const BUTTONS = [
   ['toggle', async (e) => (e.state === 'progressing' ? api.pause(e.id) : api.resume(e.id))],
   ['cancel', (e) => api.cancel(e.id)],
@@ -89,7 +88,6 @@ async function load() {
 }
 
 api.onChange(load);
-// A file deleted from the disk is not announced: look again when the page comes back in front.
 window.addEventListener('focus', load);
 window.i18nReady.then(load);
 window.onLanguage(load);

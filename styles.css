@@ -104,7 +104,6 @@ body { display: flex; flex-direction: column; }
 #star.on { color: var(--accent); }
 #star.on path { fill: currentColor; }
 
-/* Finishing touches: active/keyboard-focus states, dark scrollbars. */
 .tab:active { background: rgba(255, 255, 255, 0.09); }
 .tab.active:active { background: var(--tab-active); }
 .tab .close:active, .nav:active:not(:disabled), #newtab:active { background: rgba(255, 255, 255, 0.18); }

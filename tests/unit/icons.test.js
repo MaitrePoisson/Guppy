@@ -9,7 +9,6 @@ test('icons: valid PNG (signature, IHDR, fish pixels), consistent ICO and SVG', 
   const p = png(raster());
   assert.deepStrictEqual([...p.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
   assert.strictEqual(p.readUInt32BE(16), N);
-  // Inflate the IDAT: transparent corner, teal body center (#2dd4bf)
   const idatLen = p.readUInt32BE(33);
   const raw = zlib.inflateSync(p.subarray(41, 41 + idatLen));
   const px = (x, y) => [...raw.subarray(y * (N * 4 + 1) + 1 + x * 4, y * (N * 4 + 1) + 1 + x * 4 + 4)];
@@ -19,6 +18,5 @@ test('icons: valid PNG (signature, IHDR, fish pixels), consistent ICO and SVG', 
   assert.strictEqual(i.readUInt16LE(2), 1);
   assert.strictEqual(i.readUInt32BE(22), 0x89504e47);
   assert.match(svg(), /<svg[\s\S]*<ellipse[\s\S]*<\/svg>/);
-  // The shipped files are the script's output (regenerate with node tools/make-icons.js)
   assert.deepStrictEqual(fs.readFileSync(path.join(__dirname, '..', '..', 'build', 'icon.png')), p);
 });

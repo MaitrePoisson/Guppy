@@ -1,16 +1,15 @@
-// Interface: tab bar and navigation bar with omnibox.
-let msgs = {}; // messages of the current language; until they load, the English text of the HTML/code stays
+let msgs = {};
 const tr = (key, fallback) => msgs[key] ?? fallback;
 const tabbar = document.getElementById('tabbar');
 const tabsEl = Object.assign(document.createElement('div'), { id: 'tabs' });
-tabsEl.addEventListener('wheel', (e) => { tabsEl.scrollLeft += e.deltaY || e.deltaX; }, { passive: true }); // wheel reaches the tabs beyond the bar
+tabsEl.addEventListener('wheel', (e) => { tabsEl.scrollLeft += e.deltaY || e.deltaX; }, { passive: true });
 const newBtn = Object.assign(document.createElement('button'), { id: 'newtab', title: 'New tab', ariaLabel: 'New tab' });
 newBtn.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
 newBtn.onclick = () => window.guppy.tabs.create();
 tabbar.append(tabsEl, newBtn);
 
 const CLOSE_SVG = '<svg viewBox="0 0 16 16" width="10" height="10"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
-const els = new Map(); // id → tab element (reused from one update to the next)
+const els = new Map();
 
 const labelClose = (b) => { b.title = b.ariaLabel = tr('tabs.close', 'Close tab'); };
 
@@ -27,39 +26,35 @@ function makeTab(id) {
   el.addEventListener('dragstart', (e) => {
     drag = { id, cancelled: false };
     e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData(TAB_MIME, JSON.stringify({ windowId, tabId: id })); // the window that receives the drop needs both
-    setTimeout(() => drag?.id === id && el.classList.add('dragging'), 0); // after the browser took the drag image
+    e.dataTransfer.setData(TAB_MIME, JSON.stringify({ windowId, tabId: id }));
+    setTimeout(() => drag?.id === id && el.classList.add('dragging'), 0);
   });
   el.addEventListener('dragend', (e) => {
-    // Released over nothing (no window took it), away from the bar, and not cancelled: the tab leaves for a new window at the pointer.
-    // shortcut: a real OS drag cancelled with Escape away from the bar also reports dropEffect 'none' (no keydown reaches the page): it detaches too.
     const r = tabbar.getBoundingClientRect();
     const away = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-    const leave = drag && !drag.cancelled && e.dataTransfer?.dropEffect === 'none' && away && els.size > 1; // a lone tab would only get a twin window
+    const leave = drag && !drag.cancelled && e.dataTransfer?.dropEffect === 'none' && away && els.size > 1;
     endDrag();
     if (leave) window.guppy.tabs.detach(id, Math.round(e.screenX), Math.round(e.screenY)).catch(() => {});
   });
   el.addEventListener('contextmenu', (e) => { e.preventDefault(); window.guppy.tabs.menu(id, Math.round(e.clientX), Math.round(e.clientY)); });
-  el.addEventListener('keydown', (e) => { // keyboard equivalent (the focused element is the tab's close button): Menu key or Shift+F10
+  el.addEventListener('keydown', (e) => {
     if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return;
     e.preventDefault();
     const r = el.getBoundingClientRect();
     window.guppy.tabs.menu(id, Math.round(r.left), Math.round(r.bottom));
   });
-  el.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); }); // no autoscroll
+  el.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); });
   el.addEventListener('auxclick', (e) => { if (e.button === 1) window.guppy.tabs.close(id); });
   el.querySelector('.close').addEventListener('click', (e) => { e.stopPropagation(); window.guppy.tabs.close(id); });
   return el;
 }
 
-// Drag and drop: reordering inside the bar (tabs:move), leaving for a new window (tabs:detach, see dragend) and joining
-// from another window (tabs:adopt). The bar is not redrawn while dragging.
-const TAB_MIME = 'application/x-guppy-tab'; // JSON { windowId, tabId }
-let windowId = null; // this window's id, known right after startup
+const TAB_MIME = 'application/x-guppy-tab';
+let windowId = null;
 window.guppy.windowId().then((id) => { windowId = id; });
-let drag = null; // { id, cancelled } for a tab of this bar
-let dropSlot = null; // insertion position 0..n shown by the insertion bar
-let pending = null; // update received during a drag, replayed at its end
+let drag = null;
+let dropSlot = null;
+let pending = null;
 
 function showSlot(slot) {
   dropSlot = slot;
@@ -80,8 +75,7 @@ function endDrag() {
   if (pending) { const l = pending; pending = null; onTabs(l); }
 }
 
-const isTabDrag = (e) => e.dataTransfer?.types.includes(TAB_MIME); // contents are readable at drop only
-// The whole bar takes drops (also the empty space after the last tab).
+const isTabDrag = (e) => e.dataTransfer?.types.includes(TAB_MIME);
 tabbar.addEventListener('dragover', (e) => {
   if (drag ? drag.cancelled : !isTabDrag(e)) return;
   e.preventDefault();
@@ -102,7 +96,7 @@ tabbar.addEventListener('drop', (e) => {
     if (slot !== null && from >= 0) window.guppy.tabs.move(id, slot > from ? slot - 1 : slot);
     return;
   }
-  clearSlot(); // a tab of another window
+  clearSlot();
   let p;
   try { p = JSON.parse(e.dataTransfer.getData(TAB_MIME)); } catch { return; }
   if (Number.isInteger(p?.windowId) && Number.isInteger(p?.tabId) && p.windowId !== windowId) window.guppy.tabs.adopt(p.windowId, p.tabId, slot ?? els.size).catch(() => {});
@@ -117,7 +111,7 @@ function render(list) {
     if (!el) { el = makeTab(t.id); els.set(t.id, el); }
     if (tabsEl.children[i] !== el) tabsEl.insertBefore(el, tabsEl.children[i] || null);
     el.classList.toggle('active', t.active);
-    if (t.active) el.scrollIntoView({ inline: 'nearest' }); // the bar overflows beyond ~20 tabs
+    if (t.active) el.scrollIntoView({ inline: 'nearest' });
     el.classList.toggle('loading', t.loading);
     el.classList.toggle('discarded', !!t.discarded);
     el.title = t.title;
@@ -127,13 +121,12 @@ function render(list) {
   });
 }
 
-// Navigation bar: state always comes from main (active tab); the renderer keeps nothing else.
 const RELOAD_SVG = '<svg viewBox="0 0 16 16" width="16" height="16"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.5v3h-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const STOP_SVG = CLOSE_SVG.replace('width="10" height="10"', 'width="16" height="16"');
 const $ = (id) => document.getElementById(id);
 const omnibox = $('omnibox');
-let active = null; // state of the active tab
-let editing = false; // the user edited the omnibox text
+let active = null;
+let editing = false;
 
 function syncToolbar() {
   $('back').disabled = !active?.canGoBack;
@@ -162,7 +155,7 @@ const onTabs = (list) => {
   const prev = active;
   render(list);
   active = list.find((t) => t.active) || null;
-  if (active?.id !== prev?.id) editing = false; // tab switch: drop the pending input
+  if (active?.id !== prev?.id) editing = false;
   if (!editing) omnibox.value = active?.url || '';
   syncToolbar();
   syncStar();
@@ -190,7 +183,6 @@ omnibox.addEventListener('keydown', (e) => {
   }
 });
 
-// Bookmarks bar: root items of the tree; what does not fit goes behind the "more" button (native menu).
 const bar = $('bookmarks-bar'), items = $('bm-items'), more = $('bm-more');
 const FOLDER_SVG = '<svg viewBox="0 0 16 16" width="14" height="14"><path d="M2 4.5h4l1.5 1.5H14v6.5H2z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
 const PAGE_SVG = '<svg viewBox="0 0 16 16" width="14" height="14"><path d="M8 1.8l1.9 4 4.3.5-3.2 3 .9 4.3L8 11.4l-3.9 2.2.9-4.3-3.2-3 4.3-.5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
@@ -201,7 +193,7 @@ function fitBar() {
   for (const b of all) b.hidden = false;
   more.hidden = true;
   if (items.scrollWidth <= items.clientWidth) return;
-  more.hidden = false; // the "more" button takes room: measure again
+  more.hidden = false;
   for (let i = all.length; i > 0 && items.scrollWidth > items.clientWidth; ) all[--i].hidden = true;
 }
 
@@ -233,15 +225,14 @@ more.onclick = () => {
 const refreshBar = () => bar.hidden || window.guppy.bookmarks.barItems().then((tree) => { barNodes = tree; renderBar(); });
 window.guppy.bookmarks.onChange(refreshBar);
 new ResizeObserver(() => { if (!bar.hidden) fitBar(); }).observe(bar);
-const showBar = (on) => { bar.hidden = !on; if (on) refreshBar(); else items.textContent = ''; }; // hidden: nothing kept in the DOM
+const showBar = (on) => { bar.hidden = !on; if (on) refreshBar(); else items.textContent = ''; };
 window.guppy.ui.onBookmarksBar(showBar);
 window.guppy.settings.get().then((s) => showBar(s.bookmarksBar));
 
-// Update indicator: shown only while an update is available, downloading, ready or failed; no popup.
 const upd = $('update'), updText = upd.querySelector('span'), updLive = $('update-live');
 let updState = { status: 'idle' };
-let updSeen = null; // status the live region last announced
-let updDismissed = null; // error text the user already clicked away
+let updSeen = null;
+let updDismissed = null;
 function syncUpdate() {
   const { status, progress = 0, error } = updState;
   const text = {
@@ -253,25 +244,24 @@ function syncUpdate() {
   upd.hidden = !text || (status === 'error' && updDismissed === error);
   upd.classList.toggle('error', status === 'error');
   upd.setAttribute('aria-disabled', String(status === 'available' || status === 'downloading'));
-  updText.textContent = text ?? ''; // kept up to date even while hidden: a language switch must not leave the old language behind
+  updText.textContent = text ?? '';
   upd.title = !text ? '' : status === 'error' ? `${text}: ${error}` : text;
   if (upd.hidden) { updSeen = null; updLive.textContent = ''; return; }
   const seen = status + '|' + document.documentElement.lang;
-  if (updSeen !== seen) { // once per change of status (and of language), never per percent
+  if (updSeen !== seen) {
     updSeen = seen;
     updLive.textContent = status === 'downloading' ? tr('update.downloadingLive', 'Downloading update') : text;
   }
 }
 upd.onclick = () => {
   if (updState.status === 'error') { updDismissed = updState.error; syncUpdate(); }
-  else if (updState.status === 'ready') Promise.resolve(confirm(tr('update.confirm', 'Guppy will restart to install the update. Continue?'))).then((ok) => ok && window.guppy.update.install(), () => {}); // Tauri's confirm is asynchronous
+  else if (updState.status === 'ready') Promise.resolve(confirm(tr('update.confirm', 'Guppy will restart to install the update. Continue?'))).then((ok) => ok && window.guppy.update.install(), () => {});
 };
 const onUpdate = (s) => { updState = s; if (s.status !== 'error') updDismissed = null; syncUpdate(); };
 let updPushed = false;
 const offUpdate = window.guppy.update.onState((s) => { updPushed = true; onUpdate(s); });
 offUpdate.ready.then(() => window.guppy.update.get()).then((s) => { if (!updPushed) onUpdate(s); });
 
-// Translates the static markup (data-i18n-title / -aria-label / -placeholder) and the dynamic labels.
 function applyLanguage({ lang, messages }) {
   msgs = messages;
   document.documentElement.lang = lang;

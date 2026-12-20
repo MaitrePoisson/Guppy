@@ -1,4 +1,3 @@
-// Authentication dialog: shows who asks (site, realm), hands the typed credentials to the main process, nothing else.
 const $ = (id) => document.getElementById(id);
 const auth = window.guppyAuth;
 
@@ -13,7 +12,6 @@ Promise.all([auth.info(), window.i18nReady]).then(([info]) => {
 $('form').addEventListener('submit', (e) => { e.preventDefault(); auth.answer({ user: $('user').value, pass: $('pass').value, remember: $('remember').checked }); });
 $('cancel').addEventListener('click', () => auth.answer(null));
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); auth.answer(null); } });
-// Focus stays in the dialog: Tab wraps from the last control to the first and Shift+Tab the other way.
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Tab') return;
   const items = [...document.querySelectorAll('input, button')];

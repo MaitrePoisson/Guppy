@@ -19,7 +19,9 @@ function jsComments(source) {
         sourceType,
         allowHashBang: true,
         allowReturnOutsideFunction: true,
-        onComment: (block, text, start) => found.push(start)
+        onComment: (block, text, start, end) => {
+          if (!(start === 0 && source.startsWith('#!'))) found.push([start, end]);
+        }
       });
       return found.slice();
     } catch (error) {
@@ -39,9 +41,10 @@ function cssComments(source) {
       while (i < source.length && source[i] !== c) i += source[i] === BACKSLASH ? 2 : 1;
       i++;
     } else if (c === '/' && source[i + 1] === '*') {
-      found.push(i);
       const end = source.indexOf('*/', i + 2);
-      i = end === -1 ? source.length : end + 2;
+      const stop = end === -1 ? source.length : end + 2;
+      found.push([i, stop]);
+      i = stop;
     } else i++;
   }
   return found;
@@ -55,10 +58,11 @@ function rustComments(source) {
     const c = source[i];
     const next = source[i + 1];
     if (c === '/' && next === '/') {
-      found.push(i);
+      const start = i;
       while (i < n && source[i] !== '\n') i++;
+      found.push([start, i]);
     } else if (c === '/' && next === '*') {
-      found.push(i);
+      const start = i;
       let depth = 1;
       i += 2;
       while (i < n && depth > 0) {
@@ -66,6 +70,7 @@ function rustComments(source) {
         else if (source[i] === '*' && source[i + 1] === '/') { depth--; i += 2; }
         else i++;
       }
+      found.push([start, i]);
     } else if (c === '"') {
       i++;
       while (i < n && source[i] !== '"') i += source[i] === BACKSLASH ? 2 : 1;
@@ -92,9 +97,9 @@ function htmlComments(source) {
     for (;;) {
       const start = source.indexOf('<!--', at);
       if (start === -1 || start >= to) return;
-      found.push(start);
       const end = source.indexOf('-->', start + 4);
       at = end === -1 ? to : end + 3;
+      found.push([start, at]);
     }
   };
   let m;
@@ -105,7 +110,7 @@ function htmlComments(source) {
     const type = (m[0].match(/\btype\s*=\s*["']?([^"'\s>]+)/i) || [])[1] || '';
     if (/^(|module|text\/javascript|application\/javascript)$/i.test(type) || m[1].toLowerCase() === 'style') {
       const inner = m[1].toLowerCase() === 'script' ? jsComments(body) : cssComments(body);
-      for (const p of inner) found.push(bodyStart + p);
+      for (const [a, b] of inner) found.push([bodyStart + a, bodyStart + b]);
     }
     last = m.index + m[0].length;
   }
@@ -118,14 +123,18 @@ function jsonComments(source) {
     JSON.parse(source);
     return [];
   } catch {
-    return [0];
+    return [[0, 0]];
   }
 }
 
 const ANALYZERS = { '.js': jsComments, '.rs': rustComments, '.css': cssComments, '.html': htmlComments, '.json': jsonComments };
 
-function commentOffsets(file, source) {
+function commentRanges(file, source) {
   return ANALYZERS[path.extname(file)](source);
+}
+
+function commentOffsets(file, source) {
+  return commentRanges(file, source).map(([start]) => start);
 }
 
 function lineOf(source, offset) {
@@ -137,15 +146,7 @@ function listFiles() {
   return out.split('\0').filter((f) => f && EXTENSIONS.has(path.extname(f)) && !EXCLUDED.some((r) => r.test(f)) && fs.existsSync(path.join(root, f)));
 }
 
-function readLegacy() {
-  const file = path.join(__dirname, 'legacy-comments.txt');
-  if (!fs.existsSync(file)) return new Set();
-  return new Set(fs.readFileSync(file, 'utf8').split('\n').map((l) => l.trim()).filter(Boolean));
-}
-
 function run() {
-  const legacy = readLegacy();
-  const withComments = new Set();
   const errors = [];
   for (const file of listFiles()) {
     const source = fs.readFileSync(path.join(root, file), 'utf8');
@@ -157,20 +158,18 @@ function run() {
       continue;
     }
     if (offsets.length === 0) continue;
-    withComments.add(file);
-    if (!legacy.has(file)) errors.push(`${file}:${lineOf(source, offsets[0])} : comment not allowed (${offsets.length} in total)`);
+    errors.push(`${file}:${lineOf(source, offsets[0])} : comment not allowed (${offsets.length} in total)`);
   }
-  for (const file of legacy) if (!withComments.has(file)) errors.push(`${file} : no comment left, remove it from tools/legacy-comments.txt`);
-  return { errors, legacy: legacy.size };
+  return { errors };
 }
 
 if (require.main === module) {
-  const { errors, legacy } = run();
+  const { errors } = run();
   if (errors.length) {
     console.error(errors.join('\n'));
     process.exit(1);
   }
-  console.log(`no comments outside the ${legacy} legacy files`);
+  console.log('no comments');
 }
 
-module.exports = { commentOffsets };
+module.exports = { commentOffsets, commentRanges, listFiles };

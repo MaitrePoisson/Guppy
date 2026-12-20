@@ -2,16 +2,12 @@ const http = require('http');
 const crypto = require('crypto');
 
 const md5 = (x) => crypto.createHash('md5').update(x).digest('hex');
-// Parses `Digest a="b", c=d` into an object.
 const parseDigest = (h) => Object.fromEntries([...h.slice(7).matchAll(/(\w+)=(?:"([^"]*)"|([^,\s]*))/g)].map((m) => [m[1], m[2] ?? m[3]]));
 
-// Local HTTP server protected by Basic authentication (realm `realm`): `/` and `/pic*.png` need the credentials, `/page` is public
-// and embeds two protected images. `authorized` counts the requests that carried the right credentials, `headers` every Authorization header seen.
 async function startAuthServer({ user = 'alice', pass = 's3cret-pw-9Zq', realm = 'Guppy Test Realm', scheme = 'basic' } = {}) {
   const state = { pass };
   const nonce = crypto.randomBytes(8).toString('hex');
   const basicOk = (got) => got === 'Basic ' + Buffer.from(`${user}:${state.pass}`).toString('base64');
-  // RFC 7616 (MD5, qop=auth): the response must match the one computed from the current password.
   const digestOk = (got, method) => {
     if (!/^Digest /i.test(got)) return false;
     const d = parseDigest(got);

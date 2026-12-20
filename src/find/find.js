@@ -1,4 +1,3 @@
-// Find bar: the field drives the search, the main process owns it and answers with the counter text.
 const q = document.getElementById('q');
 const find = window.guppyFind;
 const select = () => { q.focus(); q.select(); };

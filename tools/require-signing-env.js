@@ -1,9 +1,5 @@
-// Signing gate for the build scripts.
-//   node tools/require-signing-env.js          strict (installer:signed): exit 1 with a clear message if CSC_LINK / CSC_KEY_PASSWORD are missing
-//   node tools/require-signing-env.js --warn   permissive (installer, deliver): says whether the build is signed, never fails
 const REQUIRED = ['CSC_LINK', 'CSC_KEY_PASSWORD'];
 
-// Names of the signing variables that are absent or blank.
 function missingSigningEnv(env = process.env) {
   return REQUIRED.filter((name) => !String(env[name] || '').trim());
 }

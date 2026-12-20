@@ -4,7 +4,6 @@ document.getElementById('search').addEventListener('submit', (e) => {
   if (q) window.guppyInternal.openUrl(q);
 });
 
-// Bookmarks grid (textContent only: titles and URLs come from the web).
 const favs = document.getElementById('favorites');
 window.guppyInternal.bookmarks.list().then((items) => {
   if (!items.length) return;

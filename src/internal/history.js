@@ -7,7 +7,7 @@ const dayKey = (ts) => { const d = new Date(ts); return `${d.getFullYear()}-${d.
 function dayLabel(ts) {
   const now = Date.now();
   if (dayKey(ts) === dayKey(now)) return t('history.today');
-  if (dayKey(ts) === dayKey(now - 86400000)) return t('history.yesterday'); // shortcut: DST makes a day 23/25 h long, the one-day offset is ignored
+  if (dayKey(ts) === dayKey(now - 86400000)) return t('history.yesterday');
   return new Date(ts).toLocaleDateString(document.documentElement.lang, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 }
 
@@ -37,7 +37,7 @@ async function load() {
   const items = await window.guppyInternal.history.list(filter.value);
   const sections = [];
   let last;
-  for (const h of items) { // already newest to oldest
+  for (const h of items) {
     const label = dayLabel(h.visitedAt);
     if (label !== last) {
       const sec = document.createElement('section');
@@ -58,7 +58,6 @@ async function load() {
 }
 
 filter.addEventListener('input', load);
-// Two clicks (the second confirms): no native dialog in an isolated page.
 let armed;
 const renderClear = () => { clearBtn.textContent = t(armed ? 'history.clearConfirm' : 'history.clear'); };
 clearBtn.addEventListener('click', async () => {
@@ -73,7 +72,6 @@ clearBtn.addEventListener('click', async () => {
   await window.guppyInternal.history.clear();
   load();
 });
-// The filter field is left alone: the typed text survives a language change.
 window.i18nReady.then(load);
 window.guppyInternal.history.onChange(load);
 window.onLanguage(() => { renderClear(); load(); });

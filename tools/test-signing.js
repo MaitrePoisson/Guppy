@@ -1,9 +1,3 @@
-// Signing test: builds the Tauri installer signed with a throwaway self-signed certificate and proves with
-// Get-AuthenticodeSignature that Guppy.exe and GuppySetup.exe carry a signature by that certificate (status NotTrusted/UnknownError
-// expected: self-signed), that flipping one byte breaks it, and that without variables the build stays unsigned
-// (strict mode fails with a clear message). Nothing is installed in a Windows store, nothing leaves the project.
-// Needs the unsigned build of `npm run installer` as control (builds it when absent); restores it at the end.
-// Guppy.exe is judged where it matters: the one the signed installer puts on disk (silent install in a temp folder, uninstalled after).
 const { execFileSync, spawnSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -31,17 +25,14 @@ function main() {
   fs.rmSync(work, { recursive: true, force: true });
   fs.mkdirSync(work, { recursive: true });
 
-  // 1. Strict mode refuses to build without the variables, with a clear message.
   const refused = node(['tools/build-tauri-installer.js', '--strict'], cleanEnv(), 'pipe');
   check(refused.status === 1 && /CSC_LINK and CSC_KEY_PASSWORD are not set/.test(refused.stderr), `strict without variables: expected a clear failure, got ${refused.status} ${refused.stderr}`);
   console.log('SIGNING (strict mode refuses without CSC_LINK / CSC_KEY_PASSWORD): OK');
 
-  // 2. Unsigned control: the build without variables.
   if (!fs.existsSync(control)) check(node(['tools/build-tauri-installer.js'], cleanEnv()).status === 0, 'unsigned installer build failed');
   for (const f of [exe, control]) check(signatureOf(f).status === 'NotSigned', `${f}: expected NotSigned (built with the signing variables set?)`);
   console.log('SIGNING (build without variables is unsigned): OK');
 
-  // 3. Signed build with the throwaway certificate (offline: no timestamp server).
   const cert = makeTestCert(path.join(work, 'cert'));
   check(!storeHas(cert.thumbprint), 'certificate already in a Windows store');
   const env = { ...cleanEnv(), CSC_LINK: cert.pfx, CSC_KEY_PASSWORD: cert.password, GUPPY_TIMESTAMP_URL: '' };
@@ -62,7 +53,6 @@ function main() {
       const problem = problemWithSigned(isig, { subject: cert.subject, thumbprint: cert.thumbprint });
       check(!problem, `installed Guppy.exe: ${problem} (${isig.status})`);
       console.log(`  Guppy.exe (installed): ${isig.status}, ${isig.subject}`);
-      // 4. One altered byte breaks the signature.
       const tampered = path.join(work, 'tampered.exe');
       const bytes = fs.readFileSync(installed);
       bytes[Math.floor(bytes.length / 2)] ^= 0xff;
