@@ -1,0 +1,33 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const { table } = require('../../tools/measure');
+
+const root = path.join(__dirname, '..', '..');
+const read = (file) => fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n');
+const measured = JSON.parse(read('docs/measurements.json'));
+const mb = (bytes) => (bytes / 1048576).toFixed(1);
+const pct = (from, to) => (((to - from) / from) * 100).toFixed(0);
+
+test('the README quotes the measurement table of docs/measurements.json as it is', () => {
+  assert.ok(read('README.md').includes(table(measured)));
+});
+
+test('the CHANGELOG 1.3.0 entry quotes the figures of docs/measurements.json', () => {
+  const { electron: e, tauri: t, weights: w } = measured;
+  const entry = read('CHANGELOG.md').split('## [1.3.0]')[1].split('\n## [')[0];
+  for (const text of [
+    `installer ${mb(w.tauri.installer)} MB instead of ${mb(w.electron.installer)} MB (${pct(w.electron.installer, w.tauri.installer)} %)`,
+    `installed folder ${mb(w.tauri.installedFolder)} MB instead of ${mb(w.electron.installedFolder)} MB (${pct(w.electron.installedFolder, w.tauri.installedFolder)} %)`,
+    `${mb(t.loaded.median)} MB instead of ${mb(e.loaded.median)} MB with every tab loaded (${pct(e.loaded.median, t.loaded.median)} %)`,
+    `${mb(t.asleep.median)} MB once the idle tabs are asleep (${pct(e.asleep.median, t.asleep.median)} %)`,
+  ]) assert.ok(entry.includes(text), text);
+});
+
+test('the version is the same in every manifest', () => {
+  const version = JSON.parse(read('package.json')).version;
+  assert.strictEqual(JSON.parse(read('src-tauri/tauri.conf.json')).version, version);
+  assert.match(read('src-tauri/Cargo.toml'), new RegExp(`^version = "${version.replace(/\./g, '\\.')}"$`, 'm'));
+  assert.ok(read('CHANGELOG.md').includes(`## [${version}]`));
+});

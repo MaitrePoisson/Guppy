@@ -2,6 +2,28 @@
 
 All notable changes to Guppy are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-20
+
+### Changed
+- Guppy now runs on Tauri 2 and WebView2 instead of Electron: a Rust back end in `src-tauri/` and the same interface. Measured on 20 tabs against 1.2.0 (`docs/measurements.json`, method in `docs/MIGRATION.md`): installer 4.2 MB instead of 116.1 MB (-96 %), installed folder 6.7 MB instead of 359.9 MB (-98 %), private memory 444.3 MB instead of 467.9 MB with every tab loaded (-5 %) and 191.4 MB once the idle tabs are asleep (-59 %). WebView2 is the runtime of Windows, not part of these figures.
+- Automatic updates are checked with a minisign signature (`latest.json`, public key in the application); an installed 1.2.0 finds this version through `latest.yml`, replaces itself in the same folder and keeps its data. The update button and its state are shared by every window. See `docs/UPDATES.md`.
+- The data folder is now `%APPDATA%\org.guppy.browser`: bookmarks, history, settings, downloads and the session are copied there from `%APPDATA%\Guppy` at the first launch (nothing is overwritten). Cookies and site storage cannot be converted: sign in to sites again.
+- The installer is built by NSIS through Tauri, per user and without administrator rights; it takes the folder of an existing 1.2.0 install and removes the old uninstaller. The portable `Guppy-win-x64.zip` is the production `Guppy.exe` and a short `README.txt`.
+- Web permission prompts are not offered: camera, microphone, location and the other permission requests are denied. NTLM and Negotiate are answered by WebView2 itself and never show a prompt.
+
+### Added
+- Sleeping tabs: an inactive tab is closed after 30 minutes (0 to 1440 in Settings, `discardAfterMinutes`) and reloads its address when selected; hidden tabs also ask WebView2 for its low memory level.
+- Single instance: starting Guppy again brings the existing window back, restored if it was minimized, instead of opening a second process.
+- Windows builds are signed with Authenticode when `CSC_LINK` and `CSC_KEY_PASSWORD` are set (`npm run installer:signed` requires them). See `docs/SIGNING.md`.
+- `tools/measure.js` and `docs/measurements.json`: the memory and size measurements; `tools/check-no-comments.js`, `tools/check-no-electron.js` and `tools/check-english.js` keep the repository free of comments, of Electron and of French text.
+
+### Fixed
+- A tab moved to another window while asleep is woken; `guppy://` addresses are strict (`guppy://<page>`, anything else is a plain "Not found").
+- A download interrupted by a closed window or by quitting is marked interrupted and its partial file is removed; a second download from the same click is no longer lost.
+- A web page can no longer reach the application's commands: every command checks that the tab belongs to the window of its caller, and `window.__TAURI__` is removed from web pages.
+- The find bar and the update button no longer miss an event emitted while their page was loading.
+- `mailto:` and `tel:` links and `window.open` go to the system; `file:`, `javascript:` and unknown schemes never open.
+
 ## [1.2.0] - 2026-12-16
 
 ### Added
@@ -49,6 +71,7 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 - Settings page, per-page zoom, session restore, dark theme, keyboard shortcuts.
 - Security basics: context isolation, minimal preload API, navigation allow-list, no Electron token in the user agent.
 
+[1.3.0]: https://github.com/MaitrePoisson/Guppy/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/MaitrePoisson/Guppy/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/MaitrePoisson/Guppy/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/MaitrePoisson/Guppy/releases/tag/v1.0.0

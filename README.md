@@ -1,14 +1,14 @@
 # Guppy
 
-A small, minimalist desktop web browser built on Electron: tabs, a smart address bar (URL or search), bookmarks, history and basic security — in plain JavaScript, with no build step.
+A small, minimalist desktop web browser for Windows, built on Tauri 2 and WebView2: tabs, a smart address bar (URL or search), bookmarks, history and basic security. A Rust back end and a plain JavaScript interface; the installer weighs about 4 MB.
 
 ## Repository description
 
 Paste these on the GitHub repository page (About → description and topics).
 
-**Description:** Guppy — a small, minimalist desktop web browser built on Electron, in plain JavaScript.
+**Description:** Guppy — a small, minimalist desktop web browser for Windows, built on Tauri and WebView2.
 
-**Topics:** `browser`, `web-browser`, `electron`, `desktop-app`, `javascript`, `tabs`, `bookmarks`, `minimalist`
+**Topics:** `browser`, `web-browser`, `tauri`, `webview2`, `rust`, `desktop-app`, `tabs`, `bookmarks`, `minimalist`
 
 ## Features
 
@@ -18,7 +18,8 @@ Paste these on the GitHub repository page (About → description and topics).
 - **Bookmarks** — star a page or press `Ctrl+D`; folders, renaming and reordering on `guppy://bookmarks`; a bar under the address bar with `Ctrl+Shift+B`; import and export (see [Bookmarks](#bookmarks)).
 - **Downloads** — `guppy://downloads` (`Ctrl+J`): progress, pause / resume, cancel, open the file or its folder (see [Downloads](#downloads)).
 - **HTTP authentication** — a modal sign-in dialog for sites and proxies that ask for a login; nothing is written to disk (see [HTTP authentication](#http-authentication)).
-- **Updates and signing** — automatic updates from GitHub Releases or your own server, and signed Windows builds (see [Updates and signing](#updates-and-signing)).
+- **Updates and signing** — automatic updates checked with a minisign signature, and Authenticode-signed Windows builds (see [Updates and signing](#updates-and-signing)).
+- **Sleeping tabs** — an inactive tab is closed to free its memory after 30 minutes (configurable) and comes back when selected (see [Memory and size](#memory-and-size)).
 - **History** — pages grouped by day, with a filter, per-entry deletion and "clear all".
 - **Settings** — language, search engine, home page, tab restoration and automatic updates (`guppy://settings`).
 - **Find in page** — `Ctrl+F` opens a floating bar: every match is highlighted, `n of N` counter, `Enter` / `Shift+Enter` for next / previous, `Esc` to close.
@@ -27,17 +28,23 @@ Paste these on the GitHub repository page (About → description and topics).
 - **Session restore** — open tabs come back at the next launch (can be turned off).
 - **Dark theme** — the interface and the internal pages are dark.
 - **Error page** — an unreachable address (DNS, refused connection, certificate) shows `guppy://error` with a retry button.
-- **Context menu** — links, copy/paste, back/reload, inspect.
-- **Security** — context isolation, sandboxed renderers, validated IPC, filtered popups, navigations and permissions (see [Architecture](#architecture)).
+- **Context menu** — links, images, copy/paste, back/reload, inspect.
+- **Security** — web pages cannot call the back end, filtered popups, navigations and permissions (see [Architecture](#architecture)).
 
 ## Getting started
 
-Requirements: Node.js 20 or later and npm.
+Requirements (Windows 10 or 11, 64-bit):
+
+- [Node.js](https://nodejs.org/) 20 or later and npm;
+- [Rust](https://www.rust-lang.org/tools/install) 1.92 or later with the MSVC toolchain (Visual Studio Build Tools, "Desktop development with C++");
+- the [WebView2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/) (already on Windows 11 and on up-to-date Windows 10).
 
 ```
 npm install
 npm start
 ```
+
+`npm start` builds the interface into `.build/ui` and runs `tauri dev`; the first run compiles the Rust dependencies, which takes a few minutes.
 
 ## Language
 
@@ -45,12 +52,10 @@ Guppy speaks English and French. Every text of the interface (window, menus, con
 
 - **First launch**: a welcome page (`guppy://welcome`) asks for the language. It is preselected from the system language (English when the system language is not supported) and the page changes as you move through the choices, but nothing is saved until you click **Continue** (or press `Enter`). The welcome page comes back at each launch until a language is chosen. An existing profile without a language sees it once.
 - **Change it later**: `guppy://settings` (⋮ menu → Settings) → **Language**. The window, the menus and every open `guppy://` page switch at once, with no restart.
-- **Where it is stored**: the `language` field of `settings.json` in the `userData` folder (`%APPDATA%\Guppy` on Windows); `null` means "not chosen yet". An invalid value or a corrupted file brings the welcome page back, with the system language preselected.
-- **Limits**: web content is never translated; Chromium's own error pages and the macOS application menu (`appMenu`) stay in English; only two languages exist. To add one, see [CONTRIBUTING.md](CONTRIBUTING.md#adding-a-language).
+- **Where it is stored**: the `language` field of `settings.json` in the data folder (`%APPDATA%\org.guppy.browser`); `null` means "not chosen yet". An invalid value or a corrupted file brings the welcome page back, with the system language preselected.
+- **Limits**: web content is never translated; only two languages exist. To add one, see [CONTRIBUTING.md](CONTRIBUTING.md#adding-a-language).
 
 ## Keyboard shortcuts
-
-`Ctrl` becomes `Cmd` on macOS.
 
 | Action | Shortcut |
 |---|---|
@@ -77,7 +82,7 @@ Internal pages: `guppy://home`, `guppy://bookmarks`, `guppy://history`, `guppy:/
 
 - **Where**: star a page or press `Ctrl+D` to add it at the end of the root; `guppy://bookmarks` is the manager (folders up to 5 levels deep, rename in place, move up / down or "Move to…", drag and drop, delete — a non-empty folder asks for confirmation). Up to 5000 items.
 - **Bookmarks bar**: `Ctrl+Shift+B` (or ⋮ menu) shows or hides it; the choice is the `bookmarksBar` setting (hidden by default). Click opens the page, a folder opens a menu, right-click offers new tab / rename / delete, and what does not fit goes behind the overflow button at the right end of the bar.
-- **Format on disk**: `bookmarks.json` in the `userData` folder holds a flat list of `{id, type, title, url, parentId, addedAt}` items (`type` is `bookmark` or `folder`). A file written by an earlier version (a plain list of bookmarks) is read as root bookmarks and rewritten in the new format at the next change, with nothing lost.
+- **Format on disk**: `bookmarks.json` in the data folder holds a flat list of `{id, type, title, url, parentId, addedAt}` items (`type` is `bookmark` or `folder`). A file written by an earlier version (a plain list of bookmarks) is read as root bookmarks and rewritten in the new format at the next change, with nothing lost.
 - **Import** (`guppy://bookmarks` → *Import bookmarks…*): a Netscape bookmarks HTML file, as exported by Chrome, Edge, Firefox and others. The folder tree is kept, folders with the same name are merged, a bookmark whose address already exists in the same folder is skipped, and only valid `http(s)` addresses are kept. The result is shown as `3 added, 0 duplicates skipped`. A file that is not a bookmarks file (JSON, binary, empty, a web page, over 5 MB) shows a clear message and changes nothing.
 - **Export** (*Export bookmarks…*): writes the whole tree to a Netscape HTML file (UTF-8) that the same browsers can import. Guppy opens the file dialogs itself; the page never sees a path.
 
@@ -105,86 +110,90 @@ When a site (Basic or Digest) or a proxy asks for a login, Guppy shows a modal d
 
 ## Updates and signing
 
-- **Tauri build**: the update button is the same in every window and follows one shared state; releases are checked with a minisign signature, and an installed 1.2.0 (Electron) updates itself to the Tauri build. See [docs/UPDATES.md](docs/UPDATES.md).
-- **Updates**: Guppy checks for a new release 30 seconds after start and every 6 hours, downloads it in the background, and installs it when it quits. A discreet toolbar button appears only when something is happening (*Update available*, *Downloading N%*, *Restart to update*, *Update failed*). Turn it all off with **Settings → Updates**. Packaged builds only. See [docs/UPDATES.md](docs/UPDATES.md).
-- **Update integrity**: the downloaded package is always checked against the SHA-512 in `latest.yml`; the publisher's signature is checked too only for a signed build with `GUPPY_PUBLISHER_NAME` set. An unsigned build therefore trusts whoever controls the update server or repository. No published release (HTTP 404) simply counts as "up to date".
-- **From 1.1.0**: that version has no updater, so moving to 1.2.0 is manual (run the new `GuppySetup.exe` over it); later versions update themselves.
-- **Signing**: `CSC_LINK` and `CSC_KEY_PASSWORD` sign `Guppy.exe` and the installer; without them the build is unsigned and says so. See [docs/SIGNING.md](docs/SIGNING.md).
+- **Updates**: Guppy checks for a new release 30 seconds after start and every 6 hours, downloads it in the background and installs it when you click **Restart to update**. A discreet toolbar button appears only when something is happening (*Update available*, *Downloading N%*, *Restart to update*, *Update failed*); it is the same in every window. Turn it all off with **Settings → Updates**. Installed builds only. Every package is checked against a minisign signature whose public key ships with the application. See [docs/UPDATES.md](docs/UPDATES.md).
+- **From 1.2.0**: the 1.2.0 release was built on Electron. It finds this version through a `latest.yml` feed, replaces itself in the same folder and keeps your bookmarks, history and settings (copied to the new data folder at the first launch). Version 1.3.0 is the first Tauri release.
+- **Signing**: `CSC_LINK` and `CSC_KEY_PASSWORD` sign `Guppy.exe` and the installer with Authenticode; without them the build is unsigned and says so. See [docs/SIGNING.md](docs/SIGNING.md).
 
-## Tauri port (in progress)
+## Memory and size
 
-Guppy is being moved from Electron to Tauri 2 with WebView2 (Rust back end in `src-tauri/`, same interface in `src/`). Electron is still the shipped build and the reference the port is compared with; the Tauri build is not released yet.
+Measured by `node tools/measure.js` on Windows 11 (20 tabs of text pages, median of 3 passes) against the Electron 1.2.0 build; the raw numbers are in [docs/measurements.json](docs/measurements.json) and the method in [docs/MIGRATION.md](docs/MIGRATION.md#measurements).
 
-Stages 1 to 3 are done (stage 3: several windows, tabs moved between them, automatic updates, NSIS installer and the bridge from 1.2.0): tabs, navigation, history, bookmarks (bar, import and export), settings, the French language, the `guppy://` pages, tab restoration, sleeping inactive tabs, find in page, keyboard shortcuts, native menus, downloads, HTTP authentication, robustness and the isolation of commands are ported and tested end to end (`tests/e2e/`, including `full-journey.spec.js`). Stages 3 and 4 (several windows, updates, installer, removal of Electron) are still to do. [docs/MIGRATION.md](docs/MIGRATION.md) lists what is ported, what is not, and the user data that moves.
+| Measure | Electron 1.2.0 | Tauri | Change |
+| --- | --- | --- | --- |
+| Private memory, 20 tabs loaded (median of 3) | 467.9 MB | 444.3 MB | -5 % |
+| Private memory, tabs asleep | 467.9 MB | 191.4 MB | -59 % |
+| Processes, 20 tabs loaded | 25 | 27 | |
+| Processes, tabs asleep | 25 | 8 | |
+| Installer | 116.1 MB | 4.2 MB | -96 % |
+| Main executable | 239.2 MB | 6.6 MB | -97 % |
+| Installed folder | 359.9 MB | 6.7 MB | -98 % |
 
-```
-cargo test --manifest-path src-tauri/Cargo.toml                 # Rust unit tests
-node --test --test-concurrency=1 tests/e2e/*.spec.js          # end-to-end tests of the Tauri build
-```
+Without flattering: the weight is the clear win, but Guppy does not embed a browser, it uses the WebView2 runtime of Windows (shared with Edge and other applications, not counted above). With every tab alive the memory is only 5 % lower; the real gain is the sleep of inactive tabs (after 30 minutes by default, `discardAfterMinutes` in the settings), which closes the page and reloads it when you come back. One machine and one page set: do not read these figures as a promise.
 
 ## Tests
 
 ```
-npm test            # unit tests (node:test)
-npm run test:e2e    # end-to-end tests (Playwright driving Electron)
+npm test                                                        # unit tests (node:test)
+npm run test:e2e                                                # end-to-end tests: Playwright drives the real application through WebView2
+cargo test --manifest-path src-tauri/Cargo.toml                 # Rust unit tests
 ```
 
-A manual checklist is in [TEST_GUIDE.md](TEST_GUIDE.md).
+The end-to-end tests build the application with the `e2e` feature (test commands that never exist in a release build) the first time they run. A manual checklist is in [TEST_GUIDE.md](TEST_GUIDE.md).
 
 ## Packaging
 
-Packaging uses [electron-builder](https://www.electron.build/) (configuration: `electron-builder.yml`; icons are generated by `node tools/make-icons.js` into `build/`). Binaries are written to `dist/`.
+The Windows installer is built by `tauri build` (NSIS, configuration in `src-tauri/tauri.conf.json`; icons are generated by `node tools/make-icons.js`).
 
-| Command | Result | Build on |
-|---|---|---|
-| `npm run dist:dir` | `dist/win-unpacked/Guppy.exe` (unpacked folder, fast) | Windows |
-| `npm run installer` (alias `dist:win`) | NSIS installer `dist/GuppySetup.exe` | Windows |
-| `npm run dist:mac` | `.dmg` disk image | macOS only |
-| `npm run dist:linux` | `.AppImage` | Linux only |
-| `npm run dist` | target of the current platform | — |
-| `npm run deliver` | runs `installer`, then fills `deliverable/` with `GuppySetup.exe` and `Guppy-win-x64.zip` (neither is versioned) | Windows |
+| Command | Result |
+|---|---|
+| `npm run build` | `tauri build`: the release binary `src-tauri/target/release/Guppy.exe` and the bundles |
+| `npm run installer` | NSIS installer copied to `dist-tauri/GuppySetup.exe` (about 4 MB) |
+| `npm run installer:signed` | same, and stops unless `CSC_LINK` and `CSC_KEY_PASSWORD` are set |
+| `npm run deliver` | runs `installer`, then fills `deliverable/` with `GuppySetup.exe` and `Guppy-win-x64.zip` (neither is versioned), plus `latest.json` and `latest.yml` when a minisign signature of the installer exists |
 
-Notes:
-- Windows builds are unsigned unless `CSC_LINK` and `CSC_KEY_PASSWORD` are set; `npm run dist:signed` refuses to build without them (see [docs/SIGNING.md](docs/SIGNING.md)). `latest.yml`, written next to the installer, is what the updater reads (see [docs/UPDATES.md](docs/UPDATES.md)). Unsigned builds, and macOS Gatekeeper, show a warning. The Windows executables still carry their product name, version and publisher (`signAndEditExecutable: true`).
-- The first run downloads Electron and NSIS (network required, cached afterwards).
-- `dist:mac` and `dist:linux` are provided as configuration but have only been built on Windows so far.
+- `Guppy-win-x64.zip` is the portable build: unzip it anywhere and run `Guppy.exe`; nothing is written to the registry. It still needs the WebView2 runtime.
+- Windows builds are unsigned unless `CSC_LINK` and `CSC_KEY_PASSWORD` are set (see [docs/SIGNING.md](docs/SIGNING.md)); an unsigned installer makes SmartScreen show a warning.
+- Only Windows is built: the engine is WebView2.
 
 ### Windows installer
 
-- **Where**: `dist/GuppySetup.exe` after a build, copied to `deliverable/GuppySetup.exe` by `npm run deliver` (about 120 MB, 64-bit Windows).
-- **Rebuild**: `npm install`, then `npm run installer` (about 30 s once Electron and NSIS are cached).
-- **What the wizard does** (French interface): welcome page, folder choice (editable, shows required and available space), progress, then a finish page with a "Run Guppy" box. It creates a Desktop and a Start Menu shortcut named "Guppy" and an entry in "Apps & features".
+- **Where**: `dist-tauri/GuppySetup.exe` after a build, copied to `deliverable/GuppySetup.exe` by `npm run deliver` (about 4 MB, 64-bit Windows). The WebView2 bootstrapper is embedded: on a PC without the runtime it is downloaded once.
+- **What the wizard does** (French interface): welcome page, folder choice, progress, finish page. It creates a Desktop and a Start Menu shortcut named "Guppy" and an entry in "Apps & features".
 - **Per-user, no administrator rights**: installs to `%LOCALAPPDATA%\Programs\Guppy` by default and writes only to the current user's registry hive.
-- **Update**: run the newer `GuppySetup.exe`; it installs over the existing version. **Uninstall**: "Apps & features" → Guppy → Uninstall, or `Uninstall Guppy.exe` in the install folder. In both cases the data in `%APPDATA%\Guppy` (bookmarks, history, settings) is kept.
-- **Silent install** (for tests): `GuppySetup.exe /S /D=C:\path\Guppy`.
-- **Test**: `node tools/test-installer.js` installs silently into a temporary folder, checks files, shortcuts and registry entry, launches Guppy, reinstalls over it, uninstalls and checks that nothing is left. It covers the Electron installer (`dist/`), the Tauri installer (`dist-tauri/`, same install, update, uninstall cases) and the bridge from an Electron install to the Tauri one; name `electron`, `tauri` or `bridge` to run one part. `--wizard` drives the real Electron wizard and captures its pages. `tests/e2e/packaged.spec.js` installs the Tauri installer and runs the installed production binary: one window and tab, navigation, `guppy://settings`, and none of the `test_*` commands reachable. `cargo test` fails if a command is in one `generate_handler!` list of `lib.rs` and not in `commands.txt`. The installer test refuses to run if Guppy is already installed on the PC.
+- **Update**: run the newer `GuppySetup.exe` over the existing version, or let Guppy update itself. **Uninstall**: "Apps & features" → Guppy → Uninstall, or `uninstall.exe` in the install folder. In both cases the data in `%APPDATA%\org.guppy.browser` (bookmarks, history, settings) is kept.
+- **Replacing 1.2.0**: the installer takes the folder of an existing Electron install, runs its uninstaller (keeping `%APPDATA%\Guppy`) and leaves one folder and one "Guppy" entry.
+- **One instance**: starting Guppy again brings the running window back instead of opening a second process.
+- **Silent install** (tests): `GuppySetup.exe /S /D=C:\path\Guppy`; call it from a program or `cmd`, not from Git Bash, which turns `/S` into a path.
+- **Test**: `node tools/test-installer.js` installs silently into a temporary folder, checks files, shortcuts and registry entry, launches Guppy, reinstalls over it, uninstalls and checks that nothing is left; the `bridge` part installs the Electron 1.2.0 build first. `node tools/test-update.js` and `node tools/test-update-bridge.js` check the update from a local feed. All refuse to run if Guppy is already installed on the PC.
 
 Troubleshooting:
 - *SmartScreen "Windows protected your PC"*: the installer is not signed (see docs/SIGNING.md). Click "More info" → "Run anyway".
-- *Not enough disk space*: the folder page shows "Space required" and "Space available"; the Install button stays disabled until the chosen drive has enough room.
-- *Cancel or close the wizard before the copy*: nothing is created (tested).
-- *Guppy is running during an update or uninstall*: the installer asks to close it ("Guppy cannot be closed. Please close it manually and click Retry"); close Guppy and retry.
+- *Guppy is running during an update or uninstall*: close it and retry.
+- *Blank window or no window*: the WebView2 runtime is missing or broken; install the Evergreen runtime from Microsoft.
 
 ## Architecture
 
 ```
-main.js  preload.js  index.html  renderer.js  styles.css    # window and interface (tab bar, toolbar)
-src/main/      tabs.js (tabs) · ipc.js (validated IPC) · url.js (omnibox) · store.js (atomic JSON)
-               find.js (find bar) · windows.js (window registry) · bookmarks.js · bookmarks-io.js (Netscape HTML) · bookmarks-menu.js · bookmarks-file.js
-               downloads.js · auth.js (HTTP login) · updater.js (electron-updater) · history.js · settings.js · protocol.js (guppy://) · security.js · shortcuts.js (menus)
+src-tauri/     Rust back end (Tauri 2, WebView2)
+  src/         tabs.rs (tabs, one webview each) · windows.rs (window registry) · commands.rs (commands called by the pages) · nav.rs · url.rs (omnibox)
+               bookmarks.rs · bookmarks_io.rs (Netscape HTML) · history.rs · settings.rs · storage.rs (atomic JSON, migration) · state.rs
+               downloads.rs · auth.rs (HTTP login) · find.rs · updater.rs · discard.rs (sleeping tabs) · protocol.rs (guppy://)
+               security.rs · context_menu.rs · shortcuts.rs · webview2.rs (WebView2 calls) · i18n.rs · e2e.rs (test build only)
+  capabilities/  what each webview may call · commands.txt (the list of commands, checked by cargo test)
+  nsis/        installer hooks (replacing an Electron install)
+index.html  renderer.js  styles.css  tauri-bridge.js   # the interface (tab bar, toolbar) and its bridge to the Rust commands
 src/internal/  guppy:// pages (home, bookmarks, history, downloads, settings, error, welcome)
-src/find/      find bar overlay (page, preload)
-src/auth/      HTTP sign-in dialog (page, preload)
+src/find/      find bar overlay · src/auth/ HTTP sign-in dialog
 src/i18n/      i18n.js (languages, translator) · locales/en.json, fr.json (all texts)
-tools/         make-icons.js (icons), make-deliverable.js (Windows zip), check-commits.js (commit convention)
-               signing and update tests: test-signing.js, test-update.js, update-server.js, make-test-cert.js, verify-signature.js
-tests/         unit/ · e2e/ · fixtures/
+tools/         build-ui.js, build-tauri-installer.js, make-deliverable.js, make-icons.js, measure.js, check-*.js (repository checks)
+               signing and update: sign-file.js, make-update-key.js, make-update-feed.js, update-server.js, test-signing.js, test-update.js, test-update-bridge.js
+tests/         unit/ · e2e/ · helpers/ · fixtures/
 ```
 
-- **Why plain JavaScript?** The interface is a tab bar, a toolbar and a few small pages: React or Tailwind would add a build step and dependencies for no benefit. The result starts fast, reads easily and needs no bundler.
-- **Why `WebContentsView`?** It is Electron's current API for embedding web content in a window (`BrowserView` is deprecated and `<webview>` is discouraged). Each tab is a view managed by the main process and stacked under the interface bar, so web pages never share the interface's renderer.
-- **Security:** `contextIsolation` and `sandbox` are on and `nodeIntegration` is off; a minimal preload exposes an IPC API whose arguments are all validated in the main process; popups, navigations (`target=_blank`, dangerous schemes) and permission requests are filtered.
-- **Data:** bookmarks, history, downloads, settings and the session are stored as JSON in the application's `userData` folder. HTTP logins are never written there.
+- **Why plain JavaScript for the interface?** It is a tab bar, a toolbar and a few small pages: React or Tailwind would add dependencies for no benefit. `npm run ui:build` only copies the files into `.build/ui`.
+- **Why Tauri and WebView2?** A small binary that uses the system's Chromium-based engine. Each tab is its own webview, stacked under the interface webview inside the window, so web pages never share the interface's process.
+- **Security:** a web page gets an error from every Rust command (capabilities per webview, a check of the caller on each command); `window.__TAURI__` is removed from web pages; `guppy://` pages are served only to the application itself and with strict addresses; popups, navigations (`target=_blank`, dangerous schemes) and permission requests are filtered; camera, microphone, location and other web permissions are denied.
+- **Data:** bookmarks, history, downloads, settings and the session are stored as JSON in `%APPDATA%\org.guppy.browser`. HTTP logins are never written there. Cookies and site storage belong to WebView2 and are not migrated from 1.2.0.
 
 ## Contributing and security
 

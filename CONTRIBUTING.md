@@ -13,7 +13,7 @@ To report a security vulnerability, do **not** open a public issue: follow [SECU
 
 ## Local setup
 
-You need [Node.js](https://nodejs.org/) 20 or later and git.
+Guppy runs on Windows 10 or 11 (64-bit). You need git, [Node.js](https://nodejs.org/) 20 or later, [Rust](https://www.rust-lang.org/tools/install) 1.92 or later with the MSVC toolchain (Visual Studio Build Tools, "Desktop development with C++") and the [WebView2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 
 ```bash
 git clone https://github.com/MaitrePoisson/Guppy.git
@@ -22,17 +22,27 @@ npm install
 npm start
 ```
 
-See [README.md](README.md) for the features, the project layout and the packaging commands.
+The first `npm start` compiles the Rust dependencies (a few minutes). See [README.md](README.md) for the features, the project layout and the packaging commands.
+
+## Project layout
+
+- `src-tauri/`: the Rust back end (Tauri 2, WebView2). `src/` holds one module per feature; `capabilities/` says which webview may call what; `commands.txt` lists every command, and `cargo test` fails when a command is registered in `lib.rs` and missing there (or the other way round). A new command that a web page must never reach goes in no capability.
+- `index.html`, `renderer.js`, `styles.css`, `tauri-bridge.js`: the interface (tab bar and toolbar). `src/internal/`, `src/find/`, `src/auth/`: the `guppy://` pages and the two overlays. `src/i18n/`: the texts.
+- `tests/unit/`, `tests/e2e/`, `tests/helpers/`, `tests/fixtures/`: the tests; `tools/`: build, signing, update, measurement and repository-check scripts.
 
 ## Code style and tests
 
-- The code is plain JavaScript (CommonJS: `require` / `module.exports`), with no build step. Match the style of the surrounding code and keep changes small and focused.
-- Add or update tests with every behavior change. Unit tests live in `tests/unit` and use the built-in `node --test` runner. End-to-end tests live in `tests/e2e` and drive the real app with Playwright.
-- Run both suites before opening a pull request:
+- The interface is plain JavaScript (no framework; `npm run ui:build` only copies files) and the back end is Rust. Match the style of the surrounding code and keep changes small and focused.
+- **No comments**: the code, the stylesheets, the pages and the configuration files carry no comment at all (`node tools/check-no-comments.js` fails otherwise). Name things so that the code explains itself, and put the reasons in the commit message or in `docs/`. `node tools/strip-comments.js <files>` removes the comments of a file.
+- **English only**: every text of the repository is in English, except `src/i18n/locales/` (`node tools/check-english.js`).
+- **No Electron**: the repository no longer depends on it; `node tools/check-no-electron.js` allows the word only in the documents and tools that explain the move from 1.2.0.
+- Add or update tests with every behavior change. Unit tests live in `tests/unit` and use the built-in `node --test` runner. End-to-end tests live in `tests/e2e` and drive the real application (built with the `e2e` feature, which adds `test_*` commands) with Playwright over the WebView2 debugging port; Rust unit tests sit in the `#[cfg(test)]` modules of `src-tauri/src/`.
+- Run the three suites before opening a pull request:
 
 ```bash
-npm test            # unit tests
-npm run test:e2e    # end-to-end tests (opens the app window)
+npm test                                          # unit tests
+cargo test --manifest-path src-tauri/Cargo.toml   # Rust unit tests
+npm run test:e2e                                  # end-to-end tests (opens the app window)
 ```
 
 ## Adding a language
@@ -49,13 +59,13 @@ Every text shown to the user lives in `src/i18n/locales/<code>.json`: flat dicti
 
 Every text of the bookmarks bar and manager, the downloads page, the HTTP sign-in dialog, the tab context menu and the update button is a key of `src/i18n/locales/*.json` with a prefix per surface: `bookmarksBar.*`, `bookmarks.*`, `downloads.*`, `auth.*`, `update.*`, `settings.update.*`, `menu.*`. Never write a user-visible string in the code, and never build a sentence by gluing keys: use one key with `{name}` parameters, since word order differs between languages. Texts that can appear in a tooltip (`title`) or a live region (`aria-live`) must follow the language even while their element is hidden. `tests/e2e/i18n-leaks.spec.js` visits each of these surfaces in every state (progress, error, confirmation dialog…) in both languages and fails on a text of the wrong language: when you add a state, add it to that visit.
 
-Release documentation lives in `docs/SIGNING.md` and `docs/UPDATES.md`; update them with any change to the build variables (`CSC_LINK`, `CSC_KEY_PASSWORD`, `GUPPY_PUBLISHER_NAME`, `GUPPY_UPDATE_URL`). Never commit a certificate, a password or a token: the pull request must not contain any `.pfx` / `.p12` / `.pem` / `.key` file.
+Release documentation lives in `docs/SIGNING.md` and `docs/UPDATES.md`; update them with any change to the build variables (`CSC_LINK`, `CSC_KEY_PASSWORD`, `TAURI_SIGNING_PRIVATE_KEY`, `GUPPY_UPDATE_URL`). Never commit a certificate, a password, a token or the minisign private key: the pull request must not contain any `.pfx` / `.p12` / `.pem` / `.key` file.
 
 ## Pull requests
 
 1. Fork the repository and create a branch from `main`.
 2. Make your change, with its tests and any documentation update.
-3. Make sure `npm test` and `npm run test:e2e` pass.
+3. Make sure `npm test`, `cargo test` and `npm run test:e2e` pass.
 4. Open a pull request that explains what changes and why, and links the related issue.
 
 Keep each pull request to one topic, and expect a review with possible requests for changes.

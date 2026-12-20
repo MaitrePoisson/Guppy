@@ -4,6 +4,9 @@ const { execFileSync } = require('node:child_process');
 
 const ALLOWED = new Set([
   'CHANGELOG.md',
+  'README.md',
+  'TEST_GUIDE.md',
+  'CONTRIBUTING.md',
   'docs/MIGRATION.md',
   'docs/UPDATES.md',
   'docs/measurements.json',
@@ -16,6 +19,7 @@ const ALLOWED = new Set([
   'tools/make-update-feed.js',
   'tools/check-no-electron.js',
   'tests/unit/check-no-electron.test.js',
+  'tests/unit/doc-measurements.test.js',
   'tests/e2e/polish.spec.js',
   'src-tauri/nsis/hooks.nsh',
   'src-tauri/src/state.rs',
@@ -25,8 +29,6 @@ const ALLOWED = new Set([
 ]);
 
 const PENDING = new Set([
-  'README.md',
-  'TEST_GUIDE.md',
   'tools/update-server.js'
 ]);
 
