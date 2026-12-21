@@ -35,3 +35,10 @@ test('the version is the same in every manifest', () => {
 test('the deliverable README names no version number', () => {
   assert.ok(!/^Guppy \d/.test(read('deliverable/README.txt')));
 });
+
+test('the README version badge and relative links match the repository', () => {
+  const readme = read('README.md');
+  assert.ok(readme.includes(`badge/version-${JSON.parse(read('package.json')).version}-`));
+  const targets = [...readme.matchAll(/\]\(([^)\s#]+)(?:#[^)]*)?\)|src="([^"]+)"/g)].map((m) => m[1] || m[2]);
+  for (const target of targets.filter((t) => !/^https?:/.test(t))) assert.ok(fs.existsSync(path.join(root, target)), target);
+});
