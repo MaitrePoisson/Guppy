@@ -15,3 +15,4 @@ Language: English or French, asked at first launch; change it in Settings > Lang
 Data: %APPDATA%\org.guppy.browser (bookmarks, history, downloads list, settings, tabs; HTTP passwords are never saved). Delete this folder to start from scratch.
 Updates: checked automatically (Settings > Updates to turn off); see docs/UPDATES.md.
 Shortcuts and test checklist: TEST_GUIDE.md at the project root.
+License: source-available, non-commercial, copyright Maître Poisson (see LICENSE in the repository). Commercial use needs written permission.

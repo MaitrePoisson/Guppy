@@ -1,5 +1,7 @@
 # Credits
 
+Guppy itself is licensed under the source-available [Guppy license](../LICENSE) of Maître Poisson. The components below keep their own licenses.
+
 Runtime and application (Rust, `src-tauri/Cargo.toml`; versions in `src-tauri/Cargo.lock`):
 
 - **Tauri** 2 (MIT or Apache-2.0) and its plugins `dialog`, `opener`, `single-instance` and `updater` — application framework, https://tauri.app

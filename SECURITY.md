@@ -25,4 +25,4 @@ Use GitHub's private vulnerability reporting instead:
 - We investigate, keep you informed of progress, and work on a fix for confirmed issues.
 - We follow coordinated disclosure: please keep the details private until a fixed release is published. We will credit you in the release notes unless you prefer to stay anonymous.
 
-For anything that is not a security problem, see [CONTRIBUTING.md](CONTRIBUTING.md). Guppy is released under the [MIT License](LICENSE); see also [README.md](README.md).
+For anything that is not a security problem, see [CONTRIBUTING.md](CONTRIBUTING.md). Guppy is source-available under the [Guppy license](LICENSE), not open source; see also [README.md](README.md).

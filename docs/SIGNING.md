@@ -70,4 +70,4 @@ A certificate issued by a public authority (OV or EV code-signing certificate) i
 
 ## Without a certificate for now
 
-The owner will not share a certificate in the project. Builds stay unsigned during development (SmartScreen warning at first launch). Signing is to be set up later in the CI secrets, either with SignPath (free for open source) or Azure Artifact Signing; `npm run installer:signed` stays available for a local `.pfx`.
+The owner will not share a certificate in the project. Builds stay unsigned during development (SmartScreen warning at first launch). Signing is to be set up later in the CI secrets, with Azure Artifact Signing (SignPath is free only for open source projects, which Guppy is not); `npm run installer:signed` stays available for a local `.pfx`.

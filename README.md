@@ -9,7 +9,7 @@
 <p align="center">
   <img alt="Rust" src="https://img.shields.io/badge/Rust-1.92%2B-dea584?logo=rust&logoColor=white">
   <img alt="Tauri 2" src="https://img.shields.io/badge/Tauri-2-24c8db?logo=tauri&logoColor=white">
-  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue">
+  <img alt="License: source-available, non-commercial" src="https://img.shields.io/badge/license-source--available-orange">
   <img alt="Platform: Windows" src="https://img.shields.io/badge/platform-Windows-0078d6">
   <img alt="Version 1.3.0" src="https://img.shields.io/badge/version-1.3.0-2ea44f">
 </p>
@@ -231,4 +231,10 @@ tests/         unit/ · e2e/ · helpers/ · fixtures/
 
 ## License
 
-Released under the [MIT License](LICENSE). Copyright (c) 2026 Kyllian. The copyright notice must be kept in all copies and derivative works.
+Copyright (c) 2026 Maître Poisson. Guppy is **source-available, not open source**: see [LICENSE](LICENSE) (English, authoritative) or [LICENSE.fr](LICENSE.fr) (French).
+
+- **You may** use Guppy and modify its code freely for non-commercial purposes: personal use, education, research and personal projects.
+- **You may not** use it commercially without the prior written permission of Maître Poisson.
+- **Conditions:** keep the name "Maître Poisson", the copyright header of each source file and the license in every copy, modified version or redistribution; the notice cannot be removed.
+- **No warranty:** the software is provided "as is".
+- Versions v1.0.0 to v1.3.0 were released earlier under the MIT License and keep it for the copies already distributed.
