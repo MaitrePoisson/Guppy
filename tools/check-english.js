@@ -2,7 +2,8 @@ const { execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-const SKIP_FILES = new Set(['package-lock.json', 'tools/check-english.js']);
+const SKIP_FILES = new Set(['package-lock.json', 'tools/check-english.js', 'LICENSE.fr']);
+const OWNER = /Ma\u00eetre Poisson/g;
 const SKIP_EXT = /\.(png|ico|svg|zip|jpe?g|gif|webp|woff2?|ttf|exe|dll|asar)$/i;
 const FRENCH_WIZARD = { 'tools/test-installer.js': /Choisissez le dossier|Fin de l'installation|Lancer Guppy/, 'tools/wizard-capture.ps1': /Lancer|Terminer/ };
 const ACCENTS = /[àâçéèêëîïôùûüœÀÂÇÉÈÊËÎÏÔÙÛÜŒ«»]/;
@@ -18,7 +19,7 @@ for (const f of files) {
   if (SKIP_FILES.has(rel) || rel.startsWith('src/i18n/locales/') || SKIP_EXT.test(rel) || !fs.existsSync(f)) continue;
   const buf = fs.readFileSync(f);
   if (buf.includes(0)) continue;
-  buf.toString('utf8').split('\n').forEach((line, i) => {
+  buf.toString('utf8').replace(OWNER, 'Owner').split('\n').forEach((line, i) => {
     if (line.includes('check-english: allow') || FRENCH_WIZARD[rel]?.test(line)) return;
     const why = ACCENTS.test(line) ? 'accented letter' : WORDS.test(line) ? `French word "${line.match(WORDS)[0]}"` : null;
     if (why) bad.push(`${rel}:${i + 1}: ${why}: ${line.trim().slice(0, 100)}`);

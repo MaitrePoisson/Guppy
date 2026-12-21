@@ -15,13 +15,13 @@
     "ui:build": "node tools/build-ui.js",
     "tauri": "tauri"
   },
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.1",
     "acorn": "^8.19.2",
     "playwright-core": "^1.66.0"
   },
-  "author": "Kyllian",
+  "author": "Maître Poisson",
   "keywords": [
     "browser",
     "web-browser",

@@ -13,7 +13,7 @@ const wizard = process.argv.includes('--wizard');
 const defaultDir = path.join(process.env.LOCALAPPDATA || '', 'Programs', 'Guppy');
 const flavors = {
   electron: { version: '1.2.0', setup: baselineSetup, key: regKey, uninstaller: 'Uninstall Guppy.exe', build: 'node tools/build-electron-baseline.js', launch: (profile) => ({ args: [`--user-data-dir=${profile}`], env: {} }) },
-  tauri: { version: pkg.version, setup: path.join(root, 'dist-tauri', 'GuppySetup.exe'), key: `${uninstallRoot}\\Guppy`, uninstaller: 'uninstall.exe', build: 'npm run installer', launch: (profile) => ({ args: [], env: { GUPPY_USER_DATA: profile, WEBVIEW2_USER_DATA_FOLDER: path.join(profile, 'webview2') } }) },
+  tauri: { version: pkg.version, publisher: pkg.author, setup: path.join(root, 'dist-tauri', 'GuppySetup.exe'), key: `${uninstallRoot}\\Guppy`, uninstaller: 'uninstall.exe', build: 'npm run installer', launch: (profile) => ({ args: [], env: { GUPPY_USER_DATA: profile, WEBVIEW2_USER_DATA_FOLDER: path.join(profile, 'webview2') } }) },
 };
 const setup = flavors.electron.setup;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -65,8 +65,12 @@ function checkInstalled(dir, lnks, flavor = flavors.electron) {
     check(path.resolve(shortcutTarget(l)).toLowerCase() === exe.toLowerCase(), `shortcut ${l} does not point to ${exe}`);
   }
   check(regExists(flavor.key), `uninstall key missing: ${flavor.key}`);
-  for (const [k, v] of [['DisplayName', 'Guppy'], ['DisplayVersion', flavor.version], ['Publisher', 'Kyllian']]) {
+  for (const [k, v] of [['DisplayName', 'Guppy'], ['DisplayVersion', flavor.version]]) {
     check(regValue(flavor.key, k) === v, `uninstall key ${k} = "${regValue(flavor.key, k)}", expected "${v}"`);
+  }
+  if (flavor.publisher) {
+    const got = ps(`[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((Get-ItemProperty 'Registry::${flavor.key}').Publisher))`);
+    check(got === Buffer.from(flavor.publisher).toString('base64'), `uninstall key Publisher differs from "${flavor.publisher}"`);
   }
 }
 

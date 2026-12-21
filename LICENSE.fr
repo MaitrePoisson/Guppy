@@ -1,0 +1,31 @@
+Licence Guppy « Source-Available » Non Commerciale
+
+Copyright (c) 2026 Maître Poisson. Tous droits réservés sauf conditions de la licence ci-dessous.
+
+Auteur et titulaire des droits : Maître Poisson (le « Titulaire »).
+
+Cette licence n'est PAS une licence open source. Guppy est « source-available » : tout le monde peut lire, utiliser et modifier le code, mais uniquement dans les conditions de ce fichier. Les versions de Guppy publiées avant cette licence (v1.0.0 à v1.3.0) l'ont été sous une licence permissive antérieure et y restent soumises pour les copies déjà distribuées ; la présente licence s'applique à toutes les versions suivantes.
+
+Vous pouvez
+- Utiliser Guppy (le « Logiciel ») librement, sous forme de code source ou de binaire.
+- Modifier le code source librement.
+- Copier et redistribuer le Logiciel, modifié ou non, à des fins non commerciales.
+- Utiliser le Logiciel pour un usage personnel, éducatif, de recherche et pour vos projets personnels.
+
+Vous ne pouvez pas
+- Utiliser le Logiciel, ou une partie du Logiciel, à des fins commerciales (le vendre, l'intégrer à un produit ou service payant, ou l'utiliser pour gagner de l'argent) sans l'autorisation écrite préalable du Titulaire.
+- Retirer, masquer ou modifier le nom du Titulaire ni aucune mention de copyright, y compris l'en-tête en haut de chaque fichier source.
+- Présenter le Logiciel, ou une version modifiée, comme votre propre œuvre.
+- Présenter le Logiciel comme open source.
+
+Conditions
+1. Mention : toute copie, version modifiée et redistribution, sous forme de code source ou de binaire, doit conserver le nom « Maître Poisson », la mention de copyright en haut de chaque fichier source et ce fichier LICENSE. Ces mentions sont persistantes et ne peuvent pas être retirées.
+2. Les versions modifiées doivent indiquer clairement qu'elles ont été modifiées, sans retirer la mention d'origine.
+3. L'usage commercial exige l'autorisation écrite préalable du Titulaire. L'autorisation donnée pour un usage ne vaut pas pour un autre.
+4. Les composants tiers gardent leurs propres licences (voir docs/CREDITS.md). Cette licence ne s'applique pas à eux.
+5. Si vous ne respectez pas ces conditions, vos droits au titre de cette licence prennent fin automatiquement.
+
+Absence de garantie
+LE LOGICIEL EST FOURNI « EN L'ÉTAT », SANS GARANTIE D'AUCUNE SORTE, EXPLICITE OU IMPLICITE, Y COMPRIS, SANS LIMITATION, LES GARANTIES DE QUALITÉ MARCHANDE, D'ADAPTATION À UN USAGE PARTICULIER ET D'ABSENCE DE CONTREFAÇON. EN AUCUN CAS LE TITULAIRE NE POURRA ÊTRE TENU RESPONSABLE D'UNE RÉCLAMATION, DE DOMMAGES OU D'UNE AUTRE RESPONSABILITÉ, QUE CE SOIT DANS LE CADRE D'UN CONTRAT, D'UN DÉLIT OU AUTREMENT, DÉCOULANT DU LOGICIEL OU DE SON UTILISATION.
+
+Ce texte est une version française fournie par commodité. En cas de différence, le texte anglais (LICENSE) prévaut.
