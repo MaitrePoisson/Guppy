@@ -670,6 +670,42 @@ impl Adblock {
     }
 }
 
+pub const COALESCE_GAP: std::time::Duration = std::time::Duration::from_millis(200);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Emit {
+    Now,
+    After(std::time::Duration),
+    Wait,
+}
+
+#[derive(Debug, Default)]
+pub struct Coalescer {
+    last: Option<std::time::Instant>,
+    pending: bool,
+}
+
+impl Coalescer {
+    pub fn offer(&mut self, now: std::time::Instant) -> Emit {
+        let due = self.last.map_or(std::time::Duration::ZERO, |last| COALESCE_GAP.saturating_sub(now.saturating_duration_since(last)));
+        if due.is_zero() {
+            self.last = Some(now);
+            self.pending = false;
+            Emit::Now
+        } else if self.pending {
+            Emit::Wait
+        } else {
+            self.pending = true;
+            Emit::After(due)
+        }
+    }
+
+    pub fn flushed(&mut self, now: std::time::Instant) {
+        self.last = Some(now);
+        self.pending = false;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1290,5 +1326,48 @@ mod tests {
         assert_eq!(s.decide(1, "https://www.sovrn.com/a.js", "https://www.sovrn.com/", Kind::Script), Verdict::Allow);
         assert_eq!(s.decide(1, "https://www.sovrn.com/a.js", page, Kind::Script), Verdict::Block);
         assert!(s.bytes() < 8 * 1024 * 1024);
+    }
+
+    #[test]
+    fn coalescer_burst_sends_at_most_five_per_second_and_the_last_value() {
+        use std::time::{Duration, Instant};
+        let start = Instant::now();
+        let mut c = Coalescer::default();
+        let mut sent: Vec<(u64, u64)> = Vec::new();
+        let mut timer: Option<u64> = None;
+        let mut value = 0u64;
+        for ms in 0..3000u64 {
+            let now = start + Duration::from_millis(ms);
+            if timer == Some(ms) {
+                c.flushed(now);
+                sent.push((ms, value));
+                timer = None;
+            }
+            if ms < 1500 && ms % 7 == 0 {
+                value += 1;
+                match c.offer(now) {
+                    Emit::Now => sent.push((ms, value)),
+                    Emit::After(wait) => timer = Some(ms + wait.as_millis() as u64),
+                    Emit::Wait => {}
+                }
+            }
+        }
+        assert_eq!(sent.last().map(|s| s.1), Some(value));
+        for window in sent.windows(2) {
+            assert!(window[1].0 - window[0].0 >= 200, "{window:?}");
+        }
+        assert!(sent.iter().filter(|s| s.0 < 1000).count() <= 5);
+    }
+
+    #[test]
+    fn coalescer_first_change_goes_at_once_then_defers_once() {
+        use std::time::{Duration, Instant};
+        let t = Instant::now();
+        let mut c = Coalescer::default();
+        assert_eq!(c.offer(t), Emit::Now);
+        assert_eq!(c.offer(t + Duration::from_millis(50)), Emit::After(Duration::from_millis(150)));
+        assert_eq!(c.offer(t + Duration::from_millis(60)), Emit::Wait);
+        c.flushed(t + Duration::from_millis(200));
+        assert_eq!(c.offer(t + Duration::from_millis(500)), Emit::Now);
     }
 }

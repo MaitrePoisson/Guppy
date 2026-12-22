@@ -36,6 +36,7 @@ pub struct Tab {
     pub nav_id: u64,
     pub superseded: u64,
     pub downloading: bool,
+    pub blocked: u64,
     pub fresh: bool,
     pub inactive_since: Option<Instant>,
 }
@@ -58,6 +59,7 @@ impl Tab {
             nav_id: 0,
             superseded: 0,
             downloading: false,
+            blocked: 0,
             fresh: true,
             inactive_since: None,
         }
@@ -334,6 +336,7 @@ pub fn states(state: &AppState, window: u64) -> Vec<Value> {
                 "active": active == Some(tab.id),
                 "bookmarked": state.bookmarks.has(&shown),
                 "discarded": tab.discarded,
+                "blocked": tab.blocked,
             })
         })
         .collect()
@@ -533,6 +536,7 @@ pub fn toggle_bookmark(state: &AppState, window: u64) -> Result<bool, String> {
 
 static OPERATIONS: Mutex<()> = Mutex::new(());
 static RETIRED: Mutex<Vec<u64>> = Mutex::new(Vec::new());
+static BLOCK_UPDATES: Mutex<Option<std::collections::HashMap<u64, crate::adblock::Coalescer>>> = Mutex::new(None);
 static HTML_FULLSCREEN: AtomicU64 = AtomicU64::new(0);
 static WINDOW_WAS_FULLSCREEN: AtomicBool = AtomicBool::new(false);
 static UI_HIDDEN: Mutex<Vec<u64>> = Mutex::new(Vec::new());
@@ -807,10 +811,53 @@ fn build(app: &AppHandle, owner: u64, id: u64, target: tauri::Url) -> Result<(),
         crate::downloads::watch(app, &webview, id);
         crate::auth::watch(app, &webview, id);
         let blocker = app.clone();
-        webview2::watch_requests(&webview, move |url, source, kind| blocker.state::<AppState>().adblock.decide(id, url, source, kind) == crate::adblock::Verdict::Block);
+        webview2::watch_requests(&webview, move |url, kind| {
+            let state = blocker.state::<AppState>();
+            let source = state.windows().tab(id).map(|t| if t.loading { t.nav_url.clone().unwrap_or(t.url.clone()) } else { t.url.clone() });
+            let blocked = state.adblock.decide(id, url, &source.unwrap_or_default(), kind) == crate::adblock::Verdict::Block;
+            if blocked {
+                blocked_changed(&blocker, id);
+            }
+            blocked
+        });
         webview2::attach(&webview, app.clone(), id);
     }
     Ok(())
+}
+
+fn blocked_changed(app: &AppHandle, id: u64) {
+    let offered = BLOCK_UPDATES.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).entry(id).or_default().offer(Instant::now());
+    match offered {
+        crate::adblock::Emit::Now => publish_blocked(app, id),
+        crate::adblock::Emit::After(wait) => {
+            let app = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(wait);
+                if let Some(c) = BLOCK_UPDATES.lock().unwrap_or_else(|e| e.into_inner()).as_mut().and_then(|m| m.get_mut(&id)) {
+                    c.flushed(Instant::now());
+                }
+                publish_blocked(&app, id);
+            });
+        }
+        crate::adblock::Emit::Wait => {}
+    }
+}
+
+fn publish_blocked(app: &AppHandle, id: u64) {
+    let count = app.state::<AppState>().adblock.count(id);
+    update(app, id, |tab| tab.blocked = count);
+}
+
+pub fn navigation_started(app: &AppHandle, id: u64, current: &str, target: &str) {
+    if is_same_document(current, target) {
+        return;
+    }
+    app.state::<AppState>().adblock.reset(id);
+    update(app, id, |tab| tab.blocked = 0);
+}
+
+pub fn is_same_document(current: &str, target: &str) -> bool {
+    current != target && current.split('#').next() == target.split('#').next()
 }
 
 fn revive(app: &AppHandle, id: u64) -> Result<(), String> {
@@ -868,6 +915,10 @@ fn leave(app: &AppHandle, id: u64, destroy: bool) -> Result<(), String> {
     crate::auth::closed(app, id);
     crate::find::tab_closed(app, id);
     crate::webview2::forget_tab(id);
+    app.state::<AppState>().adblock.forget(id);
+    if let Some(m) = BLOCK_UPDATES.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        m.remove(&id);
+    }
     if let Some(webview) = app.get_webview(&tab_label(id)) {
         let _ = if destroy { webview.close() } else { webview.hide() };
     }
@@ -951,6 +1002,14 @@ fn activate_now(app: &AppHandle, id: u64) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fragment_change_is_the_same_document_but_a_reload_is_not() {
+        assert!(is_same_document("https://a.org/p", "https://a.org/p#top"));
+        assert!(is_same_document("https://a.org/p#a", "https://a.org/p#b"));
+        assert!(!is_same_document("https://a.org/p#a", "https://a.org/p#a"));
+        assert!(!is_same_document("https://a.org/p", "https://a.org/q#top"));
+    }
 
     fn list(n: usize) -> TabList {
         let mut list = TabList::default();

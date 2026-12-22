@@ -377,6 +377,7 @@ pub fn attach(webview: &Webview, app: AppHandle, id: u64) {
                     }
                     let current = sender.and_then(|core| text(|v| core.Source(v))).map(|u| crate::protocol::from_webview_url(&u)).unwrap_or_default();
                     crate::find::navigated(&handle, id, &current, &target);
+                    tabs::navigation_started(&handle, id, &current, &target);
                     tabs::update(&handle, id, |tab| {
                         tab.loading = true;
                         tab.nav_url = Some(target);
@@ -763,7 +764,7 @@ pub fn is_subframe(url: &str, referer: &str, main_navigations: &[String]) -> boo
 
 pub fn watch_requests<D>(webview: &Webview, decide: D)
 where
-    D: Fn(&str, &str, Kind) -> bool + Send + Sync + 'static,
+    D: Fn(&str, Kind) -> bool + Send + Sync + 'static,
 {
     let _ = webview.with_webview(move |platform| unsafe {
         let Ok(core) = platform.controller().CoreWebView2() else { return };
@@ -799,7 +800,7 @@ where
                     return Ok(());
                 }
                 let source = text(|v| core.Source(v)).unwrap_or_default();
-                if !security::is_filterable_source(&source) || !decide(&url, &source, kind) {
+                if !security::is_filterable_source(&source) || !decide(&url, kind) {
                     return Ok(());
                 }
                 if let Ok(response) = environment.CreateWebResourceResponse(None::<&IStream>, 403, w!("Blocked"), w!("")) {
