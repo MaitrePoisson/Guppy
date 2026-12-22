@@ -1,3 +1,5 @@
+; Copyright (c) 2026 Maître Poisson.
+; All rights reserved except under the conditions of the LICENSE file.
 !define ELECTRON_GUID "8ed09cb1-e3aa-5a24-9df2-28e89597667a"
 !define ELECTRON_APPKEY "Software\${ELECTRON_GUID}"
 !define ELECTRON_UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${ELECTRON_GUID}"

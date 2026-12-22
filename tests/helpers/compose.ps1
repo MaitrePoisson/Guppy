@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Maître Poisson.
+# All rights reserved except under the conditions of the LICENSE file.
 param([string]$Out, [int]$W, [int]$H)
 Add-Type -AssemblyName System.Drawing
 $bmp = New-Object System.Drawing.Bitmap $W, $H

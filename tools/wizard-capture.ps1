@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Maître Poisson.
+# All rights reserved except under the conditions of the LICENSE file.
 param([string]$Setup, [string]$Dir, [string]$Out, [string]$CancelAt = '')
 Add-Type -AssemblyName System.Drawing
 $ErrorActionPreference = 'Stop'

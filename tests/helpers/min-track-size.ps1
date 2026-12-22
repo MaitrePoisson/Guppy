@@ -1,3 +1,5 @@
+# Copyright (c) 2026 Maître Poisson.
+# All rights reserved except under the conditions of the LICENSE file.
 Add-Type @"
 using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
 public class M {

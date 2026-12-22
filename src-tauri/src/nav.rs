@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Maître Poisson.
+// All rights reserved except under the conditions of the LICENSE file.
 use crate::protocol::to_webview_url;
 use crate::security;
 use crate::state::AppState;
