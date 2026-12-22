@@ -5,7 +5,7 @@ const path = require('node:path');
 
 const root = path.join(__dirname, '..');
 const TOKENS = 'src/theme/tokens.css';
-const MIGRATED = [];
+const MIGRATED = ['src/theme/tokens.css', 'src/theme/components.css'];
 
 const PAIRS = [
   ['text', 'bg', 4.5], ['text', 'surface', 4.5], ['text', 'raised', 4.5],

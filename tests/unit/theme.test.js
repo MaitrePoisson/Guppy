@@ -46,3 +46,25 @@ test('tokens and ids that look like colors are accepted', () => {
   const css = '#add .x { color: var(--gp-text); border-radius: var(--gp-radius-md); box-shadow: var(--gp-shadow-raised); width: 50px; padding: 0; }';
   assert.deepEqual(rawValues('a.css', css), []);
 });
+
+const components = fs.readFileSync(path.join(root, 'src/theme/components.css'), 'utf8');
+const rules = [...components.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selector: m[1].trim(), body: m[2] }));
+const has = (pattern) => rules.some((rule) => pattern.test(rule.selector));
+
+test('every button variant defines normal, hover, focus, active and disabled', () => {
+  for (const name of ['btn', 'btn-primary', 'btn-secondary', 'btn-danger', 'btn-ghost', 'btn-icon']) {
+    assert.ok(has(new RegExp(`^\\.${name}$|^\\.${name},|, \\.${name}[,\\s]|, \\.${name}$`)), `${name} normal`);
+    assert.ok(has(new RegExp(`\\.${name}:hover`)), `${name} hover`);
+    assert.ok(has(new RegExp(`\\.${name}:active`)), `${name} active`);
+  }
+  assert.ok(rules.some((rule) => /^:focus-visible$/.test(rule.selector) && /--gp-accent/.test(rule.body) && /--gp-focus-width/.test(rule.body)), 'unique focus ring');
+  assert.ok(rules.some((rule) => /^:disabled/.test(rule.selector) && /--gp-disabled-opacity/.test(rule.body)), 'disabled');
+});
+
+test('the shared components use only tokens and cover motion and forced colors', () => {
+  assert.deepEqual(rawValues('components.css', components), []);
+  assert.match(components, /@media \(prefers-reduced-motion: reduce\)[\s\S]*transition: none/);
+  assert.match(components, /@media \(forced-colors: active\)[\s\S]*ButtonText[\s\S]*:focus-visible/);
+  for (const name of ['card', 'list-row', 'table', 'badge', 'dialog', 'status', 'sr-only', 'field', 'check']) assert.ok(has(new RegExp(`\\.${name}\\b`)), name);
+  assert.ok(!components.includes('THEME.md'));
+});
