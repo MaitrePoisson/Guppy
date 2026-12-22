@@ -29,6 +29,8 @@ mod updater;
 mod url;
 mod webview2;
 mod windows;
+#[allow(dead_code)]
+mod zoom;
 
 use std::path::PathBuf;
 use tauri::{Emitter, Manager, RunEvent, WindowEvent};
