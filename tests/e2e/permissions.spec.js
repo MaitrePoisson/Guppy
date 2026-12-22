@@ -316,7 +316,7 @@ test('permissions: a prompt opens its own window, one at a time; answering, clos
     const shown = async (count) => until(async () => {
       const found = dialogs();
       if (found.length !== count) return null;
-      const ready = await Promise.all(found.map((p) => p.evaluate(() => document.getElementById('host').textContent !== '').catch(() => false)));
+      const ready = await Promise.all(found.map((p) => p.evaluate(() => document.getElementById('question').textContent !== '').catch(() => false)));
       return ready.every(Boolean) ? found : null;
     }, `${count} prompt windows`);
     const info = (dialog) => dialog.evaluate(() => window.guppyPermission.info());
@@ -368,6 +368,54 @@ test('permissions: a prompt opens its own window, one at a time; answering, clos
     await g.ui.evaluate((id) => window.guppy.tabs.close(id), one.id);
     await shown(0);
     assert.ok(['gone', DENIED.notifications].includes(await pending.catch(() => 'gone')), 'the question of a closed tab is refused');
+  } finally {
+    await g.close();
+    hosts.close();
+  }
+});
+
+test('permissions: the prompt window asks in the chosen language, names the tab, focuses Block, and Escape refuses without remembering', { timeout: 300000 }, async () => {
+  const hosts = await twoHosts(() => '<title>Top</title><body>top</body>');
+  const g = await launchApp({ language: 'en' });
+  try {
+    const site = (host) => g.ui.evaluate((h) => window.guppy.permissions.site(h), host);
+    await g.ui.evaluate((u) => window.guppy.tabs.create(u), `${hosts.resources}/`);
+    const page = await g.page(`${hosts.resources}/`);
+    await until(async () => (await g.ui.evaluate(() => window.guppy.tabs.list())).every((t) => !t.loading), 'tab loaded');
+    const prompt = async (kind) => {
+      const probe = page.evaluate(PROBES[kind]);
+      const dialog = await until(async () => {
+        const found = g.pages().find((p) => p.url().includes('permission.html'));
+        return found && (await found.evaluate(() => document.getElementById('question').textContent !== '').catch(() => false)) ? found : null;
+      }, `${kind} prompt window`);
+      return { probe, dialog };
+    };
+    const read = (dialog) => dialog.evaluate(() => ({ text: document.getElementById('question').textContent, tab: document.getElementById('tab').textContent, title: document.title, focus: document.activeElement.id, buttons: [...document.querySelectorAll('button')].map((b) => b.textContent) }));
+    const say = { camera: 'localhost wants to use your camera', microphone: 'localhost wants to use your microphone', geolocation: 'localhost wants to know your location', notifications: 'localhost wants to show notifications' };
+
+    for (const kind of Object.keys(say)) {
+      const { probe, dialog } = await prompt(kind);
+      const shown = await read(dialog);
+      assert.deepEqual({ ...shown }, { text: say[kind], tab: 'Tab: Top', title: 'Permission request', focus: 'block', buttons: ['Block', 'Allow'] }, kind);
+      if (kind === 'camera') await g.screenshot('permission-prompt', dialog).catch(() => {});
+      await dialog.keyboard.press('Escape');
+      assert.equal(await probe, DENIED[kind], `Escape refuses ${kind}`);
+      assert.equal((await site('localhost'))[kind], 'ask', 'Escape remembers nothing');
+      const again = await prompt(kind);
+      await again.dialog.evaluate(() => document.getElementById('allow').click());
+      assert.ok(ALLOWED[kind].includes(await again.probe), `Allow grants ${kind}`);
+      assert.equal((await site('localhost'))[kind], 'allow');
+    }
+
+    await g.ui.evaluate(() => window.guppy.permissions.reset('localhost'));
+    await g.ui.evaluate(() => window.guppy.settings.set({ language: 'fr' }));
+    await until(async () => (await g.ui.evaluate(() => window.guppy.i18n.get())).lang === 'fr', 'language switched');
+    const { probe, dialog } = await prompt('camera');
+    assert.deepEqual({ ...(await read(dialog)) }, { text: 'localhost souhaite utiliser votre caméra', tab: 'Onglet : Top', title: "Demande d'autorisation", focus: 'block', buttons: ['Bloquer', 'Autoriser'] });
+    await g.screenshot('permission-prompt-fr', dialog).catch(() => {});
+    await dialog.evaluate(() => document.getElementById('block').click());
+    assert.equal(await probe, DENIED.camera);
+    assert.equal((await site('localhost')).camera, 'block');
   } finally {
     await g.close();
     hosts.close();

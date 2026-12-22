@@ -1,22 +1,23 @@
 <!doctype html>
 <!-- Copyright (c) 2026 Maître Poisson. -->
 <!-- All rights reserved except under the conditions of the LICENSE file. -->
-<html lang="en">
+<html lang="en" class="i18n-pending">
 <head>
   <meta charset="utf-8">
-  <title>Permission</title>
+  <title>Permission request</title>
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <link rel="stylesheet" href="../auth/auth.css">
 </head>
 <body>
-  <form id="form" role="dialog" aria-modal="true" aria-labelledby="host">
-    <h1 id="host"></h1>
-    <p id="kind" class="prompt"></p>
+  <form id="form" role="dialog" aria-modal="true" aria-labelledby="question" aria-describedby="tab">
+    <h1 id="question"></h1>
+    <p id="tab" class="realm" hidden></p>
     <div class="buttons">
-      <button id="block" type="button">Block</button>
-      <button id="allow" type="button" class="primary">Allow</button>
+      <button id="block" type="button" data-i18n="permission.block">Block</button>
+      <button id="allow" type="button" class="primary" data-i18n="permission.allow">Allow</button>
     </div>
   </form>
+  <script src="../internal/i18n.js"></script>
   <script src="permission.js"></script>
 </body>
 </html>

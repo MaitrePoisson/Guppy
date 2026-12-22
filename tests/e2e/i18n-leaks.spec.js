@@ -354,3 +354,43 @@ test('I18n: a second window shows no text of the previous language after a live 
     }
   }
 });
+
+test('I18n: the permission prompt shows no text of the other language, for every kind, and every message of it is displayed', { timeout: 300000 }, async () => {
+  const { twoHosts } = require('../helpers/two-hosts');
+  const probes = {
+    camera: 'navigator.mediaDevices.getUserMedia({ video: true }).then((s) => s.getTracks().forEach((t) => t.stop()), () => {})',
+    microphone: 'navigator.mediaDevices.getUserMedia({ audio: true }).then((s) => s.getTracks().forEach((t) => t.stop()), () => {})',
+    geolocation: 'new Promise((r) => navigator.geolocation.getCurrentPosition(r, r, { timeout: 3000 }))',
+    notifications: 'Notification.requestPermission()',
+  };
+  const hosts = await twoHosts(() => '<title>Top</title><body>top</body>');
+  try {
+    for (const lang of ['fr', 'en']) {
+      const g = await launchApp({ language: lang });
+      try {
+        await g.ui.evaluate((u) => window.guppy.tabs.create(u), `${hosts.resources}/`);
+        const page = await g.page(`${hosts.resources}/`);
+        await until(async () => (await g.ui.evaluate(() => window.guppy.tabs.list())).every((t) => !t.loading), 'tab loaded');
+        const texts = [];
+        for (const kind of Object.keys(probes)) {
+          page.evaluate(probes[kind]).catch(() => {});
+          const dialog = await until(async () => {
+            const found = g.pages().find((p) => p.url().includes('permission.html'));
+            return found && (await found.evaluate(() => document.getElementById('question').textContent !== '').catch(() => false)) ? found : null;
+          }, `${kind} prompt`);
+          for (const text of await dialog.evaluate(collect)) texts.push({ where: `prompt ${kind}`, text });
+          await dialog.keyboard.press('Escape');
+          await until(() => !g.pages().some((p) => p.url().includes('permission.html')), `${kind} prompt closed`);
+        }
+        assert.deepStrictEqual(leaks(texts, lang), [], `${lang}: leaks`);
+        const all = texts.map((t) => t.text);
+        const unseen = Object.keys(en).filter((k) => k.startsWith('permission.') && !all.some((s) => pattern(DICT[lang][k]).test(s)));
+        assert.deepStrictEqual(unseen, [], `${lang}: messages never displayed: ${unseen.join(', ')}`);
+      } finally {
+        await g.close();
+      }
+    }
+  } finally {
+    hosts.close();
+  }
+});
