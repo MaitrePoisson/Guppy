@@ -1705,7 +1705,7 @@ mod tests {
         let mut rng = Rng(0xFEED_FACE_CAFE_BEEF);
         let words = ["ads", "ban", "banner", "x", "track", "pix", "a", "ads1", "gif", "js"];
         let seps = ["/", ".", "-", "_", "?", "=", "&", "*", "^", ""];
-        let mut pick = |list: &[&str], rng: &mut Rng| list[(rng.next() % list.len() as u64) as usize].to_string();
+        let pick = |list: &[&str], rng: &mut Rng| list[(rng.next() % list.len() as u64) as usize].to_string();
         for round in 0..400 {
             let mut lines = String::new();
             for _ in 0..(1 + rng.next() % 6) {

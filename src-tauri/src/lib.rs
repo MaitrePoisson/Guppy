@@ -16,6 +16,8 @@ mod history;
 mod i18n;
 mod labels;
 mod nav;
+#[allow(dead_code)]
+mod permissions;
 mod protocol;
 mod security;
 mod settings;
