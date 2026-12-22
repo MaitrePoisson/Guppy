@@ -300,7 +300,7 @@ fn watch_permissions(core: &ICoreWebView2, app: AppHandle, tab: Option<u64>) {
 
 pub const HIDE_TAURI: &str = "(()=>{if(location.hostname!=='guppy.localhost')delete window.__TAURI__;})();";
 
-pub const WHEEL_ZOOM: &str = "(()=>{addEventListener('wheel',(e)=>{if(!e.ctrlKey||!e.deltaY||typeof window.guppyZoom!=='function')return;e.preventDefault();window.guppyZoom(JSON.stringify({guppyZoom:e.deltaY<0?1:-1}));},{capture:true,passive:false});})();";
+pub const WHEEL_ZOOM: &str = "(()=>{const M='guppy-zoom:';const send=(d)=>{if(typeof window.guppyZoom==='function')window.guppyZoom(JSON.stringify({guppyZoom:d}));else if(parent!==window)parent.postMessage(M+d,'*');};addEventListener('wheel',(e)=>{if(!e.ctrlKey||!e.deltaY)return;e.preventDefault();send(e.deltaY<0?1:-1);},{capture:true,passive:false});addEventListener('message',(e)=>{if(typeof e.data==='string'&&(e.data===M+'1'||e.data===M+'-1'))send(Number(e.data.slice(M.length)));});})();";
 
 pub fn watch_wheel<F>(webview: &Webview, handle: F)
 where

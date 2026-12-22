@@ -184,3 +184,91 @@ test('Ctrl + wheel zooms one of our steps per notch, without Ctrl the page scrol
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('Ctrl + wheel works in a popup, a second window, a cross-host iframe and a guppy:// page, and does nothing on the interface bar', { timeout: 300000 }, async () => {
+  const server = http.createServer((request, response) => {
+    response.setHeader('content-type', 'text/html');
+    const name = request.url.slice(1);
+    const body = name === 'host'
+      ? `<title>Page host</title><body style="margin:0"><iframe src="http://localhost:${server.address().port}/inner" style="width:100%;height:400px;border:0"></iframe>`
+      : `<title>Page ${name}</title><body style="height:5000px">${name}`;
+    response.end(body);
+  });
+  await new Promise((resolve) => server.listen(0, resolve));
+  const port = server.address().port;
+  const same = (name) => `http://127.0.0.1:${port}/${name}`;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-zoom-'));
+  const g = await launchApp({ language: 'en', userDataDir: dir });
+  const t = api(g);
+  const loaded = (id, title) => until(async () => (await t.tab(id))?.title === title && !(await t.tab(id)).loading, `page ${title}`);
+  const level = () => zoomFile(dir)?.['127.0.0.1'] ?? 100;
+  const wheel = async (page, count, deltaY, at = [100, 100]) => {
+    await page.mouse.move(...at);
+    await page.keyboard.down('Control');
+    for (let n = 0; n < count; n++) await page.mouse.wheel(0, deltaY);
+    await page.keyboard.up('Control');
+  };
+  try {
+    await until(async () => (await t.list()).length === 1, 'initial tab');
+    const a = await t.create(same('a'));
+    await loaded(a, 'Page a');
+    const pageA = await g.page(same('a'));
+    const base = await ratioOf(pageA);
+    await wheel(pageA, 2, -100);
+    await until(() => level() === 120, 'tab: two notches = 120%');
+
+    const before = (await t.list()).map((tab) => tab.id);
+    await pageA.evaluate((u) => { window.open(u); }, same('pop'));
+    const pop = await until(async () => (await t.list()).find((tab) => !before.includes(tab.id))?.id, 'popup tab');
+    await loaded(pop, 'Page pop');
+    const pagePop = await g.page(same('pop'));
+    await until(async () => Math.abs((await ratioOf(pagePop)) / base - 1.2) < 0.01, 'the popup opens at the host level');
+    await wheel(pagePop, 1, 100);
+    await until(() => level() === 110, 'popup: one notch down = 110%');
+    await until(async () => Math.abs((await ratioOf(pageA)) / base - 1.1) < 0.01, 'the opener follows the popup');
+
+    await g.ui.evaluate(([id, x, y]) => window.guppy.tabs.detach(id, x, y), [a, 200, 150]);
+    await until(async () => !(await t.list()).some((tab) => tab.id === a), 'tab a moved to a second window');
+    const moved = await g.page(same('a'));
+    await wheel(moved, 1, -100);
+    await until(() => level() === 120, 'second window: one notch up = 120%');
+
+    const host = await t.create(same('host'));
+    await loaded(host, 'Page host');
+    const frame = await g.page(same('host'));
+    await until(async () => (await frame.frames()).length > 1 || frame.mainFrame().childFrames().length > 0, 'iframe attached');
+    await wheel(frame, 1, -100, [200, 200]);
+    await until(() => level() === 130, 'iframe of another host: the top host level changes');
+    assert.equal('localhost' in (zoomFile(dir) || {}), false, 'the iframe host has no level of its own');
+
+    const home = await t.create('guppy://home');
+    await until(async () => (await t.tab(home))?.title === 'Home' && !(await t.tab(home)).loading, 'home page');
+    const pageHome = await g.page('guppy.localhost/home');
+    const homeBase = await ratioOf(pageHome);
+    await wheel(pageHome, 2, -100);
+    await until(async () => Math.abs((await ratioOf(pageHome)) / homeBase - 1.2) < 0.01, 'guppy://home: session zoom 120%');
+    assert.equal(level(), 130, 'the web host level is untouched');
+    assert.equal(Object.keys(zoomFile(dir) || {}).some((key) => key.includes('home')), false, 'guppy://home not persisted');
+
+    const bar = await ratioOf(g.ui);
+    const tabsBefore = (await t.list()).length;
+    await wheel(g.ui, 3, -100, [300, 20]);
+    await sleep(500);
+    assert.equal(level(), 130, 'the bar wheel changed no site level');
+    assert.equal(Math.round((await ratioOf(await g.page(same('a')))) / base * 10), 13, 'the tab zoom is unchanged');
+    assert.equal(Math.round((await ratioOf(pageHome)) / homeBase * 10), 12, 'the session zoom of the active tab is unchanged');
+    assert.equal((await t.list()).length, tabsBefore, 'the interface still answers');
+    assert.ok(bar > 0);
+
+    await t.activate(host);
+    assert.equal(await t.invoke('nav_zoom', { dir: 0 }), 1);
+    await until(() => zoomFile(dir) && !('127.0.0.1' in zoomFile(dir)), 'Ctrl 0 removes the level');
+    assert.equal(await t.invoke('nav_zoom', { dir: 1 }), 1.1);
+    await wheel(await g.page(same('a')), 1, -100);
+    await until(() => level() === 120, 'Ctrl + after the wheel stays coherent');
+  } finally {
+    await g.close();
+    server.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
