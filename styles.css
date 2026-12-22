@@ -90,6 +90,14 @@ body { display: flex; flex-direction: column; }
 .bm span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #content { flex: 1; background: var(--bg); }
 #star { margin-left: 4px; }
+#lock {
+  width: 26px; height: 26px; flex: none; display: flex; align-items: center; justify-content: center; margin-left: 4px; padding: 0;
+  border: 0; border-radius: 13px; background: transparent; color: var(--text-2); transition: background 120ms, color 120ms;
+}
+#lock:hover { background: rgba(255, 255, 255, 0.1); }
+#lock:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+#lock[data-state="custom"] { color: var(--accent); }
+#lock[data-state="blocked"] { color: #e5534b; }
 #blocked {
   width: 46px; height: 26px; flex: none; display: flex; align-items: center; justify-content: center; gap: 4px; margin-left: 4px; padding: 0;
   border: 0; border-radius: 13px; background: transparent; color: var(--accent); font: 12px system-ui, sans-serif;

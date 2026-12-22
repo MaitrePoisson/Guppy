@@ -166,6 +166,22 @@ function syncBadge() {
 
 window.__TAURI__?.event?.listen('settings:changed', refreshAdblock);
 
+const lock = $('lock');
+let lockSeq = 0;
+function syncLock() {
+  const seq = ++lockSeq;
+  let host = '';
+  try { host = /^https?:/i.test(active?.url || '') ? new URL(active.url).hostname : ''; } catch {}
+  const show = (state) => { if (seq === lockSeq) { lock.dataset.state = state; lock.title = lock.ariaLabel = tr('lock.' + state, 'Site permissions'); } };
+  show('default');
+  if (!host) return;
+  window.guppy.permissions.site(host).then((site) => {
+    const values = Object.values(site);
+    show(values.includes('block') ? 'blocked' : values.some((v) => v !== 'ask') ? 'custom' : 'default');
+  }, () => {});
+}
+window.guppy.permissions.onChange(syncLock);
+
 badge.onclick = () => {
   if (!active) return;
   const r = badge.getBoundingClientRect();
@@ -184,6 +200,7 @@ const onTabs = (list) => {
   syncToolbar();
   syncStar();
   syncBadge();
+  syncLock();
   if (active?.id !== prev?.id || active?.url !== prev?.url) refreshAdblock();
 };
 
@@ -299,6 +316,7 @@ function applyLanguage({ lang, messages }) {
   syncToolbar();
   syncStar();
   syncBadge();
+  syncLock();
   syncUpdate();
 }
 window.guppy.i18n.onChange(applyLanguage);

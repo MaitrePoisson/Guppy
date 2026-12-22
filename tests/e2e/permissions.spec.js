@@ -421,3 +421,48 @@ test('permissions: the prompt window asks in the chosen language, names the tab,
     hosts.close();
   }
 });
+
+test('permissions: the lock in the address bar follows the store, the tab and the navigation', { timeout: 300000 }, async () => {
+  const server = require('http').createServer((request, response) => { response.setHeader('content-type', 'text/html'); response.end('<title>Lock</title><body>lock</body>'); });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+  const a = `http://localhost:${port}/`, b = `http://127.0.0.1:${port}/`;
+  const g = await launchApp({ userDataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-lock-e2e-')), language: 'en' });
+  try {
+    const set = (host, kind, setting) => g.ui.evaluate(([h, k, s]) => window.guppy.permissions.set(h, k, s), [host, kind, setting]);
+    const lock = () => g.ui.evaluate(() => { const el = document.getElementById('lock'); return { state: el.dataset.state, title: el.title, label: el.ariaLabel, visible: el.getBoundingClientRect().width > 0, tag: el.tagName, tab: el.tabIndex }; });
+    const stateIs = (want) => until(async () => (await lock()).state === want && lock(), `lock ${want}`);
+    const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
+
+    const home = await lock();
+    assert.deepEqual({ ...home }, { state: 'default', title: 'Site permissions', label: 'Site permissions', visible: true, tag: 'BUTTON', tab: 0 }, 'visible on guppy://home, neutral');
+    await set('localhost', 'camera', 'allow');
+    assert.equal((await lock()).state, 'default', 'a guppy:// page stays neutral');
+
+    await g.ui.evaluate((u) => window.guppy.tabs.create(u), a);
+    const custom = await stateIs('custom');
+    assert.equal(custom.title, 'Site permissions (customised)');
+    assert.equal(custom.label, custom.title);
+    await set('localhost', 'microphone', 'block');
+    assert.equal((await stateIs('blocked')).title, 'Site permissions (some blocked)');
+    await g.screenshot('permissions-lock').catch(() => {});
+
+    await g.ui.evaluate((u) => window.guppy.tabs.create(u), b);
+    await stateIs('default');
+    const [first, second] = await until(async () => { const t = await tabs(); return t.length === 3 && t.slice(1); }, 'two site tabs');
+    await g.ui.evaluate((id) => window.guppy.tabs.activate(id), first.id);
+    await stateIs('blocked');
+    await g.ui.evaluate((id) => window.guppy.tabs.activate(id), second.id);
+    await stateIs('default');
+    await g.ui.evaluate(([id, u]) => window.guppy.tabs.navigate(id, u), [second.id, a]);
+    await stateIs('blocked');
+
+    await g.ui.evaluate(() => window.guppy.permissions.reset('localhost'));
+    assert.equal((await stateIs('default')).title, 'Site permissions');
+    await g.ui.evaluate(() => window.guppy.settings.set({ language: 'fr' }));
+    await until(async () => (await lock()).title === 'Autorisations du site', 'lock title in French');
+  } finally {
+    await g.close();
+    server.close();
+  }
+});
