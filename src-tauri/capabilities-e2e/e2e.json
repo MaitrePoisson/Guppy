@@ -28,6 +28,7 @@
     "allow-test-update-event",
     "allow-test-state",
     "allow-test-window",
+    "allow-test-adblock",
     "allow-test-quit"
   ]
 }

@@ -51,7 +51,8 @@ impl AppState {
         let feed = std::env::var("GUPPY_UPDATE_URL").ok();
         let delay = std::env::var("GUPPY_UPDATE_DELAY_MS").ok();
         let updater = Updater::new(AppFeed::new(), !cfg!(debug_assertions) || crate::updater::fake_requested(), feed.as_deref(), delay.as_deref(), settings.get().auto_update);
-        let adblock = Adblock::embedded("");
+        let extra = if cfg!(feature = "e2e") { std::env::var("GUPPY_ADBLOCK_RULES").unwrap_or_default() } else { String::new() };
+        let adblock = Adblock::embedded(&extra);
         sync_adblock(&adblock, &settings.get());
         Ok(Self {
             settings,

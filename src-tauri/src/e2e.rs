@@ -303,6 +303,13 @@ pub fn test_window(app: AppHandle, action: String, width: Option<f64>, height: O
 }
 
 #[tauri::command]
+pub fn test_adblock(app: AppHandle, id: u64) -> Value {
+    let state = app.state::<AppState>();
+    let settings = state.adblock_state();
+    json!({"count": state.adblock.count(id), "enabled": settings["enabled"], "allowlist": settings["allowlist"]})
+}
+
+#[tauri::command]
 pub fn test_quit(app: AppHandle) {
     app.exit(0);
 }

@@ -1,0 +1,50 @@
+// Copyright (c) 2026 Maître Poisson.
+// All rights reserved except under the conditions of the LICENSE file.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { launchApp } = require('../helpers/launch');
+const { twoHosts } = require('../helpers/two-hosts');
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function until(fn, label, ms = 15000) {
+  const end = Date.now() + ms;
+  let value;
+  while (Date.now() < end) {
+    value = await fn();
+    if (value) return value;
+    await sleep(100);
+  }
+  throw new Error('timed out: ' + label);
+}
+
+const PAGE = (resources) => `<title>Shop</title><body>shop
+<img id="ad" src="${resources}/banner.png">
+<img id="own" src="/own.png">
+<script src="${resources}/ad.js"></script>
+<script src="/own.js"></script></body>`;
+
+test('adblock: a first page is already filtered, blocked requests never reach the server and are counted', { timeout: 240000 }, async () => {
+  const hosts = await twoHosts(PAGE);
+  const g = await launchApp({ language: 'en', env: { GUPPY_ADBLOCK_RULES: '||localhost^$third-party\n' } });
+  try {
+    const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
+    const count = (id) => g.ui.evaluate((tab) => window.__TAURI__.core.invoke('test_adblock', { id: tab }), id);
+    await g.ui.evaluate((u) => window.guppy.tabs.create(u), hosts.page + '/');
+    const tab = await until(async () => (await tabs()).find((t) => t.title === 'Shop' && !t.loading), 'page loaded');
+    const web = await g.page(`${hosts.page}/`);
+
+    await until(async () => (await count(tab.id)).count === 2, 'two requests counted');
+    await sleep(500);
+    assert.deepEqual(await count(tab.id), { count: 2, enabled: true, allowlist: [] });
+    await until(async () => (await tabs()).find((t) => t.id === tab.id).blocked === 2, 'count published in the tab list');
+
+    assert.deepEqual(hosts.received('resource'), [], 'the blocked host received nothing');
+    assert.deepEqual(hosts.received('page').filter((p) => p !== '/favicon.ico').sort(), ['/', '/own.js', '/own.png']);
+    const seen = await web.evaluate(`({ own: window.pageRan, ad: window.resourceRan, adImage: document.getElementById('ad').naturalWidth, ownImage: document.getElementById('own').naturalWidth })`);
+    assert.deepEqual(seen, { own: 1, ad: undefined, adImage: 0, ownImage: 1 }, 'the page itself and its own resources load');
+  } finally {
+    await g.close();
+    hosts.close();
+  }
+});

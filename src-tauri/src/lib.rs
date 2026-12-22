@@ -191,6 +191,7 @@ pub fn run() {
         e2e::test_update_event,
         e2e::test_state,
         e2e::test_window,
+        e2e::test_adblock,
         e2e::test_quit
     ]));
     #[cfg(not(feature = "e2e"))]
