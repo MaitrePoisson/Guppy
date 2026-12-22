@@ -1,0 +1,12 @@
+/* Copyright (c) 2026 Maître Poisson. */
+/* All rights reserved except under the conditions of the LICENSE file. */
+.dl-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--gp-space-2); }
+.dl { align-items: flex-start; padding-right: var(--gp-space-3); }
+.dl .open { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--gp-space-1); padding: var(--gp-space-2) 0; color: var(--gp-text); font-size: var(--gp-text-md); }
+.dl .open span { font-weight: var(--gp-weight-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl .open small { color: var(--gp-text-2); font-size: var(--gp-text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl .open .status { min-height: 0; }
+.dl .bar { height: var(--gp-space-2); border-radius: var(--gp-radius-pill); background: var(--gp-border); overflow: hidden; }
+.dl .bar > div { height: 100%; background: var(--gp-accent); transition: width var(--gp-duration) var(--gp-ease); }
+.dl[data-state="cancelled"] .bar > div, .dl[data-state="interrupted"] .bar > div { background: var(--gp-text-2); }
+.dl .acts { flex: none; display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: var(--gp-space-2); max-width: 360px; padding: var(--gp-space-2) 0; }

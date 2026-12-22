@@ -28,10 +28,10 @@ async function run(call) {
 }
 const move = (id, parentId, index) => run(() => api.move(id, parentId, index));
 
-function button(n, act, glyph, key, onclick) {
+function button(n, act, glyph, key, onclick, cls = 'btn-icon btn-sm act') {
   const b = document.createElement('button');
   b.type = 'button';
-  b.className = 'act';
+  b.className = cls;
   b.dataset.act = act;
   b.textContent = glyph;
   b.title = b.ariaLabel = `${t(key)}: ${n.title}`;
@@ -44,7 +44,7 @@ function startEdit(n, mode) { edit = { id: n.id, mode }; refocus = { id: n.id, a
 function titleCell(n) {
   if (edit?.id === n.id && edit.mode === 'rename') {
     const input = document.createElement('input');
-    input.className = 'rename';
+    input.className = 'field field-sm rename';
     input.value = n.title;
     input.maxLength = 200;
     input.ariaLabel = t('bookmarks.nameLabel');
@@ -82,6 +82,7 @@ function titleCell(n) {
 
 function moveSelect(n) {
   const sel = document.createElement('select');
+  sel.className = 'field field-sm';
   sel.ariaLabel = `${t('bookmarks.moveToLabel')}: ${n.title}`;
   const add = (value, label) => { const o = new Option(label, value); sel.add(o); };
   sel.add(new Option(t('bookmarks.root'), ''));
@@ -109,9 +110,8 @@ function actions(n, flat) {
     msg.className = 'confirm';
     msg.setAttribute('role', 'alert');
     msg.textContent = t('bookmarks.confirmDelete', { n: countIn(n) });
-    const yes = button(n, 'confirm', t('bookmarks.delete'), 'bookmarks.delete', () => run(() => api.remove(n.id)));
-    yes.classList.add('danger');
-    const no = button(n, 'cancel', t('bookmarks.cancel'), 'bookmarks.cancel', () => { edit = null; refocus = { id: n.id, act: 'delete' }; render(); });
+    const yes = button(n, 'confirm', t('bookmarks.delete'), 'bookmarks.delete', () => run(() => api.remove(n.id)), 'btn-danger btn-sm');
+    const no = button(n, 'cancel', t('bookmarks.cancel'), 'bookmarks.cancel', () => { edit = null; refocus = { id: n.id, act: 'delete' }; render(); }, 'btn-secondary btn-sm');
     box.append(msg, yes, no);
     queueMicrotask(() => no.focus());
     return box;
@@ -141,7 +141,7 @@ function node(n, level, flat) {
   li.setAttribute('role', flat ? 'listitem' : 'treeitem');
   li.dataset.id = n.id;
   const row = document.createElement('div');
-  row.className = 'bm tn';
+  row.className = 'bm tn list-row';
   row.style.paddingLeft = `${6 + (level - 1) * 20}px`;
   const folder = n.type === 'folder';
   if (!flat) {
@@ -149,7 +149,7 @@ function node(n, level, flat) {
     if (folder) li.setAttribute('aria-expanded', String(!collapsed.has(n.id)));
     const t1 = document.createElement('button');
     t1.type = 'button';
-    t1.className = 'twisty';
+    t1.className = 'btn-icon btn-sm twisty';
     t1.dataset.act = 'toggle';
     if (folder) {
       t1.textContent = collapsed.has(n.id) ? '▸' : '▾';

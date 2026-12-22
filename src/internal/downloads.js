@@ -24,7 +24,7 @@ const BUTTONS = [
 
 function create(e) {
   const li = document.createElement('li');
-  li.className = 'bm dl';
+  li.className = 'list-row dl';
   const info = document.createElement('div');
   info.className = 'open';
   const name = document.createElement('span');
@@ -48,6 +48,7 @@ function create(e) {
   for (const [key, run] of BUTTONS) {
     const b = document.createElement('button');
     b.type = 'button';
+    b.className = 'btn-secondary btn-sm';
     b.dataset.act = key;
     b.setAttribute('aria-describedby', name.id);
     b.addEventListener('click', async () => { await run(current); load(); });

@@ -1,0 +1,33 @@
+/* Copyright (c) 2026 Maître Poisson. */
+/* All rights reserved except under the conditions of the LICENSE file. */
+.hist-bar { display: flex; flex-wrap: wrap; gap: var(--gp-space-3); margin-bottom: var(--gp-space-2); }
+.hist-bar .field { flex: 1 1 200px; min-width: 0; }
+.hist-bar .btn-secondary, .hist-bar .btn-danger { flex: none; }
+#error { min-height: 0; margin: 0; }
+#error:not(:empty) { margin: 0 0 var(--gp-space-3); }
+.day { margin: var(--gp-space-5) 0 var(--gp-space-2); color: var(--gp-text-2); font-size: var(--gp-text-sm); font-weight: var(--gp-weight-strong); text-transform: capitalize; }
+.bm-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--gp-space-2); }
+.bm-list[hidden] { display: none; }
+.tree .bm-list { margin-top: var(--gp-space-2); }
+.bm .open { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: var(--gp-space-2) 0; color: var(--gp-text); font-size: var(--gp-text-md); text-decoration: none; }
+.bm .open small { color: var(--gp-text-2); font-size: var(--gp-text-xs); }
+.bm .open span, .bm .open small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bm .del { flex: none; color: var(--gp-text-2); }
+.tn { gap: var(--gp-space-2); min-height: calc(var(--gp-control-md) + var(--gp-space-1)); border: 2px solid transparent; }
+.tn.dragging { opacity: 0.4; }
+.tn.drop-before { border-top-color: var(--gp-accent); }
+.tn.drop-after { border-bottom-color: var(--gp-accent); }
+.tn.drop-into { border-color: var(--gp-accent); }
+.tn .twisty { flex: none; color: var(--gp-text-2); }
+.tn .twisty.blank { visibility: hidden; }
+.tn .ico { flex: none; }
+.tn .rename { flex: 1; min-width: 0; border-color: var(--gp-accent); background: var(--gp-bg); }
+.tn .open { cursor: default; }
+.tn a.open { cursor: pointer; }
+.acts { flex: none; display: flex; align-items: center; gap: 2px; }
+.acts .act { color: var(--gp-text-2); }
+.acts .act:hover:not(:disabled) { color: var(--gp-text); }
+.acts .confirm { margin-right: var(--gp-space-2); font-size: var(--gp-text-sm); }
+.acts .btn-secondary, .acts .btn-danger { margin-left: var(--gp-space-1); }
+.acts select { max-width: 200px; font-size: var(--gp-text-sm); }
+@media (max-width: 640px) { .tn { flex-wrap: wrap; } .tn:has(.confirm) .acts { flex: 1 0 100%; justify-content: flex-end; flex-wrap: wrap; } }

@@ -15,7 +15,7 @@ function dayLabel(ts) {
 
 function row(h) {
   const li = document.createElement('li');
-  li.className = 'bm hist';
+  li.className = 'bm hist list-row';
   const a = document.createElement('a');
   a.className = 'open';
   a.href = h.url;
@@ -27,7 +27,7 @@ function row(h) {
   a.append(name, u);
   a.addEventListener('click', (e) => { e.preventDefault(); window.guppyInternal.history.open(h.id); });
   const del = document.createElement('button');
-  del.className = 'del';
+  del.className = 'btn-icon btn-sm del';
   del.textContent = '\u00d7';
   del.title = del.ariaLabel = t('history.remove');
   del.addEventListener('click', async () => { await window.guppyInternal.history.remove(h.id); load(); });
@@ -61,7 +61,7 @@ async function load() {
 
 filter.addEventListener('input', load);
 let armed;
-const renderClear = () => { clearBtn.textContent = t(armed ? 'history.clearConfirm' : 'history.clear'); };
+const renderClear = () => { clearBtn.className = armed ? 'btn-danger' : 'btn-secondary'; clearBtn.textContent = t(armed ? 'history.clearConfirm' : 'history.clear'); };
 clearBtn.addEventListener('click', async () => {
   if (!armed) {
     armed = setTimeout(() => { armed = null; renderClear(); }, 4000);
