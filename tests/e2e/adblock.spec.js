@@ -261,3 +261,138 @@ test('adblock: localhost and 127.0.0.1 are filtered, a main document never is', 
     await a.close();
   }
 });
+
+const invokeIn = (page, command, args = {}) => page.evaluate(({ c, a }) => window.__TAURI__.core.invoke(c, a), { c: command, a: args });
+
+const MANY = (resources) => `<title>Many</title><body><script>
+addEventListener('load', function () { window.loadMs = performance.now(); });
+for (var i = 0; i < 200; i++) { var img = new Image(); img.src = '${resources}/p' + i + '.png'; document.body.appendChild(img); }
+</script></body>`;
+
+test('adblock: guppy:// pages and the interface window are never filtered', { timeout: 240000 }, async () => {
+  const a = await adblockApp();
+  try {
+    const home = (await a.tabs()).find((t) => t.active);
+    await a.g.ui.evaluate(() => window.guppy.tabs.create('guppy://settings'));
+    const settings = await until(async () => (await a.tabs()).find((t) => t.url === 'guppy://settings' && !t.loading), 'settings page');
+    await sleep(800);
+    assert.deepEqual([await a.count(home.id), await a.count(settings.id)], [0, 0], 'no counter on guppy:// pages');
+    assert.deepEqual((await a.tabs()).map((t) => t.blocked), [0, 0]);
+    assert.equal(await a.g.ui.evaluate(() => document.getElementById('blocked').hidden), true, 'no badge on a guppy:// page');
+    assert.equal(await a.g.ui.evaluate(() => document.querySelectorAll('#tabs .tab').length > 0 && !!window.guppy), true, 'the interface (served from a host the rules block) is alive');
+  } finally {
+    await a.close();
+  }
+});
+
+test('adblock: 200 blocked images keep the interface responsive and the page loads within 3 times the unblocked time', { timeout: 240000 }, async () => {
+  const hosts = await twoHosts(MANY);
+  const g = await launchApp({ language: 'en', env: { GUPPY_ADBLOCK_RULES: RULES } });
+  try {
+    const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
+    const count = async (id) => (await invokeIn(g.ui, 'test_adblock', { id })).count;
+    const load = async (enabled) => {
+      await g.ui.evaluate((v) => window.guppy.settings.set({ adblockEnabled: v }), enabled);
+      hosts.log.length = 0;
+      await g.ui.evaluate((u) => window.guppy.tabs.create(u), hosts.page + '/');
+      const tab = await until(async () => (await tabs()).find((t) => t.title === 'Many' && t.active && !t.loading), 'page loaded');
+      const web = await g.page(`${hosts.page}/`);
+      const ms = await until(() => web.evaluate('window.loadMs'), 'load event');
+      return { tab, ms, web };
+    };
+
+    const open = await load(false);
+    assert.equal(await count(open.tab.id), 0);
+    await until(() => hosts.received('resource').length === 200, 'the 200 images fetched while unblocked');
+    await g.ui.evaluate((id) => window.guppy.tabs.close(id), open.tab.id);
+
+    const slow = [];
+    const probe = setInterval(() => { const t0 = Date.now(); g.ui.evaluate(() => 1).then(() => slow.push(Date.now() - t0)); }, 50);
+    const blocked = await load(true);
+    await until(async () => (await count(blocked.tab.id)) === 200, 'the 200 images counted');
+    clearInterval(probe);
+    assert.deepEqual(hosts.received('resource'), [], 'not one image reached the server');
+    assert.ok(slow.length > 0 && Math.max(...slow) < 2000, 'the interface answered during the load: ' + Math.max(...slow) + ' ms');
+    const badge = await until(async () => { const b = await g.ui.evaluate(() => document.getElementById('blocked').textContent); return b === '99+' && b; }, 'badge capped at 99+');
+    assert.equal(badge, '99+');
+    console.log(`MEASURE load unblocked ${Math.round(open.ms)} ms, blocked ${Math.round(blocked.ms)} ms`);
+    assert.ok(blocked.ms < 3 * open.ms + 50, `blocked ${blocked.ms} ms against unblocked ${open.ms} ms`);
+  } finally {
+    await g.close();
+    hosts.close();
+  }
+});
+
+test('adblock: a tab put to sleep then woken is filtered again', { timeout: 240000 }, async () => {
+  const hosts = await twoHosts(PAGE, ROUTES);
+  const g = await launchApp({ language: 'en', env: { GUPPY_ADBLOCK_RULES: RULES, GUPPY_DISCARD_MS: '1500' } });
+  try {
+    const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
+    const count = async (id) => (await invokeIn(g.ui, 'test_adblock', { id })).count;
+    await g.ui.evaluate((u) => window.guppy.tabs.create(u), hosts.page + '/');
+    const shop = await until(async () => (await tabs()).find((t) => t.title === 'Shop' && !t.loading && t.blocked === 2), 'shop filtered');
+    await g.ui.evaluate((u) => window.guppy.tabs.create(u), hosts.page + '/one');
+    await until(async () => (await tabs()).find((t) => t.id === shop.id).discarded, 'the shop tab asleep');
+    hosts.log.length = 0;
+    await g.ui.evaluate((id) => window.guppy.tabs.activate(id), shop.id);
+    await until(async () => { const t = (await tabs()).find((x) => x.id === shop.id); return t.active && !t.discarded && t.title === 'Shop' && !t.loading; }, 'the shop tab awake');
+    await until(async () => (await count(shop.id)) === 2, 'filtered again after waking up');
+    await sleep(500);
+    assert.equal(await count(shop.id), 2);
+    assert.deepEqual(hosts.received('resource'), [], 'the woken page still never reaches the blocked host');
+    assert.ok(hosts.received('page').includes('/own.js'), 'its own resources load');
+  } finally {
+    await g.close();
+    hosts.close();
+  }
+});
+
+test('adblock: a tab moved to a second window keeps its filter and counter; closing a tab mid-blocking raises no error', { timeout: 300000 }, async () => {
+  const hosts = await twoHosts(PAGE, { '/many': MANY });
+  const g = await launchApp({ language: 'en', env: { GUPPY_ADBLOCK_RULES: RULES } });
+  const errors = [];
+  const watch = (page) => {
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
+  };
+  try {
+    watch(g.ui);
+    const tabs = (page) => page.evaluate(() => window.guppy.tabs.list());
+    const count = async (id) => (await invokeIn(g.ui, 'test_adblock', { id })).count;
+    await g.ui.evaluate((u) => window.guppy.tabs.create(u), hosts.page + '/');
+    const shop = await until(async () => (await tabs(g.ui)).find((t) => t.title === 'Shop' && !t.loading && t.blocked === 2), 'shop filtered');
+    assert.equal(await invokeIn(g.ui, 'test_shortcut', { chord: 'ctrl+n', window: 1 }), true);
+    const second = await until(async () => {
+      for (const page of g.pages().filter((p) => p.url().includes('tauri.localhost'))) {
+        if ((await invokeIn(page, 'window_id').catch(() => null)) === 2) return page;
+      }
+      return null;
+    }, 'second window interface');
+    watch(second);
+    await until(async () => { const t = (await tabs(second)).find((x) => x.active); return t && t.title && !t.loading; }, 'second window ready');
+
+    await second.evaluate(([from, id]) => window.guppy.tabs.adopt(from, id), [1, shop.id]);
+    await until(async () => (await tabs(second)).find((t) => t.id === shop.id && t.active), 'the tab moved');
+    assert.equal(await count(shop.id), 2, 'the counter follows the tab');
+    await until(async () => (await second.evaluate(() => document.getElementById('blocked').textContent)) === '2', 'badge of the new window shows 2');
+    hosts.log.length = 0;
+    await second.evaluate((id) => window.guppy.tabs.action(id, 'reload'), shop.id);
+    await until(async () => (await tabs(second)).find((t) => t.id === shop.id && t.title === 'Shop' && !t.loading), 'reloaded in the second window');
+    await until(async () => (await count(shop.id)) === 2, 'still filtered after the move');
+    await sleep(500);
+    assert.deepEqual(hosts.received('resource'), [], 'nothing reaches the blocked host from the second window');
+
+    await second.evaluate((u) => window.guppy.tabs.create(u), hosts.page + '/many');
+    const many = await until(async () => (await tabs(second)).find((t) => t.active && t.url.endsWith('/many')), 'the many-images tab');
+    await until(async () => (await count(many.id)) > 0, 'blocking under way');
+    await second.evaluate((id) => window.guppy.tabs.close(id), many.id);
+    await until(async () => !(await tabs(second)).some((t) => t.id === many.id), 'the tab closed');
+    await sleep(800);
+    assert.equal(await count(many.id), 0, 'the counter of the closed tab is forgotten');
+    assert.equal((await tabs(second)).find((t) => t.id === shop.id) !== undefined, true, 'the app still answers');
+    assert.deepEqual(errors, []);
+  } finally {
+    await g.close();
+    hosts.close();
+  }
+});
