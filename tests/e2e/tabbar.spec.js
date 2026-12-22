@@ -128,7 +128,7 @@ const dnd = (win) => ({
   end: () => win.evaluate(() => document.querySelector('#tabs .tab').dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: window.__dt }))),
 });
 
-test('Tab bar: drag and drop reordering (feedback, drop, Escape, deferred render, shortcut, session, 20 tabs)', { timeout: 240000 }, async () => {
+test('Tab bar: drag and drop reordering (feedback, drop, Escape, deferred render, shortcut, session, 30 tabs)', { timeout: 240000 }, async () => {
   const { server, base } = await serve();
   const pages = ['a', 'b', 'c'].map((n) => `${base}/${n}`);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-tabbar-'));
@@ -232,7 +232,7 @@ test('Tab bar: drag and drop reordering (feedback, drop, Escape, deferred render
     const urls = async () => (await win2.evaluate(() => window.guppy.tabs.list())).map((t) => t.url);
     await until(async () => JSON.stringify(await urls()) === JSON.stringify(want), 'order restored with the session');
 
-    for (let i = 0; i < 20; i++) await win2.evaluate((u) => window.guppy.tabs.create(u), pages[i % 3]);
+    for (let i = 0; i < 26; i++) await win2.evaluate((u) => window.guppy.tabs.create(u), pages[i % 3]);
     const n = (await win2.evaluate(() => window.guppy.tabs.list())).length;
     await until(async () => (await win2.locator('#tabs .tab').count()) === n, 'many tabs displayed');
     const widths = await win2.locator('#tabs .tab').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width));
@@ -242,6 +242,8 @@ test('Tab bar: drag and drop reordering (feedback, drop, Escape, deferred render
       const r = document.querySelector('#tabs .tab.active').getBoundingClientRect();
       return r.left >= bar.left - 1 && r.right <= bar.right + 1;
     }), true, 'the active tab is scrolled into view');
+    await win2.evaluate(() => document.querySelectorAll('#tabs .tab:not(.active)')[1].classList.add('discarded'));
+    await g.screenshot('theme-window', win2);
     const dd = dnd(win2);
     const l0 = (await win2.evaluate(() => window.guppy.tabs.list())).map((t) => t.id);
     await dd.start(0);

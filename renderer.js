@@ -5,7 +5,7 @@ const tr = (key, fallback) => msgs[key] ?? fallback;
 const tabbar = document.getElementById('tabbar');
 const tabsEl = Object.assign(document.createElement('div'), { id: 'tabs' });
 tabsEl.addEventListener('wheel', (e) => { tabsEl.scrollLeft += e.deltaY || e.deltaX; }, { passive: true });
-const newBtn = Object.assign(document.createElement('button'), { id: 'newtab', title: 'New tab', ariaLabel: 'New tab' });
+const newBtn = Object.assign(document.createElement('button'), { id: 'newtab', className: 'btn-icon btn-sm', title: 'New tab', ariaLabel: 'New tab' });
 newBtn.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
 newBtn.onclick = () => window.guppy.tabs.create();
 tabbar.append(tabsEl, newBtn);
@@ -20,7 +20,7 @@ function makeTab(id) {
   el.className = 'tab';
   el.draggable = true;
   el.dataset.id = id;
-  el.innerHTML = '<span class="spinner"></span><img class="favicon" alt=""><span class="title"></span><button class="close"></button>';
+  el.innerHTML = '<span class="spinner"></span><img class="favicon" alt=""><span class="title"></span><button class="close btn-icon btn-sm"></button>';
   el.querySelector('.close').innerHTML = CLOSE_SVG;
   labelClose(el.querySelector('.close'));
   el.querySelector('.favicon').onerror = (e) => { e.target.hidden = true; };
