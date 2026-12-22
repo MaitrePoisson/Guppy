@@ -6,7 +6,7 @@ use crate::bookmarks::Bookmarks;
 use crate::downloads::Downloads;
 use crate::find::Find;
 use crate::history::History;
-use crate::permissions::Permissions;
+use crate::permissions::{self, Permissions};
 use crate::i18n::{self, I18nData};
 use crate::settings::{normalize_hosts, Settings, SettingsStore};
 use crate::storage::{migrate_legacy, JsonStore};
@@ -88,6 +88,13 @@ impl AppState {
         i18n::data(lang, self.language())
     }
 
+    pub fn decide_permission(&self, kind: i32, uri: &str, tab_url: &str) -> bool {
+        match permissions::Kind::from_webview2(kind) {
+            Some(kind) => permissions::site_key(uri).or_else(|| permissions::site_key(tab_url)).is_some_and(|host| self.permissions.get(&host, kind) == permissions::Setting::Allow),
+            None => crate::security::is_permission_allowed(crate::webview2::permission_name(kind)),
+        }
+    }
+
     pub fn adblock_state(&self) -> Value {
         let settings = self.settings.get();
         json!({"enabled": settings.adblock_enabled, "allowlist": settings.adblock_allowlist, "blocked_total": self.adblock.total()})
@@ -130,6 +137,26 @@ mod tests {
         assert_eq!(state.history.list(None).len(), 3);
         assert_eq!(state.bookmarks.list().len(), 2);
         assert!(dir.join("bookmarks.json").is_file() && dir.join("session.json").is_file() && dir.join("downloads.json").is_file());
+    }
+
+    #[test]
+    fn a_permission_request_is_decided_by_the_site_setting_of_the_asking_host() {
+        use permissions::{Kind, Setting};
+        let state = AppState::open(&tmp().join("data"), None).unwrap();
+        state.permissions.set("a.test", Kind::Camera, Setting::Allow).unwrap();
+        state.permissions.set("b.test", Kind::Camera, Setting::Block).unwrap();
+        state.permissions.set("a.test", Kind::Geolocation, Setting::Block).unwrap();
+        assert!(state.decide_permission(2, "https://a.test/page", "https://other.test/"));
+        assert!(!state.decide_permission(2, "https://b.test/", "https://a.test/"));
+        assert!(!state.decide_permission(2, "https://c.test/", "https://a.test/"));
+        assert!(!state.decide_permission(3, "https://a.test/", "https://a.test/"));
+        assert!(!state.decide_permission(1, "https://a.test/", "https://a.test/"));
+        assert!(state.decide_permission(2, "", "https://a.test/x"));
+        assert!(state.decide_permission(2, "about:blank", "http://A.test:8080/x"));
+        assert!(!state.decide_permission(2, "", ""));
+        assert!(!state.decide_permission(2, "file:///c:/x.html", "file:///c:/x.html"));
+        assert!(state.decide_permission(7, "https://c.test/", "https://c.test/"));
+        assert!(!state.decide_permission(6, "https://a.test/", "https://a.test/"));
     }
 
     #[test]

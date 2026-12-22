@@ -110,7 +110,7 @@ async function launchApp({ userDataDir, language, locale, env: extraEnv, timeout
     ...(locale ? { GUPPY_LOCALE: locale } : {}),
     GUPPY_SINGLE_INSTANCE: 'off',
     ...extraEnv,
-    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --use-fake-device-for-media-stream`,
     WEBVIEW2_USER_DATA_FOLDER: webviewDir,
     GUPPY_USER_DATA: dir,
   };

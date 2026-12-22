@@ -6,6 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { launchApp } = require('../helpers/launch');
+const { twoHosts } = require('../helpers/two-hosts');
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -103,5 +104,67 @@ test('permissions: set, read back from disk, survive a relaunch, reset, clear, r
     assert.equal(await g.ui.evaluate(() => window.__changes), seen + 1, 'clearing an empty store announces nothing');
   } finally {
     await g.close();
+  }
+});
+
+const PROBES = {
+  camera: `navigator.mediaDevices.getUserMedia({ video: true }).then((s) => { s.getTracks().forEach((t) => t.stop()); return 'stream'; }, (e) => e.name)`,
+  microphone: `navigator.mediaDevices.getUserMedia({ audio: true }).then((s) => { s.getTracks().forEach((t) => t.stop()); return 'stream'; }, (e) => e.name)`,
+  geolocation: `new Promise((resolve) => navigator.geolocation.getCurrentPosition(() => resolve('position'), (e) => resolve('code ' + e.code), { timeout: 3000 }))`,
+  notifications: `Notification.requestPermission()`,
+};
+const DENIED = { camera: 'NotAllowedError', microphone: 'NotAllowedError', geolocation: 'code 1', notifications: 'denied' };
+const ALLOWED = { camera: ['stream'], microphone: ['stream'], geolocation: ['position', 'code 2', 'code 3'], notifications: ['granted'] };
+
+test('permissions: Allow and Block are applied to the asking host at the next request, Ask refuses for now', { timeout: 300000 }, async () => {
+  const hosts = await twoHosts(() => '<title>Top</title><body>top</body>', {
+    '/framed': (resources, page) => `<title>Framed</title><body><iframe id="f" allow="camera" src="${page}/"></iframe></body>`,
+  });
+  const g = await launchApp({ language: 'en' });
+  try {
+    const set = (host, kind, setting) => g.ui.evaluate(([h, k, v]) => window.guppy.permissions.set(h, k, v), [host, kind, setting]);
+    const open = async (url) => {
+      await g.ui.evaluate((u) => window.guppy.tabs.create(u), url);
+      const page = await g.page(url);
+      await until(async () => (await g.ui.evaluate(() => window.guppy.tabs.list())).every((t) => !t.loading), 'tab loaded');
+      return page;
+    };
+    const probe = (page, kind) => page.evaluate(PROBES[kind]);
+    const local = await open(`${hosts.resources}/`);
+    const numeric = await open(`${hosts.page}/`);
+
+    for (const kind of Object.keys(PROBES)) {
+      assert.equal(await probe(local, kind), DENIED[kind], `${kind} asks: refused for now`);
+      await set('localhost', kind, 'block');
+      assert.equal(await probe(local, kind), DENIED[kind], `${kind} blocked`);
+      await set('localhost', kind, 'allow');
+      assert.ok(ALLOWED[kind].includes(await probe(local, kind)), `${kind} allowed`);
+      assert.equal(await probe(numeric, kind), DENIED[kind], `${kind}: 127.0.0.1 is another site`);
+      await set('localhost', kind, 'block');
+      assert.equal(await probe(local, kind), DENIED[kind], `${kind} blocked again without reload`);
+      await set('localhost', kind, 'ask');
+      assert.equal(await probe(local, kind), DENIED[kind], `${kind} back to ask`);
+    }
+
+    await set('localhost', 'camera', 'allow');
+    await set('localhost', 'microphone', 'block');
+    assert.equal(await probe(local, 'camera'), 'stream');
+    assert.equal(await probe(local, 'microphone'), DENIED.microphone, 'one kind does not leak into another');
+    await set('127.0.0.1', 'camera', 'allow');
+    assert.equal(await probe(numeric, 'camera'), 'stream');
+    await set('localhost', 'camera', 'ask');
+    assert.equal(await probe(local, 'camera'), DENIED.camera);
+    assert.equal(await probe(numeric, 'camera'), 'stream', 'the other host keeps its own setting');
+    await set('127.0.0.1', 'camera', 'ask');
+
+    const framed = await open(`${hosts.resources}/framed`);
+    const frame = await until(() => framed.frames().find((f) => f.url().startsWith(hosts.page)), 'cross-host iframe');
+    await set('127.0.0.1', 'camera', 'allow');
+    assert.equal(await probe(frame, 'camera'), DENIED.camera, 'a framed host cannot grant itself a permission');
+    await set('localhost', 'camera', 'allow');
+    assert.equal(await probe(frame, 'camera'), 'stream', 'the top-level site decides for its frames');
+  } finally {
+    await g.close();
+    hosts.close();
   }
 });

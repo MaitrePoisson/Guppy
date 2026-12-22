@@ -115,7 +115,7 @@ test('isolation: http://guppy.localhost is refused from a web page, an iframe an
   }
 });
 
-test('web permissions: everything denied, native browser features locked down', { timeout: 240000 }, async () => {
+test('web permissions: denied unless the site was allowed, native browser features locked down', { timeout: 240000 }, async () => {
   const srv = await serve();
   const base = `http://127.0.0.1:${srv.address().port}`;
   const g = await launchApp({ language: 'en' });
@@ -125,13 +125,15 @@ test('web permissions: everything denied, native browser features locked down', 
     await until(async () => (await g.ui.evaluate(() => window.guppy.tabs.list())).some((t) => t.title === 'Web page' && !t.loading), 'web page loaded');
 
     const queried = await web.evaluate(`Promise.all(['geolocation', 'camera', 'microphone', 'notifications', 'clipboard-read'].map((name) => navigator.permissions.query({ name }).then((s) => s.state, (e) => 'error ' + e.name)))`);
-    assert.deepEqual(queried, ['denied', 'denied', 'denied', 'denied', 'denied']);
+    assert.deepEqual(queried, ['prompt', 'prompt', 'prompt', 'prompt', 'denied'], 'nothing is kept in the profile; clipboard-read stays denied');
 
     const asked = await web.evaluate(`new Promise((resolve) => {
       navigator.geolocation.getCurrentPosition(() => resolve(['granted']), (e) => Notification.requestPermission().then((n) => resolve([e.code, n])));
     })`);
     assert.deepEqual(asked, [1, 'denied']);
     assert.equal(await web.evaluate(`navigator.mediaDevices.getUserMedia({ video: true, audio: true }).then(() => 'granted', (e) => e.name)`), 'NotAllowedError');
+    await g.ui.evaluate(() => window.guppy.permissions.set('127.0.0.1', 'camera', 'allow'));
+    assert.equal(await web.evaluate(`navigator.mediaDevices.getUserMedia({ video: true }).then((s) => { s.getTracks().forEach((t) => t.stop()); return 'granted'; }, (e) => e.name)`), 'granted', 'an explicit Allow is honored');
     assert.equal(await web.evaluate(`navigator.clipboard.readText().then(() => 'granted', (e) => e.name)`), 'NotAllowedError');
 
     await web.evaluate(() => {

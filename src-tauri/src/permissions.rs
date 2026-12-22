@@ -19,7 +19,6 @@ pub enum Kind {
 pub const KINDS: [Kind; 4] = [Kind::Camera, Kind::Microphone, Kind::Geolocation, Kind::Notifications];
 
 impl Kind {
-    #[allow(dead_code)]
     pub fn from_webview2(kind: i32) -> Option<Kind> {
         match kind {
             1 => Some(Kind::Microphone),
@@ -130,7 +129,6 @@ impl Permissions {
         site_key(input).and_then(|host| load(&self.store.read()).get(&host).copied()).unwrap_or_default()
     }
 
-    #[allow(dead_code)]
     pub fn get(&self, input: &str, kind: Kind) -> Setting {
         self.site(input)[kind.index()]
     }

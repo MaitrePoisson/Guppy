@@ -34,7 +34,7 @@ async function launchRaw({ language = 'en', env = {}, userDataDir } = {}) {
   const dir = userDataDir || fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-raw-'));
   if (language) fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ language }));
   const port = await freePort();
-  const child = spawn(EXE, [], { env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`, WEBVIEW2_USER_DATA_FOLDER: path.join(dir, 'webview2'), GUPPY_USER_DATA: dir, GUPPY_SINGLE_INSTANCE: 'off', ...env }, stdio: 'ignore' });
+  const child = spawn(EXE, [], { env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --use-fake-device-for-media-stream`, WEBVIEW2_USER_DATA_FOLDER: path.join(dir, 'webview2'), GUPPY_USER_DATA: dir, GUPPY_SINGLE_INSTANCE: 'off', ...env }, stdio: 'ignore' });
   const kill = () => { try { execSync(`taskkill /PID ${child.pid} /T /F`, { stdio: 'ignore' }); } catch {} };
   let target;
   for (let i = 0; i < 100 && !target; i++) {
