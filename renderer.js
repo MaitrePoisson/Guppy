@@ -150,6 +150,20 @@ function syncStar() {
   star.title = star.ariaLabel = on ? tr('toolbar.bookmarkRemove', 'Remove from bookmarks') : tr('toolbar.bookmarkAdd', 'Add to bookmarks');
 }
 
+const badge = $('blocked'), badgeCount = badge.querySelector('span');
+let adblockOn = true, adblockAllow = [];
+const refreshAdblock = () => window.guppy.adblock.state().then((s) => { adblockOn = s.enabled; adblockAllow = s.allowlist; syncBadge(); }, () => {});
+function syncBadge() {
+  const url = active?.url || '', n = active?.blocked || 0;
+  badge.hidden = !/^https?:/i.test(url);
+  if (badge.hidden) { badge.removeAttribute('title'); badge.removeAttribute('aria-label'); return; }
+  let host = '';
+  try { host = new URL(url).hostname; } catch {}
+  badge.classList.toggle('off', !n || !adblockOn || adblockAllow.includes(host));
+  badgeCount.textContent = n > 99 ? '99+' : String(n);
+  badge.title = badge.ariaLabel = tr('adblock.badge', '{n} blocked').replace('{n}', n);
+}
+
 function restoreOmnibox() { omnibox.value = active?.url || ''; editing = false; }
 
 const onTabs = (list) => {
@@ -161,6 +175,8 @@ const onTabs = (list) => {
   if (!editing) omnibox.value = active?.url || '';
   syncToolbar();
   syncStar();
+  syncBadge();
+  if (active?.id !== prev?.id || active?.url !== prev?.url) refreshAdblock();
 };
 
 for (const name of ['back', 'forward', 'home']) $(name).onclick = () => active && window.guppy.tabs.action(active.id, name);
@@ -274,6 +290,7 @@ function applyLanguage({ lang, messages }) {
   for (const b of tabsEl.querySelectorAll('.close')) labelClose(b);
   syncToolbar();
   syncStar();
+  syncBadge();
   syncUpdate();
 }
 window.guppy.i18n.onChange(applyLanguage);

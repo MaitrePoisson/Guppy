@@ -12,6 +12,7 @@
   "toolbar.menu": "Menu",
   "toolbar.stop": "Arrêter",
   "toolbar.bookmarkAdd": "Ajouter aux favoris",
+  "adblock.badge": "{n} bloqué(s)",
   "toolbar.bookmarkRemove": "Retirer des favoris",
   "omnibox.placeholder": "Rechercher ou saisir une adresse",
   "omnibox.label": "Barre d'adresse",

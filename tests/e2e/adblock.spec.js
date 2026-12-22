@@ -39,10 +39,24 @@ test('adblock: a first page is already filtered, blocked requests never reach th
     assert.deepEqual(await count(tab.id), { count: 2, enabled: true, allowlist: [] });
     await until(async () => (await tabs()).find((t) => t.id === tab.id).blocked === 2, 'count published in the tab list');
 
+    const badge = () => g.ui.evaluate(() => { const b = document.getElementById('blocked'); return { hidden: b.hidden, text: b.textContent, label: b.getAttribute('aria-label'), off: b.classList.contains('off'), width: b.getBoundingClientRect().width, omnibox: document.getElementById('omnibox').getBoundingClientRect().width }; });
+    const live = await until(async () => { const b = await badge(); return b.text === '2' && b }, 'badge shows 2');
+    assert.deepEqual([live.hidden, live.label, live.off], [false, '2 blocked', false]);
+    await g.screenshot('adblock-badge');
+
     assert.deepEqual(hosts.received('resource'), [], 'the blocked host received nothing');
     assert.deepEqual(hosts.received('page').filter((p) => p !== '/favicon.ico').sort(), ['/', '/own.js', '/own.png']);
     const seen = await web.evaluate(`({ own: window.pageRan, ad: window.resourceRan, adImage: document.getElementById('ad').naturalWidth, ownImage: document.getElementById('own').naturalWidth })`);
     assert.deepEqual(seen, { own: 1, ad: undefined, adImage: 0, ownImage: 1 }, 'the page itself and its own resources load');
+
+    await g.ui.evaluate(({ id, u }) => window.guppy.tabs.navigate(id, u), { id: tab.id, u: hosts.page + '/other' });
+    const idle = await until(async () => { const b = await badge(); return b.text === '0' && b }, 'badge back to 0');
+    assert.deepEqual([idle.hidden, idle.label, idle.off, idle.width], [false, '0 blocked', true, live.width], 'greyed at zero, same width');
+    assert.equal(idle.omnibox, live.omnibox, 'the address bar does not move');
+    await g.ui.evaluate(({ id, u }) => window.guppy.tabs.navigate(id, u), { id: tab.id, u: 'guppy://home' });
+    await until(async () => (await badge()).hidden, 'badge hidden on guppy:// pages');
+    await g.ui.evaluate(({ id, u }) => window.guppy.tabs.navigate(id, u), { id: tab.id, u: hosts.page + '/' });
+    await until(async () => (await badge()).text === '2', 'badge back to 2 on a filtered page');
   } finally {
     await g.close();
     hosts.close();

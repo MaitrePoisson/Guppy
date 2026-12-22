@@ -329,7 +329,7 @@ mod tests {
         assert_eq!(s.set(&json!({"adblockAllowlist": many})).unwrap().adblock_allowlist.len(), MAX_ALLOWLIST);
         let too_many: Vec<String> = (0..=MAX_ALLOWLIST).map(|i| format!("h{i}.org")).collect();
         let long = "a".repeat(64);
-        for bad in [json!(too_many), json!("a.org"), json!([1]), json!([""]), json!(["a b.org"]), json!(["a..org"]), json!(["http://a.org"]), json!(["é.org"]), json!([long]), json!(null)] {
+        for bad in [json!(too_many), json!("a.org"), json!([1]), json!([""]), json!(["a b.org"]), json!(["a..org"]), json!(["http://a.org"]), json!(["\u{e9}.org"]), json!([long]), json!(null)] {
             assert_eq!(s.set(&json!({"adblockAllowlist": bad})).unwrap_err(), "invalid value for adblockAllowlist", "{bad}");
         }
         assert_eq!(s.get().adblock_allowlist.len(), MAX_ALLOWLIST);

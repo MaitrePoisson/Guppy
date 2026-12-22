@@ -12,6 +12,7 @@
   "toolbar.menu": "Menu",
   "toolbar.stop": "Stop",
   "toolbar.bookmarkAdd": "Add to bookmarks",
+  "adblock.badge": "{n} blocked",
   "toolbar.bookmarkRemove": "Remove from bookmarks",
   "omnibox.placeholder": "Search or enter an address",
   "omnibox.label": "Address bar",
