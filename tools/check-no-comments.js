@@ -2,11 +2,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const acorn = require('acorn');
+const { headerSpan } = require('./header');
 
 const root = path.join(__dirname, '..');
 const BACKSLASH = String.fromCharCode(92);
 const CHAR_LITERAL = new RegExp(["^'(?:", BACKSLASH, BACKSLASH, "(?:x[0-9a-fA-F]{2}|u", BACKSLASH, "{[0-9a-fA-F_]+", BACKSLASH, "}|.)|[^", BACKSLASH, BACKSLASH, "'])'"].join(''));
-const EXTENSIONS = new Set(['.rs', '.js', '.css', '.html', '.json', '.nsh', '.ps1', '.toml', '.gitignore', '.gitattributes']);
+const EXTENSIONS = new Set(['.rs', '.js', '.css', '.html', '.json', '.nsh', '.ps1', '.py', '.toml', '.yaml', '.gitignore', '.gitattributes']);
 const EXCLUDED = [/^src-tauri\/gen\//, /^src-tauri\/target\//, /^\.build\//, /(^|\/)node_modules\//, /(^|\/)package-lock\.json$/];
 
 function jsComments(source) {
@@ -149,10 +150,12 @@ function jsonComments(source) {
   }
 }
 
-const ANALYZERS = { '.js': jsComments, '.rs': rustComments, '.css': cssComments, '.html': htmlComments, '.json': jsonComments, '.nsh': lineComments(['#', ';']), '.ps1': lineComments(['#']), '.toml': lineComments(['#']), '.gitignore': lineComments(['#']), '.gitattributes': lineComments(['#']) };
+const ANALYZERS = { '.js': jsComments, '.rs': rustComments, '.css': cssComments, '.html': htmlComments, '.json': jsonComments, '.nsh': lineComments(['#', ';']), '.ps1': lineComments(['#']), '.py': lineComments(['#']), '.yaml': lineComments(['#']), '.toml': lineComments(['#']), '.gitignore': lineComments(['#']), '.gitattributes': lineComments(['#']) };
 
 function commentRanges(file, source) {
-  return ANALYZERS[path.extname(file) || path.basename(file)](source);
+  const ranges = ANALYZERS[path.extname(file) || path.basename(file)](source);
+  const header = headerSpan(file, source);
+  return header ? ranges.filter(([start]) => start < header[0] || start >= header[1]) : ranges;
 }
 
 function commentOffsets(file, source) {
