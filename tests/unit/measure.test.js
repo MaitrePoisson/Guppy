@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Maître Poisson.
+// All rights reserved except under the conditions of the LICENSE file.
 const test = require('node:test');
 const assert = require('node:assert');
 const { sumTree, median } = require('../../tools/measure');

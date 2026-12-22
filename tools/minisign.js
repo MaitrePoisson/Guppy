@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Maître Poisson.
+// All rights reserved except under the conditions of the LICENSE file.
 const crypto = require('crypto');
 
 const SPKI_ED25519 = Buffer.from('302a300506032b6570032100', 'hex');

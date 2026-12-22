@@ -1,3 +1,5 @@
+/* Copyright (c) 2026 Maître Poisson. */
+/* All rights reserved except under the conditions of the LICENSE file. */
 :root { --bg: #14161a; --surface: #1d2026; --text: #e6e8ec; --text-2: #9aa0ab; --accent: #2dd4bf; --radius: 8px; color-scheme: dark; }
 .i18n-pending body { visibility: hidden; }
 * { box-sizing: border-box; }

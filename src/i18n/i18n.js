@@ -1,3 +1,5 @@
+// Copyright (c) 2026 Maître Poisson.
+// All rights reserved except under the conditions of the LICENSE file.
 const en = require('./locales/en.json');
 
 const SUPPORTED = [{ code: 'en', name: 'English', messages: en }, { code: 'fr', name: 'Fran\u00e7ais', messages: require('./locales/fr.json') }];
