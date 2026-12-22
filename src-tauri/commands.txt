@@ -82,4 +82,6 @@ test_update_event e2e
 test_state e2e
 test_window e2e
 test_adblock e2e
+test_permission_list e2e
+test_permission_answer e2e
 test_quit e2e

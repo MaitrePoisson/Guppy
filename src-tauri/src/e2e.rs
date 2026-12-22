@@ -310,6 +310,22 @@ pub fn test_adblock(app: AppHandle, id: u64) -> Value {
 }
 
 #[tauri::command]
+pub fn test_permission_list(app: AppHandle) -> Vec<Value> {
+    let pending = app.state::<AppState>().prompts().pending();
+    pending.into_iter().map(|(p, active)| json!({"id": p.id, "window": p.window, "tab": p.tab, "host": p.host, "kind": p.kind.key(), "active": active})).collect()
+}
+
+#[tauri::command]
+pub fn test_permission_answer(app: AppHandle, id: u64, answer: String) -> Result<(), String> {
+    let answer = crate::permissions::Answer::from_key(&answer).ok_or("unknown answer")?;
+    if crate::prompt::answer(&app, id, answer) {
+        Ok(())
+    } else {
+        Err(format!("no such prompt: {id}"))
+    }
+}
+
+#[tauri::command]
 pub fn test_quit(app: AppHandle) {
     app.exit(0);
 }

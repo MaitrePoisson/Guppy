@@ -141,7 +141,7 @@ pub fn open(app: &AppHandle, window: u64) -> Result<(), String> {
     }
     layout(app, window);
     if let Some(webview) = app.get_webview(&label) {
-        webview2::lock_down(&webview, false);
+        webview2::lock_down(&webview, None);
         shortcuts::watch(app, &webview);
         crate::context_menu::watch(app, &webview);
         let _ = webview2::raise(&webview);

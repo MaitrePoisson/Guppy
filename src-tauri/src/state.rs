@@ -6,7 +6,7 @@ use crate::bookmarks::Bookmarks;
 use crate::downloads::Downloads;
 use crate::find::Find;
 use crate::history::History;
-use crate::permissions::{self, Permissions};
+use crate::permissions::{self, Decision, Permissions, Prompts};
 use crate::i18n::{self, I18nData};
 use crate::settings::{normalize_hosts, Settings, SettingsStore};
 use crate::storage::{migrate_legacy, JsonStore};
@@ -26,6 +26,7 @@ pub struct AppState {
     pub find: Find,
     pub adblock: Adblock,
     pub permissions: Permissions,
+    pub prompts: Mutex<Prompts>,
     pub windows: Mutex<Windows>,
     pub session: JsonStore,
     pub updater: Mutex<Updater<AppFeed>>,
@@ -65,6 +66,7 @@ impl AppState {
             find: Find::default(),
             adblock,
             permissions: Permissions::new(JsonStore::new(dir.join("permissions.json"), json!({}))),
+            prompts: Mutex::default(),
             windows: Mutex::new(first_window()),
             session: JsonStore::new(dir.join("session.json"), json!({})),
             updater: Mutex::new(updater),
@@ -88,10 +90,20 @@ impl AppState {
         i18n::data(lang, self.language())
     }
 
-    pub fn decide_permission(&self, kind: i32, uri: &str, tab_url: &str) -> bool {
-        match permissions::Kind::from_webview2(kind) {
-            Some(kind) => permissions::site_key(uri).or_else(|| permissions::site_key(tab_url)).is_some_and(|host| self.permissions.get(&host, kind) == permissions::Setting::Allow),
-            None => crate::security::is_permission_allowed(crate::webview2::permission_name(kind)),
+    pub fn prompts(&self) -> MutexGuard<'_, Prompts> {
+        self.prompts.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn decide_permission(&self, kind: i32, uri: &str, tab_url: &str) -> Decision {
+        let allowed = |yes| if yes { Decision::Allow } else { Decision::Deny };
+        let Some(kind) = permissions::Kind::from_webview2(kind) else {
+            return allowed(crate::security::is_permission_allowed(crate::webview2::permission_name(kind)));
+        };
+        let Some(host) = permissions::site_key(uri).or_else(|| permissions::site_key(tab_url)) else { return Decision::Deny };
+        match self.permissions.get(&host, kind) {
+            permissions::Setting::Allow => Decision::Allow,
+            permissions::Setting::Block => Decision::Deny,
+            permissions::Setting::Ask => Decision::Ask(kind, host),
         }
     }
 
@@ -146,17 +158,19 @@ mod tests {
         state.permissions.set("a.test", Kind::Camera, Setting::Allow).unwrap();
         state.permissions.set("b.test", Kind::Camera, Setting::Block).unwrap();
         state.permissions.set("a.test", Kind::Geolocation, Setting::Block).unwrap();
-        assert!(state.decide_permission(2, "https://a.test/page", "https://other.test/"));
-        assert!(!state.decide_permission(2, "https://b.test/", "https://a.test/"));
-        assert!(!state.decide_permission(2, "https://c.test/", "https://a.test/"));
-        assert!(!state.decide_permission(3, "https://a.test/", "https://a.test/"));
-        assert!(!state.decide_permission(1, "https://a.test/", "https://a.test/"));
-        assert!(state.decide_permission(2, "", "https://a.test/x"));
-        assert!(state.decide_permission(2, "about:blank", "http://A.test:8080/x"));
-        assert!(!state.decide_permission(2, "", ""));
-        assert!(!state.decide_permission(2, "file:///c:/x.html", "file:///c:/x.html"));
-        assert!(state.decide_permission(7, "https://c.test/", "https://c.test/"));
-        assert!(!state.decide_permission(6, "https://a.test/", "https://a.test/"));
+        let ask = |kind, host: &str| Decision::Ask(kind, host.to_string());
+        assert_eq!(state.decide_permission(2, "https://a.test/page", "https://other.test/"), Decision::Allow);
+        assert_eq!(state.decide_permission(2, "https://b.test/", "https://a.test/"), Decision::Deny);
+        assert_eq!(state.decide_permission(2, "https://c.test/", "https://a.test/"), ask(Kind::Camera, "c.test"));
+        assert_eq!(state.decide_permission(3, "https://a.test/", "https://a.test/"), Decision::Deny);
+        assert_eq!(state.decide_permission(1, "https://a.test/", "https://a.test/"), ask(Kind::Microphone, "a.test"));
+        assert_eq!(state.decide_permission(4, "https://a.test/", "https://a.test/"), ask(Kind::Notifications, "a.test"));
+        assert_eq!(state.decide_permission(2, "", "https://a.test/x"), Decision::Allow);
+        assert_eq!(state.decide_permission(2, "about:blank", "http://A.test:8080/x"), Decision::Allow);
+        assert_eq!(state.decide_permission(2, "", ""), Decision::Deny);
+        assert_eq!(state.decide_permission(2, "file:///c:/x.html", "file:///c:/x.html"), Decision::Deny);
+        assert_eq!(state.decide_permission(7, "https://c.test/", "https://c.test/"), Decision::Allow);
+        assert_eq!(state.decide_permission(6, "https://a.test/", "https://a.test/"), Decision::Deny);
     }
 
     #[test]

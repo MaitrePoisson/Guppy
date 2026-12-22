@@ -115,6 +115,22 @@ test('isolation: http://guppy.localhost is refused from a web page, an iframe an
   }
 });
 
+async function dismissing(g, promise) {
+  const invoke = (name, args) => g.ui.evaluate(([n, a]) => window.__TAURI__.core.invoke(n, a), [name, args]);
+  const drain = async () => {
+    for (const prompt of await invoke('test_permission_list')) await invoke('test_permission_answer', { id: prompt.id, answer: 'dismiss' }).catch(() => {});
+  };
+  let done = false;
+  const settled = promise.finally(() => { done = true; });
+  while (!done) {
+    await drain();
+    await sleep(100);
+  }
+  await sleep(300);
+  await drain();
+  return settled;
+}
+
 test('web permissions: denied unless the site was allowed, native browser features locked down', { timeout: 240000 }, async () => {
   const srv = await serve();
   const base = `http://127.0.0.1:${srv.address().port}`;
@@ -127,11 +143,11 @@ test('web permissions: denied unless the site was allowed, native browser featur
     const queried = await web.evaluate(`Promise.all(['geolocation', 'camera', 'microphone', 'notifications', 'clipboard-read'].map((name) => navigator.permissions.query({ name }).then((s) => s.state, (e) => 'error ' + e.name)))`);
     assert.deepEqual(queried, ['prompt', 'prompt', 'prompt', 'prompt', 'denied'], 'nothing is kept in the profile; clipboard-read stays denied');
 
-    const asked = await web.evaluate(`new Promise((resolve) => {
+    const asked = await dismissing(g, web.evaluate(`new Promise((resolve) => {
       navigator.geolocation.getCurrentPosition(() => resolve(['granted']), (e) => Notification.requestPermission().then((n) => resolve([e.code, n])));
-    })`);
+    })`));
     assert.deepEqual(asked, [1, 'denied']);
-    assert.equal(await web.evaluate(`navigator.mediaDevices.getUserMedia({ video: true, audio: true }).then(() => 'granted', (e) => e.name)`), 'NotAllowedError');
+    assert.equal(await dismissing(g, web.evaluate(`navigator.mediaDevices.getUserMedia({ video: true, audio: true }).then(() => 'granted', (e) => e.name)`)), 'NotAllowedError');
     await g.ui.evaluate(() => window.guppy.permissions.set('127.0.0.1', 'camera', 'allow'));
     assert.equal(await web.evaluate(`navigator.mediaDevices.getUserMedia({ video: true }).then((s) => { s.getTracks().forEach((t) => t.stop()); return 'granted'; }, (e) => e.name)`), 'granted', 'an explicit Allow is honored');
     assert.equal(await web.evaluate(`navigator.clipboard.readText().then(() => 'granted', (e) => e.name)`), 'NotAllowedError');

@@ -2,7 +2,7 @@
 // All rights reserved except under the conditions of the LICENSE file.
 use crate::storage::JsonStore;
 use serde_json::{json, Map, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use url::Url;
 
 const MAX_SITES: usize = 2000;
@@ -70,6 +70,13 @@ impl Setting {
 }
 
 pub type Site = [Setting; 4];
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Decision {
+    Allow,
+    Deny,
+    Ask(Kind, String),
+}
 
 pub fn site_key(input: &str) -> Option<String> {
     let input = input.trim();
@@ -177,6 +184,106 @@ impl Permissions {
             sites.clear();
             Ok(())
         })
+    }
+}
+
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Answer {
+    Allow,
+    Block,
+    Dismiss,
+}
+
+#[allow(dead_code)]
+impl Answer {
+    pub fn from_key(key: &str) -> Option<Answer> {
+        [Answer::Allow, Answer::Block, Answer::Dismiss].into_iter().find(|answer| answer.key() == key)
+    }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Answer::Allow => "allow",
+            Answer::Block => "block",
+            Answer::Dismiss => "dismiss",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Prompt {
+    pub id: u64,
+    pub window: u64,
+    pub tab: u64,
+    pub host: String,
+    pub kind: Kind,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Resolved {
+    pub id: u64,
+    pub window: u64,
+    pub allow: bool,
+    pub was_active: bool,
+}
+
+#[derive(Default)]
+pub struct Prompts {
+    list: Vec<Prompt>,
+    active: HashMap<u64, u64>,
+    last_id: u64,
+}
+
+impl Prompts {
+    pub fn enqueue(&mut self, window: u64, tab: u64, host: &str, kind: Kind) -> (u64, bool) {
+        if let Some(found) = self.list.iter().find(|p| p.tab == tab && p.host == host && p.kind == kind) {
+            return (found.id, false);
+        }
+        self.last_id += 1;
+        self.list.push(Prompt { id: self.last_id, window, tab, host: host.to_string(), kind });
+        (self.last_id, true)
+    }
+
+    pub fn advance(&mut self, window: u64) -> Option<Prompt> {
+        if self.active.contains_key(&window) {
+            return None;
+        }
+        let next = self.list.iter().find(|p| p.window == window)?.clone();
+        self.active.insert(window, next.id);
+        Some(next)
+    }
+
+    pub fn get(&self, id: u64) -> Option<Prompt> {
+        self.list.iter().find(|p| p.id == id).cloned()
+    }
+
+    #[allow(dead_code)]
+    pub fn pending(&self) -> Vec<(Prompt, bool)> {
+        self.list.iter().map(|p| (p.clone(), self.active.get(&p.window) == Some(&p.id))).collect()
+    }
+
+    pub fn answer(&mut self, id: u64, answer: Answer) -> Vec<Resolved> {
+        let Some(asked) = self.get(id) else { return Vec::new() };
+        let remembered = answer != Answer::Dismiss;
+        self.take(|p| p.id == id || (remembered && p.host == asked.host && p.kind == asked.kind), answer == Answer::Allow)
+    }
+
+    pub fn cancel_tab(&mut self, tab: u64, keep_host: Option<&str>) -> Vec<Resolved> {
+        self.take(|p| p.tab == tab && keep_host != Some(p.host.as_str()), false)
+    }
+
+    fn take(&mut self, hit: impl Fn(&Prompt) -> bool, allow: bool) -> Vec<Resolved> {
+        let (gone, kept): (Vec<Prompt>, Vec<Prompt>) = std::mem::take(&mut self.list).into_iter().partition(|p| hit(p));
+        self.list = kept;
+        gone.into_iter()
+            .map(|p| {
+                let was_active = self.active.get(&p.window) == Some(&p.id);
+                if was_active {
+                    self.active.remove(&p.window);
+                }
+                Resolved { id: p.id, window: p.window, allow, was_active }
+            })
+            .collect()
     }
 }
 
@@ -333,5 +440,94 @@ mod tests {
         }
         assert_eq!(Kind::from_key("clipboard-read"), None);
         assert_eq!(Setting::from_key("yes"), None);
+    }
+
+    fn ids(resolved: &[Resolved]) -> Vec<u64> {
+        resolved.iter().map(|r| r.id).collect()
+    }
+
+    #[test]
+    fn a_window_shows_one_prompt_at_a_time_and_the_next_waits_in_line() {
+        let mut prompts = Prompts::default();
+        let (a, _) = prompts.enqueue(1, 10, "a.test", Kind::Camera);
+        let (b, _) = prompts.enqueue(1, 10, "a.test", Kind::Microphone);
+        let (c, _) = prompts.enqueue(2, 20, "c.test", Kind::Camera);
+        assert!(a != b && b != c && a != c);
+        assert_eq!(prompts.advance(1).map(|p| p.id), Some(a));
+        assert_eq!(prompts.advance(1), None);
+        assert_eq!(prompts.advance(2).map(|p| p.id), Some(c));
+        assert_eq!(prompts.advance(3), None);
+        assert_eq!(prompts.pending().iter().map(|(p, active)| (p.id, *active)).collect::<Vec<_>>(), vec![(a, true), (b, false), (c, true)]);
+        let done = prompts.answer(a, Answer::Dismiss);
+        assert_eq!(done, vec![Resolved { id: a, window: 1, allow: false, was_active: true }]);
+        assert_eq!(prompts.advance(1).map(|p| p.id), Some(b));
+    }
+
+    #[test]
+    fn the_same_question_from_the_same_tab_is_asked_once() {
+        let mut prompts = Prompts::default();
+        let (a, fresh) = prompts.enqueue(1, 10, "a.test", Kind::Camera);
+        assert!(fresh);
+        assert_eq!(prompts.enqueue(1, 10, "a.test", Kind::Camera), (a, false));
+        assert!(prompts.enqueue(1, 11, "a.test", Kind::Camera).1);
+        assert!(prompts.enqueue(1, 10, "b.test", Kind::Camera).1);
+        assert!(prompts.enqueue(1, 10, "a.test", Kind::Geolocation).1);
+        assert_eq!(prompts.pending().len(), 4);
+    }
+
+    #[test]
+    fn allow_and_block_settle_every_waiting_question_of_that_site_and_kind() {
+        let mut prompts = Prompts::default();
+        let (a, _) = prompts.enqueue(1, 10, "a.test", Kind::Camera);
+        let (b, _) = prompts.enqueue(1, 10, "a.test", Kind::Microphone);
+        let (c, _) = prompts.enqueue(2, 20, "a.test", Kind::Camera);
+        let (d, _) = prompts.enqueue(2, 20, "b.test", Kind::Camera);
+        prompts.advance(1);
+        prompts.advance(2);
+        let done = prompts.answer(a, Answer::Allow);
+        assert_eq!(ids(&done), vec![a, c]);
+        assert!(done.iter().all(|r| r.allow));
+        assert_eq!(done.iter().map(|r| r.was_active).collect::<Vec<_>>(), vec![true, true]);
+        assert_eq!(prompts.advance(1).map(|p| p.id), Some(b));
+        assert_eq!(prompts.advance(2).map(|p| p.id), Some(d));
+        let blocked = prompts.answer(d, Answer::Block);
+        assert_eq!(blocked, vec![Resolved { id: d, window: 2, allow: false, was_active: true }]);
+        assert_eq!(ids(&prompts.answer(b, Answer::Dismiss)), vec![b]);
+        assert!(prompts.pending().is_empty());
+    }
+
+    #[test]
+    fn dismissing_settles_only_that_question_and_an_unknown_id_does_nothing() {
+        let mut prompts = Prompts::default();
+        let (a, _) = prompts.enqueue(1, 10, "a.test", Kind::Camera);
+        let (c, _) = prompts.enqueue(1, 11, "a.test", Kind::Camera);
+        assert_eq!(ids(&prompts.answer(c, Answer::Dismiss)), vec![c]);
+        assert!(prompts.answer(c, Answer::Allow).is_empty());
+        assert!(prompts.answer(999, Answer::Block).is_empty());
+        assert_eq!(prompts.pending().len(), 1);
+        assert_eq!(prompts.get(a).map(|p| p.tab), Some(10));
+    }
+
+    #[test]
+    fn a_closed_or_moved_tab_refuses_its_questions_and_leaves_the_others() {
+        let mut prompts = Prompts::default();
+        let (a, _) = prompts.enqueue(1, 10, "a.test", Kind::Camera);
+        let (b, _) = prompts.enqueue(1, 10, "b.test", Kind::Camera);
+        let (c, _) = prompts.enqueue(1, 11, "a.test", Kind::Camera);
+        prompts.advance(1);
+        let moved = prompts.cancel_tab(10, Some("a.test"));
+        assert_eq!(moved, vec![Resolved { id: b, window: 1, allow: false, was_active: false }]);
+        let closed = prompts.cancel_tab(10, None);
+        assert_eq!(closed, vec![Resolved { id: a, window: 1, allow: false, was_active: true }]);
+        assert_eq!(prompts.advance(1).map(|p| p.id), Some(c));
+        assert!(prompts.cancel_tab(10, None).is_empty());
+    }
+
+    #[test]
+    fn answers_have_keys() {
+        for answer in [Answer::Allow, Answer::Block, Answer::Dismiss] {
+            assert_eq!(Answer::from_key(answer.key()), Some(answer));
+        }
+        assert_eq!(Answer::from_key("maybe"), None);
     }
 }

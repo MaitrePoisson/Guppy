@@ -783,6 +783,7 @@ fn build(app: &AppHandle, owner: u64, id: u64, target: tauri::Url) -> Result<(),
             apply_zoom(&loaded, &webview, id);
             if started {
                 crate::auth::navigated(&loaded, id, &url);
+                crate::prompt::navigated(&loaded, id, &url);
             } else {
                 crate::auth::loaded(&loaded, id);
             }
@@ -812,7 +813,7 @@ fn build(app: &AppHandle, owner: u64, id: u64, target: tauri::Url) -> Result<(),
         });
     window.add_child(builder, LogicalPosition::new(page.x, page.y), LogicalSize::new(page.width, page.height)).map_err(|e| e.to_string())?;
     if let Some(webview) = app.get_webview(&tab_label(id)) {
-        webview2::lock_down(&webview, true);
+        webview2::lock_down(&webview, Some(id));
         let fullscreen = app.clone();
         webview2::watch_fullscreen(&webview, move |on| set_html_fullscreen(&fullscreen, id, on));
         crate::shortcuts::watch(app, &webview);
@@ -922,6 +923,7 @@ fn leave(app: &AppHandle, id: u64, destroy: bool) -> Result<(), String> {
         list.tabs().is_empty()
     };
     crate::auth::closed(app, id);
+    crate::prompt::closed(app, id);
     crate::find::tab_closed(app, id);
     crate::webview2::forget_tab(id);
     app.state::<AppState>().adblock.forget(id);
@@ -962,6 +964,7 @@ fn transfer_now(app: &AppHandle, id: u64, to: u64, index: Option<usize>) -> Resu
     }
     crate::find::tab_closed(app, id);
     crate::auth::closed(app, id);
+    crate::prompt::closed(app, id);
     let emptied = {
         let mut windows = state.windows();
         let detached = windows.detach(from, id)?;

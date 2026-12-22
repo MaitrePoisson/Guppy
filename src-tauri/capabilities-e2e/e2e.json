@@ -29,6 +29,8 @@
     "allow-test-state",
     "allow-test-window",
     "allow-test-adblock",
+    "allow-test-permission-list",
+    "allow-test-permission-answer",
     "allow-test-quit"
   ]
 }

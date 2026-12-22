@@ -222,7 +222,7 @@ pub fn open(app: &AppHandle, id: u64, wish: Option<Wish>) -> tauri::Result<()> {
         LogicalPosition::new(0.0, 0.0),
         LogicalSize::new(size.width, tabs::UI_HEIGHT.min(size.height)),
     )?;
-    webview2::lock_down(&ui, false);
+    webview2::lock_down(&ui, None);
     shortcuts::watch(app, &ui);
     crate::context_menu::watch(app, &ui);
     Ok(())
@@ -299,6 +299,7 @@ pub fn closed(app: &AppHandle, id: u64) {
     find::window_closed(app, id);
     for tab in &ids {
         auth::closed(app, *tab);
+        crate::prompt::closed(app, *tab);
         webview2::forget_tab(*tab);
     }
     tabs::window_closed(app, id, &ids);

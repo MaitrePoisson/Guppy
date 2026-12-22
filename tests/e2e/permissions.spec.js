@@ -113,6 +113,17 @@ const PROBES = {
   geolocation: `new Promise((resolve) => navigator.geolocation.getCurrentPosition(() => resolve('position'), (e) => resolve('code ' + e.code), { timeout: 3000 }))`,
   notifications: `Notification.requestPermission()`,
 };
+const BOTH = `navigator.mediaDevices.getUserMedia({ video: true, audio: true }).then((s) => { s.getTracks().forEach((t) => t.stop()); return 'stream'; }, (e) => e.name)`;
+const invokeIn = (g, name, args) => g.ui.evaluate(([n, a]) => window.__TAURI__.core.invoke(n, a), [name, args]);
+const pendingPrompts = (g) => invokeIn(g, 'test_permission_list');
+
+async function askAndAnswer(g, page, kind, answer) {
+  const result = page.evaluate(PROBES[kind]);
+  const found = await until(async () => (await pendingPrompts(g)).find((p) => p.kind === kind), `${kind} prompt`);
+  await invokeIn(g, 'test_permission_answer', { id: found.id, answer });
+  return result;
+}
+
 const DENIED = { camera: 'NotAllowedError', microphone: 'NotAllowedError', geolocation: 'code 1', notifications: 'denied' };
 const ALLOWED = { camera: ['stream'], microphone: ['stream'], geolocation: ['position', 'code 2', 'code 3'], notifications: ['granted'] };
 
@@ -130,20 +141,21 @@ test('permissions: Allow and Block are applied to the asking host at the next re
       return page;
     };
     const probe = (page, kind) => page.evaluate(PROBES[kind]);
+    const asked = (page, kind) => askAndAnswer(g, page, kind, 'dismiss');
     const local = await open(`${hosts.resources}/`);
     const numeric = await open(`${hosts.page}/`);
 
     for (const kind of Object.keys(PROBES)) {
-      assert.equal(await probe(local, kind), DENIED[kind], `${kind} asks: refused for now`);
+      assert.equal(await asked(local, kind), DENIED[kind], `${kind} asks: dismissed is a refusal`);
       await set('localhost', kind, 'block');
       assert.equal(await probe(local, kind), DENIED[kind], `${kind} blocked`);
       await set('localhost', kind, 'allow');
       assert.ok(ALLOWED[kind].includes(await probe(local, kind)), `${kind} allowed`);
-      assert.equal(await probe(numeric, kind), DENIED[kind], `${kind}: 127.0.0.1 is another site`);
+      assert.equal(await asked(numeric, kind), DENIED[kind], `${kind}: 127.0.0.1 is another site`);
       await set('localhost', kind, 'block');
       assert.equal(await probe(local, kind), DENIED[kind], `${kind} blocked again without reload`);
       await set('localhost', kind, 'ask');
-      assert.equal(await probe(local, kind), DENIED[kind], `${kind} back to ask`);
+      assert.equal(await asked(local, kind), DENIED[kind], `${kind} back to ask`);
     }
 
     await set('localhost', 'camera', 'allow');
@@ -153,16 +165,135 @@ test('permissions: Allow and Block are applied to the asking host at the next re
     await set('127.0.0.1', 'camera', 'allow');
     assert.equal(await probe(numeric, 'camera'), 'stream');
     await set('localhost', 'camera', 'ask');
-    assert.equal(await probe(local, 'camera'), DENIED.camera);
+    assert.equal(await asked(local, 'camera'), DENIED.camera);
     assert.equal(await probe(numeric, 'camera'), 'stream', 'the other host keeps its own setting');
     await set('127.0.0.1', 'camera', 'ask');
 
     const framed = await open(`${hosts.resources}/framed`);
     const frame = await until(() => framed.frames().find((f) => f.url().startsWith(hosts.page)), 'cross-host iframe');
     await set('127.0.0.1', 'camera', 'allow');
-    assert.equal(await probe(frame, 'camera'), DENIED.camera, 'a framed host cannot grant itself a permission');
+    assert.equal(await asked(frame, 'camera'), DENIED.camera, 'a framed host cannot grant itself a permission');
     await set('localhost', 'camera', 'allow');
     assert.equal(await probe(frame, 'camera'), 'stream', 'the top-level site decides for its frames');
+  } finally {
+    await g.close();
+    hosts.close();
+  }
+});
+
+const STILL = Symbol('still waiting');
+
+test('permissions: an Ask request waits for the answer, which is remembered; dismissing refuses without remembering', { timeout: 300000 }, async () => {
+  const hosts = await twoHosts(() => '<title>Top</title><body>top</body>');
+  const g = await launchApp({ language: 'en' });
+  try {
+    const site = (host) => g.ui.evaluate((h) => window.guppy.permissions.site(h), host);
+    const open = async (url) => {
+      await g.ui.evaluate((u) => window.guppy.tabs.create(u), url);
+      const page = await g.page(url);
+      await until(async () => (await g.ui.evaluate(() => window.guppy.tabs.list())).every((t) => !t.loading), 'tab loaded');
+      return page;
+    };
+    const waiting = (promise) => Promise.race([promise, sleep(1500).then(() => STILL)]);
+    const local = await open(`${hosts.resources}/`);
+
+    const first = local.evaluate(PROBES.camera);
+    const [prompt] = await until(async () => { const list = await pendingPrompts(g); return list.length ? list : null; }, 'camera prompt');
+    assert.equal(prompt.host, 'localhost');
+    assert.equal(prompt.kind, 'camera');
+    assert.equal(prompt.active, true);
+    assert.equal(await waiting(first), STILL, 'the request waits for the answer');
+    assert.equal(await g.ui.evaluate(() => 1 + 1), 2, 'the interface stays responsive');
+    assert.deepEqual(await pendingPrompts(g), [prompt]);
+    await invokeIn(g, 'test_permission_answer', { id: prompt.id, answer: 'allow' });
+    assert.equal(await first, 'stream');
+    assert.equal((await site('localhost')).camera, 'allow', 'Allow is remembered');
+    assert.deepEqual(await pendingPrompts(g), []);
+    assert.equal(await waiting(local.evaluate(PROBES.camera)), 'stream', 'no question once allowed');
+    await assert.rejects(invokeIn(g, 'test_permission_answer', { id: prompt.id, answer: 'allow' }), /no such prompt/);
+    await assert.rejects(invokeIn(g, 'test_permission_answer', { id: 1, answer: 'maybe' }), /unknown answer/);
+
+    assert.equal(await askAndAnswer(g, local, 'microphone', 'block'), DENIED.microphone);
+    assert.equal((await site('localhost')).microphone, 'block', 'Block is remembered');
+    assert.equal(await waiting(local.evaluate(PROBES.microphone)), DENIED.microphone, 'no question once blocked');
+
+    assert.equal(await askAndAnswer(g, local, 'notifications', 'dismiss'), DENIED.notifications);
+    assert.equal((await site('localhost')).notifications, 'ask', 'a dismissed question leaves the setting');
+    assert.equal(await askAndAnswer(g, local, 'notifications', 'dismiss'), DENIED.notifications, 'and is asked again');
+    assert.deepEqual(await pendingPrompts(g), []);
+
+    await g.ui.evaluate(() => window.guppy.permissions.reset('localhost'));
+    const both = local.evaluate(BOTH);
+    const pair = await until(async () => { const list = await pendingPrompts(g); return list.length === 2 ? list : null; }, 'two prompts');
+    assert.deepEqual(pair.map((p) => p.active).sort(), [false, true], 'one question at a time per window');
+    const byKind = Object.fromEntries(pair.map((p) => [p.kind, p]));
+    assert.deepEqual(Object.keys(byKind).sort(), ['camera', 'microphone']);
+    await invokeIn(g, 'test_permission_answer', { id: byKind.camera.id, answer: 'allow' });
+    assert.equal(await waiting(both), STILL, 'the other question is still waiting');
+    const rest = await pendingPrompts(g);
+    assert.deepEqual(rest.map((p) => [p.kind, p.active]), [['microphone', true]]);
+    await invokeIn(g, 'test_permission_answer', { id: byKind.microphone.id, answer: 'block' });
+    assert.equal(await both, 'NotAllowedError', 'one refusal refuses the whole request');
+    assert.deepEqual({ ...(await site('localhost')) }, { camera: 'allow', microphone: 'block', geolocation: 'ask', notifications: 'ask' });
+    assert.deepEqual(await pendingPrompts(g), []);
+  } finally {
+    await g.close();
+    hosts.close();
+  }
+});
+
+test('permissions: one answer settles the same question in other tabs; a closed or moved tab refuses its questions quietly', { timeout: 300000 }, async () => {
+  const hosts = await twoHosts(() => '<title>Top</title><body>top</body>');
+  const g = await launchApp({ language: 'en' });
+  try {
+    const errors = [];
+    g.ui.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+    const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
+    const open = async (url) => {
+      await g.ui.evaluate((u) => window.guppy.tabs.create(u), url);
+      const page = await g.page(url);
+      await until(async () => (await tabs()).every((t) => !t.loading), 'tab loaded');
+      return { page, id: (await tabs()).find((t) => t.active).id };
+    };
+    const count = async (n) => until(async () => (await pendingPrompts(g)).length === n, `${n} prompts`);
+    const one = await open(`${hosts.resources}/`);
+    const two = await open(`${hosts.resources}/?second`);
+
+    const a = one.page.evaluate(PROBES.camera);
+    const b = two.page.evaluate(PROBES.camera);
+    await count(2);
+    const [first] = await pendingPrompts(g);
+    await invokeIn(g, 'test_permission_answer', { id: first.id, answer: 'allow' });
+    assert.deepEqual(await Promise.all([a, b]), ['stream', 'stream'], 'Allow settles the other tab too');
+    assert.deepEqual(await pendingPrompts(g), []);
+    await g.ui.evaluate(() => window.guppy.permissions.reset('localhost'));
+
+    const closing = one.page.evaluate(PROBES.microphone).catch(() => 'gone');
+    const kept = two.page.evaluate(PROBES.notifications);
+    await count(2);
+    await g.ui.evaluate((id) => window.guppy.tabs.close(id), one.id);
+    await count(1);
+    assert.equal(await closing, 'gone');
+    assert.equal((await pendingPrompts(g))[0].kind, 'notifications', 'the other tab keeps its question');
+    await invokeIn(g, 'test_permission_answer', { id: (await pendingPrompts(g))[0].id, answer: 'dismiss' });
+    assert.equal(await kept, DENIED.notifications);
+
+    const moving = two.page.evaluate(PROBES.camera).catch(() => 'gone');
+    await count(1);
+    await g.ui.evaluate(({ id, u }) => window.guppy.tabs.navigate(id, u), { id: two.id, u: hosts.page + '/' });
+    await count(0);
+    assert.equal(await moving, 'gone');
+    const numeric = await g.page(hosts.page + '/');
+    assert.equal(await askAndAnswer(g, numeric, 'camera', 'dismiss'), DENIED.camera, 'the new site is asked on its own');
+
+    const same = numeric.evaluate(PROBES.notifications).catch(() => 'gone');
+    await count(1);
+    await g.ui.evaluate(({ id, u }) => window.guppy.tabs.navigate(id, u), { id: two.id, u: hosts.page + '/other' });
+    await sleep(1000);
+    assert.equal((await pendingPrompts(g)).length, 1, 'a page of the same host keeps the question');
+    await invokeIn(g, 'test_permission_answer', { id: (await pendingPrompts(g))[0].id, answer: 'dismiss' });
+    assert.equal(await same, 'gone');
+    assert.deepEqual(errors, [], 'no console error');
   } finally {
     await g.close();
     hosts.close();

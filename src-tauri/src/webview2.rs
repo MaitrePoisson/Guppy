@@ -12,10 +12,11 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use tauri::{AppHandle, Manager, Webview};
+use crate::permissions::Decision;
 use crate::state::AppState;
 use webview2_com::take_pwstr;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2, ICoreWebView2DownloadOperation, ICoreWebView2PermissionRequestedEventArgs3, ICoreWebView2Environment15, ICoreWebView2Find, ICoreWebView2_28, ICoreWebView2NavigationCompletedEventArgs2, ICoreWebView2Settings3, ICoreWebView2Settings4, ICoreWebView2_10, ICoreWebView2_11, ICoreWebView2_15, ICoreWebView2_19, COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_IMAGE, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL, ICoreWebView2_4, ICoreWebView2_2, COREWEBVIEW2_WEB_RESOURCE_CONTEXT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST,
+    ICoreWebView2, ICoreWebView2Deferral, ICoreWebView2DownloadOperation, ICoreWebView2PermissionRequestedEventArgs, ICoreWebView2PermissionRequestedEventArgs3, ICoreWebView2Environment15, ICoreWebView2Find, ICoreWebView2_28, ICoreWebView2NavigationCompletedEventArgs2, ICoreWebView2Settings3, ICoreWebView2Settings4, ICoreWebView2_10, ICoreWebView2_11, ICoreWebView2_15, ICoreWebView2_19, COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_IMAGE, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL, ICoreWebView2_4, ICoreWebView2_2, COREWEBVIEW2_WEB_RESOURCE_CONTEXT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST,
     COREWEBVIEW2_PERMISSION_STATE_ALLOW, COREWEBVIEW2_PERMISSION_STATE_DENY, COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED,
 };
 use webview2_com::{
@@ -248,7 +249,26 @@ pub fn permission_name(kind: i32) -> &'static str {
 
 pub const DENIED_QUERIES: &str = "(()=>{const query=Permissions.prototype.query;Permissions.prototype.query=function(descriptor){return query.call(this,descriptor).then((status)=>{if(descriptor&&descriptor.name==='clipboard-read')Object.defineProperty(status,'state',{value:'denied'});return status;});};})();";
 
-fn watch_permissions(core: &ICoreWebView2, app: AppHandle) {
+pub fn release_permissions(app: &AppHandle, resolved: Vec<(u64, bool)>) {
+    let _ = app.run_on_main_thread(move || {
+        for (id, allow) in resolved {
+            for (args, deferral) in HELD.with(|held| held.borrow_mut().remove(&id)).unwrap_or_default() {
+                unsafe {
+                    let _ = args.SetState(if allow { COREWEBVIEW2_PERMISSION_STATE_ALLOW } else { COREWEBVIEW2_PERMISSION_STATE_DENY });
+                    let _ = deferral.Complete();
+                }
+            }
+        }
+    });
+}
+
+fn hold_permission(id: u64, args: &ICoreWebView2PermissionRequestedEventArgs) -> windows_core::Result<()> {
+    let deferral = unsafe { args.GetDeferral()? };
+    HELD.with(|held| held.borrow_mut().entry(id).or_default().push((args.clone(), deferral)));
+    Ok(())
+}
+
+fn watch_permissions(core: &ICoreWebView2, app: AppHandle, tab: Option<u64>) {
     let source = core.clone();
     unsafe {
         let _ = core.add_PermissionRequested(
@@ -258,13 +278,20 @@ fn watch_permissions(core: &ICoreWebView2, app: AppHandle) {
                 args.PermissionKind(&mut kind)?;
                 let uri = text(|v| args.Uri(v)).unwrap_or_default();
                 let tab_url = text(|v| source.Source(v)).unwrap_or_default();
-                let allowed = app.state::<AppState>().decide_permission(kind.0, &uri, &tab_url);
+                let decision = app.state::<AppState>().decide_permission(kind.0, &uri, &tab_url);
                 if crate::permissions::Kind::from_webview2(kind.0).is_some() {
                     if let Ok(args) = args.cast::<ICoreWebView2PermissionRequestedEventArgs3>() {
                         let _ = args.SetSavesInProfile(false);
                     }
                 }
-                args.SetState(if allowed { COREWEBVIEW2_PERMISSION_STATE_ALLOW } else { COREWEBVIEW2_PERMISSION_STATE_DENY })
+                if let (Decision::Ask(kind, host), Some(tab)) = (&decision, tab) {
+                    if let Some(id) = crate::prompt::ask(&app, tab, host, *kind) {
+                        if hold_permission(id, &args).is_ok() {
+                            return Ok(());
+                        }
+                    }
+                }
+                args.SetState(if decision == Decision::Allow { COREWEBVIEW2_PERMISSION_STATE_ALLOW } else { COREWEBVIEW2_PERMISSION_STATE_DENY })
             })),
             &mut Default::default(),
         );
@@ -288,7 +315,7 @@ pub fn retry(attempts: u32, wait: std::time::Duration, mut attempt: impl FnMut()
     false
 }
 
-fn apply_lock_down(platform: &tauri::webview::PlatformWebview, tab: bool, app: AppHandle) -> bool {
+fn apply_lock_down(platform: &tauri::webview::PlatformWebview, tab: Option<u64>, app: AppHandle) -> bool {
     unsafe {
         let Ok(core) = platform.controller().CoreWebView2() else { return false };
         if let Ok(settings) = core.Settings() {
@@ -298,18 +325,18 @@ fn apply_lock_down(platform: &tauri::webview::PlatformWebview, tab: bool, app: A
                 let _ = settings.SetIsGeneralAutofillEnabled(false);
                 let _ = settings.SetIsPasswordAutosaveEnabled(false);
             }
-            if tab {
+            if tab.is_some() {
                 if let Ok(settings) = settings.cast::<ICoreWebView2Settings3>() {
                     let _ = settings.SetAreBrowserAcceleratorKeysEnabled(false);
                 }
             }
         }
-        watch_permissions(&core, app);
+        watch_permissions(&core, app, tab);
     }
     true
 }
 
-pub fn lock_down(webview: &Webview, tab: bool) {
+pub fn lock_down(webview: &Webview, tab: Option<u64>) {
     let webview = webview.clone();
     std::thread::spawn(move || {
         let app = webview.app_handle().clone();
@@ -521,6 +548,7 @@ static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 thread_local! {
     static DOWNLOADS: RefCell<HashMap<u64, ICoreWebView2DownloadOperation>> = RefCell::default();
     static SEARCH: RefCell<Option<(ICoreWebView2Find, i64, i64)>> = RefCell::default();
+    static HELD: RefCell<HashMap<u64, Vec<(ICoreWebView2PermissionRequestedEventArgs, ICoreWebView2Deferral)>>> = RefCell::default();
 }
 
 fn on_main<T: Send + 'static>(webview: &Webview, work: impl FnOnce(&tauri::webview::PlatformWebview) -> T + Send + 'static) -> Option<T> {

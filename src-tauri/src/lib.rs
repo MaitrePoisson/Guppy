@@ -17,6 +17,7 @@ mod i18n;
 mod labels;
 mod nav;
 mod permissions;
+mod prompt;
 mod protocol;
 mod security;
 mod settings;
@@ -199,6 +200,8 @@ pub fn run() {
         e2e::test_state,
         e2e::test_window,
         e2e::test_adblock,
+        e2e::test_permission_list,
+        e2e::test_permission_answer,
         e2e::test_quit
     ]));
     #[cfg(not(feature = "e2e"))]
