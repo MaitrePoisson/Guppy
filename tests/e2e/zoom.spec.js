@@ -243,7 +243,7 @@ test('Ctrl + wheel works in a popup, a second window, a cross-host iframe and a 
 
     const home = await t.create('guppy://home');
     await until(async () => (await t.tab(home))?.title === 'Home' && !(await t.tab(home)).loading, 'home page');
-    const pageHome = await g.page('guppy.localhost/home');
+    const pageHome = await until(() => g.pages().filter((p) => p.url().includes('guppy.localhost/home')).at(-1), 'the new home page');
     const homeBase = await ratioOf(pageHome);
     await wheel(pageHome, 2, -100);
     await until(async () => Math.abs((await ratioOf(pageHome)) / homeBase - 1.2) < 0.01, 'guppy://home: session zoom 120%');
@@ -269,6 +269,174 @@ test('Ctrl + wheel works in a popup, a second window, a cross-host iframe and a 
   } finally {
     await g.close();
     server.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+
+test('levels survive a restart with the same profile, each host keeps its own, Ctrl 0 forgets, and a quit right after a zoom keeps it', { timeout: 420000 }, async () => {
+  const srv = await serve();
+  const port = srv.address().port;
+  const same = (name) => `http://127.0.0.1:${port}/${name}`;
+  const other = (name) => `http://localhost:${port}/${name}`;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-zoom-'));
+  let base;
+  const open = async (urls) => {
+    const g = await launchApp({ language: 'en', userDataDir: dir });
+    const t = api(g);
+    await until(async () => (await t.list()).length >= 1, 'initial tab');
+    const ids = [];
+    for (const [name, url] of Object.entries(urls)) {
+      const id = await t.create(url);
+      await until(async () => (await t.tab(id))?.title === 'Page ' + name && !(await t.tab(id)).loading, 'page ' + name);
+      ids.push(id);
+    }
+    return { g, t, ids };
+  };
+  const ratio = async (g, url) => (await ratioOf(await g.page(url))) / base;
+  const near = async (g, url, want, label) => until(async () => Math.abs((await ratio(g, url)) - want) < 0.01, label);
+  try {
+    let run = await open({ a: same('a'), b: other('b') });
+    base = await ratioOf(await run.g.page(other('b')));
+    await run.t.activate(run.ids[0]);
+    for (let n = 0; n < 5; n++) await run.t.invoke('nav_zoom', { dir: 1 });
+    await near(run.g, same('a'), 1.5, '127.0.0.1 at 150%');
+    assert.ok(Math.abs((await ratio(run.g, other('b'))) - 1) < 0.01, 'localhost stays at 100%');
+    const second = await run.t.create(same('a2'));
+    await until(async () => (await t_title(run.t, second)) === 'Page a2', 'second tab of the host');
+    await near(run.g, same('a2'), 1.5, 'two tabs of the same host share the level');
+    await run.g.close();
+
+    run = await open({ a: same('a'), b: other('b') });
+    await near(run.g, same('a'), 1.5, '127.0.0.1 reopens at 150%');
+    assert.ok(Math.abs((await ratio(run.g, other('b'))) - 1) < 0.01, 'localhost reopens at 100%');
+    await run.t.activate(run.ids[1]);
+    for (let n = 0; n < 2; n++) await run.t.invoke('nav_zoom', { dir: -1 });
+    await near(run.g, other('b'), 0.8, 'localhost at 80%');
+    await run.t.activate(run.ids[0]);
+    await near(run.g, same('a'), 1.5, 'switching tabs keeps each host level');
+    await run.t.activate(run.ids[1]);
+    await near(run.g, other('b'), 0.8, 'and the other one too');
+    await run.g.close();
+
+    run = await open({ a: same('a'), b: other('b') });
+    await near(run.g, same('a'), 1.5, '150% after a second restart');
+    await near(run.g, other('b'), 0.8, '80% after a second restart');
+    await run.t.activate(run.ids[0]);
+    await run.t.invoke('nav_zoom', { dir: 0 });
+    await run.g.close();
+    assert.equal(zoomFile(dir)?.['127.0.0.1'], undefined, 'Ctrl 0 left no entry for the host');
+    assert.equal(zoomFile(dir)?.localhost, 80);
+
+    run = await open({ a: same('a'), b: other('b') });
+    await near(run.g, same('a'), 1, 'Ctrl 0 then restart = 100%');
+    await near(run.g, other('b'), 0.8, 'the other host is still 80%');
+    await run.g.close();
+  } finally {
+    srv.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const t_title = async (t, id) => (await t.tab(id))?.loading ? null : (await t.tab(id))?.title;
+
+test('closing the last window right after a zoom keeps the level', { timeout: 240000 }, async () => {
+  const srv = await serve();
+  const port = srv.address().port;
+  const site = `http://127.0.0.1:${port}/a`;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-zoom-'));
+  let g = await launchApp({ language: 'en', userDataDir: dir });
+  try {
+    const t = api(g);
+    await until(async () => (await t.list()).length === 1, 'initial tab');
+    const id = await t.create(site);
+    await until(async () => (await t.tab(id))?.title === 'Page a' && !(await t.tab(id)).loading, 'page a');
+    await t.invoke('nav_zoom', { dir: 1 });
+    await t.invoke('nav_zoom', { dir: 1 });
+    await t.invoke('test_window', { action: 'close', window: 'main' }).catch(() => {});
+    await until(() => !alive(g.pid), 'the application quits with its last window', 20000);
+    assert.equal(zoomFile(dir)?.['127.0.0.1'], 120, 'level flushed on window close');
+    await g.close();
+
+    g = await launchApp({ language: 'en', userDataDir: dir });
+    const t2 = api(g);
+    await until(async () => (await t2.list()).length >= 1, 'initial tab');
+    const again = await t2.create(site);
+    await until(async () => (await t2.tab(again))?.title === 'Page a' && !(await t2.tab(again)).loading, 'page a again');
+    const other = await t2.create(`http://localhost:${port}/b`);
+    await until(async () => (await t2.tab(other))?.title === 'Page b' && !(await t2.tab(other)).loading, 'page b');
+    const base = await ratioOf(await g.page(`localhost:${port}/b`));
+    await until(async () => Math.abs((await ratioOf(await g.page(site))) / base - 1.2) < 0.01, 'level back at 120%');
+  } finally {
+    await g.close();
+    srv.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a damaged zoom.json never stops the application: garbage, array, out-of-bounds values', { timeout: 420000 }, async () => {
+  const srv = await serve();
+  const port = srv.address().port;
+  const same = `http://127.0.0.1:${port}/a`;
+  const other = `http://localhost:${port}/b`;
+  const cases = [
+    ['not json {{{', { a: 1, b: 1 }],
+    ['[1,2,3]', { a: 1, b: 1 }],
+    ['{"127.0.0.1": 99999, "localhost": 1, "bad host!": 150, "example.org": "big"}', { a: 5, b: 0.3 }],
+  ];
+  for (const [content, want] of cases) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-zoom-'));
+    fs.writeFileSync(path.join(dir, 'zoom.json'), content);
+    const g = await launchApp({ language: 'en', userDataDir: dir });
+    const t = api(g);
+    try {
+      await until(async () => (await t.list()).length >= 1, 'initial tab');
+      const a = await t.create(same);
+      const b = await t.create(other);
+      await until(async () => (await t.tab(a))?.title === 'Page a' && !(await t.tab(a)).loading, 'page a');
+      await until(async () => (await t.tab(b))?.title === 'Page b' && !(await t.tab(b)).loading, 'page b');
+      const [ra, rb] = [await ratioOf(await g.page(same)), await ratioOf(await g.page(other))];
+      const base = want.b === 1 ? rb : rb / want.b;
+      assert.ok(Math.abs(ra / base - want.a) < 0.02, `${content}: 127.0.0.1 at ${want.a}`);
+      assert.ok(Math.abs(rb / base - want.b) < 0.02, `${content}: localhost at ${want.b}`);
+      await t.activate(a);
+      assert.equal(typeof (await t.invoke('nav_zoom', { dir: 0 })), 'number', 'zoom still answers');
+    } finally {
+      await g.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+  srv.close();
+});
+
+test('sixty fast steps in both directions raise no console error and leave a coherent level', { timeout: 240000 }, async () => {
+  const srv = await serve();
+  const port = srv.address().port;
+  const site = `http://127.0.0.1:${port}/a`;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-zoom-'));
+  const g = await launchApp({ language: 'en', userDataDir: dir });
+  const t = api(g);
+  const errors = [];
+  try {
+    await until(async () => (await t.list()).length === 1, 'initial tab');
+    const id = await t.create(site);
+    await until(async () => (await t.tab(id))?.title === 'Page a' && !(await t.tab(id)).loading, 'page a');
+    const page = await g.page(site);
+    const base = await ratioOf(page);
+    for (const p of [g.ui, page]) {
+      p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+      p.on('pageerror', (e) => errors.push(String(e)));
+    }
+    await Promise.all(Array.from({ length: 60 }, (_, n) => t.invoke('nav_zoom', { dir: n % 3 === 2 ? -1 : 1 })));
+    const level = await t.invoke('nav_zoom', { dir: 1 });
+    assert.ok(level >= 0.3 && level <= 5, 'level within bounds');
+    await until(async () => Math.abs((await ratioOf(page)) / base - level) < 0.02, 'the page shows the final level');
+    await until(() => zoomFile(dir)?.['127.0.0.1'] === Math.round(level * 100), 'the file holds the final level');
+    assert.deepEqual(errors, [], 'no console error');
+  } finally {
+    await g.close();
+    srv.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
