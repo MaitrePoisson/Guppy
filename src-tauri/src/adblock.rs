@@ -3,6 +3,8 @@
 
 use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 
 const MAX_LINE: usize = 4096;
 const LOCAL_NAMES: [&str; 5] = ["localhost", "localhost.localdomain", "broadcasthost", "ip6-localhost", "ip6-loopback"];
@@ -442,6 +444,17 @@ fn glob(pattern: &[u8], url: &[u8], end: bool) -> bool {
 }
 
 impl Index {
+    fn bytes(&self) -> usize {
+        let tokens: usize = self.tokens.values().map(|ids| ids.capacity() * 4).sum();
+        self.hosts.capacity() * 9
+            + self.tokens.capacity() * (8 + std::mem::size_of::<Vec<u32>>() + 1)
+            + tokens
+            + self.loose.capacity() * 4
+            + self.rules.capacity() * std::mem::size_of::<Compiled>()
+            + self.text.capacity()
+            + self.domains.capacity() * 8
+    }
+
     fn add(&mut self, rule: &Rule) {
         let plain = rule.types == 0 && rule.not_types == 0 && rule.third_party.is_none() && rule.domains.is_empty() && rule.not_domains.is_empty();
         let (text, anchor, end) = match &rule.body {
@@ -564,6 +577,92 @@ impl Engine {
             kind,
         };
         if self.block.hit(&request) && !self.allow.hit(&request) { Verdict::Block } else { Verdict::Allow }
+    }
+
+    pub fn bytes(&self) -> usize {
+        self.block.bytes() + self.allow.bytes()
+    }
+}
+
+pub struct Adblock {
+    engine: Engine,
+    enabled: AtomicBool,
+    allowlist: Mutex<HashSet<String>>,
+    counts: Mutex<HashMap<u64, Arc<AtomicU64>>>,
+    total: AtomicU64,
+}
+
+impl Adblock {
+    pub fn new(list_text: &str, extra: &str) -> Adblock {
+        let text = format!("{list_text}\n{extra}");
+        Adblock {
+            engine: Engine::build(&FilterList::parse(&text)),
+            enabled: AtomicBool::new(true),
+            allowlist: Mutex::new(HashSet::new()),
+            counts: Mutex::new(HashMap::new()),
+            total: AtomicU64::new(0),
+        }
+    }
+
+    pub fn bytes(&self) -> usize {
+        self.engine.bytes()
+    }
+
+    pub fn enabled(&self) -> bool {
+        self.enabled.load(Ordering::Relaxed)
+    }
+
+    pub fn set_enabled(&self, enabled: bool) {
+        self.enabled.store(enabled, Ordering::Relaxed);
+    }
+
+    pub fn set_allowlist(&self, hosts: Vec<String>) {
+        let hosts = hosts.iter().map(|host| host.trim().trim_end_matches('.').to_ascii_lowercase()).filter(|host| !host.is_empty());
+        *self.allowlist.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = hosts.collect();
+    }
+
+    pub fn is_allowed_site(&self, host: &str) -> bool {
+        let host = host.trim().trim_end_matches('.').to_ascii_lowercase();
+        let list = self.allowlist.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let allowed = suffixes(&host).any(|suffix| list.contains(suffix));
+        allowed
+    }
+
+    pub fn decide(&self, tab_id: u64, url: &str, source_url: &str, kind: Kind) -> Verdict {
+        if !self.enabled() {
+            return Verdict::Allow;
+        }
+        let source = Target::parse(source_url);
+        let source_host = source.as_ref().map_or("", Target::host);
+        if !source_host.is_empty() && self.is_allowed_site(source_host) {
+            return Verdict::Allow;
+        }
+        let verdict = self.engine.check(url, source_host, kind);
+        if verdict == Verdict::Block {
+            self.counter(tab_id).fetch_add(1, Ordering::Relaxed);
+            self.total.fetch_add(1, Ordering::Relaxed);
+        }
+        verdict
+    }
+
+    fn counter(&self, tab_id: u64) -> Arc<AtomicU64> {
+        self.counts.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).entry(tab_id).or_default().clone()
+    }
+
+    pub fn count(&self, tab_id: u64) -> u64 {
+        self.counts.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).get(&tab_id).map_or(0, |count| count.load(Ordering::Relaxed))
+    }
+
+    pub fn reset(&self, tab_id: u64) {
+        self.counter(tab_id).store(0, Ordering::Relaxed);
+    }
+
+    pub fn forget(&self, tab_id: u64) {
+        self.counts.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(&tab_id);
+    }
+
+    pub fn total(&self) -> u64 {
+        self.total.load(Ordering::Relaxed)
     }
 }
 
@@ -1019,5 +1118,134 @@ mod tests {
             let _ = e.check(&url, &source, Kind::Script);
             let _ = e.check(&tail, &source, Kind::Image);
         }
+    }
+
+    fn synthetic_list(count: usize) -> String {
+        let mut out = String::new();
+        for n in 0..count {
+            let line = match n % 6 {
+                0 | 1 | 2 => format!("||tracker{n}.ads{}.example.com^", n % 997),
+                3 => format!("||metrics{n}.net^$third-party"),
+                4 => format!("/adserver{n}/banner{}.", n % 89),
+                _ => format!("@@||tracker{n}.ads{}.example.com/ok^", n % 997),
+            };
+            out.push_str(&line);
+            out.push('\n');
+        }
+        out
+    }
+
+    #[test]
+    fn sixty_thousand_rules_are_fast_and_compact() {
+        let text = synthetic_list(60_000);
+        let started = std::time::Instant::now();
+        let shield = Adblock::new(&text, "");
+        println!("adblock: build {:?}", started.elapsed());
+        let bytes = shield.bytes();
+        println!("adblock: bytes() = {bytes}");
+        assert!(bytes < 8 * 1024 * 1024, "{bytes}");
+        let mut rng = Rng(7);
+        let started = std::time::Instant::now();
+        let mut blocked = 0;
+        for n in 0..20_000u64 {
+            let url = match n % 4 {
+                0 => format!("https://tracker{}.ads{}.example.com/x.js", (n % 10_000) * 6, (n % 10_000) * 6 % 997),
+                1 => format!("https://www.site{}.org/page/{}?q={}", rng.next() % 1000, n, rng.next() % 99),
+                2 => format!("https://cdn.site{}.org/adserver{}/banner{}.png", n % 7, (n % 5000) * 6 + 4, ((n % 5000) * 6 + 4) % 89),
+                _ => format!("https://metrics{}.net/p.gif", (n % 5000) * 6 + 3),
+            };
+            if shield.decide(n % 5, &url, "https://page.example.org/", Kind::Script) == Verdict::Block {
+                blocked += 1;
+            }
+        }
+        let elapsed = started.elapsed();
+        println!("adblock: 20000 checks in {:?}, mean {:?}, blocked {blocked}", elapsed, elapsed / 20_000);
+        assert!(elapsed < std::time::Duration::from_secs(2), "{elapsed:?}");
+        assert_eq!(blocked, 15_000);
+        assert_eq!(shield.total(), blocked);
+    }
+
+    fn shield(rules: &str) -> Adblock {
+        Adblock::new(rules, "")
+    }
+
+    const ADS: &str = "https://ads.com/x.js";
+    const PAGE: &str = "https://site.org/";
+
+    #[test]
+    fn disabled_allows_without_counting() {
+        let s = shield("||ads.com^");
+        assert!(s.enabled());
+        assert_eq!(s.decide(1, ADS, PAGE, Kind::Script), Verdict::Block);
+        s.set_enabled(false);
+        assert_eq!(s.decide(1, ADS, PAGE, Kind::Script), Verdict::Allow);
+        assert_eq!((s.count(1), s.total()), (1, 1));
+        s.set_enabled(true);
+        assert_eq!(s.decide(1, ADS, PAGE, Kind::Script), Verdict::Block);
+    }
+
+    #[test]
+    fn allowlisted_site_allows_without_counting() {
+        let s = shield("||ads.com^");
+        s.set_allowlist(vec![" Site.org. ".to_string(), String::new()]);
+        assert!(s.is_allowed_site("site.org"));
+        assert!(s.is_allowed_site("WWW.Site.org."));
+        assert!(!s.is_allowed_site("notsite.org"));
+        assert!(!s.is_allowed_site("org"));
+        assert_eq!(s.decide(1, ADS, "https://www.site.org/a", Kind::Script), Verdict::Allow);
+        assert_eq!(s.decide(1, ADS, "https://other.org/", Kind::Script), Verdict::Block);
+        assert_eq!((s.count(1), s.total()), (1, 1));
+        s.set_allowlist(Vec::new());
+        assert_eq!(s.decide(1, ADS, PAGE, Kind::Script), Verdict::Block);
+    }
+
+    #[test]
+    fn counts_per_tab_with_reset_and_forget() {
+        let s = shield("||ads.com^");
+        assert_eq!(s.count(9), 0);
+        for _ in 0..3 {
+            s.decide(1, ADS, PAGE, Kind::Script);
+        }
+        s.decide(2, ADS, PAGE, Kind::Script);
+        s.decide(2, "https://fine.org/x.js", PAGE, Kind::Script);
+        assert_eq!((s.count(1), s.count(2), s.total()), (3, 1, 4));
+        s.reset(1);
+        assert_eq!((s.count(1), s.total()), (0, 4));
+        s.decide(1, ADS, PAGE, Kind::Script);
+        assert_eq!(s.count(1), 1);
+        s.forget(1);
+        assert_eq!((s.count(1), s.total()), (0, 5));
+        s.forget(77);
+        s.reset(78);
+    }
+
+    #[test]
+    fn four_threads_count_exactly() {
+        let s = Arc::new(shield("||ads.com^"));
+        let handles: Vec<_> = (0..4u64)
+            .map(|thread| {
+                let s = s.clone();
+                std::thread::spawn(move || {
+                    for n in 0..5_000 {
+                        s.decide(n % 3, ADS, PAGE, Kind::Script);
+                        s.decide(thread + 10, "https://fine.org/", PAGE, Kind::Script);
+                    }
+                })
+            })
+            .collect();
+        for handle in handles {
+            handle.join().unwrap();
+        }
+        assert_eq!(s.total(), 20_000);
+        assert_eq!(s.count(0) + s.count(1) + s.count(2), 20_000);
+        assert_eq!(s.count(10), 0);
+    }
+
+    #[test]
+    fn extra_rules_are_added_and_documents_are_never_blocked() {
+        let s = Adblock::new("||ads.com^", "||extra.net^");
+        assert_eq!(s.decide(1, "https://extra.net/a", PAGE, Kind::Image), Verdict::Block);
+        assert_eq!(s.decide(1, ADS, PAGE, Kind::Document), Verdict::Allow);
+        assert_eq!(s.decide(1, ADS, "", Kind::Script), Verdict::Block);
     }
 }
