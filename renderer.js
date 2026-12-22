@@ -164,6 +164,8 @@ function syncBadge() {
   badge.title = badge.ariaLabel = tr('adblock.badge', '{n} blocked').replace('{n}', n);
 }
 
+window.__TAURI__?.event?.listen('settings:changed', refreshAdblock);
+
 badge.onclick = () => {
   if (!active) return;
   const r = badge.getBoundingClientRect();

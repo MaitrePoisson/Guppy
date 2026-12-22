@@ -41,6 +41,19 @@
       <label class="opt"><span data-i18n="settings.discard.label">Put inactive tabs to sleep after (minutes, 0 = never)</span> <input type="number" id="discard" min="0" max="1440" step="1" data-i18n-aria-label="settings.discard.label" aria-label="Minutes"></label>
     </section>
     <section class="card">
+      <h2 data-i18n="settings.adblock.title">Ad and tracker blocking</h2>
+      <p class="muted" data-i18n="settings.adblock.hint">Blocks requests to known ad and tracking hosts before they leave the browser. Nothing is sent anywhere.</p>
+      <label class="opt"><input type="checkbox" id="adblockEnabled"> <span data-i18n="settings.adblock.enable">Block ads and trackers</span></label>
+      <p class="muted" id="blocked-total"></p>
+      <h3 data-i18n="settings.adblock.allowTitle">Exempt sites</h3>
+      <ul class="allow-list" id="allow-list"></ul>
+      <p class="muted" id="allow-empty" data-i18n="settings.adblock.allowEmpty">No exempt site.</p>
+      <form class="row" id="allow-form">
+        <input id="allow-host" type="text" autocomplete="off" spellcheck="false" data-i18n-aria-label="settings.adblock.add" aria-label="Add a site" data-i18n-placeholder="settings.adblock.placeholder" placeholder="example.org">
+        <button type="submit" data-i18n="settings.adblock.add">Add a site</button>
+      </form>
+    </section>
+    <section class="card">
       <h2 data-i18n="settings.language.title">Language</h2>
       <p class="muted" data-i18n="settings.language.hint">Applies at once to the window, the menus and every guppy:// page.</p>
       <select id="language" data-i18n-aria-label="settings.language.title" aria-label="Language"></select>

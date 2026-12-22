@@ -102,3 +102,46 @@ test('settings: engine, home page, language, restore, auto update, settings:chan
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('settings: ad blocking switch and exempt sites are saved on disk, an invalid entry changes nothing', { timeout: 180000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-settings-adblock-'));
+  const g = await launchApp({ userDataDir: dir, language: 'en' });
+  try {
+    const stored = () => JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8'));
+    const act = async () => (await g.ui.evaluate(() => window.guppy.tabs.list())).find((t) => t.active);
+    await until(async () => (await act())?.title === 'Home', 'home');
+    await g.ui.evaluate(() => window.guppy.tabs.create('guppy://settings'));
+    await until(async () => (await act()).url === 'guppy://settings' && (await act()).title === 'Settings', 'settings tab');
+    const inSettings = async (code) => (await g.page('guppy.localhost/settings')).evaluate(code);
+    const list = () => inSettings('[...document.querySelectorAll("#allow-list li span")].map((s) => s.textContent)');
+    const add = (v) => inSettings(`(() => { document.getElementById('allow-host').value = ${JSON.stringify(v)}; document.getElementById('allow-form').requestSubmit(); })()`);
+    await until(() => inSettings('document.getElementById("adblockEnabled").checked && /^Blocked so far: \\d+$/.test(document.getElementById("blocked-total").textContent)'), 'initial state');
+    assert.equal(await inSettings('document.getElementById("allow-empty").hidden'), false);
+
+    await add('Example.ORG');
+    await until(async () => (await list()).join() === 'example.org', 'host listed');
+    assert.deepEqual(stored().adblockAllowlist, ['example.org']);
+    assert.equal(await inSettings('document.getElementById("allow-empty").hidden && document.getElementById("allow-host").value === ""'), true);
+    await inSettings('document.getElementById("allow-form").scrollIntoView({ block: "end" })');
+    await g.screenshot('adblock-settings', await g.page('guppy.localhost/settings'));
+
+    const before = JSON.stringify(stored());
+    await add('http://x y');
+    await until(() => inSettings('document.getElementById("status").classList.contains("bad") && document.getElementById("status").textContent.startsWith("Not a site name")'), 'invalid entry refused');
+    assert.equal(JSON.stringify(stored()), before, 'nothing written');
+    assert.deepEqual(await list(), ['example.org']);
+
+    await inSettings('document.querySelector("#allow-list button").click()');
+    await until(async () => (await list()).length === 0, 'host removed');
+    assert.deepEqual(stored().adblockAllowlist, []);
+
+    await inSettings('document.getElementById("adblockEnabled").click()');
+    await until(() => stored().adblockEnabled === false, 'switch off saved');
+    assert.equal((await g.ui.evaluate(() => window.guppy.adblock.state())).enabled, false);
+    await inSettings('document.getElementById("adblockEnabled").click()');
+    await until(() => stored().adblockEnabled === true, 'switch on saved');
+  } finally {
+    await g.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

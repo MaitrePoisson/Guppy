@@ -116,3 +116,27 @@ test('adblock: the badge menu disables then re-enables the site, saved on disk, 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('adblock: switched off in the settings nothing is blocked or counted and the badge is greyed', { timeout: 240000 }, async () => {
+  const hosts = await twoHosts(PAGE);
+  const g = await launchApp({ language: 'en', env: { GUPPY_ADBLOCK_RULES: '||localhost^$third-party\n' } });
+  try {
+    const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
+    const count = (id) => g.ui.evaluate((tab) => window.__TAURI__.core.invoke('test_adblock', { id: tab }), id);
+    const off = () => g.ui.evaluate(() => document.getElementById('blocked').classList.contains('off'));
+    await g.ui.evaluate(() => window.guppy.settings.set({ adblockEnabled: false }));
+    await g.ui.evaluate((u) => window.guppy.tabs.create(u), hosts.page + '/');
+    const tab = await until(async () => (await tabs()).find((t) => t.title === 'Shop' && !t.loading), 'page loaded');
+    await sleep(800);
+    assert.deepEqual(await count(tab.id), { count: 0, enabled: false, allowlist: [] });
+    assert.deepEqual(hosts.received('resource').sort(), ['/ad.js', '/banner.png'], 'the resources are received');
+    await until(off, 'badge greyed while off');
+    await g.ui.evaluate(() => window.guppy.settings.set({ adblockEnabled: true }));
+    await g.ui.evaluate(({ id, u }) => window.guppy.tabs.navigate(id, u), { id: tab.id, u: hosts.page + '/' });
+    await until(async () => (await count(tab.id)).count === 2, 'filtered once on again');
+    await until(async () => !(await off()), 'badge no longer greyed');
+  } finally {
+    await g.close();
+    hosts.close();
+  }
+});

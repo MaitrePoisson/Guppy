@@ -158,5 +158,16 @@
   "settings.update.auto": "Check for updates automatically",
   "settings.discard.title": "Inactive tabs",
   "settings.discard.hint": "Free the memory of tabs you have not used for a while. They stay in the bar and reload when you open them.",
-  "settings.discard.label": "Put inactive tabs to sleep after (minutes, 0 = never)"
+  "settings.discard.label": "Put inactive tabs to sleep after (minutes, 0 = never)",
+  "settings.adblock.title": "Ad and tracker blocking",
+  "settings.adblock.hint": "Blocks requests to known ad and tracking hosts before they leave the browser. Nothing is sent anywhere.",
+  "settings.adblock.enable": "Block ads and trackers",
+  "settings.adblock.total": "Blocked so far: {n}",
+  "settings.adblock.allowTitle": "Exempt sites",
+  "settings.adblock.allowEmpty": "No exempt site.",
+  "settings.adblock.add": "Add a site",
+  "settings.adblock.placeholder": "example.org",
+  "settings.adblock.remove": "Remove",
+  "settings.adblock.removeHost": "Remove {host}",
+  "settings.adblock.invalid": "Not a site name: enter a host such as example.org, without http:// or spaces."
 }

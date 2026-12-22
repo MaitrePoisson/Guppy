@@ -96,6 +96,7 @@ async function visit(lang, base) {
     await page('settings', 'guppy://settings', [
       ['saved', "document.getElementById('restore').click()"],
       ['rejected', "const h = document.getElementById('homepage'); h.value = 'nope'; document.getElementById('home-form').requestSubmit()"],
+      ['invalid', "document.getElementById('allow-host').value = 'http://x y'; document.getElementById('allow-form').requestSubmit()"],
     ]);
 
     await win.evaluate(([id, u]) => window.guppy.tabs.navigate(id, u), [(await active()).id, base + '/page']);

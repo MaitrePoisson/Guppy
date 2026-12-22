@@ -158,5 +158,16 @@
   "settings.update.auto": "Rechercher les mises à jour automatiquement",
   "settings.discard.title": "Onglets inactifs",
   "settings.discard.hint": "Libère la mémoire des onglets que vous n'avez pas utilisés depuis un moment. Ils restent dans la barre et se rechargent à l'ouverture.",
-  "settings.discard.label": "Mettre en veille les onglets inactifs après (minutes, 0 = jamais)"
+  "settings.discard.label": "Mettre en veille les onglets inactifs après (minutes, 0 = jamais)",
+  "settings.adblock.title": "Blocage des publicités et des traceurs",
+  "settings.adblock.hint": "Bloque les requêtes vers les hôtes publicitaires et de suivi connus avant qu’elles ne quittent le navigateur. Rien n’est envoyé ailleurs.",
+  "settings.adblock.enable": "Bloquer les publicités et les traceurs",
+  "settings.adblock.total": "Bloqués jusqu’ici : {n}",
+  "settings.adblock.allowTitle": "Sites exemptés",
+  "settings.adblock.allowEmpty": "Aucun site exempté.",
+  "settings.adblock.add": "Ajouter un site",
+  "settings.adblock.placeholder": "exemple.org",
+  "settings.adblock.remove": "Retirer",
+  "settings.adblock.removeHost": "Retirer {host}",
+  "settings.adblock.invalid": "Ce n’est pas un nom de site : saisissez un hôte comme exemple.org, sans http:// ni espace."
 }
