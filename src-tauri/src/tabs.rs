@@ -806,6 +806,8 @@ fn build(app: &AppHandle, owner: u64, id: u64, target: tauri::Url) -> Result<(),
         crate::context_menu::watch(app, &webview);
         crate::downloads::watch(app, &webview, id);
         crate::auth::watch(app, &webview, id);
+        let blocker = app.clone();
+        webview2::watch_requests(&webview, move |url, source, kind| blocker.state::<AppState>().adblock.decide(id, url, source, kind) == crate::adblock::Verdict::Block);
         webview2::attach(&webview, app.clone(), id);
     }
     Ok(())

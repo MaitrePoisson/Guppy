@@ -137,6 +137,10 @@ pub fn guard<R: Runtime>(handler: impl Fn(Invoke<R>) -> bool + Send + Sync + 'st
     }
 }
 
+pub fn is_filterable_source(url: &str) -> bool {
+    Url::parse(url).is_ok_and(|u| matches!(u.scheme(), "http" | "https") && !matches!(u.host_str(), Some(UI_HOST | PAGE_HOST)))
+}
+
 pub fn is_permission_allowed(permission: &str) -> bool {
     ALLOWED_PERMISSIONS.contains(&permission)
 }
@@ -152,6 +156,16 @@ mod tests {
         }
         for url in ["file:///C:/Windows/notepad.exe", "ms-settings:privacy", "search-ms:query=x", "javascript:alert(1)", "data:text/html,x", "http://a.b/", "guppy://home", "weird-scheme:x", "no scheme", ""] {
             assert!(!external_scheme_allowed(url), "{url}");
+        }
+    }
+
+    #[test]
+    fn only_web_pages_are_filtered() {
+        assert!(is_filterable_source("https://example.org/a"));
+        assert!(is_filterable_source("http://localhost:8080/"));
+        assert!(is_filterable_source("http://127.0.0.1/"));
+        for url in ["http://guppy.localhost/", "http://tauri.localhost/index.html", "about:blank", "data:text/html,x", "guppy://home", "file:///C:/x", "", "not a url"] {
+            assert!(!is_filterable_source(url), "{url}");
         }
     }
 
