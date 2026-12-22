@@ -174,6 +174,36 @@ mod tests {
     }
 
     #[test]
+    fn a_permission_request_is_decided_the_same_for_every_spelling_of_the_host() {
+        use permissions::{Kind, Setting};
+        let state = AppState::open(&tmp().join("data"), None).unwrap();
+        state.permissions.set("[::1]", Kind::Camera, Setting::Block).unwrap();
+        state.permissions.set("xn--bcher-kva.de", Kind::Camera, Setting::Allow).unwrap();
+        state.permissions.set("localhost", Kind::Microphone, Setting::Allow).unwrap();
+        let ask = |kind, host: &str| Decision::Ask(kind, host.to_string());
+        for uri in ["http://[::1]:3000/", "https://[0:0:0:0:0:0:0:1]/x", "http://[::1]"] {
+            assert_eq!(state.decide_permission(2, uri, "http://other.test/"), Decision::Deny, "{uri}");
+        }
+        for uri in ["https://b\u{fc}cher.de/", "https://B\u{dc}CHER.de.:8443/", "https://xn--bcher-kva.de"] {
+            assert_eq!(state.decide_permission(2, uri, "http://other.test/"), Decision::Allow, "{uri}");
+        }
+        for uri in ["http://LOCALHOST:1/", "http://localhost./", "http://localhost"] {
+            assert_eq!(state.decide_permission(1, uri, ""), Decision::Allow, "{uri}");
+            assert_eq!(state.decide_permission(2, uri, ""), ask(Kind::Camera, "localhost"), "{uri}");
+        }
+        assert_eq!(state.decide_permission(2, "http://127.0.0.1/", ""), ask(Kind::Camera, "127.0.0.1"));
+        let long = format!("http://{}.org/", "a".repeat(64));
+        for uri in [long.as_str(), "blob:http://localhost/1", "data:text/html,x", "http://guppy.localhost/", "http://tauri.localhost/"] {
+            assert_eq!(state.decide_permission(2, uri, uri), Decision::Deny, "{uri}");
+        }
+        assert_eq!(state.decide_permission(2, "data:text/html,x", "http://[::1]/"), Decision::Deny, "a data: frame follows the tab that holds it");
+        assert_eq!(state.decide_permission(2, "blob:http://localhost/1", "http://localhost/"), ask(Kind::Camera, "localhost"));
+        for code in [0, 5, 6, 8, 9, 10, 11, 12, 13, 99, -1] {
+            assert_eq!(state.decide_permission(code, "http://localhost/", "http://localhost/"), Decision::Deny, "{code}");
+        }
+    }
+
+    #[test]
     fn the_language_is_the_chosen_one_else_the_system_one_and_a_change_is_reported() {
         let mut state = AppState::open(&tmp().join("data"), None).unwrap();
         state.locale = Some("fr-FR".into());

@@ -85,6 +85,7 @@ pub fn permissions_set(app: AppHandle, host: String, kind: String, setting: Stri
     let after = state.permissions.site(&host);
     if after != before {
         let _ = app.emit("permissions:changed", ());
+        crate::prompt::settle_stored(&app);
     }
     Ok(permissions::site_json(&after))
 }

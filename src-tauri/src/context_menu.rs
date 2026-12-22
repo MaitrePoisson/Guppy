@@ -178,7 +178,7 @@ pub fn permission_entries(lang: &str, host: Option<&str>, site: &Site) -> Vec<En
         let items = [Setting::Ask, Setting::Allow, Setting::Block].map(|s| plain(tr(&format!("lock.state.{}", s.key())), format!("{PERM_SET}{}:{}:{host}", kind.key(), s.key()), true, Some(s == current)));
         entries.push(Entry::Submenu { label, items: items.into() });
     }
-    entries.extend([Entry::Separator, plain(tr("lock.reset"), format!("{PERM_RESET}{host}"), true, None), plain(tr("lock.all"), PERM_ALL.into(), true, None)]);
+    entries.extend([Entry::Separator, plain(tr("lock.reset"), format!("{PERM_RESET}{host}"), site.iter().any(|s| *s != Setting::Ask), None), plain(tr("lock.all"), PERM_ALL.into(), true, None)]);
     entries
 }
 
@@ -611,6 +611,34 @@ mod tests {
         assert_eq!(parse_perm("perm:all"), Some(Perm::All));
         for bad in ["perm:set:camera:maybe:a.org", "perm:set:mouse:allow:a.org", "perm:set:camera:allow", "perm:none"] {
             assert_eq!(parse_perm(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn permission_entry_ids_carry_ipv6_and_punycode_hosts_back_intact() {
+        for host in ["[::1]", "[2001:db8::ff00:42:8329]", "xn--bcher-kva.de", "a_b.test", "127.0.0.1"] {
+            let entries = permission_entries("en", Some(host), &[Setting::Block, Setting::Ask, Setting::Ask, Setting::Ask]);
+            let mut seen = 0;
+            for entry in entries {
+                let items = match entry {
+                    Entry::Submenu { items, .. } => items,
+                    other => vec![other],
+                };
+                for item in items {
+                    if let Entry::Item { id, enabled: true, .. } = item {
+                        match parse_perm(&id) {
+                            Some(Perm::Set(_, _, back)) | Some(Perm::Reset(back)) => {
+                                assert_eq!(back, host, "{id}");
+                                assert_eq!(permissions::site_key(&back).as_deref(), Some(host));
+                                seen += 1;
+                            }
+                            Some(Perm::All) => {}
+                            None => panic!("{id} is not handled"),
+                        }
+                    }
+                }
+            }
+            assert_eq!(seen, 13, "{host}");
         }
     }
 

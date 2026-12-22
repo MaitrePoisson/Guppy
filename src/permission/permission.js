@@ -3,11 +3,17 @@
 const $ = (id) => document.getElementById(id);
 const prompt = window.guppyPermission;
 
-Promise.all([prompt.info(), window.i18nReady]).then(([info]) => {
+let info;
+const render = () => {
   $('question').textContent = t('permission.' + info.kind, { host: info.host });
-  $('tab').textContent = info.title ? t('permission.tab', { title: info.title }) : '';
+  $('tab').textContent = info.title ? t('permission.tab', { title: info.title.slice(0, 200) }) : '';
   $('tab').hidden = !info.title;
   document.title = t('permission.title');
+};
+Promise.all([prompt.info(), window.i18nReady]).then(([found]) => {
+  info = found;
+  render();
+  window.onLanguage(render);
   $('block').focus();
 });
 

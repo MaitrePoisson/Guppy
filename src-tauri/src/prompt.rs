@@ -71,6 +71,12 @@ fn settle(app: &AppHandle, resolved: Vec<Resolved>) {
     }
 }
 
+pub fn settle_stored(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let resolved = state.prompts().settle_stored(|p| state.permissions.get(&p.host, p.kind));
+    settle(app, resolved);
+}
+
 fn remember(app: &AppHandle, host: &str, kind: Kind, setting: Setting) {
     let state = app.state::<AppState>();
     let before = state.permissions.site(host);

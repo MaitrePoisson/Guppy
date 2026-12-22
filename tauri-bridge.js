@@ -195,7 +195,8 @@
     for (const [name, surface] of Object.entries(CHANNELS[kind])) target[name] = buildApi(target, surface);
     if (kind === 'auth' || kind === 'permission') {
       const info = () => (kind === 'auth' ? target.guppyAuth : target.guppyPermission).info();
-      target.guppyInternal = { i18n: { get: () => info().then((found) => found.i18n), onChange: () => {} } };
+      const onChange = (cb) => listen(target, 'i18n:changed', true, cb);
+      target.guppyInternal = { i18n: { get: () => info().then((found) => found.i18n), onChange } };
     }
     return kind;
   };

@@ -6,6 +6,7 @@
     "permission-*"
   ],
   "permissions": [
+    "core:event:default",
     "allow-permission-info",
     "allow-permission-answer"
   ]

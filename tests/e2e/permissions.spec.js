@@ -740,3 +740,377 @@ test('permissions: a burst while asking keeps one prompt; guppy:// pages never a
     assert.deepEqual(await pendingPrompts(g), []);
   });
 });
+
+const serveSite = async (title = 'Odd') => {
+  const server = require('http').createServer((request, response) => { response.setHeader('content-type', 'text/html'); response.end(`<title>${title}</title><body>${title}</body>`); });
+  await new Promise((resolve) => server.listen(0, resolve));
+  return { port: server.address().port, close: () => server.close() };
+};
+
+test('permissions M182 review: odd hosts agree between the page, the lock, the panel, the overview and the request', { timeout: 420000 }, async () => {
+  const site = await serveSite();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-m182-hosts-'));
+  const g = await launchApp({ userDataDir: dir, language: 'en' });
+  try {
+    const onDisk = () => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'permissions.json'), 'utf8')); } catch { return {}; } };
+    const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
+    const lockState = () => g.ui.evaluate(() => document.getElementById('lock').dataset.state);
+    const openMenu = async () => {
+      await invokeIn(g, 'test_context_menu');
+      await g.ui.locator('#lock').click();
+      return until(async () => { const m = await invokeIn(g, 'test_context_menu'); return m && m.entries ? m : null; }, 'lock menu requested');
+    };
+    const cases = [
+      ['http://[::1]:PORT/', '[::1]'],
+      ['http://LOCALHOST:PORT/', 'localhost'],
+      ['http://localhost.:PORT/', 'localhost'],
+      ['http://b\u00fccher.localhost:PORT/', 'xn--bcher-kva.localhost'],
+      [`http://${'a'.repeat(60)}.${'b'.repeat(60)}.${'c'.repeat(60)}.localhost:PORT/`, `${'a'.repeat(60)}.${'b'.repeat(60)}.${'c'.repeat(60)}.localhost`],
+    ];
+    const seen = [];
+    for (const [template, key] of cases) {
+      const url = template.replace('PORT', site.port);
+      await g.ui.evaluate((u) => window.guppy.tabs.create(u), url);
+      await until(async () => { const t = (await tabs()).find((x) => x.active); return t && !t.loading && /^http/.test(t.url) && t.title === 'Odd'; }, `loaded ${template}`, 30000);
+      const page = g.pages().find((p) => p.url().startsWith('http') && !p.url().includes('tauri.localhost') && !p.url().includes('guppy.localhost'));
+      const menu = await openMenu();
+      const label = menu.entries[0].label;
+      seen.push([template, label, await lockState()]);
+      assert.equal(label, key, `panel header for ${template}`);
+      assert.equal(await lockState(), 'default', template);
+      const set = menu.entries.find((e) => e.type === 'submenu').items.find((i) => i.label === 'Block').id;
+      assert.equal(await invokeIn(g, 'test_context_pick', { id: set }), true);
+      await until(() => onDisk()[key]?.camera === 'block', `stored under ${key}`);
+      await until(async () => (await lockState()) === 'blocked', `lock blocked for ${template}`);
+      const p = g.pages().find((x) => x.url().startsWith('http') && !x.url().includes('tauri.localhost') && !x.url().includes('guppy.localhost'));
+      assert.equal(await Promise.race([p.evaluate(PROBES.camera), sleep(5000).then(() => 'waiting')]), 'NotAllowedError', `blocked request for ${template}`);
+      assert.deepEqual(await pendingPrompts(g), []);
+      const list = await g.ui.evaluate(() => window.guppy.permissions.list());
+      assert.ok(list.some((s) => s.host === key && s.camera === 'block'), 'overview has it');
+      assert.equal(await invokeIn(g, 'test_context_pick', { id: `perm:reset:${key}` }), true);
+      await until(() => !onDisk()[key], `reset ${key}`);
+      await until(async () => (await lockState()) === 'default', 'lock default again');
+      const active = (await tabs()).find((t) => t.active);
+      await g.ui.evaluate((id) => window.guppy.tabs.close(id), active.id);
+      await until(async () => (await tabs()).every((t) => t.id !== active.id), 'closed');
+    }
+    console.log('M182 seen', JSON.stringify(seen));
+  } finally {
+    await g.close();
+    site.close();
+  }
+});
+
+const askOpen = async (g, page, kind = 'camera') => {
+  const probe = page.evaluate(PROBES[kind]).catch(() => 'gone');
+  const dialog = await until(async () => {
+    const found = g.pages().find((p) => p.url().includes('permission.html'));
+    return found && (await found.evaluate(() => document.getElementById('question').textContent !== '').catch(() => false)) ? found : null;
+  }, `${kind} prompt window`);
+  return { probe, dialog };
+};
+const readDialog = (dialog) => dialog.evaluate(() => ({ text: document.getElementById('question').textContent, tab: document.getElementById('tab').textContent, title: document.title, buttons: [...document.querySelectorAll('button')].map((b) => b.textContent) }));
+
+test('permissions M182 review: the language changed while a prompt is open translates the whole prompt', { timeout: 300000 }, async () => {
+  await withApp(async ({ g, page }) => {
+    const { probe, dialog } = await askOpen(g, page);
+    assert.equal((await readDialog(dialog)).text, 'localhost wants to use your camera');
+    await g.ui.evaluate(() => window.guppy.settings.set({ language: 'fr' }));
+    await until(async () => (await readDialog(dialog)).buttons[0] === FR['permission.block'], 'buttons translated');
+    await sleep(500);
+    assert.deepEqual(await readDialog(dialog), { text: FR['permission.camera'].replace('{host}', 'localhost'), tab: FR['permission.tab'].replace('{title}', 'Journey'), title: FR['permission.title'], buttons: [FR['permission.block'], FR['permission.allow']] });
+    await dialog.evaluate(() => document.getElementById('block').click());
+    assert.equal(await probe, DENIED.camera);
+  });
+});
+
+test('permissions M182 review: the lock never shows the neutral state while a blocked site updates its tab', { timeout: 300000 }, async () => {
+  await withApp(async ({ g, page }) => {
+    await g.ui.evaluate(() => window.guppy.permissions.set('localhost', 'camera', 'block'));
+    await until(async () => (await g.ui.evaluate(() => document.getElementById('lock').dataset.state)) === 'blocked', 'lock blocked');
+    await g.ui.evaluate(() => {
+      window.__states = [];
+      new MutationObserver(() => window.__states.push(document.getElementById('lock').dataset.state)).observe(document.getElementById('lock'), { attributes: true, attributeFilter: ['data-state'] });
+    });
+    for (let i = 0; i < 12; i += 1) {
+      await page.evaluate((n) => { document.title = `Update ${n}`; }, i);
+      await sleep(120);
+    }
+    const states = await g.ui.evaluate(() => window.__states);
+    assert.equal(states.includes('default'), false, `states seen: ${states.join(',')}`);
+  });
+});
+
+test('permissions M182 review: choosing Block while a question is pending settles that question', { timeout: 300000 }, async () => {
+  await withApp(async ({ g, page }) => {
+    const { probe, dialog } = await askOpen(g, page);
+    await g.ui.evaluate(() => window.guppy.permissions.set('localhost', 'camera', 'block'));
+    const outcome = await Promise.race([probe, sleep(4000).then(() => 'still waiting')]);
+    assert.equal(outcome, DENIED.camera, 'the pending request follows the new Block');
+    assert.deepEqual(await pendingPrompts(g), []);
+    await dialog.evaluate(() => document.getElementById('allow').click()).catch(() => {});
+  });
+});
+
+const promptFit = (dialog) => dialog.evaluate(() => {
+  const form = document.getElementById('form');
+  const inside = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; };
+  return { wide: form.scrollWidth, width: form.clientWidth, question: inside('question'), block: inside('block'), allow: inside('allow'), text: document.getElementById('question').textContent };
+});
+
+const promptFor = async (host, body) => {
+  const site = await serveSite('Fit');
+  const g = await launchApp({ language: 'en' });
+  try {
+    const url = `http://${host}:${site.port}/`;
+    await g.ui.evaluate((u) => window.guppy.tabs.create(u), url);
+    await until(async () => (await g.ui.evaluate(() => window.guppy.tabs.list())).some((t) => t.active && t.title === 'Fit' && !t.loading), 'tab loaded', 30000);
+    const page = g.pages().find((p) => p.url().startsWith(url));
+    const { probe, dialog } = await askOpen(g, page);
+    const fit = await promptFit(dialog);
+    await body(g, dialog, fit);
+    await dialog.evaluate(() => document.getElementById('block').click());
+    assert.equal(await probe, DENIED.camera);
+  } finally {
+    await g.close();
+    site.close();
+  }
+};
+
+test('permissions M182 review: a prompt for a long host wraps it inside the window so that the whole host can be read', { timeout: 300000 }, async () => {
+  await promptFor(`${'a'.repeat(30)}.${'b'.repeat(30)}.localhost`, async (g, dialog, fit) => {
+    await g.screenshot('m182-prompt-long-host', dialog).catch(() => {});
+    assert.ok(fit.wide <= fit.width, JSON.stringify(fit));
+  });
+});
+
+test('permissions M182 review: a prompt for an IPv6 host names it and fits the window', { timeout: 300000 }, async () => {
+  await promptFor('[::1]', async (g, dialog, fit) => {
+    await g.screenshot('m182-prompt-ipv6', dialog).catch(() => {});
+    assert.deepEqual({ ...fit }, { wide: fit.width, width: fit.width, question: true, block: true, allow: true, text: '[::1] wants to use your camera' });
+  });
+});
+
+test('permissions M182 review: navigating to another host while a question is open refuses it and closes the window', { timeout: 300000 }, async () => {
+  await withApp(async ({ g, page, url }) => {
+    const { probe, dialog } = await askOpen(g, page);
+    const id = (await g.ui.evaluate(() => window.guppy.tabs.list())).find((t) => t.active).id;
+    await g.ui.evaluate(([i, u]) => window.guppy.tabs.navigate(i, u), [id, url.replace('localhost', '127.0.0.1')]);
+    await until(async () => g.pages().filter((p) => p.url().includes('permission.html')).length === 0, 'prompt window closed');
+    assert.ok([DENIED.camera, 'gone'].includes(await Promise.race([probe, sleep(5000).then(() => 'waiting')])));
+    assert.deepEqual(await pendingPrompts(g), []);
+    assert.equal((await g.ui.evaluate(() => window.guppy.permissions.site('localhost'))).camera, 'ask');
+    void dialog;
+  });
+});
+
+test('permissions M182 review: closing a window with an open question refuses it and leaves the other window usable', { timeout: 300000 }, async () => {
+  await withApp(async ({ g, url }) => {
+    const tabs = (page) => page.evaluate(() => window.guppy.tabs.list());
+    const uiPage = async (id) => {
+      for (const found of g.pages().filter((p) => p.url().includes('tauri.localhost'))) {
+        if ((await invokeIn({ ui: found }, 'window_id').catch(() => null)) === id) return found;
+      }
+      return null;
+    };
+    assert.equal(await invokeIn(g, 'test_shortcut', { chord: 'ctrl+n', window: 1 }), true);
+    const second = await until(() => uiPage(2), 'window 2 interface');
+    await until(async () => (await tabs(second)).length === 1, 'window 2 tab');
+    await second.evaluate((u) => window.guppy.tabs.create(u), `${url}?second`);
+    const page2 = await g.page(`${url}?second`);
+    await until(async () => (await tabs(second)).every((t) => !t.loading), 'window 2 site tab loaded');
+    const { probe, dialog } = await askOpen(g, page2);
+    assert.equal((await pendingPrompts(g))[0].window, 2);
+    await invokeIn(g, 'test_window', { action: 'close', window: 'win-2' });
+    assert.ok([DENIED.camera, 'gone'].includes(await Promise.race([probe, sleep(8000).then(() => 'waiting')])), 'the question of the closed window is refused');
+    assert.deepEqual(await pendingPrompts(g), []);
+    await until(async () => g.pages().filter((p) => p.url().includes('permission.html')).length === 0, 'no prompt window left');
+    void dialog;
+    const page1 = g.pages().find((p) => p.url() === url);
+    const again = await askOpen(g, page1);
+    await again.dialog.evaluate(() => document.getElementById('allow').click());
+    assert.equal(await again.probe, 'stream', 'window 1 still asks and answers');
+  });
+});
+
+test('permissions M182 review: a file: page is refused without a question and the panel says so', { timeout: 300000 }, async () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-m182-file-')), 'page.html');
+  fs.writeFileSync(file, '<title>File</title><body>file</body>');
+  const g = await launchApp({ language: 'en' });
+  try {
+    const openMenu = async () => {
+      await invokeIn(g, 'test_context_menu');
+      await g.ui.locator('#lock').click();
+      return until(async () => { const m = await invokeIn(g, 'test_context_menu'); return m && m.entries ? m : null; }, 'lock menu requested');
+    };
+    const results = [];
+    for (const [name, url] of [['file', `file:///${file.replace(/\\/g, '/')}`]]) {
+      await g.ui.evaluate((u) => window.guppy.tabs.create(u), url);
+      await until(async () => (await g.ui.evaluate(() => window.guppy.tabs.list())).some((t) => t.active && !t.loading && t.url !== 'guppy://home'), `${name} tab`, 20000);
+      const page = await until(() => g.pages().find((p) => (name === 'blank' ? p.url() === 'about:blank' : p.url().startsWith(name))), `${name} page (${g.pages().map((p) => p.url().slice(0, 30)).join(' | ')})`, 10000);
+      const menu = await openMenu();
+      const verdicts = {};
+      for (const kind of ['notifications', 'geolocation']) verdicts[kind] = await Promise.race([page.evaluate(PROBES[kind]).catch((e) => 'error ' + e.message.slice(0, 40)), sleep(6000).then(() => 'waiting')]);
+      results.push({ name, menu: menu.entries.map((e) => e.label), verdicts, pending: await pendingPrompts(g) });
+      const open = (await g.ui.evaluate(() => window.guppy.tabs.list())).find((t) => t.active);
+      await g.ui.evaluate((id) => window.guppy.tabs.close(id), open.id);
+    }
+    console.log('M182 nonweb', JSON.stringify(results));
+    for (const r of results) {
+      assert.deepEqual(r.menu, ['This page has no site permissions'], r.name);
+      assert.deepEqual(r.pending, [], r.name);
+      assert.ok(!Object.values(r.verdicts).includes('waiting'), r.name + JSON.stringify(r.verdicts));
+    }
+  } finally {
+    await g.close();
+  }
+});
+
+test('permissions M182 review: a blocked site is refused even when its first script asks at once, in a new tab or a popup', { timeout: 300000 }, async () => {
+  const server = require('http').createServer((request, response) => {
+    response.setHeader('content-type', 'text/html');
+    response.end('<title>pending</title><script>navigator.mediaDevices.getUserMedia({ video: true }).then((s) => { s.getTracks().forEach((t) => t.stop()); document.title = "stream"; }, (e) => { document.title = e.name; });</script><body>early</body>');
+  });
+  await new Promise((resolve) => server.listen(0, resolve));
+  const base = `http://localhost:${server.address().port}`;
+  const g = await launchApp({ language: 'en' });
+  try {
+    await g.ui.evaluate(() => window.guppy.permissions.set('localhost', 'camera', 'block'));
+    const verdicts = [];
+    const titleOf = async (url) => {
+      const page = await g.page(url).catch(() => null);
+      if (!page) return 'no page';
+      return until(async () => { const title = await page.title().catch(() => 'pending'); return title !== 'pending' && title; }, `title of ${url}`, 8000).catch(() => 'no answer');
+    };
+    for (let i = 0; i < 5; i += 1) {
+      await g.ui.evaluate((u) => window.guppy.tabs.create(u), `${base}/tab${i}`);
+      verdicts.push(await titleOf(`${base}/tab${i}`));
+    }
+    const opener = g.pages().find((p) => p.url() === `${base}/tab0`);
+    for (let i = 0; i < 3; i += 1) {
+      await opener.evaluate((u) => { window.open(u); }, `${base}/pop${i}`);
+      verdicts.push(await titleOf(`${base}/pop${i}`));
+    }
+    console.log('M182 early', JSON.stringify(verdicts));
+    assert.deepEqual(verdicts, Array(8).fill('NotAllowedError'));
+    assert.deepEqual(await pendingPrompts(g), []);
+  } finally {
+    await g.close();
+    server.close();
+  }
+});
+
+test('permissions M182 review: a huge page title cannot push the question or the buttons out of the prompt window', { timeout: 300000 }, async () => {
+  await withApp(async ({ g, page }) => {
+    await page.evaluate(() => { document.title = 'long title '.repeat(400); });
+    await until(async () => (await g.ui.evaluate(() => window.guppy.tabs.list())).find((t) => t.active).title.length > 1000, 'long title reported');
+    const { probe, dialog } = await askOpen(g, page);
+    const fit = await dialog.evaluate(() => {
+      const inside = (id) => { const r = document.getElementById(id).getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth; };
+      return { question: inside('question'), block: inside('block'), allow: inside('allow'), shown: document.getElementById('tab').textContent.length };
+    });
+    await g.screenshot('m182-prompt-huge-title', dialog).catch(() => {});
+    await dialog.evaluate(() => document.getElementById('block').click());
+    assert.equal(await probe, DENIED.camera);
+    assert.deepEqual({ question: fit.question, block: fit.block, allow: fit.allow }, { question: true, block: true, allow: true }, JSON.stringify(fit));
+  });
+});
+
+test('permissions M182 review: the overview keeps long, IPv6 and punycode hosts inside the page', { timeout: 300000 }, async () => {
+  const g = await launchApp({ language: 'en' });
+  try {
+    const long = `${'a'.repeat(60)}.${'b'.repeat(60)}.${'c'.repeat(60)}.example`;
+    for (const host of [long, 'http://[::1]:8080/', 'http://b\u00fccher.example/', 'plain.example']) await g.ui.evaluate((h) => window.guppy.permissions.set(h, 'camera', 'block'), host);
+    await g.ui.evaluate(() => window.guppy.tabs.create('guppy://settings#permissions'));
+    const page = await until(() => g.page('guppy.localhost/settings').catch(() => null), 'settings page');
+    await until(() => page.evaluate(() => document.querySelectorAll('#perm-body tr').length === 4), 'four rows');
+    await g.screenshot('m182-overview-odd-hosts', page).catch(() => {});
+    const layout = await page.evaluate(() => {
+      const card = document.getElementById('permissions').getBoundingClientRect();
+      const table = document.getElementById('perm-table').getBoundingClientRect();
+      const reset = [...document.querySelectorAll('#perm-body button')].map((b) => { const r = b.getBoundingClientRect(); return r.right <= innerWidth && r.left >= card.left; });
+      return { card: [card.left, card.right], table: [table.left, table.right], width: innerWidth, scroll: document.documentElement.scrollWidth, reset, hosts: [...document.querySelectorAll('#perm-body th')].map((th) => th.textContent) };
+    });
+    console.log('M182 overview', JSON.stringify(layout));
+    assert.ok(layout.table[1] <= layout.card[1] + 1 && layout.scroll <= layout.width, JSON.stringify(layout));
+    assert.deepEqual(layout.reset, [true, true, true, true]);
+  } finally {
+    await g.close();
+  }
+});
+
+test('permissions M182 review: a blocked top-level site also blocks its framed host, whatever the framed host is set to', { timeout: 300000 }, async () => {
+  const hosts = await twoHosts(() => '<title>Top</title><body>top</body>', {
+    '/framed': (resources, page) => `<title>Framed</title><body><iframe id="f" allow="camera; microphone" src="${page}/"></iframe></body>`,
+  });
+  const g = await launchApp({ language: 'en' });
+  try {
+    const set = (host, kind, setting) => g.ui.evaluate(([h, k, v]) => window.guppy.permissions.set(h, k, v), [host, kind, setting]);
+    await g.ui.evaluate((u) => window.guppy.tabs.create(u), `${hosts.resources}/framed`);
+    const framed = await g.page(`${hosts.resources}/framed`);
+    await until(async () => (await g.ui.evaluate(() => window.guppy.tabs.list())).every((t) => !t.loading), 'tab loaded');
+    const frame = await until(() => framed.frames().find((f) => f.url().startsWith(hosts.page)), 'cross-host iframe');
+    await set('127.0.0.1', 'camera', 'allow');
+    await set('localhost', 'camera', 'block');
+    assert.equal(await Promise.race([frame.evaluate(PROBES.camera), sleep(5000).then(() => 'waiting')]), DENIED.camera, 'Block on the top-level site wins over Allow on the frame host');
+    assert.deepEqual(await pendingPrompts(g), []);
+    await set('localhost', 'camera', 'ask');
+    await set('127.0.0.1', 'camera', 'block');
+    const asking = frame.evaluate(PROBES.camera);
+    const found = await until(async () => (await pendingPrompts(g)).find((p) => p.kind === 'camera'), 'the frame asks in the name of the top-level site');
+    assert.equal(found.host, 'localhost');
+    await invokeIn(g, 'test_permission_answer', { id: found.id, answer: 'dismiss' });
+    assert.equal(await asking, DENIED.camera);
+  } finally {
+    await g.close();
+    hosts.close();
+  }
+});
+
+test('permissions M182 review: the same question in two windows opens two prompts and one answer settles both', { timeout: 300000 }, async () => {
+  await withApp(async ({ g, page, url }) => {
+    const tabs = (p) => p.evaluate(() => window.guppy.tabs.list());
+    const uiPage = async (id) => {
+      for (const found of g.pages().filter((p) => p.url().includes('tauri.localhost'))) {
+        if ((await invokeIn({ ui: found }, 'window_id').catch(() => null)) === id) return found;
+      }
+      return null;
+    };
+    assert.equal(await invokeIn(g, 'test_shortcut', { chord: 'ctrl+n', window: 1 }), true);
+    const second = await until(() => uiPage(2), 'window 2 interface');
+    await until(async () => (await tabs(second)).length === 1, 'window 2 tab');
+    await second.evaluate((u) => window.guppy.tabs.create(u), `${url}?second`);
+    const page2 = await g.page(`${url}?second`);
+    await until(async () => (await tabs(second)).every((t) => !t.loading), 'window 2 site tab loaded');
+    const one = page.evaluate(PROBES.camera).catch(() => 'gone');
+    const two = page2.evaluate(PROBES.camera).catch(() => 'gone');
+    await until(async () => (await pendingPrompts(g)).filter((p) => p.active).length === 2, 'one active prompt per window');
+    await until(async () => g.pages().filter((p) => p.url().includes('permission.html')).length === 2, 'two prompt windows');
+    const [first] = g.pages().filter((p) => p.url().includes('permission.html'));
+    await first.evaluate(() => document.getElementById('allow').click());
+    assert.equal(await one, 'stream');
+    assert.equal(await two, 'stream');
+    await until(async () => g.pages().filter((p) => p.url().includes('permission.html')).length === 0, 'both prompt windows closed');
+    assert.deepEqual(await pendingPrompts(g), []);
+    assert.equal((await g.ui.evaluate(() => window.guppy.permissions.site('localhost'))).camera, 'allow');
+  });
+});
+
+test('permissions M182 review: the lock is drawn in its three states, readable and inside the address bar', { timeout: 300000 }, async () => {
+  await withApp(async ({ g }) => {
+    const bar = () => g.ui.evaluate(() => { const l = document.getElementById('lock').getBoundingClientRect(); const o = document.getElementById('omnibox').getBoundingClientRect(); const s = getComputedStyle(document.getElementById('lock')); return { lock: [l.left, l.top, l.width, l.height], omnibox: [o.left, o.top, o.width, o.height], color: s.color, opacity: s.opacity, visible: l.width > 0 && l.height > 0 }; });
+    const shot = async (name) => { await sleep(600); await g.screenshot(name, g.ui).catch(() => {}); return bar(); };
+    const seen = {};
+    seen.default = await shot('m182-lock-default');
+    await g.ui.evaluate(() => window.guppy.permissions.set('localhost', 'camera', 'allow'));
+    await until(async () => (await g.ui.evaluate(() => document.getElementById('lock').dataset.state)) === 'custom', 'custom');
+    seen.custom = await shot('m182-lock-custom');
+    await g.ui.evaluate(() => window.guppy.permissions.set('localhost', 'microphone', 'block'));
+    await until(async () => (await g.ui.evaluate(() => document.getElementById('lock').dataset.state)) === 'blocked', 'blocked');
+    seen.blocked = await shot('m182-lock-blocked');
+    console.log('M182 lock', JSON.stringify(seen));
+    assert.ok(seen.default.visible && seen.custom.visible && seen.blocked.visible);
+    assert.notEqual(seen.default.color + seen.default.opacity, seen.blocked.color + seen.blocked.opacity, 'the states look different');
+    assert.notEqual(seen.custom.color + seen.custom.opacity, seen.blocked.color + seen.blocked.opacity, 'custom and blocked look different');
+  });
+});

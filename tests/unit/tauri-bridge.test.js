@@ -88,13 +88,13 @@ for (const surface of SURFACES) {
   });
 }
 
-test('bridge auth: guppyInternal.i18n.get reads auth_info, onChange does nothing', async () => {
+test('bridge auth: guppyInternal.i18n.get reads auth_info, onChange listens to i18n:changed', async () => {
   const { window, calls } = fakeWindow();
   window.__TAURI__.core.invoke = (command) => { calls.push(command); return Promise.resolve({ i18n: { lang: 'fr' } }); };
   install(window, SURFACES[3].location);
   assert.deepStrictEqual(await window.guppyInternal.i18n.get(), { lang: 'fr' });
   assert.deepStrictEqual(calls, ['auth_info']);
-  assert.strictEqual(window.guppyInternal.i18n.onChange(() => {}), undefined);
+  assert.strictEqual(typeof window.guppyInternal.i18n.onChange(() => {}).ready.then, 'function');
 });
 
 test('bridge: rejections stay Error, a missing Tauri rejects instead of throwing', async () => {

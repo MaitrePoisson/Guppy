@@ -95,18 +95,23 @@ pub fn site_json(site: &Site) -> Value {
     Value::Object(KINDS.iter().map(|kind| (kind.key().to_string(), json!(site[kind.index()].key()))).collect())
 }
 
+fn parse_site(entry: &Value) -> Site {
+    let mut site = Site::default();
+    for (name, value) in entry.as_object().into_iter().flatten() {
+        if let (Some(kind), Some(setting)) = (Kind::from_key(name), value.as_str().and_then(Setting::from_key)) {
+            site[kind.index()] = setting;
+        }
+    }
+    site
+}
+
 fn load(raw: &Value) -> BTreeMap<String, Site> {
     let mut sites = BTreeMap::new();
     for (host, entry) in raw.as_object().into_iter().flatten() {
         if site_key(host).as_deref() != Some(host.as_str()) {
             continue;
         }
-        let mut site = Site::default();
-        for (name, value) in entry.as_object().into_iter().flatten() {
-            if let (Some(kind), Some(setting)) = (Kind::from_key(name), value.as_str().and_then(Setting::from_key)) {
-                site[kind.index()] = setting;
-            }
-        }
+        let site = parse_site(entry);
         if site.iter().any(|setting| *setting != Setting::Ask) {
             sites.insert(host.clone(), site);
         }
@@ -133,7 +138,7 @@ impl Permissions {
     }
 
     pub fn site(&self, input: &str) -> Site {
-        site_key(input).and_then(|host| load(&self.store.read()).get(&host).copied()).unwrap_or_default()
+        site_key(input).and_then(|host| self.store.read().get(&host).map(parse_site)).unwrap_or_default()
     }
 
     pub fn get(&self, input: &str, kind: Kind) -> Setting {
@@ -266,6 +271,12 @@ impl Prompts {
         let Some(asked) = self.get(id) else { return Vec::new() };
         let remembered = answer != Answer::Dismiss;
         self.take(|p| p.id == id || (remembered && p.host == asked.host && p.kind == asked.kind), answer == Answer::Allow)
+    }
+
+    pub fn settle_stored(&mut self, stored: impl Fn(&Prompt) -> Setting) -> Vec<Resolved> {
+        let mut resolved = self.take(|p| stored(p) == Setting::Allow, true);
+        resolved.extend(self.take(|p| stored(p) == Setting::Block, false));
+        resolved
     }
 
     pub fn cancel_tab(&mut self, tab: u64, keep_host: Option<&str>) -> Vec<Resolved> {
@@ -529,5 +540,170 @@ mod tests {
             assert_eq!(Answer::from_key(answer.key()), Some(answer));
         }
         assert_eq!(Answer::from_key("maybe"), None);
+    }
+
+    #[test]
+    fn odd_spellings_of_a_host_share_one_key() {
+        let same: [(&str, &str); 14] = [
+            ("http://[0:0:0:0:0:0:0:1]/", "[::1]"),
+            ("http://[::ffff:127.0.0.1]:81/", "[::ffff:7f00:1]"),
+            ("http://b\u{fc}cher.de/", "xn--bcher-kva.de"),
+            ("http://B\u{dc}CHER.DE./", "xn--bcher-kva.de"),
+            ("http://xn--bcher-kva.de:8443", "xn--bcher-kva.de"),
+            ("http://fa\u{df}.de", "xn--fa-hia.de"),
+            ("http://127.1/", "127.0.0.1"),
+            ("http://0x7f.1/", "127.0.0.1"),
+            ("http://2130706433/", "127.0.0.1"),
+            ("http://1.2.3.4./", "1.2.3.4"),
+            ("http://ex%41mple.org%2e/", "example.org"),
+            ("http://user:pw@Example.ORG:81/p?q#f", "example.org"),
+            ("EXAMPLE.org:9", "example.org"),
+            ("http://a_b.test/", "a_b.test"),
+        ];
+        for (input, key) in same {
+            assert_eq!(site_key(input).as_deref(), Some(key), "{input}");
+        }
+        for input in ["http://example.org:99999/", "http://[fe80::1%25eth0]/", "http://xn--.test", "ws://example.org/", "view-source:http://example.org/", "filesystem:http://example.org/temporary/", "blob:null/abc"] {
+            assert_eq!(site_key(input), None, "{input}");
+        }
+        let label = |n: usize| "a".repeat(n);
+        assert!(site_key(&format!("http://{}.org/", label(63))).is_some());
+        assert_eq!(site_key(&format!("http://{}.org/", label(64))), None);
+        assert!(site_key(&format!("http://{}/", [label(61), label(61), label(61), label(61)].join("."))).is_some());
+        assert_eq!(site_key(&format!("http://{}/", [label(63), label(63), label(63), label(63), label(10)].join("."))), None);
+    }
+
+    #[test]
+    fn a_read_only_or_unreadable_store_refuses_the_write_and_keeps_the_choices() {
+        let (permissions, file) = open();
+        permissions.set("a.example", Kind::Camera, Setting::Allow).unwrap();
+        let mut mode = std::fs::metadata(&file).unwrap().permissions();
+        mode.set_readonly(true);
+        std::fs::set_permissions(&file, mode).unwrap();
+        let refused = permissions.set("b.example", Kind::Camera, Setting::Allow);
+        assert!(permissions.reset("a.example").is_err());
+        assert!(permissions.clear().is_err());
+        let mut mode = std::fs::metadata(&file).unwrap().permissions();
+        mode.set_readonly(false);
+        std::fs::set_permissions(&file, mode).unwrap();
+        assert!(refused.unwrap_err().starts_with("write failed"));
+        assert_eq!(permissions.get("a.example", Kind::Camera), Setting::Allow);
+        assert_eq!(permissions.get("b.example", Kind::Camera), Setting::Ask);
+        assert!(!file.with_extension("json.tmp").exists());
+        let folder = tmp().join("permissions.json");
+        std::fs::create_dir_all(&folder).unwrap();
+        let blocked = Permissions::new(JsonStore::new(&folder, json!({})));
+        assert!(blocked.set("a.example", Kind::Camera, Setting::Allow).is_err());
+        assert_eq!(blocked.get("a.example", Kind::Camera), Setting::Ask);
+    }
+
+    #[test]
+    fn a_garbage_file_is_saved_aside_and_replaced_by_the_next_choice() {
+        let (permissions, file) = open();
+        std::fs::write(&file, vec![b'x'; 3_000_000]).unwrap();
+        assert!(permissions.all().is_empty());
+        permissions.set("a.example", Kind::Camera, Setting::Block).unwrap();
+        assert_eq!(std::fs::metadata(file.with_extension("json.bak")).unwrap().len(), 3_000_000);
+        assert_eq!(permissions.get("a.example", Kind::Camera), Setting::Block);
+        std::fs::write(&file, r#"{"a.example": {"camera": "block"}} trailing"#).unwrap();
+        assert!(permissions.all().is_empty());
+    }
+
+    #[test]
+    #[ignore = "BUG M182-7"]
+    fn entries_this_version_does_not_know_survive_a_rewrite() {
+        let (permissions, file) = open();
+        std::fs::write(&file, r#"{"ok.example": {"camera": "allow", "clipboard": "allow"}, "Upper.Example": {"camera": "block"}}"#).unwrap();
+        permissions.set("other.example", Kind::Camera, Setting::Allow).unwrap();
+        let raw: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!(raw["ok.example"]["clipboard"], "allow", "{raw}");
+        assert!(raw.get("Upper.Example").is_some() || raw.get("upper.example").is_some(), "{raw}");
+    }
+
+    #[test]
+    fn a_lookup_in_a_store_at_its_size_limit_is_fast() {
+        let (permissions, file) = open();
+        let mut sites = Map::new();
+        for n in 0..MAX_SITES {
+            sites.insert(format!("s{n}.example"), json!({"camera": "allow"}));
+        }
+        std::fs::write(&file, serde_json::to_string(&Value::Object(sites)).unwrap()).unwrap();
+        let start = std::time::Instant::now();
+        for _ in 0..10 {
+            assert_eq!(permissions.get("s1.example", Kind::Camera), Setting::Allow);
+        }
+        let each = start.elapsed() / 10;
+        assert!(each < std::time::Duration::from_millis(10), "{each:?} per lookup");
+    }
+
+    fn pseudo(seed: &mut u64) -> u64 {
+        *seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        *seed >> 33
+    }
+
+    #[test]
+    fn random_sequences_keep_the_prompt_queue_consistent() {
+        let hosts = ["a.test", "b.test"];
+        for round in 0..300u64 {
+            let mut seed = round + 1;
+            let mut prompts = Prompts::default();
+            let mut known: Vec<u64> = Vec::new();
+            for _ in 0..60 {
+                let before: Vec<Prompt> = prompts.pending().into_iter().map(|(p, _)| p).collect();
+                match pseudo(&mut seed) % 5 {
+                    0 | 1 => {
+                        let (window, tab) = (1 + pseudo(&mut seed) % 2, 10 + pseudo(&mut seed) % 3);
+                        let (host, kind) = (hosts[(pseudo(&mut seed) % 2) as usize], KINDS[(pseudo(&mut seed) % 2) as usize]);
+                        let window = if tab == 11 { 2 } else { window.min(1) };
+                        let (id, fresh) = prompts.enqueue(window, tab, host, kind);
+                        assert_eq!(fresh, !before.iter().any(|p| p.id == id));
+                        known.push(id);
+                    }
+                    2 => {
+                        prompts.advance(1 + pseudo(&mut seed) % 2);
+                    }
+                    3 => {
+                        let id = known.get((pseudo(&mut seed) as usize) % known.len().max(1)).copied().unwrap_or(99);
+                        let answer = [Answer::Allow, Answer::Block, Answer::Dismiss][(pseudo(&mut seed) % 3) as usize];
+                        let gone = prompts.answer(id, answer);
+                        let asked = before.iter().find(|p| p.id == id);
+                        assert_eq!(gone.is_empty(), asked.is_none(), "round {round}");
+                        if let Some(asked) = asked {
+                            let want: Vec<u64> = before.iter().filter(|p| p.id == id || (answer != Answer::Dismiss && p.host == asked.host && p.kind == asked.kind)).map(|p| p.id).collect();
+                            assert_eq!(ids(&gone), want);
+                            assert!(gone.iter().all(|r| r.allow == (answer == Answer::Allow)));
+                        }
+                    }
+                    _ => {
+                        let tab = 10 + pseudo(&mut seed) % 3;
+                        let keep = if pseudo(&mut seed) % 2 == 0 { Some(hosts[0]) } else { None };
+                        let gone = prompts.cancel_tab(tab, keep);
+                        assert!(gone.iter().all(|r| !r.allow));
+                        assert!(prompts.pending().iter().all(|(p, _)| p.tab != tab || keep == Some(p.host.as_str())));
+                    }
+                }
+                let now = prompts.pending();
+                let mut seen = std::collections::HashSet::new();
+                for (p, active) in &now {
+                    assert!(seen.insert(p.id), "duplicate id");
+                    assert!(now.iter().filter(|(q, _)| q.tab == p.tab && q.host == p.host && q.kind == p.kind).count() == 1, "duplicate question");
+                    assert!(!*active || now.iter().filter(|(q, a)| *a && q.window == p.window).count() == 1, "two active in a window");
+                }
+                for window in 1..=2 {
+                    let waiting = now.iter().any(|(p, _)| p.window == window);
+                    let active = now.iter().any(|(p, a)| *a && p.window == window);
+                    if waiting && !active {
+                        assert!(prompts.advance(window).is_some(), "a window with waiting questions and no active one must advance");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn french_texts_use_one_word_for_site_permissions() {
+        let fr: Value = serde_json::from_str(include_str!("../../src/i18n/locales/fr.json")).unwrap();
+        let odd: Vec<String> = fr.as_object().unwrap().iter().filter(|(key, text)| (key.starts_with("lock.") || key.starts_with("permission.") || key.starts_with("settings.permissions.")) && text.as_str().unwrap().to_lowercase().contains("permission")).map(|(key, text)| format!("{key}: {text}")).collect();
+        assert!(odd.is_empty(), "the menu says permissions where the page and the lock say autorisations: {odd:?}");
     }
 }

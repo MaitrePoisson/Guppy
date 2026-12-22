@@ -168,12 +168,14 @@ window.__TAURI__?.event?.listen('settings:changed', refreshAdblock);
 
 const lock = $('lock');
 let lockSeq = 0;
+let lockHost = '';
 function syncLock() {
   const seq = ++lockSeq;
   let host = '';
   try { host = /^https?:/i.test(active?.url || '') ? new URL(active.url).hostname : ''; } catch {}
   const show = (state) => { if (seq === lockSeq) { lock.dataset.state = state; lock.title = lock.ariaLabel = tr('lock.' + state, 'Site permissions'); } };
-  show('default');
+  if (!host || host !== lockHost) show('default');
+  lockHost = host;
   if (!host) return;
   window.guppy.permissions.site(host).then((site) => {
     const values = Object.values(site);
