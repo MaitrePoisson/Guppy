@@ -166,14 +166,14 @@ test('history, bookmarks, zoom, closed tabs and DevTools', { timeout: 240000 }, 
     await until(async () => Math.abs((await after.evaluate(() => window.devicePixelRatio)) / baseline - 1.3) < 0.01, 'zoom kept across navigation');
     assert.equal(await t.invoke('nav_zoom', { dir: 0 }), 1);
     for (let n = 0; n < 30; n++) await t.invoke('nav_zoom', { dir: -1 });
-    assert.equal(await t.invoke('nav_zoom', { dir: -1 }), 0.5);
-    for (let n = 0; n < 40; n++) await t.invoke('nav_zoom', { dir: 1 });
-    assert.equal(await t.invoke('nav_zoom', { dir: 1 }), 3);
+    assert.equal(await t.invoke('nav_zoom', { dir: -1 }), 0.3);
+    for (let n = 0; n < 60; n++) await t.invoke('nav_zoom', { dir: 1 });
+    assert.equal(await t.invoke('nav_zoom', { dir: 1 }), 5);
     await t.invoke('nav_zoom', { dir: 0 });
     const second = await t.create(`${base}/second`);
     assert.equal(await t.invoke('nav_zoom', { dir: 1 }), 1.1);
     await t.invoke('tabs_activate', { id });
-    await until(async () => Math.abs((await after.evaluate(() => window.devicePixelRatio)) / baseline - 1) < 0.01, 'other tab keeps its own zoom');
+    await until(async () => Math.abs((await after.evaluate(() => window.devicePixelRatio)) / baseline - 1.1) < 0.01, 'other tab of the same host follows the zoom');
     await t.invoke('tabs_close', { id: second });
 
     const closedUrls = [];

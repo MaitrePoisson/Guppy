@@ -3,19 +3,11 @@
 use crate::protocol::to_webview_url;
 use crate::security;
 use crate::state::AppState;
-use crate::tabs::{shown_url, start_url, tab_label};
+use crate::permissions::site_key;
+use crate::tabs::{apply_zoom, shown_url, start_url, tab_label};
 use crate::webview2::{self, Op};
+use crate::zoom;
 use tauri::{AppHandle, Manager, Webview};
-
-pub const MIN_ZOOM: f64 = 0.5;
-pub const MAX_ZOOM: f64 = 3.0;
-
-pub fn zoom_step(current: f64, dir: i32) -> f64 {
-    if dir == 0 {
-        return 1.0;
-    }
-    (((current + f64::from(dir.signum()) * 0.1) * 10.0).round() / 10.0).clamp(MIN_ZOOM, MAX_ZOOM)
-}
 
 fn webview_of(app: &AppHandle, id: u64) -> Result<Webview, String> {
     app.get_webview(&tab_label(id)).ok_or_else(|| format!("Unknown tab: {id}"))
@@ -107,18 +99,37 @@ fn open_devtools(webview: &Webview) -> Result<(), String> {
 
 pub fn zoom(app: &AppHandle, window: u64, dir: i32) -> Result<f64, String> {
     let state = app.state::<AppState>();
-    let (id, next) = {
-        let mut windows = state.windows();
+    let (id, url) = {
+        let windows = state.windows();
         let id = windows.active(window).ok_or("no active tab")?;
-        let mut next = 1.0;
-        windows.update_tab(id, |tab| {
-            tab.zoom = zoom_step(tab.zoom, dir);
-            next = tab.zoom;
-        });
-        (id, next)
+        (id, windows.tab(id).map(|tab| tab.url.clone()).unwrap_or_default())
     };
-    webview_of(app, id)?.set_zoom(next).map_err(|e| e.to_string())?;
-    Ok(next)
+    let percent = match state.zoom.apply(&url, dir) {
+        Some(percent) => {
+            let key = site_key(&url);
+            let same_site: Vec<u64> = {
+                let windows = state.windows();
+                let on_site = |id: &u64| windows.tab(*id).is_some_and(|tab| site_key(&tab.url) == key);
+                windows.all_tab_ids().into_iter().filter(on_site).collect()
+            };
+            for tab in same_site {
+                if let Some(webview) = app.get_webview(&tab_label(tab)) {
+                    apply_zoom(app, &webview, tab);
+                }
+            }
+            percent
+        }
+        None => {
+            let mut percent = zoom::DEFAULT;
+            state.windows().update_tab(id, |tab| {
+                tab.zoom = zoom::step(tab.zoom, dir);
+                percent = tab.zoom;
+            });
+            apply_zoom(app, &webview_of(app, id)?, id);
+            percent
+        }
+    };
+    Ok(zoom::factor(percent))
 }
 
 #[cfg(test)]
@@ -134,24 +145,5 @@ mod tests {
         assert_eq!(page_target("   ", "duckduckgo"), None);
         assert_eq!(page_target(&"x".repeat(3000), "duckduckgo"), None);
         assert_eq!(page_target("file:///C:/x.html", "duckduckgo"), None);
-    }
-
-    #[test]
-    fn zoom_moves_by_a_tenth_within_bounds_and_resets() {
-        assert_eq!(zoom_step(1.0, 1), 1.1);
-        assert_eq!(zoom_step(1.1, 1), 1.2);
-        assert_eq!(zoom_step(1.0, -1), 0.9);
-        assert_eq!(zoom_step(0.5, -1), 0.5);
-        assert_eq!(zoom_step(3.0, 1), 3.0);
-        assert_eq!(zoom_step(2.4, 0), 1.0);
-        let mut z = 1.0;
-        for _ in 0..30 {
-            z = zoom_step(z, 1);
-        }
-        assert_eq!(z, 3.0);
-        for _ in 0..30 {
-            z = zoom_step(z, -1);
-        }
-        assert_eq!(z, 0.5);
     }
 }

@@ -153,9 +153,9 @@ test('zoom and full screen shortcuts', { timeout: 180000 }, async () => {
     await t.press('ctrl+minus');
     await until(async () => Math.abs((await ratio()) / base - 1.1) < 0.02, 'Ctrl+- zooms out');
     for (let i = 0; i < 40; i++) await t.press('ctrl+plus');
-    await until(async () => Math.abs((await ratio()) / base - 3) < 0.05, 'zoom is bounded at 300%');
+    await until(async () => Math.abs((await ratio()) / base - 5) < 0.08, 'zoom is bounded at 500%');
     for (let i = 0; i < 60; i++) await t.press('ctrl+minus');
-    await until(async () => Math.abs((await ratio()) / base - 0.5) < 0.02, 'zoom is bounded at 50%');
+    await until(async () => Math.abs((await ratio()) / base - 0.3) < 0.02, 'zoom is bounded at 30%');
     await t.press('ctrl+0');
     await until(async () => Math.abs((await ratio()) / base - 1) < 0.02, 'Ctrl+0 resets');
 

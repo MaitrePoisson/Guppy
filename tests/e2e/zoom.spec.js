@@ -1,0 +1,137 @@
+// Copyright (c) 2026 Maître Poisson.
+// All rights reserved except under the conditions of the LICENSE file.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const http = require('http');
+const os = require('os');
+const path = require('path');
+const { launchApp } = require('../helpers/launch');
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function until(fn, label, ms = 20000) {
+  const end = Date.now() + ms;
+  let value;
+  while (Date.now() < end) {
+    value = await fn();
+    if (value) return value;
+    await sleep(100);
+  }
+  throw new Error('timed out: ' + label);
+}
+
+const serve = () => new Promise((resolve) => {
+  const server = http.createServer((request, response) => {
+    response.setHeader('content-type', 'text/html');
+    response.end(`<title>Page ${request.url.slice(1)}</title><body>${request.url}</body>`);
+  });
+  server.listen(0, () => resolve(server));
+});
+
+const api = (g) => {
+  const list = () => g.ui.evaluate(() => window.guppy.tabs.list());
+  return {
+    list,
+    invoke: (command, args = {}) => g.ui.evaluate(({ c, a }) => window.__TAURI__.core.invoke(c, a), { c: command, a: args }),
+    tab: async (id) => (await list()).find((t) => t.id === id),
+    create: (url) => g.ui.evaluate((u) => window.guppy.tabs.create(u), url),
+    go: (id, url) => g.ui.evaluate(([i, u]) => window.guppy.tabs.navigate(i, u), [id, url]),
+    activate: (id) => g.ui.evaluate((i) => window.guppy.tabs.activate(i), id),
+  };
+};
+
+const ratioOf = async (page) => Math.round((await page.evaluate(() => window.devicePixelRatio)) * 1000) / 1000;
+const zoomFile = (dir) => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'zoom.json'), 'utf8')); } catch { return null; } };
+
+test('zoom is per host: shared by tabs and windows, bounded, reset removes the entry, other hosts untouched', { timeout: 300000 }, async () => {
+  const srv = await serve();
+  const port = srv.address().port;
+  const same = (name) => `http://127.0.0.1:${port}/${name}`;
+  const other = (name) => `http://localhost:${port}/${name}`;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-zoom-'));
+  const g = await launchApp({ language: 'en', userDataDir: dir });
+  const t = api(g);
+  try {
+    await until(async () => (await t.list()).length === 1, 'initial tab');
+    const a = await t.create(same('a'));
+    await until(async () => (await t.tab(a))?.title === 'Page a' && !(await t.tab(a)).loading, 'page a');
+    const pageA = await g.page(same('a'));
+    const base = await ratioOf(pageA);
+    const b = await t.create(same('b'));
+    await until(async () => (await t.tab(b))?.title === 'Page b' && !(await t.tab(b)).loading, 'page b');
+    const pageB = await g.page(same('b'));
+    const c = await t.create(other('c'));
+    await until(async () => (await t.tab(c))?.title === 'Page c' && !(await t.tab(c)).loading, 'page c');
+    const pageC = await g.page(other('c'));
+
+    await t.activate(b);
+    assert.deepEqual([await t.invoke('nav_zoom', { dir: 1 }), await t.invoke('nav_zoom', { dir: 1 })], [1.1, 1.2]);
+    await until(async () => Math.abs((await ratioOf(pageA)) / base - 1.2) < 0.01, 'the other tab of the host follows');
+    await until(async () => Math.abs((await ratioOf(pageB)) / base - 1.2) < 0.01, 'the active tab is zoomed');
+    assert.ok(Math.abs((await ratioOf(pageC)) / base - 1) < 0.01, 'another host is untouched');
+    await until(() => zoomFile(dir)?.['127.0.0.1'] === 120, 'level written to zoom.json');
+
+    await t.go(b, other('d'));
+    await until(async () => (await t.tab(b))?.title === 'Page d' && !(await t.tab(b)).loading, 'moved to localhost');
+    const pageD = await g.page(other('d'));
+    await until(async () => Math.abs((await ratioOf(pageD)) / base - 1) < 0.01, 'localhost starts at 100%');
+    await t.go(b, same('b'));
+    await until(async () => (await t.tab(b))?.title === 'Page b' && !(await t.tab(b)).loading, 'back on 127.0.0.1');
+    const backB = await g.page(same('b'));
+    await until(async () => Math.abs((await ratioOf(backB)) / base - 1.2) < 0.01, 'remembered level restored');
+
+    for (let n = 0; n < 40; n++) await t.invoke('nav_zoom', { dir: -1 });
+    assert.equal(await t.invoke('nav_zoom', { dir: -1 }), 0.3);
+    for (let n = 0; n < 60; n++) await t.invoke('nav_zoom', { dir: 1 });
+    assert.equal(await t.invoke('nav_zoom', { dir: 1 }), 5);
+    assert.equal(await t.invoke('nav_zoom', { dir: 0 }), 1);
+    await until(() => zoomFile(dir) && !('127.0.0.1' in zoomFile(dir)), 'Ctrl 0 removes the entry');
+    await until(async () => Math.abs((await ratioOf(pageA)) / base - 1) < 0.01, 'the other tab is back at 100%');
+
+    await t.invoke('nav_zoom', { dir: 1 });
+    await g.ui.evaluate(([id, x, y]) => window.guppy.tabs.detach(id, x, y), [a, 200, 150]);
+    await until(async () => !(await t.list()).some((tab) => tab.id === a), 'tab a left the main window');
+    await t.activate(b);
+    await t.invoke('nav_zoom', { dir: 1 });
+    await until(async () => Math.abs((await ratioOf(await g.page(same('a')))) / base - 1.2) < 0.01, 'a tab of another window follows');
+
+    const settings = await t.create('guppy://settings');
+    await until(async () => (await t.tab(settings))?.url === 'guppy://settings' && !(await t.tab(settings)).loading, 'settings page');
+    assert.equal(await t.invoke('nav_zoom', { dir: 1 }), 1.1);
+    const pageS = await g.page('guppy.localhost/settings');
+    await until(async () => (await ratioOf(pageS)) / base > 1.05, 'guppy:// page zoomed for the session');
+    assert.ok(!Object.keys(zoomFile(dir) || {}).some((host) => host.includes('settings')), 'guppy:// page not persisted');
+  } finally {
+    await g.close();
+    srv.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a sleeping tab is skipped by the host update and gets the level on waking', { timeout: 180000 }, async () => {
+  const srv = await serve();
+  const port = srv.address().port;
+  const same = (name) => `http://127.0.0.1:${port}/${name}`;
+  const g = await launchApp({ language: 'en', env: { GUPPY_DISCARD_MS: '1500' } });
+  const t = api(g);
+  try {
+    await until(async () => (await t.list()).length === 1, 'initial tab');
+    const a = await t.create(same('a'));
+    await until(async () => (await t.tab(a))?.title === 'Page a' && !(await t.tab(a)).loading, 'page a');
+    const base = await ratioOf(await g.page(same('a')));
+    const b = await t.create(`http://localhost:${port}/b`);
+    await until(async () => (await t.tab(a))?.discarded === true, 'tab a asleep');
+    const c = await t.create(same('c'));
+    await until(async () => (await t.tab(c))?.title === 'Page c' && !(await t.tab(c)).loading, 'page c');
+    assert.deepEqual([await t.invoke('nav_zoom', { dir: 1 }), await t.invoke('nav_zoom', { dir: 1 })], [1.1, 1.2]);
+    assert.equal((await t.tab(a)).discarded, true, 'still asleep after the zoom');
+    await t.activate(a);
+    await until(async () => { const tab = await t.tab(a); return tab && !tab.discarded && !tab.loading && tab.title === 'Page a'; }, 'tab a awake');
+    await until(async () => Math.abs((await ratioOf(await g.page(same('a')))) / base - 1.2) < 0.01, 'woken tab has the host level');
+    assert.ok(b);
+  } finally {
+    await g.close();
+    srv.close();
+  }
+});

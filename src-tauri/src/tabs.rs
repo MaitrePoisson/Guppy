@@ -30,7 +30,7 @@ pub struct Tab {
     pub can_go_forward: bool,
     pub discarded: bool,
     pub nav_url: Option<String>,
-    pub zoom: f64,
+    pub zoom: u32,
     pub trusted: bool,
     pub stopped: bool,
     pub nav_id: u64,
@@ -53,7 +53,7 @@ impl Tab {
             can_go_forward: false,
             discarded: false,
             nav_url: None,
-            zoom: 1.0,
+            zoom: crate::zoom::DEFAULT,
             trusted: true,
             stopped: false,
             nav_id: 0,
@@ -441,10 +441,10 @@ pub fn visited(app: &AppHandle, url: &str, title: Option<&str>) {
 }
 
 pub fn apply_zoom(app: &AppHandle, webview: &tauri::Webview, id: u64) {
-    let zoom = app.state::<AppState>().windows().tab(id).map_or(1.0, |t| t.zoom);
-    if zoom != 1.0 {
-        let _ = webview.set_zoom(zoom);
-    }
+    let state = app.state::<AppState>();
+    let (url, session) = state.windows().tab(id).map_or((String::new(), crate::zoom::DEFAULT), |t| (t.url.clone(), t.zoom));
+    let percent = if crate::permissions::site_key(&url).is_some() { state.zoom.get(&url) } else { session };
+    let _ = webview.set_zoom(crate::zoom::factor(percent));
 }
 
 pub fn reopen(app: &AppHandle, window: u64) -> Result<Option<u64>, String> {
