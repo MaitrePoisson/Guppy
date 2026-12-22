@@ -82,6 +82,12 @@ test('Bookmarks bar: Ctrl+Shift+B, layout, click, folder menu, context menu, ove
     await shortcut('ctrl+shift+b');
     await until(barShown, 'bar shown');
     assert.deepEqual(await g.ui.evaluate(() => { const b = document.getElementById('bookmarks-bar'); const r = b.getBoundingClientRect(); return [b.getAttribute('role'), r.height, r.top]; }), ['toolbar', 32, 80]);
+    await invoke('test_update_event', { name: 'error', arg: { message: 'network down' } });
+    await until(() => g.ui.evaluate(() => !document.getElementById('update').hidden), 'update error shown');
+    await g.ui.evaluate(() => { const b = document.getElementById('blocked'); b.hidden = false; b.querySelector('span').textContent = '9999'; });
+    await g.screenshot('theme-window-badges');
+    await g.ui.locator('#update').click();
+    await until(() => g.ui.evaluate(() => document.getElementById('update').hidden), 'update error dismissed');
     await until(async () => { m = await bounds(); return Math.abs(m.tab.y - px(112, m.scale)) <= 2; }, 'page view moved to y = 112');
     near(m.ui.height, px(112, m.scale), 'ui height with the bar');
     near(m.tab.height, m.height - px(112, m.scale), 'page view height with the bar');

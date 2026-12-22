@@ -251,7 +251,7 @@ function renderBar() {
   items.textContent = '';
   for (const n of barNodes) {
     const b = document.createElement('button');
-    b.className = 'bm';
+    b.className = 'bm btn-ghost btn-sm';
     b.dataset.id = n.id;
     b.innerHTML = n.type === 'folder' ? FOLDER_SVG : PAGE_SVG;
     b.append(Object.assign(document.createElement('span'), { textContent: n.title }));
