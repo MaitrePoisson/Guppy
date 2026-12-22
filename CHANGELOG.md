@@ -6,7 +6,7 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ### Added
 - Site permissions (`src-tauri/src/permissions.rs`, `prompt.rs`): camera, microphone, location and notifications can be allowed, blocked or asked for each host, in three states (*Ask* by default). A question window opens when a site asks and its answer is remembered; a lock in the address bar shows the state of the current site and opens a native menu to change it or reset the site; `guppy://settings` lists every site with a stored choice (*Reset*, *Clear all*). Stored in `permissions.json`, kept across restarts.
-- Checks: 366 Rust tests (store, host keys, queue of questions) and the end-to-end `permissions` spec (28 tests: the whole journey, two windows, bursts, odd hosts, long titles, French).
+- Checks: 365 Rust tests (store, host keys, queue of questions) and the end-to-end `permissions` spec (28 tests: the whole journey, two windows, bursts, odd hosts, long titles, French).
 - Ad and tracker blocking (`src-tauri/src/adblock.rs`): requests to advertising and tracking hosts are answered with an empty `403` through WebView2 (`WebResourceRequested`) before they reach the network. The page you navigate to is never blocked. Built-in lists written for Guppy (`src-tauri/filters/`: 390 rules in EasyList syntax and 107 hosts), no cosmetic rules, no list update.
 - A badge in the address bar counts the requests blocked on the page (per tab, reset on navigation, at most 5 updates per second); clicking it opens a menu to disable or enable blocking on that site.
 - Settings: a switch for blocking and a list of exempt sites (host and subdomains), in `guppy://settings`; `adblockEnabled` and `adblockAllowlist` in `settings.json`.
