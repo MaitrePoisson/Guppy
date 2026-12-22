@@ -181,6 +181,11 @@ function syncLock() {
   }, () => {});
 }
 window.guppy.permissions.onChange(syncLock);
+lock.onclick = () => {
+  if (!active) return;
+  const r = lock.getBoundingClientRect();
+  window.guppy.permissions.menu(active.id, Math.round(r.left), Math.round(r.bottom)).catch(() => {});
+};
 
 badge.onclick = () => {
   if (!active) return;

@@ -42,7 +42,7 @@ impl Kind {
         KINDS.into_iter().find(|kind| kind.key() == key)
     }
 
-    fn index(self) -> usize {
+    pub fn index(self) -> usize {
         KINDS.iter().position(|kind| *kind == self).unwrap_or_default()
     }
 }

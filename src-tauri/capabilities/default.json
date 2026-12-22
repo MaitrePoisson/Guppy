@@ -14,6 +14,7 @@
     "allow-adblock-state",
     "allow-adblock-toggle-site",
     "allow-adblock-menu",
+    "allow-permissions-menu",
     "allow-permissions-site",
     "allow-permissions-set",
     "allow-permissions-reset",

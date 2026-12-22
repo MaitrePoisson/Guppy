@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
+use crate::permissions::{self, Kind, Setting, Site, KINDS};
 use crate::shortcuts::{native_item, Entry};
 use crate::state::AppState;
 use crate::webview2::MenuRequest;
@@ -76,7 +77,7 @@ impl Target {
 }
 
 fn item(lang: &str, id: &str, key: &str, enabled: bool) -> Entry {
-    Entry::Item { id: id.to_string(), label: i18n::translate(lang, key, &[]), accel: None, enabled }
+    Entry::Item { id: id.to_string(), label: i18n::translate(lang, key, &[]), accel: None, enabled, checked: None }
 }
 
 pub fn entries(lang: &str, page: Option<Page>, target: &Target) -> Vec<Entry> {
@@ -123,7 +124,7 @@ pub fn tab_entries(lang: &str, tab_count: usize, can_reopen: bool, others: &[(u6
         item(lang, "tab.moveToNewWindow", "tabs.moveToNewWindow", true),
     ];
     if !others.is_empty() {
-        let items = others.iter().map(|(id, title)| Entry::Item { id: format!("{MOVE_TO_WINDOW}{id}"), label: bar_label(title), accel: None, enabled: true });
+        let items = others.iter().map(|(id, title)| Entry::Item { id: format!("{MOVE_TO_WINDOW}{id}"), label: bar_label(title), accel: None, enabled: true, checked: None });
         entries.push(Entry::Submenu { label: i18n::translate(lang, "tabs.moveToWindow", &[]), items: items.collect() });
     }
     entries
@@ -135,10 +136,50 @@ pub fn adblock_entries(lang: &str, blocked: u64, host: &str, allowed: bool) -> V
     let count = i18n::translate(lang, "adblock.menuCount", &[("n", &blocked.to_string())]);
     let key = if allowed { "adblock.menuEnable" } else { "adblock.menuDisable" };
     vec![
-        Entry::Item { id: "adblock:count".into(), label: count, accel: None, enabled: false },
+        Entry::Item { id: "adblock:count".into(), label: count, accel: None, enabled: false, checked: None },
         Entry::Separator,
-        Entry::Item { id: format!("{ADBLOCK_TOGGLE}{host}"), label: i18n::translate(lang, key, &[]), accel: None, enabled: true },
+        Entry::Item { id: format!("{ADBLOCK_TOGGLE}{host}"), label: i18n::translate(lang, key, &[]), accel: None, enabled: true, checked: None },
     ]
+}
+
+const PERM_SET: &str = "perm:set:";
+const PERM_RESET: &str = "perm:reset:";
+const PERM_ALL: &str = "perm:all";
+
+#[derive(Debug, PartialEq)]
+enum Perm {
+    Set(Kind, Setting, String),
+    Reset(String),
+    All,
+}
+
+fn parse_perm(id: &str) -> Option<Perm> {
+    if id == PERM_ALL {
+        return Some(Perm::All);
+    }
+    if let Some(host) = id.strip_prefix(PERM_RESET) {
+        return Some(Perm::Reset(host.to_string()));
+    }
+    let mut parts = id.strip_prefix(PERM_SET)?.splitn(3, ':');
+    Some(Perm::Set(Kind::from_key(parts.next()?)?, Setting::from_key(parts.next()?)?, parts.next()?.to_string()))
+}
+
+fn plain(label: String, id: String, enabled: bool, checked: Option<bool>) -> Entry {
+    Entry::Item { id, label, accel: None, enabled, checked }
+}
+
+pub fn permission_entries(lang: &str, host: Option<&str>, site: &Site) -> Vec<Entry> {
+    let tr = |key: &str| i18n::translate(lang, key, &[]);
+    let Some(host) = host else { return vec![plain(tr("lock.internal"), "perm:none".into(), false, None)] };
+    let mut entries = vec![plain(host.into(), "perm:host".into(), false, None), Entry::Separator];
+    for kind in KINDS {
+        let current = site[kind.index()];
+        let label = i18n::translate(lang, "lock.kindState", &[("kind", &tr(&format!("lock.kind.{}", kind.key()))), ("state", &tr(&format!("lock.state.{}", current.key())))]);
+        let items = [Setting::Ask, Setting::Allow, Setting::Block].map(|s| plain(tr(&format!("lock.state.{}", s.key())), format!("{PERM_SET}{}:{}:{host}", kind.key(), s.key()), true, Some(s == current)));
+        entries.push(Entry::Submenu { label, items: items.into() });
+    }
+    entries.extend([Entry::Separator, plain(tr("lock.reset"), format!("{PERM_RESET}{host}"), true, None), plain(tr("lock.all"), PERM_ALL.into(), true, None)]);
+    entries
 }
 
 const MAX_LABEL: usize = 60;
@@ -158,7 +199,7 @@ pub fn bookmark_entries(lang: &str, nodes: &[Value]) -> Vec<Entry> {
             let label = bar_label(n["title"].as_str().unwrap_or_default());
             match (n["type"].as_str(), n["children"].as_array()) {
                 (Some("folder"), Some(children)) => Entry::Submenu { label, items: bookmark_entries(lang, children) },
-                _ => Entry::Item { id: format!("bm:open:{}", n["id"].as_str().unwrap_or_default()), label, accel: None, enabled: true },
+                _ => Entry::Item { id: format!("bm:open:{}", n["id"].as_str().unwrap_or_default()), label, accel: None, enabled: true, checked: None },
             }
         })
         .collect()
@@ -313,6 +354,14 @@ pub fn popup_adblock(app: &AppHandle, window: Window, id: u64, x: f64, y: f64) -
     popup_at(app, window, x, y, adblock_entries(state.language(), blocked, &host, allowed), Some(id))
 }
 
+pub fn popup_permissions(app: &AppHandle, window: Window, id: u64, x: f64, y: f64) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let url = state.windows().tab(id).map(|t| t.url.clone()).ok_or_else(|| format!("Unknown tab: {id}"))?;
+    let host = permissions::site_key(&url);
+    let site = host.as_deref().map(|h| state.permissions.site(h)).unwrap_or_default();
+    popup_at(app, window, x, y, permission_entries(state.language(), host.as_deref(), &site), Some(id))
+}
+
 pub fn on_menu(app: &AppHandle, id: &str) -> bool {
     let pending = PENDING.lock().unwrap_or_else(|e| e.into_inner()).clone();
     if let Some((action, node)) = id.strip_prefix("bm:").and_then(|rest| rest.split_once(':')) {
@@ -336,6 +385,16 @@ pub fn on_menu(app: &AppHandle, id: &str) -> bool {
         let host = host.to_string();
         tauri::async_runtime::spawn(async move {
             let _ = crate::commands::adblock_toggle_site(app, host);
+        });
+        return true;
+    }
+    if let Some(perm) = parse_perm(id) {
+        tauri::async_runtime::spawn(async move {
+            let _ = match perm {
+                Perm::Set(kind, setting, host) => crate::commands::permissions_set(app, host, kind.key().into(), setting.key().into()).map(|_| ()),
+                Perm::Reset(host) => crate::commands::permissions_reset(app, host).map(|_| ()),
+                Perm::All => tabs::create(&app, pending.window, Some("guppy://settings#permissions".into())).map(|_| ()),
+            };
         });
         return true;
     }
@@ -503,6 +562,56 @@ mod tests {
         assert_eq!(label(adblock_entries("en", 3, "a.org", false), 2), "Disable on this site");
         assert_eq!(label(adblock_entries("en", 0, "a.org", true), 2), "Enable on this site");
         assert_ne!(label(adblock_entries("fr", 3, "a.org", true), 2), "Enable on this site");
+    }
+
+    #[test]
+    fn permission_menu_shows_states_checks_and_follows_the_language() {
+        let mut site = Site::default();
+        site[Kind::Camera.index()] = Setting::Allow;
+        site[Kind::Geolocation.index()] = Setting::Block;
+        let entries = permission_entries("en", Some("a.org"), &site);
+        let subs: Vec<(String, Vec<(String, Option<bool>)>)> = entries
+            .iter()
+            .filter_map(|e| match e {
+                Entry::Submenu { label, items } => Some((label.clone(), items.iter().filter_map(|i| if let Entry::Item { label, checked, .. } = i { Some((label.clone(), *checked)) } else { None }).collect())),
+                _ => None,
+            })
+            .collect();
+        let names: Vec<&str> = subs.iter().map(|s| s.0.as_str()).collect();
+        assert_eq!(names, ["Camera: Allow", "Microphone: Ask", "Location: Block", "Notifications: Ask"]);
+        let ticks = |at: usize| subs[at].1.iter().map(|(l, c)| format!("{l}{}", if *c == Some(true) { "*" } else { "" })).collect::<Vec<_>>();
+        assert_eq!(ticks(0), ["Ask", "Allow*", "Block"]);
+        assert_eq!(ticks(1), ["Ask*", "Allow", "Block"]);
+        assert_eq!(ticks(2), ["Ask", "Allow", "Block*"]);
+        assert!(matches!(&entries[0], Entry::Item { label, enabled: false, .. } if label == "a.org"));
+        assert_eq!(ids(&permission_entries("en", None, &site)), ["perm:none!"]);
+        let fr = permission_entries("fr", Some("a.org"), &site);
+        let fr_labels: Vec<String> = fr.iter().filter_map(|e| if let Entry::Submenu { label, .. } = e { Some(label.clone()) } else { None }).collect();
+        assert!(fr_labels.iter().zip(names).all(|(f, e)| f != e), "{fr_labels:?}");
+        let all = permission_entries("fr", None, &site).into_iter().chain(fr).chain(permission_entries("en", None, &site));
+        let texts: Vec<String> = all.filter_map(|e| if let Entry::Item { label, .. } | Entry::Submenu { label, .. } = e { Some(label) } else { None }).collect();
+        assert!(texts.iter().all(|l| !l.starts_with("lock.")), "a key is untranslated");
+    }
+
+    #[test]
+    fn every_permission_entry_id_is_handled_by_on_menu() {
+        for entry in permission_entries("en", Some("a.org"), &Site::default()) {
+            let items = match entry {
+                Entry::Submenu { items, .. } => items,
+                other => vec![other],
+            };
+            for item in items {
+                if let Entry::Item { id, enabled: true, .. } = item {
+                    assert!(parse_perm(&id).is_some(), "{id} is not handled");
+                }
+            }
+        }
+        assert_eq!(parse_perm("perm:set:camera:block:a.org"), Some(Perm::Set(Kind::Camera, Setting::Block, "a.org".into())));
+        assert_eq!(parse_perm("perm:reset:a.org"), Some(Perm::Reset("a.org".into())));
+        assert_eq!(parse_perm("perm:all"), Some(Perm::All));
+        for bad in ["perm:set:camera:maybe:a.org", "perm:set:mouse:allow:a.org", "perm:set:camera:allow", "perm:none"] {
+            assert_eq!(parse_perm(bad), None, "{bad}");
+        }
     }
 
     #[test]

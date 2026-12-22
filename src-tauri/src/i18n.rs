@@ -182,7 +182,12 @@ mod tests {
     fn dynamic_keys() -> Vec<String> {
         let states = ["progressing", "paused", "completed", "cancelled", "interrupted"].map(|s| format!("downloads.state.{s}"));
         let actions = ["cancel", "open", "showInFolder", "remove"].map(|a| format!("downloads.{a}"));
-        states.into_iter().chain(actions).collect()
+        let lock = ["default", "custom", "blocked"].map(|s| format!("lock.{s}"));
+        let kinds = ["camera", "microphone", "geolocation", "notifications"];
+        let lock_kinds = kinds.map(|k| format!("lock.kind.{k}"));
+        let prompts = kinds.map(|k| format!("permission.{k}"));
+        let lock_states = ["ask", "allow", "block"].map(|s| format!("lock.state.{s}"));
+        states.into_iter().chain(actions).chain(lock).chain(lock_kinds).chain(prompts).chain(lock_states).collect()
     }
 
     fn sources(dir: &Path, out: &mut Vec<PathBuf>) {

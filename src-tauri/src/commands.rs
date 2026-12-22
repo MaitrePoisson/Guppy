@@ -65,6 +65,12 @@ pub async fn adblock_menu(app: AppHandle, window: Window, id: u64, x: f64, y: f6
 }
 
 #[tauri::command]
+pub async fn permissions_menu(app: AppHandle, window: Window, id: u64, x: f64, y: f64) -> Result<(), String> {
+    own_tab(&app, crate::labels::window_number(window.label()).ok_or("not a window")?, id)?;
+    crate::context_menu::popup_permissions(&app, window, id, x, y)
+}
+
+#[tauri::command]
 pub fn permissions_site(state: State<AppState>, host: String) -> Value {
     permissions::site_json(&state.permissions.site(&host))
 }

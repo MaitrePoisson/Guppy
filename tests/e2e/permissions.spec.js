@@ -466,3 +466,70 @@ test('permissions: the lock in the address bar follows the store, the tab and th
     server.close();
   }
 });
+
+test('permissions: the lock opens a native panel whose choices change the store, tick the real state and are honoured by the next request', { timeout: 300000 }, async () => {
+  const hosts = await twoHosts(() => '<title>Panel</title><body>panel</body>');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-lock-menu-e2e-'));
+  const g = await launchApp({ userDataDir: dir, language: 'en' });
+  try {
+    const onDisk = () => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'permissions.json'), 'utf8')); } catch { return {}; } };
+    const lockState = () => g.ui.evaluate(() => document.getElementById('lock').dataset.state);
+    const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
+    const openMenu = async () => {
+      await invokeIn(g, 'test_context_menu');
+      await g.ui.locator('#lock').click();
+      return until(async () => { const m = await invokeIn(g, 'test_context_menu'); return m && m.entries ? m : null; }, 'lock menu requested');
+    };
+    const subs = (m) => m.entries.filter((e) => e.type === 'submenu');
+    const ticked = (sub) => sub.items.filter((i) => i.checked).map((i) => i.label);
+    const pick = (id) => invokeIn(g, 'test_context_pick', { id });
+
+    const internal = await openMenu();
+    assert.deepEqual(internal.entries.map((e) => [e.id, e.label, e.enabled]), [['perm:none', 'This page has no site permissions', false]], 'guppy:// page: one inactive line');
+
+    const url = `${hosts.resources}/`;
+    await g.ui.evaluate((u) => window.guppy.tabs.create(u), url);
+    const page = await g.page(url);
+    await until(async () => (await tabs()).every((t) => !t.loading), 'tab loaded');
+    const first = await openMenu();
+    const items = first.entries.filter((e) => e.type === 'item');
+    assert.deepEqual([items[0].label, items[0].enabled], ['localhost', false], 'the title is the host, inactive');
+    assert.deepEqual(subs(first).map((s) => s.label), ['Camera: Ask', 'Microphone: Ask', 'Location: Ask', 'Notifications: Ask']);
+    assert.deepEqual(subs(first).map(ticked), [['Ask'], ['Ask'], ['Ask'], ['Ask']]);
+    assert.deepEqual(items.slice(1).map((i) => i.label), ['Reset this site', 'All site permissions']);
+    assert.deepEqual(subs(first)[0].items.map((i) => i.label), ['Ask', 'Allow', 'Block']);
+
+    assert.equal(await pick('perm:set:camera:block:localhost'), true);
+    await until(() => onDisk().localhost?.camera === 'block', 'camera blocked on disk');
+    assert.deepEqual(onDisk(), { localhost: { camera: 'block' } });
+    await until(async () => (await lockState()) === 'blocked', 'lock turns blocked');
+    const second = await openMenu();
+    assert.equal(subs(second)[0].label, 'Camera: Block');
+    assert.deepEqual(ticked(subs(second)[0]), ['Block']);
+    assert.equal(await page.evaluate(PROBES.camera), 'NotAllowedError', 'the next request is refused');
+
+    await pick('perm:set:camera:allow:localhost');
+    await until(() => onDisk().localhost?.camera === 'allow', 'camera allowed on disk');
+    assert.equal(await page.evaluate(PROBES.camera), 'stream', 'the next request is granted');
+    await until(async () => (await lockState()) === 'custom', 'lock turns custom');
+
+    assert.equal(await pick('perm:reset:localhost'), true);
+    await until(() => !onDisk().localhost, 'reset on disk');
+    await until(async () => (await lockState()) === 'default', 'lock back to default');
+    assert.deepEqual(subs(await openMenu()).map(ticked), [['Ask'], ['Ask'], ['Ask'], ['Ask']]);
+
+    assert.equal(await pick('perm:all'), true);
+    await until(async () => (await tabs()).some((t) => t.url === 'guppy://settings#permissions'), 'settings opened at the permissions section');
+    assert.equal(await pick('perm:set:mouse:allow:localhost'), false, 'an unknown kind is refused');
+
+    await g.ui.evaluate(() => window.guppy.settings.set({ language: 'fr' }));
+    await until(async () => (await g.ui.evaluate(() => document.documentElement.lang)) === 'fr', 'French applied');
+    await g.ui.evaluate((id) => window.guppy.tabs.activate(id), (await tabs()).find((t) => t.url === url).id);
+    const fr = await openMenu();
+    assert.deepEqual(subs(fr).map((s) => s.label), ['Cam\u00e9ra : Demander', 'Micro : Demander', 'Position : Demander', 'Notifications : Demander']);
+    assert.deepEqual(fr.entries.filter((e) => e.type === 'item').slice(1).map((i) => i.label), ['R\u00e9initialiser ce site', 'Toutes les permissions des sites']);
+  } finally {
+    await g.close();
+    hosts.close();
+  }
+});

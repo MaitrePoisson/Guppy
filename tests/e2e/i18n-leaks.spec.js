@@ -36,7 +36,7 @@ const clean = (s) => WHITELIST.reduce((acc, w) => acc.split(w).join(' '), s);
 
 function leaks(texts, lang) {
   const other = lang === 'fr' ? 'en' : 'fr';
-  const forbidden = Object.keys(en).filter((k) => DICT[other][k] !== DICT[lang][k]).map((k) => ({ k, re: pattern(DICT[other][k]) }));
+  const forbidden = Object.keys(en).filter((k) => DICT[other][k] !== DICT[lang][k] && /\p{L}/u.test(DICT[other][k].replace(/\{\w+\}/g, ''))).map((k) => ({ k, re: pattern(DICT[other][k]) }));
   const found = [];
   for (const { where, text } of texts) {
     const c = clean(text);

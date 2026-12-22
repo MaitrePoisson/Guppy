@@ -3,6 +3,7 @@ settings_set page
 adblock_state page
 adblock_toggle_site page
 adblock_menu ui
+permissions_menu ui
 permissions_site page
 permissions_set page
 permissions_reset page

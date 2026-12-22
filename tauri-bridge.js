@@ -44,6 +44,7 @@
           'adblock.state': ['adblock_state'],
           'adblock.toggleSite': ['adblock_toggle_site', 'host'],
           'adblock.menu': ['adblock_menu', 'id', 'x', 'y'],
+          'permissions.menu': ['permissions_menu', 'id', 'x', 'y'],
           'permissions.site': ['permissions_site', 'host'],
           'permissions.set': ['permissions_set', 'host', 'kind', 'setting'],
           'permissions.reset': ['permissions_reset', 'host'],
