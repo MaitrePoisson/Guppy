@@ -12,7 +12,7 @@ const COMMAND_EXCEPTIONS = {
   'find:i18n': 'i18n_get',
 };
 
-const NO_PAYLOAD = ['bookmarks:changed', 'ui:focus-omnibox', 'downloads:changed', 'history:changed', 'find:focus'];
+const NO_PAYLOAD = ['permissions:changed', 'bookmarks:changed', 'ui:focus-omnibox', 'downloads:changed', 'history:changed', 'find:focus'];
 
 const SURFACES = [
   { kind: 'ui', location: { protocol: 'http:', hostname: 'tauri.localhost', pathname: '/index.html' } },

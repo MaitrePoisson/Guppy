@@ -34,6 +34,49 @@
         "nullable": []
       },
       {
+        "path": "permissions.site",
+        "params": [
+          "host"
+        ],
+        "channel": "permissions:site",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "permissions.set",
+        "params": [
+          "host",
+          "kind",
+          "setting"
+        ],
+        "channel": "permissions:set",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "permissions.reset",
+        "params": [
+          "host"
+        ],
+        "channel": "permissions:reset",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "permissions.list",
+        "params": [],
+        "channel": "permissions:list",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "permissions.clear",
+        "params": [],
+        "channel": "permissions:clear",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
         "path": "adblock.menu",
         "params": [
           "id",
@@ -304,6 +347,15 @@
         "channel": "tabs:update",
         "kind": "on",
         "nullable": []
+      },
+      {
+        "path": "permissions.onChange",
+        "params": [
+          "cb"
+        ],
+        "channel": "permissions:changed",
+        "kind": "on",
+        "nullable": []
       }
     ]
   },
@@ -338,6 +390,49 @@
           "host"
         ],
         "channel": "internal:adblock:toggleSite",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "permissions.site",
+        "params": [
+          "host"
+        ],
+        "channel": "internal:permissions:site",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "permissions.set",
+        "params": [
+          "host",
+          "kind",
+          "setting"
+        ],
+        "channel": "internal:permissions:set",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "permissions.reset",
+        "params": [
+          "host"
+        ],
+        "channel": "internal:permissions:reset",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "permissions.list",
+        "params": [],
+        "channel": "internal:permissions:list",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "permissions.clear",
+        "params": [],
+        "channel": "internal:permissions:clear",
         "kind": "invoke",
         "nullable": []
       },
@@ -567,6 +662,15 @@
         ],
         "channel": "internal:openUrl",
         "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "permissions.onChange",
+        "params": [
+          "cb"
+        ],
+        "channel": "permissions:changed",
+        "kind": "on",
         "nullable": []
       }
     ]

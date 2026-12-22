@@ -3,6 +3,11 @@ settings_set page
 adblock_state page
 adblock_toggle_site page
 adblock_menu ui
+permissions_site page
+permissions_set page
+permissions_reset page
+permissions_list page
+permissions_clear page
 i18n_get page
 history_list page
 history_remove page

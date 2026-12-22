@@ -3,6 +3,7 @@
 use crate::bookmarks::Item;
 use crate::history::Entry;
 use crate::i18n::I18nData;
+use crate::permissions::{self, Kind, Setting};
 use crate::settings::Settings;
 use crate::state::AppState;
 use crate::updater::UpdateState;
@@ -61,6 +62,59 @@ pub fn adblock_toggle_site(app: AppHandle, host: String) -> Result<Value, String
 pub async fn adblock_menu(app: AppHandle, window: Window, id: u64, x: f64, y: f64) -> Result<(), String> {
     own_tab(&app, crate::labels::window_number(window.label()).ok_or("not a window")?, id)?;
     crate::context_menu::popup_adblock(&app, window, id, x, y)
+}
+
+#[tauri::command]
+pub fn permissions_site(state: State<AppState>, host: String) -> Value {
+    permissions::site_json(&state.permissions.site(&host))
+}
+
+#[tauri::command]
+pub fn permissions_set(app: AppHandle, host: String, kind: String, setting: String) -> Result<Value, String> {
+    let kind = Kind::from_key(&kind).ok_or_else(|| format!("invalid kind: {kind}"))?;
+    let setting = Setting::from_key(&setting).ok_or_else(|| format!("invalid setting: {setting}"))?;
+    let state = app.state::<AppState>();
+    let before = state.permissions.site(&host);
+    state.permissions.set(&host, kind, setting)?;
+    let after = state.permissions.site(&host);
+    if after != before {
+        let _ = app.emit("permissions:changed", ());
+    }
+    Ok(permissions::site_json(&after))
+}
+
+#[tauri::command]
+pub fn permissions_reset(app: AppHandle, host: String) -> Result<bool, String> {
+    let removed = app.state::<AppState>().permissions.reset(&host)?;
+    if removed {
+        let _ = app.emit("permissions:changed", ());
+    }
+    Ok(removed)
+}
+
+#[tauri::command]
+pub fn permissions_list(state: State<AppState>) -> Vec<Value> {
+    state
+        .permissions
+        .all()
+        .iter()
+        .map(|(host, site)| {
+            let mut entry = permissions::site_json(site);
+            entry["host"] = Value::String(host.clone());
+            entry
+        })
+        .collect()
+}
+
+#[tauri::command]
+pub fn permissions_clear(app: AppHandle) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let had_any = !state.permissions.all().is_empty();
+    state.permissions.clear()?;
+    if had_any {
+        let _ = app.emit("permissions:changed", ());
+    }
+    Ok(())
 }
 
 #[tauri::command]

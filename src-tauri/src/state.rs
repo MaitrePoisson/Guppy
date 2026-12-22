@@ -6,6 +6,7 @@ use crate::bookmarks::Bookmarks;
 use crate::downloads::Downloads;
 use crate::find::Find;
 use crate::history::History;
+use crate::permissions::Permissions;
 use crate::i18n::{self, I18nData};
 use crate::settings::{normalize_hosts, Settings, SettingsStore};
 use crate::storage::{migrate_legacy, JsonStore};
@@ -24,6 +25,7 @@ pub struct AppState {
     pub auth: Auth,
     pub find: Find,
     pub adblock: Adblock,
+    pub permissions: Permissions,
     pub windows: Mutex<Windows>,
     pub session: JsonStore,
     pub updater: Mutex<Updater<AppFeed>>,
@@ -62,6 +64,7 @@ impl AppState {
             auth: Auth::default(),
             find: Find::default(),
             adblock,
+            permissions: Permissions::new(JsonStore::new(dir.join("permissions.json"), json!({}))),
             windows: Mutex::new(first_window()),
             session: JsonStore::new(dir.join("session.json"), json!({})),
             updater: Mutex::new(updater),

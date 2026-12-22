@@ -19,6 +19,7 @@ pub enum Kind {
 pub const KINDS: [Kind; 4] = [Kind::Camera, Kind::Microphone, Kind::Geolocation, Kind::Notifications];
 
 impl Kind {
+    #[allow(dead_code)]
     pub fn from_webview2(kind: i32) -> Option<Kind> {
         match kind {
             1 => Some(Kind::Microphone),
@@ -84,6 +85,10 @@ pub fn site_key(input: &str) -> Option<String> {
     crate::adblock::valid_host(&host).then_some(host)
 }
 
+pub fn site_json(site: &Site) -> Value {
+    Value::Object(KINDS.iter().map(|kind| (kind.key().to_string(), json!(site[kind.index()].key()))).collect())
+}
+
 fn load(raw: &Value) -> BTreeMap<String, Site> {
     let mut sites = BTreeMap::new();
     for (host, entry) in raw.as_object().into_iter().flatten() {
@@ -125,6 +130,7 @@ impl Permissions {
         site_key(input).and_then(|host| load(&self.store.read()).get(&host).copied()).unwrap_or_default()
     }
 
+    #[allow(dead_code)]
     pub fn get(&self, input: &str, kind: Kind) -> Setting {
         self.site(input)[kind.index()]
     }

@@ -16,7 +16,6 @@ mod history;
 mod i18n;
 mod labels;
 mod nav;
-#[allow(dead_code)]
 mod permissions;
 mod protocol;
 mod security;
@@ -121,6 +120,11 @@ pub fn run() {
         commands::adblock_state,
         commands::adblock_toggle_site,
         commands::adblock_menu,
+        commands::permissions_site,
+        commands::permissions_set,
+        commands::permissions_reset,
+        commands::permissions_list,
+        commands::permissions_clear,
         commands::i18n_get,
         commands::history_list,
         commands::history_remove,
@@ -204,6 +208,11 @@ pub fn run() {
         commands::adblock_state,
         commands::adblock_toggle_site,
         commands::adblock_menu,
+        commands::permissions_site,
+        commands::permissions_set,
+        commands::permissions_reset,
+        commands::permissions_list,
+        commands::permissions_clear,
         commands::i18n_get,
         commands::history_list,
         commands::history_remove,
