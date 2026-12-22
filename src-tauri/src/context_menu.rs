@@ -129,6 +129,18 @@ pub fn tab_entries(lang: &str, tab_count: usize, can_reopen: bool, others: &[(u6
     entries
 }
 
+const ADBLOCK_TOGGLE: &str = "adblock:toggle:";
+
+pub fn adblock_entries(lang: &str, blocked: u64, host: &str, allowed: bool) -> Vec<Entry> {
+    let count = i18n::translate(lang, "adblock.menuCount", &[("n", &blocked.to_string())]);
+    let key = if allowed { "adblock.menuEnable" } else { "adblock.menuDisable" };
+    vec![
+        Entry::Item { id: "adblock:count".into(), label: count, accel: None, enabled: false },
+        Entry::Separator,
+        Entry::Item { id: format!("{ADBLOCK_TOGGLE}{host}"), label: i18n::translate(lang, key, &[]), accel: None, enabled: true },
+    ]
+}
+
 const MAX_LABEL: usize = 60;
 
 fn bar_label(title: &str) -> String {
@@ -293,6 +305,14 @@ pub fn popup_tab(app: &AppHandle, window: Window, id: u64, x: f64, y: f64) -> Re
     popup_at(app, window, x, y, tab_entries(language, count, can_reopen, &others), Some(id))
 }
 
+pub fn popup_adblock(app: &AppHandle, window: Window, id: u64, x: f64, y: f64) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let (url, blocked) = state.windows().tab(id).map(|t| (t.url.clone(), t.blocked)).ok_or_else(|| format!("Unknown tab: {id}"))?;
+    let host = url::Url::parse(&url).ok().filter(|u| matches!(u.scheme(), "http" | "https")).and_then(|u| u.host_str().map(str::to_ascii_lowercase)).ok_or("not a web page")?;
+    let allowed = state.settings.get().adblock_allowlist.contains(&host);
+    popup_at(app, window, x, y, adblock_entries(state.language(), blocked, &host, allowed), Some(id))
+}
+
 pub fn on_menu(app: &AppHandle, id: &str) -> bool {
     let pending = PENDING.lock().unwrap_or_else(|e| e.into_inner()).clone();
     if let Some((action, node)) = id.strip_prefix("bm:").and_then(|rest| rest.split_once(':')) {
@@ -309,6 +329,13 @@ pub fn on_menu(app: &AppHandle, id: &str) -> bool {
         let tab = pending.tab.unwrap_or_default();
         tauri::async_runtime::spawn(async move {
             let _ = crate::windows::move_tab(&app, tab, crate::windows::Target::Window(to, None));
+        });
+        return true;
+    }
+    if let Some(host) = id.strip_prefix(ADBLOCK_TOGGLE) {
+        let host = host.to_string();
+        tauri::async_runtime::spawn(async move {
+            let _ = crate::commands::adblock_toggle_site(app, host);
         });
         return true;
     }
@@ -463,6 +490,19 @@ mod tests {
         assert!(en.contains(&"Close other tabs".to_string()) && en.contains(&"Copy Image Address".to_string()) && en.contains(&"Inspect".to_string()));
         assert!(fr.iter().all(|l| !en.contains(l)), "every French label differs from the English one");
         assert!(en.iter().chain(fr.iter()).all(|l| !l.contains('.') || l.contains(' ')), "a key is untranslated");
+    }
+
+    #[test]
+    fn adblock_menu_counts_and_toggles_the_site() {
+        assert_eq!(ids(&adblock_entries("en", 3, "ads.org", false)), ["adblock:count!", "-", "adblock:toggle:ads.org"]);
+        let label = |entries: Vec<Entry>, at: usize| match &entries[at] {
+            Entry::Item { label, .. } => label.clone(),
+            _ => panic!("an item"),
+        };
+        assert_eq!(label(adblock_entries("en", 3, "a.org", false), 0), "Blocked on this page: 3");
+        assert_eq!(label(adblock_entries("en", 3, "a.org", false), 2), "Disable on this site");
+        assert_eq!(label(adblock_entries("en", 0, "a.org", true), 2), "Enable on this site");
+        assert_ne!(label(adblock_entries("fr", 3, "a.org", true), 2), "Enable on this site");
     }
 
     #[test]

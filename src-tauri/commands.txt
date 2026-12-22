@@ -2,6 +2,7 @@ settings_get page
 settings_set page
 adblock_state page
 adblock_toggle_site page
+adblock_menu ui
 i18n_get page
 history_list page
 history_remove page

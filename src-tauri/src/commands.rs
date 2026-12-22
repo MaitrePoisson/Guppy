@@ -58,6 +58,12 @@ pub fn adblock_toggle_site(app: AppHandle, host: String) -> Result<Value, String
 }
 
 #[tauri::command]
+pub async fn adblock_menu(app: AppHandle, window: Window, id: u64, x: f64, y: f64) -> Result<(), String> {
+    own_tab(&app, crate::labels::window_number(window.label()).ok_or("not a window")?, id)?;
+    crate::context_menu::popup_adblock(&app, window, id, x, y)
+}
+
+#[tauri::command]
 pub fn i18n_get(state: State<AppState>, lang: Option<String>) -> Result<I18nData, String> {
     state.i18n_get(lang.as_deref())
 }

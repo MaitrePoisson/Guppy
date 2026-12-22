@@ -34,6 +34,17 @@
         "nullable": []
       },
       {
+        "path": "adblock.menu",
+        "params": [
+          "id",
+          "x",
+          "y"
+        ],
+        "channel": "adblock:menu",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
         "path": "i18n.get",
         "params": [
           "lang"

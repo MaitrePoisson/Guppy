@@ -38,6 +38,7 @@
           'settings.set': ['settings_set', 'patch'],
           'adblock.state': ['adblock_state'],
           'adblock.toggleSite': ['adblock_toggle_site', 'host'],
+          'adblock.menu': ['adblock_menu', 'id', 'x', 'y'],
           'i18n.get': ['i18n_get', 'lang'],
           'bookmarks.list': ['bookmarks_list'],
           'bookmarks.toggle': ['bookmarks_toggle'],

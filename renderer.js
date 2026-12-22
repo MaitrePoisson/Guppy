@@ -164,6 +164,12 @@ function syncBadge() {
   badge.title = badge.ariaLabel = tr('adblock.badge', '{n} blocked').replace('{n}', n);
 }
 
+badge.onclick = () => {
+  if (!active) return;
+  const r = badge.getBoundingClientRect();
+  window.guppy.adblock.menu(active.id, Math.round(r.left), Math.round(r.bottom)).catch(() => {});
+};
+
 function restoreOmnibox() { omnibox.value = active?.url || ''; editing = false; }
 
 const onTabs = (list) => {
