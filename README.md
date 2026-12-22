@@ -28,6 +28,7 @@ Guppy is a small desktop web browser for Windows: tabs, a smart address bar (URL
 - **HTTP authentication** — a modal sign-in dialog for sites and proxies that ask for a login; nothing is written to disk (see [HTTP authentication](#http-authentication)).
 - **Updates and signing** — automatic updates checked with a minisign signature, and Authenticode-signed Windows builds (see [Updates and signing](#updates-and-signing)).
 - **Sleeping tabs** — an inactive tab is closed to free its memory after 30 minutes (configurable) and comes back when selected (see [Memory and size](#memory-and-size)).
+- **Ad and tracker blocking** — requests to advertising and tracking hosts are cancelled before they leave the browser; a counter in the address bar shows how many were blocked on the page (see [Ad and tracker blocking](#ad-and-tracker-blocking)).
 - **History** — pages grouped by day, with a filter, per-entry deletion and "clear all".
 - **Settings** — language, search engine, home page, tab restoration and automatic updates (`guppy://settings`).
 - **Find in page** — `Ctrl+F` opens a floating bar: every match is highlighted, `n of N` counter, `Enter` / `Shift+Enter` for next / previous, `Esc` to close.
@@ -184,6 +185,25 @@ When a site (Basic or Digest) or a proxy asks for a login, Guppy shows a modal d
 - **From 1.2.0**: the 1.2.0 release was built on Electron. It finds this version through a `latest.yml` feed, replaces itself in the same folder and keeps your bookmarks, history and settings (copied to the new data folder at the first launch). Version 1.3.0 is the first Tauri release; it is built and delivered in `deliverable/` but its GitHub release (tag, `GuppySetup.exe`, `latest.json`, `latest.yml`) is still to be published by the owner (see [UPDATES.md](docs/UPDATES.md#publishing-a-release)).
 - **Signing**: `CSC_LINK` and `CSC_KEY_PASSWORD` sign `Guppy.exe` and the installer with Authenticode; without them the build is unsigned and says so. See [docs/SIGNING.md](docs/SIGNING.md).
 
+### Ad and tracker blocking
+
+Guppy filters the network requests of every page with its own Rust module (`src-tauri/src/adblock.rs`), plugged into WebView2 (`AddWebResourceRequestedFilter` and the `WebResourceRequested` event). It is on by default.
+
+- **What is blocked**: sub-resources (images, scripts, style sheets, fonts, media, XHR / fetch, frames) whose address matches a rule. A blocked request is answered with an empty `403 Blocked` response and never reaches the network.
+- **What is never blocked**: the page you navigate to. Typing an address, clicking a link and redirections of the main frame always load, even to a listed host, so no site becomes unreachable. Pages of the application (`guppy://`) are never filtered.
+- **The counter**: a small badge in the address bar shows the number blocked on the current page (`99+` above 99). It is per tab, goes back to 0 on each navigation (not on `#fragment` or `pushState` changes) and is updated at most 5 times per second, so a page that fires thousands of requests never slows the interface. Click it for a menu: *Blocked on this page: N*, and *Disable on this site* / *Enable on this site*.
+- **Settings** (`guppy://settings` → *Ad and tracker blocking*): turn blocking off for everything, see the total blocked since launch, and manage the list of exempt sites (the host and its subdomains are never filtered; up to 200 hosts).
+- **The lists** (`src-tauri/filters/`): `guppy-filters.txt` (390 rules, EasyList syntax: `||host^`, `|` and `*` patterns, `$third-party`, `$domain=`, resource types, `@@` exceptions) and `hosts.txt` (107 hosts, hosts-file format) were written for Guppy; no rule comes from another list (see [docs/CREDITS.md](docs/CREDITS.md)). They are embedded in the application. Comments and unsupported lines are skipped without error.
+- **Speed**: rules are kept in a compact index (hash tables keyed on the host, then on pattern tokens). Measured on 60 000 synthetic rules in a debug build: 7.6 µs per URL check on average (20 000 checks in 152 ms) and an index of 5.0 MB (`cargo test adblock -- --nocapture`); the embedded lists are far smaller.
+
+Limits, said plainly:
+
+- The lists are short and written by hand: they cover the best-known advertising and tracking hosts, not what EasyList or StevenBlack cover. Expect some ads to get through.
+- No cosmetic rules (`##` element hiding) and no scripts: an empty ad frame can stay on the page. Lines using them are skipped.
+- No list update: the lists change with the application. A manual or periodic update is not part of this version.
+- A frame (`<iframe>`) is filtered like any other request, except one loaded with `referrerpolicy="no-referrer"`: WebView2 then gives no way to tell it from a page you opened, so it is not blocked.
+- WebSockets are not filtered: WebView2 raises no event for them (the engine itself rejects `ws:` / `wss:` addresses of the lists, but they never reach it).
+
 ### Memory and size
 
 Measured by `node tools/measure.js` on Windows 11 (20 tabs of text pages, median of 3 passes) against the Electron 1.2.0 build; the raw numbers are in [docs/measurements.json](docs/measurements.json) and the method in [docs/MIGRATION.md](docs/MIGRATION.md#measurements).
@@ -207,7 +227,8 @@ src-tauri/     Rust back end (Tauri 2, WebView2)
   src/         tabs.rs (tabs, one webview each) · windows.rs (window registry) · commands.rs (commands called by the pages) · nav.rs · url.rs (omnibox)
                bookmarks.rs · bookmarks_io.rs (Netscape HTML) · history.rs · settings.rs · storage.rs (atomic JSON, migration) · state.rs
                downloads.rs · auth.rs (HTTP login) · find.rs · updater.rs · discard.rs (sleeping tabs) · protocol.rs (guppy://)
-               security.rs · context_menu.rs · shortcuts.rs · webview2.rs (WebView2 calls) · i18n.rs · e2e.rs (test build only)
+               security.rs · adblock.rs (ad and tracker filter) · context_menu.rs · shortcuts.rs · webview2.rs (WebView2 calls) · i18n.rs · e2e.rs (test build only)
+  filters/     the built-in filter lists (guppy-filters.txt, hosts.txt)
   capabilities/  what each webview may call · commands.txt (the list of commands, checked by cargo test)
   nsis/        installer hooks (replacing an Electron install)
 index.html  renderer.js  styles.css  tauri-bridge.js   # the interface (tab bar, toolbar) and its bridge to the Rust commands
