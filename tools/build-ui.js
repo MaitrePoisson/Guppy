@@ -7,7 +7,7 @@ const root = path.join(__dirname, '..');
 const out = path.join(root, '.build', 'ui');
 
 const FILES = ['index.html', 'styles.css', 'renderer.js'];
-const DIRS = ['src/internal', 'src/find', 'src/auth', 'src/permission', 'src/i18n'];
+const DIRS = ['src/internal', 'src/find', 'src/auth', 'src/permission', 'src/i18n', 'src/theme'];
 
 function copyDir(from, to) {
   fs.mkdirSync(to, { recursive: true });
@@ -39,13 +39,22 @@ function patchHtml(file) {
   fs.writeFileSync(file, patched);
 }
 
+function checkLinks(file) {
+  const html = fs.readFileSync(file, 'utf8');
+  for (const match of html.matchAll(/<link\b[^>]*rel="stylesheet"[^>]*href="([^"]+)"/g)) {
+    if (!fs.existsSync(path.join(path.dirname(file), match[1]))) throw new Error(path.relative(out, file) + ': stylesheet not found: ' + match[1]);
+  }
+}
+
 function build() {
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(out, { recursive: true });
   for (const f of FILES) fs.copyFileSync(path.join(root, f), path.join(out, f));
   for (const d of DIRS) copyDir(path.join(root, d), path.join(out, d));
   for (const dir of [out, path.join(out, 'src', 'internal')]) fs.copyFileSync(path.join(root, 'tauri-bridge.js'), path.join(dir, 'tauri-bridge.js'));
+  for (const f of fs.readdirSync(path.join(root, 'src/theme')).filter((n) => n.endsWith('.css'))) fs.copyFileSync(path.join(root, 'src/theme', f), path.join(out, 'src', 'internal', f));
   listHtml(out).forEach(patchHtml);
+  listHtml(out).forEach(checkLinks);
   return out;
 }
 

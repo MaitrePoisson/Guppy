@@ -1,0 +1,58 @@
+/* Copyright (c) 2026 Maître Poisson. */
+/* All rights reserved except under the conditions of the LICENSE file. */
+:root {
+  --gp-bg: #11141a;
+  --gp-surface: #181c23;
+  --gp-raised: #212630;
+  --gp-border: #2c333f;
+  --gp-border-strong: #6b7686;
+  --gp-text: #e8ebf0;
+  --gp-text-2: #b0bac7;
+  --gp-accent: #2dd4bf;
+  --gp-on-accent: #06201c;
+  --gp-danger: #ff8a8a;
+  --gp-danger-bg: #b3261e;
+  --gp-on-danger: #ffffff;
+  --gp-success: #86efac;
+
+  --gp-hover: rgba(255, 255, 255, 0.08);
+  --gp-pressed: rgba(255, 255, 255, 0.14);
+  --gp-selected: rgba(45, 212, 191, 0.16);
+  --gp-disabled-opacity: 0.45;
+
+  --gp-font: system-ui, "Segoe UI", sans-serif;
+  --gp-text-xs: 12px;
+  --gp-text-sm: 13px;
+  --gp-text-md: 14px;
+  --gp-text-lg: 16px;
+  --gp-text-xl: 20px;
+  --gp-text-2xl: 28px;
+  --gp-weight-normal: 400;
+  --gp-weight-strong: 600;
+  --gp-leading: 1.4;
+
+  --gp-space-1: 4px;
+  --gp-space-2: 8px;
+  --gp-space-3: 12px;
+  --gp-space-4: 16px;
+  --gp-space-5: 24px;
+  --gp-space-6: 32px;
+  --gp-space-7: 48px;
+
+  --gp-radius-sm: 6px;
+  --gp-radius-md: 10px;
+  --gp-radius-pill: 999px;
+
+  --gp-shadow-raised: 0 2px 8px rgba(0, 0, 0, 0.35);
+  --gp-shadow-float: 0 8px 24px rgba(0, 0, 0, 0.5);
+
+  --gp-duration: 120ms;
+  --gp-ease: ease-out;
+  --gp-focus-width: 2px;
+  --gp-focus-offset: 2px;
+  --gp-control-sm: 32px;
+  --gp-control-md: 38px;
+  --gp-page-width: 760px;
+
+  color-scheme: dark;
+}
