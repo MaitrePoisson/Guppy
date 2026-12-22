@@ -44,7 +44,7 @@
 10. Right-click: on a link (open in new tab, copy address), on text (copy), in the address bar (cut/paste), on the page (back, reload, inspect).
 11. A `target="_blank"` link opens in a new tab; `Ctrl+Shift+T` reopens a closed tab; `Ctrl+=` zooms in.
 12. Resize to 600×400: the toolbar does not overflow, the address bar stays visible, tabs shrink.
-13. Security: a web page cannot open `file:`, `javascript:` or `guppy://` URLs; camera, microphone and geolocation are denied.
+13. Security: a web page cannot open `file:`, `javascript:` or `guppy://` URLs; a camera, microphone, location or notification request opens a question window (see 40 to 47); any other permission (clipboard reading, sensors) is refused silently.
 
 ## Language checks
 14. First launch on a fresh profile (delete `%APPDATA%\org.guppy.browser`): a `guppy://welcome` tab opens with the language preselected from the system. Press the Down/Up arrow: the page switches language, the window does not. Press `Enter` (or click Continue): the home page opens in that language.
@@ -77,3 +77,13 @@
 37. Never a dead end: type the address of a listed host (for example `doubleclick.net`) in the address bar: the page tries to load as for any other address (the document is never blocked).
 38. Limits (expected): a few ads still show (short hand-written lists, no element hiding); a WebSocket to a listed host is not blocked; an iframe with `referrerpolicy="no-referrer"` is not blocked.
 39. Automated: `cargo test --manifest-path src-tauri/Cargo.toml adblock -- --nocapture` (parsing, matching, 60 000 rules: time and size are printed) and `bash .athanor/check.sh quick adblock` or `node --test tests/e2e/adblock.spec.js` (24 end-to-end tests).
+
+## Site permissions
+40. Question: open a page that asks for the camera (for example `https://webcamtests.com` or a local page calling `navigator.mediaDevices.getUserMedia({video:true})`). A small window opens in front of Guppy naming the host, the tab and the permission, with *Block* focused. *Allow*: the page gets the camera (Windows may still ask for its own consent) and the choice is remembered; reload and ask again: no question.
+41. Dismiss: ask again on another site and press `Esc` (or close the window): the request is refused and nothing is remembered, the next request asks again. A page that asks twice in a row gets one question at a time. Navigate the tab to another host while a question is open: the window closes and the request is refused.
+42. Lock: the lock to the right of the address field is always there. Neutral while the site is on *Ask* everywhere, accent colour when a permission is set, red when one is blocked; hover it for the tooltip. It follows the tab you select and the page you navigate to; on `guppy://` and `file:` pages the menu says the page has no permissions.
+43. Panel: click the lock: a native menu with *Camera*, *Microphone*, *Location*, *Notifications* (each with *Ask*, *Allow*, *Block* and the current one ticked), *Reset this site* and *All site permissions*. Pick *Block* for the camera: the next request of the page is refused without a question and the lock turns red. *Reset this site* returns everything to *Ask* (grayed when nothing is set); *All site permissions* opens the settings in a new tab.
+44. Overview: `guppy://settings` → *Site permissions*: one row per site with its four states, *Reset* on a row, *Clear all*; an empty store says so. Change a state with the lock while the page is open: the row changes at once. Switch to French: the table and the lock are translated.
+45. Restart: quit and relaunch: the choices, the lock and the overview are unchanged. Delete or damage `%APPDATA%\org.guppy.browser\permissions.json`: Guppy starts, every site is back on *Ask*.
+46. Two windows share the choices: block a site in one window, the other window's lock turns red and its next request is refused. A question open in two windows for the same host is settled in both by one answer.
+47. Limits (expected): a permission already given to a loaded page stays active until the page is reloaded (no live revocation); `www.example.org` and `example.org` are two sites; other permissions (clipboard reading, sensors, MIDI) are refused without a question; Windows privacy settings (camera, microphone, location) and notification settings can still refuse what Guppy allowed, and Windows may show web notifications only in its notification center. Automated: `cargo test --manifest-path src-tauri/Cargo.toml permission` and `bash .athanor/check.sh quick permissions` (28 end-to-end tests).

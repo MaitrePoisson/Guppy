@@ -29,6 +29,7 @@ Guppy is a small desktop web browser for Windows: tabs, a smart address bar (URL
 - **Updates and signing** — automatic updates checked with a minisign signature, and Authenticode-signed Windows builds (see [Updates and signing](#updates-and-signing)).
 - **Sleeping tabs** — an inactive tab is closed to free its memory after 30 minutes (configurable) and comes back when selected (see [Memory and size](#memory-and-size)).
 - **Ad and tracker blocking** — requests to advertising and tracking hosts are cancelled before they leave the browser; a counter in the address bar shows how many were blocked on the page (see [Ad and tracker blocking](#ad-and-tracker-blocking)).
+- **Site permissions** — camera, microphone, location and notifications are allowed, blocked or asked for each site, from a lock in the address bar and from the settings (see [Site permissions](#site-permissions)).
 - **History** — pages grouped by day, with a filter, per-entry deletion and "clear all".
 - **Settings** — language, search engine, home page, tab restoration and automatic updates (`guppy://settings`).
 - **Find in page** — `Ctrl+F` opens a floating bar: every match is highlighted, `n of N` counter, `Enter` / `Shift+Enter` for next / previous, `Esc` to close.
@@ -204,6 +205,26 @@ Limits, said plainly:
 - A frame (`<iframe>`) is filtered like any other request, except one loaded with `referrerpolicy="no-referrer"`: WebView2 then gives no way to tell it from a page you opened, so it is not blocked.
 - WebSockets are not filtered: WebView2 raises no event for them (the engine itself rejects `ws:` / `wss:` addresses of the lists, but they never reach it).
 
+### Site permissions
+
+Each site decides on its own what it may use among four permissions: **camera**, **microphone**, **location** and **notifications**. The logic is in `src-tauri/src/permissions.rs` (store and rules) and `src-tauri/src/prompt.rs` (the questions), plugged into WebView2 through `PermissionRequested`.
+
+- **Three states per permission**: *Ask* (the default), *Allow* and *Block*. The choice belongs to the site, not to the page: the host is the key (`example.org`), whatever the port, the scheme or the path, in every tab and every window. `www.example.org` and `example.org` are two different sites.
+- **The question**: when a site asks for something still set to *Ask*, a small window opens in front of the application with the host, the tab and the permission. *Allow* and *Block* are remembered for that host; closing the window or pressing `Esc` refuses this request without remembering anything. One question at a time per window: if the page asks again, the next one follows. Answering also settles the same question waiting in other tabs.
+- **The lock** (right of the address field, always visible): its look follows the real state of the current site: neutral when everything is on *Ask*, marked when at least one permission is set, red when one is blocked. A click opens a native menu: one sub-menu per permission (*Ask*, *Allow*, *Block*, the current one ticked), *Reset this site* (grayed when nothing is set) and *All site permissions*. A choice applies at once to the next request.
+- **Overview**: `guppy://settings` → *Site permissions* lists every site that has a stored choice with its four states, *Reset* per site and *Clear all*; it follows changes made elsewhere, live.
+- **Storage**: `permissions.json` in the data folder (`%APPDATA%\org.guppy.browser`), written atomically, local to the PC. A site with all four on *Ask* is not stored; at most 2000 sites; a damaged file is read as empty.
+
+Limits, said plainly:
+
+- The site is the exact host: no grouping of subdomains. A blocked top-level site also blocks the frames it embeds.
+- Only these four permissions are managed. Every other request (clipboard reading, sensors, MIDI…) is refused without a question; only fullscreen, copying to the clipboard and multiple downloads are granted.
+- A change applies to the next request: a page that already received a permission keeps it until it is reloaded or closed. There is no live revocation.
+- Pages `guppy://`, `file:`, `data:` and `about:` have no permissions: the lock says so and nothing is stored.
+- Windows still has the last word: the camera, microphone and location privacy switches of Windows, and its notification settings, can refuse what a site was allowed. Notifications that Windows hides appear in its notification center, not in Guppy.
+- A write that fails (read-only or locked file, 2000 sites reached) leaves the previous choice in place without a message.
+- Internationalised hosts are shown in their ASCII form (`xn--bcher-kva.de`).
+
 ### Memory and size
 
 Measured by `node tools/measure.js` on Windows 11 (20 tabs of text pages, median of 3 passes) against the Electron 1.2.0 build; the raw numbers are in [docs/measurements.json](docs/measurements.json) and the method in [docs/MIGRATION.md](docs/MIGRATION.md#measurements).
@@ -242,7 +263,7 @@ tests/         unit/ · e2e/ · helpers/ · fixtures/
 
 - **Why plain JavaScript for the interface?** It is a tab bar, a toolbar and a few small pages: React or Tailwind would add dependencies for no benefit. `npm run ui:build` only copies the files into `.build/ui`.
 - **Why Tauri and WebView2?** A small binary that uses the system's Chromium-based engine. Each tab is its own webview, stacked under the interface webview inside the window, so web pages never share the interface's process.
-- **Security:** a web page gets an error from every Rust command (capabilities per webview, a check of the caller on each command); `window.__TAURI__` is removed from web pages; `guppy://` pages are served only to the application itself and with strict addresses; popups, navigations (`target=_blank`, dangerous schemes) and permission requests are filtered; camera, microphone, location and other web permissions are denied.
+- **Security:** a web page gets an error from every Rust command (capabilities per webview, a check of the caller on each command); `window.__TAURI__` is removed from web pages; `guppy://` pages are served only to the application itself and with strict addresses; popups, navigations (`target=_blank`, dangerous schemes) and permission requests are filtered; camera, microphone, location and notifications follow the choice stored for the site (asked by default), every other web permission is denied.
 - **Data:** bookmarks, history, downloads, settings and the session are stored as JSON in `%APPDATA%\org.guppy.browser`. HTTP logins are never written there. Cookies and site storage belong to WebView2 and are not migrated from 1.2.0.
 
 ## Contributing

@@ -7,7 +7,7 @@ Guppy 1.3.0 is the Tauri 2 build on WebView2. Every feature of the Electron 1.2.
 ### Remaining limits
 
 - The saved session is the one of the last window closed (the other windows' tabs are not restored, as in 1.2.0); a hard kill keeps the last session written (every 30 s and on each window close).
-- Web permission prompts are not offered at all: every request is denied (`multiple-downloads` is the one granted). NTLM and Negotiate (integrated Windows authentication) are answered by WebView2 and never shown as a prompt; WebView2 cannot clear Chromium's HTTP authentication cache.
+- Web permission prompts: camera, microphone, location and notifications follow a per-site choice (*Ask* by default, with a question window; see the README, Site permissions); every other request is denied (`fullscreen`, `clipboard-sanitized-write` and `multiple-downloads` are granted). NTLM and Negotiate (integrated Windows authentication) are answered by WebView2 and never shown as a prompt; WebView2 cannot clear Chromium's HTTP authentication cache.
 - Cookies and site storage are not migrated (see below).
 - The release has no blockmap, so an installed 1.2.0 downloads the whole 4 MiB installer; nothing is signed by Authenticode until the owner provides a certificate ([SIGNING.md](SIGNING.md)), so SmartScreen warns on first launch and a 1.2.0 install checks only the sha512 of the first Tauri build.
 - A positive update with a real release and the profile migration on a real profile are covered only by throwaway-profile tests (`tools/test-update.js`, `tools/test-update-bridge.js`, the `migrate_legacy` unit tests).
@@ -58,7 +58,7 @@ The engine is the WebView2 find API (`ICoreWebView2Find`, runtime 135 and later,
 - The allowlist is `src-tauri/commands.txt` (one command and one scope per line: `ui`, `page`, `auth` or `e2e`); `src-tauri/build.rs` turns the names into the application manifest, and the files of `src-tauri/capabilities/` grant each scope its commands. Today 76 lines: 27 `ui`, 24 `page`, 2 `auth` and 23 `e2e` (compiled only with `--features e2e`, never in the delivered binary). A command missing from that file does not exist for any webview, and every command also checks its caller (`security::authorize`, window ownership of the tab).
 - Only the `main` window webviews `ui` and `find` call every command; tab webviews showing `http://guppy.localhost/*` call only the `page` commands of `src-tauri/commands.txt` (settings, language, bookmarks manager, history, `nav_open_url`); a web page gets an error from every command, plugin commands included.
 - Requests to `http://guppy.localhost/` from a web page, an iframe or a script tag are refused by the protocol handler (403).
-- Web permission prompts are denied by `PermissionRequested` (`security::is_permission_allowed`); the leak checks of the menus, update button, find bar and bookmarks bar are in `tests/e2e/security.spec.js`.
+- Web permission requests go through `PermissionRequested`: the four managed kinds are decided by `permissions.rs` and `prompt.rs`, the others by `security::is_permission_allowed`; the leak checks of the menus, update button, find bar and bookmarks bar are in `tests/e2e/security.spec.js`.
 
 ## Web pages and the Tauri globals
 
