@@ -309,7 +309,7 @@ pub fn popup_adblock(app: &AppHandle, window: Window, id: u64, x: f64, y: f64) -
     let state = app.state::<AppState>();
     let (url, blocked) = state.windows().tab(id).map(|t| (t.url.clone(), t.blocked)).ok_or_else(|| format!("Unknown tab: {id}"))?;
     let host = url::Url::parse(&url).ok().filter(|u| matches!(u.scheme(), "http" | "https")).and_then(|u| u.host_str().map(str::to_ascii_lowercase)).ok_or("not a web page")?;
-    let allowed = state.settings.get().adblock_allowlist.contains(&host);
+    let allowed = state.adblock.is_allowed_site(&host);
     popup_at(app, window, x, y, adblock_entries(state.language(), blocked, &host, allowed), Some(id))
 }
 

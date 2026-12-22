@@ -163,7 +163,7 @@
   "settings.adblock.hint": "Blocks requests to known ad and tracking hosts before they leave the browser. Nothing is sent anywhere.",
   "settings.adblock.enable": "Block ads and trackers",
   "settings.adblock.total": "Blocked so far: {n}",
-  "settings.adblock.allowTitle": "Exempt sites",
+  "settings.adblock.allowTitle": "Exempt sites (subdomains included)",
   "settings.adblock.allowEmpty": "No exempt site.",
   "settings.adblock.add": "Add a site",
   "settings.adblock.placeholder": "example.org",

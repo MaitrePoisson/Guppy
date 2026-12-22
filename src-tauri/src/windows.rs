@@ -301,7 +301,7 @@ pub fn closed(app: &AppHandle, id: u64) {
         auth::closed(app, *tab);
         webview2::forget_tab(*tab);
     }
-    tabs::window_closed(id, &ids);
+    tabs::window_closed(app, id, &ids);
     downloads::window_closed(app, &ids);
     state.windows().remove(id);
 }

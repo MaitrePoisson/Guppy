@@ -683,7 +683,16 @@ pub fn save_session(app: &AppHandle, window: Option<u64>) {
     }
 }
 
-pub fn window_closed(window: u64, tabs: &[u64]) {
+pub fn window_closed(app: &AppHandle, window: u64, tabs: &[u64]) {
+    let state = app.state::<AppState>();
+    let mut updates = BLOCK_UPDATES.lock().unwrap_or_else(|e| e.into_inner());
+    for tab in tabs {
+        state.adblock.forget(*tab);
+        if let Some(m) = updates.as_mut() {
+            m.remove(tab);
+        }
+    }
+    drop(updates);
     UI_HIDDEN.lock().unwrap_or_else(|e| e.into_inner()).retain(|w| *w != window);
     if tabs.contains(&HTML_FULLSCREEN.load(Ordering::SeqCst)) {
         HTML_FULLSCREEN.store(0, Ordering::SeqCst);
@@ -849,7 +858,7 @@ fn publish_blocked(app: &AppHandle, id: u64) {
 }
 
 pub fn navigation_started(app: &AppHandle, id: u64, current: &str, target: &str) {
-    if is_same_document(current, target) {
+    if is_same_document(current, target) || !security::is_navigation_allowed(target, true) {
         return;
     }
     app.state::<AppState>().adblock.reset(id);

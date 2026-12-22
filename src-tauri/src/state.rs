@@ -93,11 +93,10 @@ impl AppState {
     pub fn adblock_toggle_patch(&self, host: &str) -> Result<Value, String> {
         let host = normalize_hosts(&json!([host])).and_then(|mut hosts| hosts.pop()).ok_or("invalid host")?;
         let mut list = self.settings.get().adblock_allowlist;
-        match list.iter().position(|item| *item == host) {
-            Some(at) => {
-                list.remove(at);
-            }
-            None => list.push(host),
+        let before = list.len();
+        list.retain(|item| *item != host && !host.ends_with(&format!(".{item}")));
+        if list.len() == before {
+            list.push(host);
         }
         Ok(json!({"adblockAllowlist": list}))
     }
@@ -181,5 +180,12 @@ mod tests {
         for bad in ["", "a b", "http://x.org", "a..b"] {
             assert_eq!(state.adblock_toggle_patch(bad).unwrap_err(), "invalid host", "{bad}");
         }
+    }
+
+    #[test]
+    fn an_ipv6_page_can_be_exempted_from_the_badge_menu() {
+        let state = AppState::open(&tmp().join("data"), None).unwrap();
+        let host = url::Url::parse("http://[::1]:8080/page").unwrap().host_str().map(str::to_ascii_lowercase).unwrap();
+        assert!(state.adblock_toggle_patch(&host).is_ok(), "{host}");
     }
 }

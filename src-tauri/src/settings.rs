@@ -336,4 +336,42 @@ mod tests {
         let (s, _) = make(Some(json!({"adblockAllowlist": ["ok.org", "not valid"]})));
         assert!(s.get().adblock_allowlist.is_empty());
     }
+
+    #[test]
+    fn corrupt_adblock_keys_on_disk_fall_back_to_the_defaults_key_by_key() {
+        let huge: Vec<String> = (0..=MAX_ALLOWLIST).map(|i| format!("h{i}.org")).collect();
+        let corrupt = [
+            json!({"adblockAllowlist": null}),
+            json!({"adblockAllowlist": "a.org"}),
+            json!({"adblockAllowlist": {"0": "a.org"}}),
+            json!({"adblockAllowlist": [null]}),
+            json!({"adblockAllowlist": [["a.org"]]}),
+            json!({"adblockAllowlist": ["http://x y"]}),
+            json!({"adblockAllowlist": ["ok.org", "x".repeat(300)]}),
+            json!({"adblockAllowlist": huge}),
+        ];
+        for stored in corrupt {
+            let mut file = json!({"searchEngine": "google", "adblockEnabled": false});
+            file.as_object_mut().unwrap().extend(stored.as_object().unwrap().clone());
+            let (s, _) = make(Some(file));
+            assert!(s.get().adblock_allowlist.is_empty(), "{stored}");
+            assert!(!s.get().adblock_enabled, "{stored}");
+            assert_eq!(s.get().search_engine, "google", "{stored}");
+        }
+        for bad in [json!("false"), json!(0), json!(null), json!([true])] {
+            let (s, _) = make(Some(json!({"adblockEnabled": bad, "adblockAllowlist": ["Ok.org"]})));
+            assert!(s.get().adblock_enabled);
+            assert_eq!(s.get().adblock_allowlist, ["ok.org"]);
+        }
+    }
+
+    #[test]
+    fn a_list_file_that_is_not_json_or_not_an_object_gives_the_defaults() {
+        for text in ["", "{", "null", "[]", "\"adblockEnabled\"", "{\"adblockEnabled\": false", "\u{0}\u{0}"] {
+            let file = tmp().join("s.json");
+            fs::write(&file, text).unwrap();
+            let s = SettingsStore::new(JsonStore::new(&file, json!({})));
+            assert!(s.get().adblock_enabled && s.get().adblock_allowlist.is_empty(), "{text:?}");
+        }
+    }
 }

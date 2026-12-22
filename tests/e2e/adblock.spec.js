@@ -4,6 +4,8 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { launchApp } = require('../helpers/launch');
 const fs = require('fs');
+const http = require('http');
+const { execSync } = require('child_process');
 const os = require('os');
 const path = require('path');
 const { twoHosts } = require('../helpers/two-hosts');
@@ -391,6 +393,335 @@ test('adblock: a tab moved to a second window keeps its filter and counter; clos
     assert.equal(await count(many.id), 0, 'the counter of the closed tab is forgotten');
     assert.equal((await tabs(second)).find((t) => t.id === shop.id) !== undefined, true, 'the app still answers');
     assert.deepEqual(errors, []);
+  } finally {
+    await g.close();
+    hosts.close();
+  }
+});
+
+const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+
+async function world() {
+  const log = [];
+  const urls = {};
+  const redirect = (response, to) => { response.statusCode = 302; response.setHeader('location', to); response.end(); };
+  const html = (response, body) => { response.setHeader('content-type', 'text/html'); response.end(body); };
+  const routes = {
+    page: {
+      '/imgs': (r) => html(r, `<title>Imgs</title><body><img src="${urls.ads}/redir-clean.png"><img src="${urls.clean}/redir-ads.png"><img src="${urls.clean}/ok.png"><script src="${urls.clean}/redir-ads.js"></script><script src="${urls.clean}/ok.js"></script></body>`),
+      '/links': (r) => html(r, `<title>Links</title><body><a id="l1" href="${urls.clean}/doc-redir">1</a><a id="l2" href="${urls.ads}/doc#top">2</a><a id="l3" href="${urls.ads}/doc">3</a><a id="l4" href="${urls.ads}/doc?q=1#top">4</a></body>`),
+      '/ws': (r) => html(r, `<title>Ws</title><body><script>try { var w = new WebSocket('${urls.ads.replace('http', 'ws')}/sock'); w.onerror = function () { window.wsError = 1; }; } catch (e) { window.wsThrown = String(e); }</script></body>`),
+      '/kinds': (r) => html(r, `<title>Kinds</title><body style="background:url(${urls.ads}/bg.png)">
+<style>@font-face { font-family: ad; src: url(${urls.ads}/f.woff2); } p { font-family: ad; }</style><p>text</p>
+<audio src="${urls.ads}/a.mp3" preload="auto"></audio><video src="${urls.ads}/v.mp4" poster="${urls.ads}/poster.png" preload="auto"></video>
+<picture><source srcset="${urls.ads}/pic.png 1x"><img src="${urls.clean}/ok.png" srcset="${urls.ads}/set.png 1x"></picture>
+<object data="${urls.ads}/o.png"></object><embed src="${urls.ads}/e.png">
+<link rel="preload" as="image" href="${urls.ads}/pre.png"><link rel="prefetch" href="${urls.ads}/pf.js"><link rel="icon" href="${urls.ads}/ic.png">
+<script>
+navigator.sendBeacon('${urls.ads}/beacon', 'x');
+try { new EventSource('${urls.ads}/events'); } catch (e) {}
+fetch('${urls.ads}/f1', { mode: 'no-cors' }).catch(function () {});
+fetch('${urls.ads}/f2', { mode: 'no-cors', keepalive: true }).catch(function () {});
+var x = new XMLHttpRequest(); x.open('POST', '${urls.ads}/xp'); try { x.send('a'); } catch (e) {}
+import('${urls.ads}/m.js').catch(function () {});
+try { new Worker('${urls.ads}/w.js'); } catch (e) {}
+document.write('<img src="${urls.ads}/dw.png">');
+window.kindsDone = 1;
+</script></body>`),
+      '/stay': (r) => html(r, `<title>Stay</title><body><img src="${urls.ads}/s1.png"><img src="${urls.ads}/s2.png"><a id="dl" href="mailto:a@b.c">mail</a><a id="tel" href="tel:+33123">tel</a></body>`),
+      '/frames': (r) => html(r, `<title>Frames</title><body><iframe src="${urls.clean}/frame-redir"></iframe></body>`),
+      '/burst': (r) => html(r, `<title>Burst</title><body><script>
+var n = 0;
+(function tick() { for (var i = 0; i < 25 && n < 5000; i++, n++) { new Image().src = '${urls.ads}/b' + n + '.png'; } if (n < 5000) setTimeout(tick, 30); else window.burstDone = 1; })();
+</script></body>`),
+      '/mixed': (r) => html(r, `<title>Mixed</title><body><script>
+var n = 0;
+(function tick() { for (var i = 0; i < 20 && n < 2000; i++, n++) { new Image().src = '${urls.ads}/m' + n + '.png'; } if (n < 2000) setTimeout(tick, 20); else window.mixedDone = 1; })();
+</script></body>`),
+    },
+    clean: {
+      '/redir-ads.png': (r) => redirect(r, `${urls.ads}/x.png`),
+      '/redir-ads.js': (r) => redirect(r, `${urls.ads}/x.js`),
+      '/doc-redir': (r) => redirect(r, `${urls.ads}/doc`),
+      '/frame-redir': (r) => redirect(r, `${urls.ads}/frame`),
+      '/file.bin': (r) => { r.setHeader('content-type', 'application/octet-stream'); r.setHeader('content-disposition', 'attachment; filename="file.bin"'); r.end('data'); },
+      '/ok.png': (r) => { r.setHeader('content-type', 'image/png'); r.end(PIXEL); },
+      '/ok.js': (r) => { r.setHeader('content-type', 'application/javascript'); r.end('window.cleanRan = 1;'); },
+    },
+    ads: {
+      '/redir-clean.png': (r) => redirect(r, `${urls.clean}/ok.png`),
+      '/doc': (r) => html(r, '<title>AdsDoc</title><body>ads doc</body>'),
+      '/frame': (r) => html(r, '<title>AdsFrame</title><body>ads frame</body>'),
+      '/x.js': (r) => { r.setHeader('content-type', 'application/javascript'); r.end('window.adsRan = 1;'); },
+    },
+  };
+  const servers = {};
+  const start = (name, host) => new Promise((resolve) => {
+    const server = http.createServer((request, response) => {
+      const path = request.url.split('?')[0];
+      log.push({ name, path });
+      response.setHeader('access-control-allow-origin', '*');
+      const route = routes[name][path];
+      if (route) return route(response);
+      if (path.endsWith('.png')) { response.setHeader('content-type', 'image/png'); return response.end(PIXEL); }
+      html(response, '<title>Other</title>');
+    });
+    server.on('upgrade', (request, socket) => { log.push({ name, path: request.url, upgrade: true }); socket.destroy(); });
+    servers[name] = server;
+    server.listen(0, host, () => { urls[name] = `http://${host === '127.0.0.1' ? '127.0.0.1' : host === '127.0.0.2' ? '127.0.0.2' : 'localhost'}:${server.address().port}`; resolve(); });
+  });
+  await Promise.all([start('page', '127.0.0.1'), start('clean', '127.0.0.2'), start('ads', '::')]);
+  return {
+    urls,
+    log,
+    got: (name) => log.filter((entry) => entry.name === name && !entry.path.endsWith('/favicon.ico')).map((entry) => entry.path),
+    upgrades: () => log.filter((entry) => entry.upgrade),
+    close: () => Object.values(servers).forEach((server) => server.closeAllConnections() || server.close()),
+  };
+}
+
+async function worldApp(env = {}) {
+  const w = await world();
+  const g = await launchApp({ language: 'en', env: { GUPPY_ADBLOCK_RULES: '||localhost^$third-party\n', ...env } });
+  const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
+  const count = async (id) => (await invokeIn(g.ui, 'test_adblock', { id })).count;
+  const open = async (url, title) => {
+    await g.ui.evaluate((u) => window.guppy.tabs.create(u), url);
+    return until(async () => (await tabs()).find((t) => t.title === title && !t.loading), 'page ' + title);
+  };
+  return { w, g, tabs, count, open, close: async () => { await g.close(); w.close(); } };
+}
+
+test('adblock: a redirect of a subresource to a filtered host is blocked at the hop, a blocked first hop never redirects', { timeout: 240000 }, async () => {
+  const a = await worldApp();
+  try {
+    const tab = await a.open(a.w.urls.page + '/imgs', 'Imgs');
+    await sleep(1500);
+    assert.deepEqual(a.w.got('ads'), [], 'the filtered host received nothing, neither directly nor through a redirect');
+    assert.equal(a.w.got('clean').includes('/ok.png'), true, 'the clean host still serves its own image');
+    assert.equal(await a.count(tab.id), 3, 'direct image + redirected image + redirected script');
+  } finally {
+    await a.close();
+  }
+});
+
+test('adblock: a main document is never blocked, even through a link, a redirect or a fragment', { timeout: 240000 }, async () => {
+  const a = await worldApp();
+  try {
+    const links = await a.open(a.w.urls.page + '/links', 'Links');
+    for (const [id, what] of [['l3', 'a link to a filtered host'], ['l1', 'a link to a clean host that redirects to a filtered host'], ['l2', 'a link to a filtered host with a fragment'], ['l4', 'a link with a query and a fragment']]) {
+      await a.g.ui.evaluate(({ tab, u }) => window.guppy.tabs.navigate(tab, u), { tab: links.id, u: a.w.urls.page + '/links' });
+      await until(async () => (await a.tabs()).find((t) => t.id === links.id && t.title === 'Links' && !t.loading), 'links page for ' + what);
+      const page = await a.g.page(`${a.w.urls.page}/links`);
+      await page.evaluate((anchor) => document.getElementById(anchor).click(), id);
+      const loaded = await until(async () => { const t = (await a.tabs()).find((x) => x.id === links.id); return !t.loading && t.url.startsWith(a.w.urls.ads) && t; }, 'navigation done: ' + what);
+      assert.equal(loaded.title, 'AdsDoc', `${what}: the document must load, not a blocked page`);
+    }
+    assert.equal(await a.count(links.id), 0, 'no document request is counted');
+  } finally {
+    await a.close();
+  }
+});
+
+test('adblock: an iframe reaching a filtered host through a redirect is blocked', { timeout: 240000 }, async () => {
+  const a = await worldApp();
+  try {
+    const tab = await a.open(a.w.urls.page + '/frames', 'Frames');
+    await sleep(1500);
+    assert.equal(a.w.got('ads').includes('/frame'), false, 'the iframe content never came from the filtered host');
+    assert.equal(await a.count(tab.id) >= 1, true);
+  } finally {
+    await a.close();
+  }
+});
+
+test('adblock: every kind of subresource of a filtered host is stopped before the network', { timeout: 240000 }, async () => {
+  const a = await worldApp();
+  try {
+    const tab = await a.open(a.w.urls.page + '/kinds', 'Kinds');
+    const web = await a.g.page(`${a.w.urls.page}/kinds`);
+    await until(() => web.evaluate('window.kindsDone'), 'the page ran', 20000);
+    await sleep(3000);
+    assert.deepEqual(a.w.got('ads'), [], 'nothing reached the filtered host');
+    assert.ok(await a.count(tab.id) >= 12, 'many requests counted: ' + await a.count(tab.id));
+  } finally {
+    await a.close();
+  }
+});
+
+test('adblock: a navigation cancelled by the browser (mailto:) does not reset the counter of the page that stays', { timeout: 240000 }, async () => {
+  const external = path.join(os.tmpdir(), `guppy-adblock-external-${process.pid}.log`);
+  const a = await worldApp({ GUPPY_E2E_EXTERNAL_FILE: external });
+  try {
+    const tab = await a.open(a.w.urls.page + '/stay', 'Stay');
+    await until(async () => (await a.count(tab.id)) === 2, 'two counted');
+    await until(async () => (await a.tabs()).find((t) => t.id === tab.id).blocked === 2, 'two published');
+    const page = await a.g.page(`${a.w.urls.page}/stay`);
+    await page.evaluate(() => document.getElementById('dl').click());
+    await until(() => fs.existsSync(external), 'the external link was refused and recorded');
+    await sleep(1500);
+    const after = (await a.tabs()).find((t) => t.id === tab.id);
+    assert.equal(await page.evaluate(() => document.title), 'Stay', 'the page itself did not change');
+    assert.equal(await a.count(tab.id), 2, 'the page still shows the same two blocked requests');
+    assert.equal(after.blocked, 2);
+  } finally {
+    await a.close();
+    fs.rmSync(external, { force: true });
+  }
+});
+
+test('adblock: documented limit, WebView2 raises no resource event for a WebSocket so it still connects', { timeout: 240000 }, async () => {
+  const a = await worldApp();
+  try {
+    await a.open(a.w.urls.page + '/ws', 'Ws');
+    await sleep(2000);
+    assert.equal(a.w.upgrades().length, 1, 'WebView2 never offers WebSocket requests to the filter (limit written in the README); the engine itself blocks ws:// hosts, see adblock.rs tests');
+  } finally {
+    await a.close();
+  }
+});
+
+test('adblock: 5000 blocked requests are counted exactly, published without a storm, without a leak or a frozen interface', { timeout: 300000 }, async () => {
+  const a = await worldApp();
+  try {
+    await a.g.ui.evaluate(() => { window.stamps = []; window.guppy.tabs.onUpdate(() => window.stamps.push(Date.now())); });
+    const memory = () => Number(execSync(`powershell -NoProfile -Command "(Get-Process -Id ${a.g.pid}).WorkingSet64"`).toString().trim());
+    const before = memory();
+    const slow = [];
+    const probe = setInterval(() => { const t0 = Date.now(); a.g.ui.evaluate(() => 1).then(() => slow.push(Date.now() - t0)); }, 100);
+    const tab = await a.open(a.w.urls.page + '/burst', 'Burst');
+    const loadedAt = Date.now();
+    const web = await a.g.page(`${a.w.urls.page}/burst`);
+    await until(() => web.evaluate('window.burstDone'), 'the page issued its 5000 requests', 60000);
+    const doneAt = Date.now();
+    await until(async () => (await a.count(tab.id)) === 5000, '5000 counted', 60000);
+    clearInterval(probe);
+    await sleep(800);
+    assert.equal(await a.count(tab.id), 5000, 'exactly 5000');
+    assert.deepEqual(a.w.got('ads'), [], 'nothing reached the server');
+    assert.equal((await a.tabs()).find((t) => t.id === tab.id).blocked, 5000, 'the last value was published');
+    assert.equal(await a.g.ui.evaluate(() => document.getElementById('blocked').textContent), '99+');
+    assert.equal(await invokeIn(a.g.ui, 'adblock_state').then((s) => s.blocked_total >= 5000), true);
+    assert.ok(Math.max(...slow) < 2000, 'the interface answered during the burst: ' + Math.max(...slow));
+    const stamps = (await a.g.ui.evaluate(() => window.stamps)).filter((at) => at > loadedAt + 300 && at < doneAt);
+    const worst = Math.max(...stamps.map((at) => stamps.filter((s) => s >= at && s < at + 1000).length));
+    console.log(`MEASURE burst: ${stamps.length} tab updates in ${doneAt - loadedAt - 300} ms, worst second ${worst}, memory +${Math.round((memory() - before) / 1048576)} MB`);
+    assert.ok(worst <= 12, `no update storm during the burst (the badge is published at most 5 times per second, plus a few page events), saw ${worst}`);
+    assert.ok(memory() - before < 150 * 1048576, 'no notable growth of the main process');
+  } finally {
+    await a.close();
+  }
+});
+
+test('adblock: switching the setting and the exempt list during a load keeps every request either counted or received', { timeout: 300000 }, async () => {
+  const a = await worldApp();
+  try {
+    const tab = await a.open(a.w.urls.page + '/mixed', 'Mixed');
+    const web = await a.g.page(`${a.w.urls.page}/mixed`);
+    const flips = [{ adblockEnabled: false }, { adblockEnabled: true }, { adblockAllowlist: ['127.0.0.1'] }, { adblockAllowlist: [] }, { adblockEnabled: false }, { adblockEnabled: true }];
+    for (const patch of flips) {
+      await a.g.ui.evaluate((p) => window.guppy.settings.set(p), patch);
+      await sleep(150);
+    }
+    await until(() => web.evaluate('window.mixedDone'), 'the page issued its 2000 requests', 60000);
+    await sleep(2500);
+    const counted = await a.count(tab.id);
+    const received = a.w.got('ads').length;
+    assert.equal(counted + received, 2000, `each request is blocked (${counted}) or served (${received}), none lost or counted twice`);
+    assert.ok(counted > 0 && received > 0, 'both states were exercised');
+  } finally {
+    await a.close();
+  }
+});
+
+const secondWindow = async (g) => until(async () => {
+  for (const page of g.pages().filter((p) => p.url().includes('tauri.localhost'))) {
+    if ((await invokeIn(page, 'window_id').catch(() => null)) === 2) return page;
+  }
+  return null;
+}, 'the second window interface');
+
+async function detached(a) {
+  const tab = await a.open(a.w.urls.page + '/imgs', 'Imgs');
+  await until(async () => (await a.count(tab.id)) === 3, 'three counted');
+  await a.open(a.w.urls.page + '/links', 'Links');
+  await a.g.ui.evaluate(([id, x, y]) => window.guppy.tabs.detach(id, x, y), [tab.id, 200, 150]);
+  const second = await secondWindow(a.g);
+  await until(async () => (await second.evaluate(() => window.guppy.tabs.list())).find((t) => t.id === tab.id && t.active && !t.loading), 'tab alive in the new window');
+  return { tab, second };
+}
+
+test('adblock: a tab detached into a window keeps its counter, its badge and its filter', { timeout: 300000 }, async () => {
+  const a = await worldApp();
+  try {
+    const { tab, second } = await detached(a);
+    assert.equal(await a.count(tab.id), 3, 'the counter follows the detached tab');
+    await until(async () => (await second.evaluate(() => document.getElementById('blocked').textContent)) === '3', 'the new window badge shows 3');
+    a.w.log.length = 0;
+    await second.evaluate((id) => window.guppy.tabs.action(id, 'reload'), tab.id);
+    await until(async () => (await a.count(tab.id)) === 3 && a.w.got('clean').includes('/ok.png'), 'filtered again after a reload in the new window');
+    assert.deepEqual(a.w.got('ads'), []);
+  } finally {
+    await a.close();
+  }
+});
+
+test('adblock: closing a window forgets the counters of its tabs', { timeout: 300000 }, async () => {
+  const a = await worldApp();
+  try {
+    const { tab } = await detached(a);
+    await invokeIn(a.g.ui, 'test_window', { action: 'close', window: 'win-2' });
+    await until(async () => !(await a.tabs()).some((t) => t.id === tab.id), 'the window and its tab are gone');
+    await sleep(500);
+    assert.equal(await a.count(tab.id), 0, 'the counter of a tab destroyed with its window is forgotten');
+  } finally {
+    await a.close();
+  }
+});
+
+test('adblock: tabs opened, switched and closed in the middle of a 5000-request burst never hang the application', { timeout: 300000 }, async () => {
+  const a = await worldApp();
+  try {
+    const burst = await a.open(a.w.urls.page + '/burst', 'Burst');
+    const web = await a.g.page(`${a.w.urls.page}/burst`);
+    const probe = [];
+    const timer = setInterval(() => { const t0 = Date.now(); a.g.ui.evaluate(() => window.guppy.tabs.list()).then(() => probe.push(Date.now() - t0)); }, 100);
+    for (let round = 0; round < 6; round++) {
+      await a.g.ui.evaluate((u) => window.guppy.tabs.create(u), a.w.urls.page + '/imgs');
+      const extra = await until(async () => (await a.tabs()).find((t) => t.title === 'Imgs' && t.active && !t.loading), 'extra tab ' + round);
+      await a.g.ui.evaluate((id) => window.guppy.tabs.activate(id), burst.id);
+      await a.g.ui.evaluate((id) => window.guppy.tabs.activate(id), extra.id);
+      await a.g.ui.evaluate((id) => window.guppy.tabs.close(id), extra.id);
+      await until(async () => !(await a.tabs()).some((t) => t.id === extra.id), 'extra tab closed ' + round);
+    }
+    await until(() => web.evaluate('window.burstDone'), 'the burst finished', 60000);
+    await until(async () => (await a.count(burst.id)) === 5000, '5000 counted', 60000);
+    clearInterval(timer);
+    assert.ok(probe.length > 20 && Math.max(...probe) < 3000, 'the interface kept answering: ' + Math.max(...probe));
+  } finally {
+    await a.close();
+  }
+});
+
+test('adblock: the badge menu agrees with an exemption declared for a parent domain', { timeout: 240000 }, async () => {
+  const hosts = await twoHosts(PAGE, ROUTES);
+  const g = await launchApp({ language: 'en', env: { GUPPY_ADBLOCK_RULES: RULES } });
+  try {
+    const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
+    const subdomain = hosts.resources.replace('//localhost', '//www.localhost') + '/mirror';
+    await g.ui.evaluate((u) => window.guppy.tabs.create(u), subdomain);
+    const tab = await until(async () => (await tabs()).find((t) => t.title === 'Mirror' && !t.loading), 'page on a subdomain of localhost');
+    await until(async () => (await invokeIn(g.ui, 'test_adblock', { id: tab.id })).count === 1, 'the image is filtered');
+    await g.ui.evaluate(() => window.guppy.settings.set({ adblockAllowlist: ['localhost'] }));
+    await g.ui.evaluate((id) => window.guppy.tabs.action(id, 'reload'), tab.id);
+    await until(async () => (await tabs()).find((t) => t.id === tab.id && t.title === 'Mirror' && !t.loading), 'reloaded');
+    await sleep(800);
+    assert.equal((await invokeIn(g.ui, 'test_adblock', { id: tab.id })).count, 0, 'the parent domain exemption applies to the subdomain');
+    await invokeIn(g.ui, 'test_context_menu');
+    await g.ui.locator('#blocked').click();
+    const menu = await until(async () => { const m = await invokeIn(g.ui, 'test_context_menu'); return m && m.entries ? m : null; }, 'badge menu');
+    const labels = menu.entries.filter((e) => e.type === 'item').map((e) => e.label);
+    assert.equal(labels[1], 'Enable on this site', 'the menu offers to enable what is already exempt');
   } finally {
     await g.close();
     hosts.close();

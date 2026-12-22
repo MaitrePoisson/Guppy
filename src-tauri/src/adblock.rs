@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 const MAX_LINE: usize = 4096;
+const MAX_URL: usize = 4096;
 const LOCAL_NAMES: [&str; 5] = ["localhost", "localhost.localdomain", "broadcasthost", "ip6-localhost", "ip6-loopback"];
 const COSMETIC_MARKS: [&str; 7] = ["##", "#@#", "#?#", "#$#", "#%#", "#@$#", "#@%#"];
 
@@ -99,7 +100,7 @@ pub struct FilterList {
 impl FilterList {
     pub fn parse(text: &str) -> FilterList {
         let mut list = FilterList::default();
-        for line in text.split(['\n', '\r']) {
+        for line in text.trim_start_matches('\u{feff}').split(['\n', '\r']) {
             let before = list.rules.len();
             match parse_line(line, &mut list.rules) {
                 Outcome::Blank => {}
@@ -121,6 +122,9 @@ impl FilterList {
 }
 
 pub fn valid_host(host: &str) -> bool {
+    if let Some(address) = host.strip_prefix('[').and_then(|rest| rest.strip_suffix(']')) {
+        return address.len() <= 45 && address.matches(':').count() >= 2 && address.bytes().all(|b| b.is_ascii_hexdigit() || b == b':' || b == b'.');
+    }
     !host.is_empty()
         && host.len() <= 253
         && host.split('.').all(|label| {
@@ -128,8 +132,13 @@ pub fn valid_host(host: &str) -> bool {
         })
 }
 
+const FILE_EXTENSIONS: [&str; 24] = [
+    "js", "css", "gif", "png", "jpg", "jpeg", "webp", "svg", "ico", "php", "html", "htm", "json", "xml", "txt", "swf", "mp3", "mp4", "woff", "woff2", "ttf", "asp", "aspx", "cgi",
+];
+
 fn is_bare_domain(text: &str) -> bool {
-    valid_host(text) && text.rsplit_once('.').is_some_and(|(_, tld)| tld.len() >= 2 && tld.bytes().all(|b| b.is_ascii_lowercase()))
+    valid_host(text)
+        && text.rsplit_once('.').is_some_and(|(_, tld)| tld.len() >= 2 && tld.bytes().all(|b| b.is_ascii_lowercase()) && !FILE_EXTENSIONS.contains(&tld))
 }
 
 fn is_cosmetic(line: &str) -> bool {
@@ -324,13 +333,7 @@ impl Target {
         if let Some(at) = url.find('#') {
             url.truncate(at);
         }
-        let start = if url.starts_with("https://") {
-            8
-        } else if url.starts_with("http://") {
-            7
-        } else {
-            return None;
-        };
+        let start = ["https://", "http://", "wss://", "ws://"].iter().find(|scheme| url.starts_with(**scheme)).map(|scheme| scheme.len())?;
         let authority_end = url[start..].find(['/', '?']).map_or(url.len(), |at| start + at);
         let host_start = url[start..authority_end].rfind('@').map_or(start, |at| start + at + 1);
         let mut host_end = if url[host_start..].starts_with('[') {
@@ -340,7 +343,13 @@ impl Target {
         };
         if host_end > host_start && url.as_bytes()[host_end - 1] == b'.' {
             host_end -= 1;
+            url.remove(host_end);
         }
+        let mut cut = host_end.max(MAX_URL).min(url.len());
+        while !url.is_char_boundary(cut) {
+            cut += 1;
+        }
+        url.truncate(cut);
         (host_end > host_start).then_some(Target { url, host: (host_start, host_end) })
     }
 
@@ -688,12 +697,11 @@ pub struct Coalescer {
 impl Coalescer {
     pub fn offer(&mut self, now: std::time::Instant) -> Emit {
         let due = self.last.map_or(std::time::Duration::ZERO, |last| COALESCE_GAP.saturating_sub(now.saturating_duration_since(last)));
-        if due.is_zero() {
-            self.last = Some(now);
-            self.pending = false;
-            Emit::Now
-        } else if self.pending {
+        if self.pending {
             Emit::Wait
+        } else if due.is_zero() {
+            self.last = Some(now);
+            Emit::Now
         } else {
             self.pending = true;
             Emit::After(due)
@@ -1369,5 +1377,366 @@ mod tests {
         assert_eq!(c.offer(t + Duration::from_millis(60)), Emit::Wait);
         c.flushed(t + Duration::from_millis(200));
         assert_eq!(c.offer(t + Duration::from_millis(500)), Emit::Now);
+    }
+
+    fn timed<T>(limit_ms: u64, what: &str, work: impl FnOnce() -> T) -> T {
+        let started = std::time::Instant::now();
+        let out = work();
+        let took = started.elapsed();
+        assert!(took < std::time::Duration::from_millis(limit_ms), "{what}: {took:?}");
+        out
+    }
+
+    #[test]
+    fn empty_and_comment_only_lists_block_nothing() {
+        for text in ["", "\n\n", "   \t\n", "! only\n! comments\n[Adblock Plus 2.0]\n# hosts note\n"] {
+            let list = FilterList::parse(text);
+            assert!(list.rules.is_empty(), "{text:?}");
+            assert_eq!(list.stats.rules + list.stats.exceptions + list.stats.unsupported, 0, "{text:?}");
+            let s = Adblock::new(text, "");
+            assert_eq!(s.decide(1, ADS, PAGE, Kind::Script), Verdict::Allow);
+            assert_eq!((s.count(1), s.total()), (0, 0));
+            assert!(s.bytes() < 4096);
+        }
+    }
+
+    #[test]
+    fn giant_lines_are_dropped_without_cost() {
+        let giant = format!("||{}^\n/{}\n{}\n{}\n||ok.com^\n", "a".repeat(5_000_000), "b".repeat(5_000_000), "*".repeat(100_000), "|".repeat(100_000));
+        let list = timed(2000, "parse of 10 MB of giant lines", || FilterList::parse(&giant));
+        assert_eq!(list.stats, ParseStats { rules: 1, exceptions: 0, comments: 0, unsupported: 4 });
+        let at_limit = format!("/{}", "a".repeat(MAX_LINE - 1));
+        assert_eq!(outcome(&at_limit), Outcome::Added);
+        assert_eq!(outcome(&format!("{at_limit}a")), Outcome::Unsupported);
+    }
+
+    #[test]
+    fn pathological_globs_stay_bounded_on_ordinary_urls() {
+        let stars = format!("/{}b", "a*".repeat(2046));
+        let e = engine(&format!("{stars}\n{}\n*a*a*a*a*a*a*a*a*c\n/x*x*x*x*x*x*x*x*y", "a*".repeat(2000) + "c"));
+        for url in [format!("https://x.org/{}", "a".repeat(2000)), format!("https://x.org/{}", "a".repeat(8000)), format!("https://x.org/{}", "x/".repeat(4000))] {
+            let verdict = timed(1500, "pathological pattern", || e.check(&url, "y.org", Kind::Script));
+            assert_eq!(verdict, Verdict::Allow);
+        }
+    }
+
+    #[test]
+    fn a_long_url_with_repeated_tokens_is_checked_quickly() {
+        let s = Adblock::embedded("");
+        for unit in ["adserver-", "analytics-", "pixel-"] {
+            let url = format!("https://x.org/{}", unit.repeat(8_000 / unit.len()));
+            let verdict = timed(1500, unit, || s.decide(1, &url, PAGE, Kind::Script));
+            assert_eq!(verdict, Verdict::Allow);
+        }
+    }
+
+    #[test]
+    fn a_hundred_kilobyte_url_cannot_freeze_the_filter() {
+        let s = Adblock::embedded("");
+        for unit in ["adserver-", "analytics-", "pixel-"] {
+            let url = format!("https://x.org/{}", unit.repeat(100_000 / unit.len()));
+            let verdict = timed(1000, unit, || s.decide(1, &url, PAGE, Kind::Script));
+            assert_eq!(verdict, Verdict::Allow);
+        }
+    }
+
+    #[test]
+    fn ipv6_idn_and_odd_authorities_follow_the_host() {
+        let e = engine("||ads.com^\n||[2001:db8::1]^\n||xn--bcher-kva.de^\n||[::1]^$third-party\n@@||[2001:db8::1]/ok^");
+        let blocks = |url: &str, source: &str| blocked(&e, url, source, Kind::Script);
+        assert!(blocks("http://[2001:db8::1]/ad", "site.org"));
+        assert!(blocks("http://[2001:db8::1]:8080/x", "site.org"));
+        assert!(blocks("HTTP://[2001:DB8::1]/AD", "SITE.ORG"));
+        assert!(!blocks("http://[2001:db8::10]/ad", "site.org"));
+        assert!(!blocks("http://[2001:db8::1]/ok/x", "site.org"));
+        assert!(blocks("http://[::1]:8080/x", "site.org"));
+        assert!(!blocks("http://[::1]:8080/x", "[::1]"));
+        assert!(blocks("http://xn--bcher-kva.de/x", "site.org"));
+        assert!(blocks("https://WWW.XN--BCHER-KVA.DE./x", "site.org"));
+        assert!(blocks("http://user:p%40ss@ads.com:81/x", "site.org"));
+        assert!(blocks("http://u:p@ss@ads.com/x", "site.org"));
+        assert!(!blocks("http://ads.com@safe.org/x", "site.org"));
+        assert!(!blocks("http://safe.org?u=x@ads.com", "site.org"));
+        assert!(!blocks("http://safe.org#@ads.com/", "site.org"));
+        assert!(blocks("http://ads.com?x=1", "site.org"));
+        assert!(blocks("http://ads.com:/x", "site.org"));
+    }
+
+    #[test]
+    fn web_sockets_follow_the_host_rules() {
+        let e = engine("||ads.com^");
+        assert!(blocked(&e, "ws://ads.com/socket", "site.org", Kind::Other));
+        assert!(blocked(&e, "wss://x.ads.com/socket", "site.org", Kind::Other));
+        assert!(!blocked(&e, "wss://ok.com/socket", "site.org", Kind::Other));
+    }
+
+    #[test]
+    fn non_web_schemes_and_hostless_urls_are_left_alone() {
+        let e = engine("||ads.com^\n/ads/*\n||[::1]^");
+        for url in [
+            "blob:https://ads.com/6f0b", "data:text/html,<img src=//ads.com>", "about:blank", "file:///ads/x", "ftp://ads.com/x", "javascript:void(0)",
+            "http://", "http:///x", "http://:80/x", "http://user@/x", "http://@", "http://./x", "http://..../x", "https://[]/x", "https://[/x", "http://[::1", "",
+        ] {
+            assert!(!blocked(&e, url, "site.org", Kind::Script), "{url}");
+            assert!(!blocked(&e, url, "", Kind::Image), "{url}");
+        }
+    }
+
+    #[test]
+    fn options_and_exceptions_combine() {
+        let e = engine("||ads.com^$image\n@@||ads.com^$image,domain=ok.org\n@@||ads.com/safe^$third-party\n||t.net^$script,third-party,domain=a.org|b.org\n@@||t.net^$~script");
+        assert!(blocked(&e, "https://ads.com/a.png", "x.org", Kind::Image));
+        assert!(!blocked(&e, "https://ads.com/a.png", "ok.org", Kind::Image));
+        assert!(!blocked(&e, "https://ads.com/a.png", "www.ok.org", Kind::Image));
+        assert!(blocked(&e, "https://ads.com/a.png", "notok.org", Kind::Image));
+        assert!(!blocked(&e, "https://ads.com/a.js", "x.org", Kind::Script));
+        assert!(!blocked(&e, "https://ads.com/safe/a.png", "x.org", Kind::Image));
+        assert!(blocked(&e, "https://ads.com/safe/a.png", "ads.com", Kind::Image));
+        assert!(blocked(&e, "https://t.net/a.js", "a.org", Kind::Script));
+        assert!(blocked(&e, "https://t.net/a.js", "w.b.org", Kind::Script));
+        assert!(!blocked(&e, "https://t.net/a.js", "c.org", Kind::Script));
+        assert!(!blocked(&e, "https://t.net/a.js", "a.org.evil.net", Kind::Script));
+        assert!(!blocked(&e, "https://t.net/a.js", "t.net", Kind::Script));
+        assert!(!blocked(&e, "https://t.net/a.png", "a.org", Kind::Image));
+    }
+
+    #[test]
+    fn local_hosts_and_lookalikes() {
+        let e = engine("||localhost^\n||127.0.0.1^\n||example.com^");
+        let blocks = |url: &str| blocked(&e, url, "site.org", Kind::Script);
+        assert!(blocks("http://localhost:3000/a.js"));
+        assert!(blocks("http://sub.localhost/a.js"));
+        assert!(blocks("http://127.0.0.1:8080/a.js"));
+        assert!(blocks("https://www.example.com/a.js"));
+        for lookalike in ["http://localhost.evil.org/", "http://notlocalhost/", "http://127.0.0.2/", "http://127.0.0.10/", "http://1127.0.0.1/", "https://notexample.com/", "https://example.com.evil.org/", "https://example.comx/", "https://xexample.com/", "https://evil.org/example.com", "https://evil.org/?h=127.0.0.1"] {
+            assert!(!blocks(lookalike), "{lookalike}");
+        }
+    }
+
+    #[test]
+    fn a_trailing_dot_does_not_bypass_a_host_anchored_pattern() {
+        let e = engine("||googletagmanager.com/gtm.js$script\n/pagead/js/$script");
+        assert!(blocked(&e, "https://www.googletagmanager.com/gtm.js", "site.org", Kind::Script));
+        assert!(blocked(&e, "https://www.googletagmanager.com./gtm.js", "site.org", Kind::Script));
+        let hosts = engine("||googletagmanager.com^");
+        assert!(blocked(&hosts, "https://www.googletagmanager.com./gtm.js", "site.org", Kind::Script));
+    }
+
+    #[test]
+    fn a_bare_file_name_rule_matches_the_path_not_only_a_host() {
+        let e = engine("analytics.js\nad-banner.gif");
+        assert!(blocked(&e, "https://x.org/js/analytics.js", "y.org", Kind::Script));
+        assert!(blocked(&e, "https://x.org/img/ad-banner.gif", "y.org", Kind::Image));
+    }
+
+    #[test]
+    fn a_list_starting_with_a_byte_order_mark_keeps_its_first_rule() {
+        let list = FilterList::parse("\u{feff}||ads.com^\n||ok.net^\n");
+        assert_eq!(list.stats.rules, 2);
+        let bang = FilterList::parse("\u{feff}! Title: x\n||ok.net^\n");
+        assert_eq!((bang.stats.rules, bang.stats.unsupported), (1, 0));
+    }
+
+    #[test]
+    fn malformed_allowlist_entries_never_match_or_panic() {
+        let s = shield("||ads.com^");
+        let mut hosts: Vec<String> = ["http://x y", "", "   ", ".", "..", "\u{0}", "*", "a b", "//", "?"].iter().map(|h| h.to_string()).collect();
+        hosts.push("a".repeat(100_000));
+        hosts.push(format!("{}.org", "b".repeat(300)));
+        hosts.extend((0..1000).map(|n| format!("h{n}.org")));
+        timed(1000, "set_allowlist of 1000+ entries", || s.set_allowlist(hosts));
+        assert!(s.is_allowed_site("h999.org") && s.is_allowed_site("www.h0.org") && s.is_allowed_site("H500.ORG."));
+        for host in ["", ".", "x", "y", "http", "org", "h1000.org", "xh1.org", "h1.org.evil.net"] {
+            assert!(!s.is_allowed_site(host), "{host:?}");
+        }
+        assert!(s.is_allowed_site("*"));
+        assert_eq!(s.decide(1, ADS, "https://h7.org/", Kind::Script), Verdict::Allow);
+        assert_eq!(s.decide(1, ADS, "https://x/", Kind::Script), Verdict::Block);
+        assert_eq!(s.decide(1, ADS, "", Kind::Script), Verdict::Block);
+        let burst = timed(3000, "5000 checks with 1000 allowlist entries", || (0..5000).filter(|_| s.decide(2, ADS, PAGE, Kind::Script) == Verdict::Block).count());
+        assert_eq!((burst, s.count(2)), (5000, 5000));
+    }
+
+    #[test]
+    fn a_burst_of_five_thousand_is_counted_exactly() {
+        let s = shield("||ads.com^");
+        for n in 0..5000u64 {
+            assert_eq!(s.decide(3, &format!("https://ads.com/{n}.png"), PAGE, Kind::Image), Verdict::Block);
+        }
+        assert_eq!((s.count(3), s.total()), (5000, 5000));
+    }
+
+    fn emissions_with_timer_jitter(jitter_ms: u64) -> Vec<u64> {
+        use std::time::{Duration, Instant};
+        let start = Instant::now();
+        let mut c = Coalescer::default();
+        let mut sent = Vec::new();
+        let mut timer: Option<u64> = None;
+        for ms in 0..3000u64 {
+            let now = start + Duration::from_millis(ms);
+            if timer == Some(ms) {
+                c.flushed(now);
+                sent.push(ms);
+                timer = None;
+            }
+            match c.offer(now) {
+                Emit::Now => sent.push(ms),
+                Emit::After(wait) => timer = Some(ms + wait.as_millis() as u64 + jitter_ms),
+                Emit::Wait => {}
+            }
+        }
+        sent
+    }
+
+    #[test]
+    fn a_continuous_burst_emits_at_most_five_per_second_with_an_exact_timer() {
+        let sent = emissions_with_timer_jitter(0);
+        for at in &sent {
+            assert!(sent.iter().filter(|s| (*at..*at + 1000).contains(s)).count() <= 5, "{sent:?}");
+        }
+    }
+
+    #[test]
+    fn a_continuous_burst_emits_at_most_five_per_second_with_a_late_timer() {
+        for jitter in [1, 5, 15] {
+            let sent = emissions_with_timer_jitter(jitter);
+            for at in &sent {
+                assert!(sent.iter().filter(|s| (*at..*at + 1000).contains(s)).count() <= 5, "jitter {jitter}: {sent:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn settings_toggled_during_a_burst_keep_the_counts_consistent() {
+        let s = Arc::new(shield("||ads.com^"));
+        let running = Arc::new(AtomicBool::new(true));
+        let toggler = {
+            let (s, running) = (s.clone(), running.clone());
+            std::thread::spawn(move || {
+                let mut n = 0u32;
+                while running.load(Ordering::Relaxed) {
+                    s.set_enabled(n % 2 == 0);
+                    s.set_allowlist(if n % 3 == 0 { vec!["site.org".to_string(), "x y".to_string()] } else { Vec::new() });
+                    n += 1;
+                }
+            })
+        };
+        let workers: Vec<_> = (0..4u64)
+            .map(|_| {
+                let s = s.clone();
+                std::thread::spawn(move || {
+                    for n in 0..5_000 {
+                        s.decide(n % 3, ADS, PAGE, Kind::Script);
+                    }
+                })
+            })
+            .collect();
+        for worker in workers {
+            worker.join().unwrap();
+        }
+        running.store(false, Ordering::Relaxed);
+        toggler.join().unwrap();
+        let counted = s.count(0) + s.count(1) + s.count(2);
+        assert_eq!(counted, s.total());
+        assert!(counted <= 20_000);
+        s.set_enabled(true);
+        s.set_allowlist(Vec::new());
+        assert_eq!(s.decide(9, ADS, PAGE, Kind::Script), Verdict::Block);
+    }
+
+    #[test]
+    fn many_tabs_forgotten_leave_no_counter() {
+        let s = shield("||ads.com^");
+        for tab in 0..2000u64 {
+            s.decide(tab, ADS, PAGE, Kind::Script);
+            s.forget(tab);
+        }
+        assert_eq!(s.total(), 2000);
+        assert_eq!((0..2000).map(|tab| s.count(tab)).sum::<u64>(), 0);
+        assert_eq!(s.counts.lock().unwrap().len(), 0);
+    }
+
+    fn naive_prefix(pattern: &[u8], url: &[u8], end: bool) -> bool {
+        match pattern.split_first() {
+            None => !end || url.is_empty(),
+            Some((b'*', rest)) => (0..=url.len()).any(|skip| naive_prefix(rest, &url[skip..], end)),
+            Some((b'^', rest)) => match url.split_first() {
+                None => naive_prefix(rest, url, end),
+                Some((byte, tail)) => separator(*byte) && naive_prefix(rest, tail, end),
+            },
+            Some((byte, rest)) => url.split_first().is_some_and(|(head, tail)| head == byte && naive_prefix(rest, tail, end)),
+        }
+    }
+
+    fn naive_blocks(rules: &[Rule], url: &str) -> bool {
+        let target = Target::parse(url).unwrap();
+        let hit = |rule: &Rule| match &rule.body {
+            Body::Host(h) => target.host() == h || target.host().ends_with(&format!(".{h}")),
+            Body::Pattern { text, anchor, end } => {
+                let bytes = target.url.as_bytes();
+                match anchor {
+                    Anchor::Start => naive_prefix(text.as_bytes(), bytes, *end),
+                    Anchor::Host => {
+                        let (start, stop) = target.host;
+                        naive_prefix(text.as_bytes(), &bytes[start..], *end) || (start..stop).any(|at| bytes[at] == b'.' && naive_prefix(text.as_bytes(), &bytes[at + 1..], *end))
+                    }
+                    Anchor::None => (0..=bytes.len()).any(|at| naive_prefix(text.as_bytes(), &bytes[at..], *end)),
+                }
+            }
+        };
+        rules.iter().any(|r| !r.exception && hit(r)) && !rules.iter().any(|r| r.exception && hit(r))
+    }
+
+    #[test]
+    fn glob_agrees_with_a_naive_matcher() {
+        let mut rng = Rng(0x1234_5678_9ABC_DEF1);
+        let pieces = ["a", "b", "ab", "*", "^", "/", ".", "-", "a", "b", "*", "^"];
+        let chars = ["a", "b", "/", ".", "-", "?", "a", "b", "_", "%"];
+        for round in 0..20_000 {
+            let pattern: String = (0..(rng.next() % 7)).map(|_| pieces[(rng.next() % pieces.len() as u64) as usize]).collect();
+            let url: String = (0..(rng.next() % 10)).map(|_| chars[(rng.next() % chars.len() as u64) as usize]).collect();
+            let end = rng.next() % 2 == 0;
+            assert_eq!(glob(pattern.as_bytes(), url.as_bytes(), end), naive_prefix(pattern.as_bytes(), url.as_bytes(), end), "round {round}: {pattern:?} on {url:?} end={end}");
+        }
+    }
+
+    #[test]
+    fn engine_agrees_with_a_brute_force_scan_of_the_rules() {
+        let mut rng = Rng(0xFEED_FACE_CAFE_BEEF);
+        let words = ["ads", "ban", "banner", "x", "track", "pix", "a", "ads1", "gif", "js"];
+        let seps = ["/", ".", "-", "_", "?", "=", "&", "*", "^", ""];
+        let mut pick = |list: &[&str], rng: &mut Rng| list[(rng.next() % list.len() as u64) as usize].to_string();
+        for round in 0..400 {
+            let mut lines = String::new();
+            for _ in 0..(1 + rng.next() % 6) {
+                let mut line = match rng.next() % 5 {
+                    0 => "||".to_string(),
+                    1 => "|".to_string(),
+                    2 => "@@".to_string(),
+                    3 => "@@||".to_string(),
+                    _ => String::new(),
+                };
+                for _ in 0..(1 + rng.next() % 4) {
+                    line.push_str(&pick(&words, &mut rng));
+                    line.push_str(&pick(&seps, &mut rng));
+                }
+                if rng.next() % 6 == 0 {
+                    line.push('|');
+                }
+                lines.push_str(&line);
+                lines.push('\n');
+            }
+            let list = FilterList::parse(&lines);
+            let e = Engine::build(&list);
+            for _ in 0..40 {
+                let host = pick(&["ads.com", "a.ads.com", "site.org", "x.net", "ban.x.net", "ads1.track.org", "10.0.0.1", "[::1]"], &mut rng);
+                let mut url = format!("https://{host}/");
+                for _ in 0..(rng.next() % 5) {
+                    url.push_str(&pick(&words, &mut rng));
+                    url.push_str(&pick(&["/", ".", "-", "_", "?", "=", "&", "", "/"], &mut rng));
+                }
+                assert_eq!(blocked(&e, &url, "other.org", Kind::Image), naive_blocks(&list.rules, &url), "round {round}: {url} against\n{lines}");
+            }
+        }
     }
 }
