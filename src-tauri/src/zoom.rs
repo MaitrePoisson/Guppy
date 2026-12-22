@@ -87,7 +87,13 @@ impl Shared {
             dump(&state.sites)
         };
         self.writes.fetch_add(1, Ordering::SeqCst);
-        let _ = self.store.write(&snapshot);
+        if let Err(error) = self.store.write(&snapshot) {
+            eprintln!("zoom: could not write the zoom levels, will retry: {error}");
+            let now = Instant::now();
+            let mut state = locked(&self.state);
+            state.first.get_or_insert(now);
+            state.last = Some(now + self.longest);
+        }
     }
 
     fn run(&self) {
@@ -474,5 +480,71 @@ mod tests {
             assert_eq!(zoom.get(&format!("h{n}.example")), 110);
         }
         assert!(start.elapsed() < Duration::from_millis(500));
+    }
+
+    #[test]
+    fn every_spelling_of_a_host_shares_one_level() {
+        let dir = tmp();
+        let zoom = zoom_at(&dir);
+        assert_eq!(zoom.apply("http://B\u{00dc}CHER.example/", 1), Some(110));
+        assert_eq!(zoom.get("http://xn--bcher-kva.example:8080/x?y#z"), 110);
+        assert_eq!(zoom.get("https://b\u{00fc}cher.example./"), 110);
+        assert_eq!(zoom.apply("http://example.com./a", 1), Some(110));
+        assert_eq!((zoom.get("https://EXAMPLE.com:444/"), zoom.get("http://user:pw@example.com/")), (110, 110));
+        assert_eq!(zoom.apply("http://[0:0:0:0:0:0:0:1]:81/", 1), Some(110));
+        assert_eq!(zoom.get("http://[::1]/"), 110);
+        assert_eq!(zoom.apply("http://127.1/", -1), Some(90));
+        assert_eq!((zoom.get("http://2130706433/"), zoom.get("http://0x7f.0.0.1:99/")), (90, 90));
+        for input in ["view-source:https://example.com/", "blob:https://example.com/id", "ws://example.com/", "ftp://example.com/", "javascript:alert(1)", "chrome://settings"] {
+            assert_eq!((zoom.get(input), zoom.apply(input, 1)), (100, None), "{input}");
+        }
+        assert_eq!(saved(&dir, &zoom), json!({"xn--bcher-kva.example": 110, "example.com": 110, "[::1]": 110, "127.0.0.1": 90}));
+    }
+
+    #[test]
+    fn a_write_that_failed_is_retried_when_the_application_quits() {
+        let dir = tmp();
+        fs::create_dir_all(dir.join("zoom.json")).unwrap();
+        let zoom = zoom_at(&dir);
+        assert_eq!(zoom.apply("a.example", 1), Some(110));
+        zoom.flush();
+        assert!(dir.join("zoom.json").is_dir());
+        fs::remove_dir_all(dir.join("zoom.json")).unwrap();
+        zoom.flush();
+        assert_eq!(file(&dir), json!({"a.example": 110}));
+    }
+
+    #[test]
+    fn a_read_only_file_keeps_the_level_for_the_session_and_leaves_no_temporary_file() {
+        let dir = tmp();
+        let path = dir.join("zoom.json");
+        fs::write(&path, r#"{"a.example":120}"#).unwrap();
+        let mut permissions = fs::metadata(&path).unwrap().permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(&path, permissions.clone()).unwrap();
+        let zoom = zoom_at(&dir);
+        assert_eq!(zoom.get("a.example"), 120);
+        assert_eq!(zoom.apply("b.example", 1), Some(110));
+        zoom.flush();
+        assert_eq!((zoom.get("b.example"), zoom.get("a.example")), (110, 120));
+        assert!(!dir.join("zoom.json.tmp").exists());
+        permissions.set_readonly(false);
+        fs::set_permissions(&path, permissions).unwrap();
+        assert_eq!(zoom_at(&dir).get("a.example"), 120);
+    }
+
+    #[test]
+    fn ctrl_minus_on_the_french_keyboard_zooms_out() {
+        use windows::core::w;
+        use windows::Win32::UI::Input::KeyboardAndMouse::{LoadKeyboardLayoutW, VkKeyScanExW, ACTIVATE_KEYBOARD_LAYOUT_FLAGS};
+        let layout = unsafe { LoadKeyboardLayoutW(w!("0000040C"), ACTIVATE_KEYBOARD_LAYOUT_FLAGS(0)) }.unwrap();
+        let packed = unsafe { VkKeyScanExW(b'-' as u16, layout) };
+        let (key, shift) = ((packed & 0xFF) as u32, (packed >> 8) & 1 == 1);
+        assert_eq!(crate::webview2::chord_name_in(layout, key, true, shift, false).as_deref(), Some("ctrl+minus"));
+    }
+
+    #[test]
+    fn ctrl_numpad_zero_resets_the_zoom() {
+        assert_eq!(crate::webview2::chord_name(0x60, true, false, false).as_deref(), Some("ctrl+0"));
     }
 }

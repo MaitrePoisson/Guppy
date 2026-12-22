@@ -231,10 +231,13 @@ mod tests {
 
     #[test]
     fn every_bound_chord_can_be_produced_by_the_keyboard_reader() {
+        use windows::core::w;
+        use windows::Win32::UI::Input::KeyboardAndMouse::{LoadKeyboardLayoutW, ACTIVATE_KEYBOARD_LAYOUT_FLAGS};
+        let layout = unsafe { LoadKeyboardLayoutW(w!("00000409"), ACTIVATE_KEYBOARD_LAYOUT_FLAGS(0)) }.unwrap();
         let mut produced = HashSet::new();
         for key in 0..=0xFFu32 {
             for mods in 0..8u8 {
-                if let Some(name) = webview2::chord_name(key, mods & 1 != 0, mods & 2 != 0, mods & 4 != 0) {
+                if let Some(name) = webview2::chord_name_in(layout, key, mods & 1 != 0, mods & 2 != 0, mods & 4 != 0) {
                     produced.insert(name);
                 }
             }

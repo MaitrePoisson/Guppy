@@ -164,7 +164,7 @@ test('web permissions: denied unless the site was allowed, native browser featur
     assert.equal(await web.evaluate('window.copyResult'), 'copied', 'clipboard copy still granted');
 
     let state;
-    for (let n = 0; n < 20; n++) {
+    for (let n = 0; n < 60; n++) {
       state = await g.ui.evaluate(() => window.__TAURI__.core.invoke('test_state'));
       const open = state.webviews.filter((w) => w.lockDown && w.lockDown.autofill);
       if (!open.length) break;

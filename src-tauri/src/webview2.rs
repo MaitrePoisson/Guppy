@@ -28,7 +28,7 @@ use windows::Win32::Foundation::{HWND, POINT};
 use std::cell::Cell;
 #[cfg(feature = "e2e")]
 use windows::Win32::UI::Input::KeyboardAndMouse::GetFocus;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, GetKeyboardLayout, MapVirtualKeyExW, ToUnicodeEx, HKL, MAPVK_VK_TO_VSC, VK_CONTROL, VK_MENU, VK_SHIFT};
 #[cfg(feature = "e2e")]
 use windows::Win32::UI::WindowsAndMessaging::IsChild;
 use windows::Win32::UI::WindowsAndMessaging::{SetWindowPos, HWND_TOP, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE};
@@ -300,7 +300,7 @@ fn watch_permissions(core: &ICoreWebView2, app: AppHandle, tab: Option<u64>) {
 
 pub const HIDE_TAURI: &str = "(()=>{if(location.hostname!=='guppy.localhost')delete window.__TAURI__;})();";
 
-pub const WHEEL_ZOOM: &str = "(()=>{const M='guppy-zoom:';const send=(d)=>{if(typeof window.guppyZoom==='function')window.guppyZoom(JSON.stringify({guppyZoom:d}));else if(parent!==window)parent.postMessage(M+d,'*');};addEventListener('wheel',(e)=>{if(!e.ctrlKey||!e.deltaY)return;e.preventDefault();send(e.deltaY<0?1:-1);},{capture:true,passive:false});addEventListener('message',(e)=>{if(typeof e.data==='string'&&(e.data===M+'1'||e.data===M+'-1'))send(Number(e.data.slice(M.length)));});})();";
+pub const WHEEL_ZOOM: &str = "(()=>{const M='guppy-zoom:';const send=(d)=>{if(typeof window.guppyZoom==='function')window.guppyZoom(JSON.stringify({guppyZoom:d}));else if(parent!==window)parent.postMessage(M+d,'*');};let sum=0,sign=0,last=-1e9;addEventListener('wheel',(e)=>{if(!e.isTrusted||!e.ctrlKey||!e.deltaY)return;e.preventDefault();const d=e.deltaY<0?1:-1;if(d!==sign||e.timeStamp-last>300){sum=0;sign=d;send(d);}else{sum+=Math.abs(e.deltaY)*(e.deltaMode===1?33:1);if(sum>=90){sum=0;send(d);}}last=e.timeStamp;},{capture:true,passive:false});addEventListener('message',(e)=>{if(e.source&&e.source!==window&&e.source.parent===window&&typeof e.data==='string'&&(e.data===M+'1'||e.data===M+'-1'))send(Number(e.data.slice(M.length)));});})();";
 
 pub fn watch_wheel<F>(webview: &Webview, handle: F)
 where
@@ -988,9 +988,28 @@ pub fn edit(webview: &Webview, command: &'static str) {
     });
 }
 
+fn typed_char(layout: HKL, key: u32, shift: bool) -> Option<char> {
+    let mut state = [0u8; 256];
+    state[0x10] = if shift { 0x80 } else { 0 };
+    let mut out = [0u16; 4];
+    let scan = unsafe { MapVirtualKeyExW(key, MAPVK_VK_TO_VSC, Some(layout)) };
+    let count = unsafe { ToUnicodeEx(key, scan, &state, &mut out, 4, Some(layout)) };
+    (count == 1).then(|| char::from_u32(u32::from(out[0]))).flatten()
+}
+
 pub fn chord_name(key: u32, ctrl: bool, shift: bool, alt: bool) -> Option<String> {
+    chord_name_in(unsafe { GetKeyboardLayout(0) }, key, ctrl, shift, alt)
+}
+
+pub fn chord_name_in(layout: HKL, key: u32, ctrl: bool, shift: bool, alt: bool) -> Option<String> {
     let name = match key {
-        0x30..=0x39 | 0x41..=0x5A => char::from_u32(key)?.to_ascii_lowercase().to_string(),
+        0x30..=0x39 => match typed_char(layout, key, shift) {
+            Some('-') => "minus".to_string(),
+            Some('+' | '=') => "plus".to_string(),
+            _ => char::from_u32(key)?.to_string(),
+        },
+        0x41..=0x5A => char::from_u32(key)?.to_ascii_lowercase().to_string(),
+        0x60 => "0".to_string(),
         0x70..=0x87 => format!("f{}", key - 0x6F),
         0x1B => "escape".to_string(),
         0x09 => "tab".to_string(),
