@@ -8,7 +8,8 @@ window.i18nReady.then(async () => {
   const d = await api.i18n.get();
   for (const l of d.languages) {
     const label = document.createElement('label');
-    const input = Object.assign(document.createElement('input'), { type: 'radio', name: 'lang', value: l.code, checked: l.code === d.lang });
+    label.className = 'check-row';
+    const input = Object.assign(document.createElement('input'), { type: 'radio', className: 'check', name: 'lang', value: l.code, checked: l.code === d.lang });
     label.append(input, l.name);
     langs.append(label);
   }

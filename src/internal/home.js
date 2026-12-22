@@ -11,7 +11,7 @@ window.guppyInternal.bookmarks.list().then((items) => {
   if (!items.length) return;
   favs.replaceChildren(...items.slice(0, 24).map((b) => {
     const a = document.createElement('a');
-    a.className = 'fav';
+    a.className = 'list-row fav';
     a.href = b.url;
     a.title = b.url;
     const ico = document.createElement('div');

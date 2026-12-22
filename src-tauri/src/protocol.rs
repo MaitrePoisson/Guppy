@@ -172,7 +172,8 @@ mod tests {
     }
 
     fn disk(key: &str) -> Option<Vec<u8>> {
-        std::fs::read(internal_dir().join(key.strip_prefix(ASSET_DIR)?)).ok()
+        let name = key.strip_prefix(ASSET_DIR)?;
+        std::fs::read(internal_dir().join(name)).or_else(|_| std::fs::read(internal_dir().join("..").join("theme").join(name))).ok()
     }
 
     fn fake(key: &str) -> Option<Vec<u8>> {
@@ -220,6 +221,9 @@ mod tests {
         assert_eq!(route("/home.html"), Route::Page("home.html".into()));
         assert_eq!(route("/home.js"), Route::Asset("home.js".into()));
         assert_eq!(route("/internal.css"), Route::Asset("internal.css".into()));
+        for name in ["tokens.css", "components.css", "home.css", "legacy.css"] {
+            assert_eq!(route(&format!("/{name}")), Route::Asset(name.into()));
+        }
         assert_eq!(route("/tauri-bridge.js"), Route::Asset("tauri-bridge.js".into()));
     }
 

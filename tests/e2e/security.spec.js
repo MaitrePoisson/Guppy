@@ -96,6 +96,7 @@ test('isolation: http://guppy.localhost is refused from a web page, an iframe an
     assert.equal(await web.evaluate(`fetch('http://guppy.localhost/home', { mode: 'no-cors' }).then((r) => r.type, () => 'blocked')`) !== 'basic', true);
     const asStyle = (u) => web.evaluate(`new Promise((resolve) => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = ${JSON.stringify(u)}; l.onload = () => resolve(l.sheet.cssRules.length > 0 ? 'loaded' : 'empty'); l.onerror = () => resolve('error'); document.head.append(l); })`);
     assert.notEqual(await asStyle('http://guppy.localhost/internal.css'), 'loaded');
+    for (const sheet of ['tokens.css', 'components.css', 'home.css']) assert.notEqual(await asStyle(`http://guppy.localhost/${sheet}`), 'loaded', sheet);
     const asScript = (u) => web.evaluate(`new Promise((resolve) => { window.__ran = false; const s = document.createElement('script'); s.src = ${JSON.stringify(u)}; s.onload = () => resolve('loaded'); s.onerror = () => resolve('error'); document.head.append(s); })`);
     assert.equal(await asScript('http://guppy.localhost/home.js'), 'error');
 

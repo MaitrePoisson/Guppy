@@ -5,7 +5,7 @@ const path = require('node:path');
 
 const root = path.join(__dirname, '..');
 const TOKENS = 'src/theme/tokens.css';
-const MIGRATED = ['src/theme/tokens.css', 'src/theme/components.css', 'index.html', 'styles.css'];
+const MIGRATED = ['src/theme/tokens.css', 'src/theme/components.css', 'index.html', 'styles.css', 'src/internal/internal.css', 'src/internal/home.css', 'src/internal/welcome.css', 'src/internal/error.css', 'src/internal/home.html', 'src/internal/welcome.html', 'src/internal/error.html'];
 
 const PAIRS = [
   ['text', 'bg', 4.5], ['text', 'surface', 4.5], ['text', 'raised', 4.5],
@@ -97,8 +97,10 @@ function rawCssValues(css) {
     const colon = declaration.indexOf(':');
     if (colon < 0) continue;
     const property = declaration.slice(0, colon).trim().toLowerCase();
-    const value = declaration.slice(colon + 1).replace(/var\([^)]*\)/g, 'var');
+    const raw = declaration.slice(colon + 1);
+    const value = raw.replace(/var\([^)]*\)/g, 'var');
     if (property.startsWith('--')) continue;
+    if (/var\(\s*--(?!gp-)/.test(raw)) found.push(`old variable in "${declaration}"`);
     if (COLOR.test(value)) found.push(`color in "${declaration}"`);
     else if (/radius/.test(property) && SIZE.test(value)) found.push(`radius in "${declaration}"`);
     else if (property === 'box-shadow' && !/^(none|var|inherit)$/.test(value.trim())) found.push(`shadow in "${declaration}"`);

@@ -46,11 +46,13 @@ test('internal guppy:// pages: home, limited API, served files, validated openUr
     assert.equal(await inPage('guppy.localhost/home', 'document.getElementById("q") !== null && !!document.querySelector("svg")'), true);
     assert.deepEqual(await inPage('guppy.localhost/home', 'Object.keys(window.guppyInternal).sort()'), ['adblock', 'bookmarks', 'downloads', 'history', 'i18n', 'openUrl', 'permissions', 'settings']);
     assert.equal(await inPage('guppy.localhost/home', 'typeof require + typeof process + typeof window.guppy'), 'undefinedundefinedundefined');
+    assert.notEqual(await inPage('guppy.localhost/home', 'getComputedStyle(document.documentElement).getPropertyValue("--gp-bg").trim()'), '');
     await g.screenshot('tauri-m88-home', await g.page('guppy.localhost/home'));
 
     for (const [name, title] of [['history', 'History'], ['bookmarks', 'Bookmarks'], ['settings', 'Settings']]) await go('guppy://' + name, title);
     const loads = (u) => inPage('guppy.localhost/settings', `new Promise((resolve) => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = ${JSON.stringify(u)}; l.onload = () => resolve(l.sheet.cssRules.length > 0); l.onerror = () => resolve(false); document.head.append(l); })`);
     assert.equal(await loads('http://guppy.localhost/internal.css'), true);
+    for (const sheet of ['tokens.css', 'components.css', 'home.css', 'welcome.css', 'error.css', 'legacy.css']) assert.equal(await loads(`http://guppy.localhost/${sheet}`), true, sheet);
     assert.equal(await loads('http://guppy.localhost/..%2F..%2Fpackage.json'), false);
     assert.equal(await loads('http://guppy.localhost/nope.css'), false);
     assert.equal(await loads('http://nope.guppy.localhost/internal.css'), false);
@@ -88,6 +90,7 @@ test('internal guppy:// pages: home, limited API, served files, validated openUr
     const error = await g.page('guppy.localhost/error');
     await until(async () => /ERR_[A-Z_]+/.test(await error.textContent('#reason')), 'error code shown');
     assert.equal(await error.isVisible('#retry'), true);
+    await g.screenshot('tauri-m196-error', error);
     retrySrv = await listen(deadPort);
     await error.click('#retry');
     await until(async () => { const t = await act(); return t.url === url && t.title === 'Local server' && !t.loading; }, 'retry reaches the page');

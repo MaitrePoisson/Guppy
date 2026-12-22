@@ -6,16 +6,19 @@
   <meta charset="utf-8">
   <title data-i18n="page.home.title">Home</title>
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="components.css">
   <link rel="stylesheet" href="internal.css">
+  <link rel="stylesheet" href="home.css">
 </head>
 <body>
   <main>
     <div class="brand">
-      <svg viewBox="0 0 64 40" width="84" height="52" aria-hidden="true"><path d="M4 20c8-14 26-16 38-4l14-9v26l-14-9C30 36 12 34 4 20z" fill="#2dd4bf"/><circle cx="18" cy="17" r="2.4" fill="#14161a"/></svg>
+      <svg viewBox="0 0 64 40" width="84" height="52" aria-hidden="true"><path class="brand-body" d="M4 20c8-14 26-16 38-4l14-9v26l-14-9C30 36 12 34 4 20z"/><circle class="brand-eye" cx="18" cy="17" r="2.4"/></svg>
       <h1>Guppy</h1>
     </div>
     <form class="search" id="search">
-      <input id="q" type="text" autofocus autocomplete="off" spellcheck="false" data-i18n-placeholder="omnibox.placeholder" data-i18n-aria-label="omnibox.placeholder" placeholder="Search or enter an address" aria-label="Search or enter an address">
+      <input id="q" class="field" type="text" autofocus autocomplete="off" spellcheck="false" data-i18n-placeholder="omnibox.placeholder" data-i18n-aria-label="omnibox.placeholder" placeholder="Search or enter an address" aria-label="Search or enter an address">
     </form>
     <section class="favorites" id="favorites" data-i18n-aria-label="menu.bookmarks" aria-label="Bookmarks"><p class="empty muted" data-i18n="home.empty">No bookmarks yet.</p></section>
   </main>

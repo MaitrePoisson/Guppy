@@ -54,6 +54,7 @@ test('first launch shows the welcome page until a language is validated (4 launc
     assert.equal((await a.g.ui.evaluate(() => window.guppy.i18n.get())).lang, 'fr');
     const page = await a.g.page('guppy.localhost/welcome');
     await until(async () => (await page.textContent('#continue')) === 'Continuer', 'welcome translated');
+    await a.g.screenshot('m196-welcome-fr', page);
     await until(async () => ((await a.g.ui.evaluate(() => window.__TAURI__.core.invoke('test_state'))).title) === 'Bienvenue - Guppy', 'localized window title');
   } finally {
     await a.g.close();
