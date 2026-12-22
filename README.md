@@ -34,7 +34,7 @@ Guppy is a small desktop web browser for Windows: tabs, a smart address bar (URL
 - **Settings** — language, search engine, home page, tab restoration and automatic updates (`guppy://settings`).
 - **Find in page** — `Ctrl+F` opens a floating bar: every match is highlighted, `n of N` counter, `Enter` / `Shift+Enter` for next / previous, `Esc` to close.
 - **Languages** — English and French, chosen at first launch and changeable at any time (see [Language](#language)).
-- **Zoom** — in, out and reset, per tab.
+- **Zoom per site** — each site keeps its own zoom level (30 to 500 %), set with `Ctrl+=`, `Ctrl+-`, `Ctrl+0` or `Ctrl` + mouse wheel, and applied again on the next visit, even after a restart (see [Zoom per site](#zoom-per-site)).
 - **Session restore** — open tabs come back at the next launch (can be turned off).
 - **Dark theme** — the interface and the internal pages are dark.
 - **Error page** — an unreachable address (DNS, refused connection, certificate) shows `guppy://error` with a retry button.
@@ -131,7 +131,7 @@ The end-to-end tests build the application with the `e2e` feature (test commands
 | Address bar | `Ctrl+L` |
 | Reload / reload without cache | `Ctrl+R` or `F5` / `Ctrl+Shift+R` |
 | Back / forward | `Alt+←` / `Alt+→` |
-| Zoom in / out / actual size | `Ctrl+=` or `Ctrl++` / `Ctrl+-` / `Ctrl+0` |
+| Zoom in / out / actual size (per site) | `Ctrl+=` or `Ctrl++` / `Ctrl+-` / `Ctrl+0`, or `Ctrl` + mouse wheel up / down |
 | Add or remove a bookmark | `Ctrl+D` |
 | Show or hide the bookmarks bar | `Ctrl+Shift+B` |
 | History / bookmarks | `Ctrl+H` / `Ctrl+Shift+O` |
@@ -224,6 +224,23 @@ Limits, said plainly:
 - Windows still has the last word: the camera, microphone and location privacy switches of Windows, and its notification settings, can refuse what a site was allowed. Notifications that Windows hides appear in its notification center, not in Guppy.
 - A write that fails (read-only or locked file, 2000 sites reached) leaves the previous choice in place without a message.
 - Internationalised hosts are shown in their ASCII form (`xn--bcher-kva.de`).
+
+### Zoom per site
+
+The zoom level belongs to a site, not to a tab. The logic is in `src-tauri/src/zoom.rs`; the key is the same host as for the site permissions (`example.org`, whatever the port, the scheme or the path; `www.example.org` and `example.org` are two sites).
+
+- **Keys**: `Ctrl+=` (or `Ctrl++`) zooms in, `Ctrl+-` zooms out, `Ctrl+0` (also on the numeric keypad) returns to 100 % and forgets the site. The menu of the three dots has the same three items.
+- **Mouse wheel**: `Ctrl` + wheel up zooms in and `Ctrl` + wheel down zooms out, one notch per step, with the same steps and limits as the keys. The wheel without `Ctrl` scrolls the page as before. It also works in a page's frames from another site: the step applies to the site of the tab, not to the frame's.
+- **Steps and limits**: 10 % per action (rounded to the ten), from 30 % to 500 %, 100 % by default.
+- **Shared and isolated**: every tab and window on the same host shares one level; another host keeps its own, and a tab on another host is never touched. A new tab, a popup, a restored or a woken tab opens at the level stored for its host.
+- **Storage**: `zoom.json` in the data folder (`%APPDATA%\org.guppy.browser`), host → percent, local to the PC and never sent anywhere. A site at 100 % has no entry; at most 2000 sites. Writes are grouped and done in the background (at most 2 s after a change, and again when the last window closes), so zooming never blocks the interface. A missing or damaged file is read as 100 % everywhere; a value outside 30-500 % is brought back inside, an invalid host is ignored.
+- **Pages without a host** (`guppy://`, `file:`, `about:`, `data:`): the zoom lasts for the tab's session only and is not stored.
+
+Limits, said plainly:
+
+- The site is the exact host: no grouping of subdomains. A frame of another site follows the zoom of the page that contains it.
+- A write that keeps failing (read-only or locked file) is retried and logged on the error output; the levels stay right until the application quits.
+- There is no zoom indicator in the interface and no overview of the stored sites; delete `zoom.json` (application closed) to forget them all.
 
 ### Memory and size
 

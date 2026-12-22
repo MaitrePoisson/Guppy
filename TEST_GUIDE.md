@@ -20,7 +20,7 @@
 | Address bar | `Ctrl+L` |
 | Reload / without cache | `Ctrl+R` or `F5` / `Ctrl+Shift+R` |
 | Back / forward | `Alt+←` / `Alt+→` |
-| Zoom in / out / actual size | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` |
+| Zoom in / out / actual size (per site) | `Ctrl+=` / `Ctrl+-` / `Ctrl+0`, or `Ctrl` + wheel up / down |
 | Bookmark / bookmarks / history | `Ctrl+D` / `Ctrl+Shift+O` / `Ctrl+H` |
 | Bookmarks bar | `Ctrl+Shift+B` |
 | Find in page | `Ctrl+F` |
@@ -42,7 +42,7 @@
 8. Quit and relaunch: bookmarks, history, settings and open tabs are restored.
 9. Enter an unreachable address (`http://localhost:9`, `no-such-domain.invalid`) → an error page with a retry button; Back returns to the previous page; nothing is added to history.
 10. Right-click: on a link (open in new tab, copy address), on text (copy), in the address bar (cut/paste), on the page (back, reload, inspect).
-11. A `target="_blank"` link opens in a new tab; `Ctrl+Shift+T` reopens a closed tab; `Ctrl+=` zooms in.
+11. A `target="_blank"` link opens in a new tab; `Ctrl+Shift+T` reopens a closed tab; `Ctrl+=` zooms in (see 48 to 54 for the per-site zoom).
 12. Resize to 600×400: the toolbar does not overflow, the address bar stays visible, tabs shrink.
 13. Security: a web page cannot open `file:`, `javascript:` or `guppy://` URLs; a camera, microphone, location or notification request opens a question window (see 40 to 47); any other permission (clipboard reading, sensors) is refused silently.
 
@@ -87,3 +87,12 @@
 45. Restart: quit and relaunch: the choices, the lock and the overview are unchanged. Delete or damage `%APPDATA%\org.guppy.browser\permissions.json`: Guppy starts, every site is back on *Ask*.
 46. Two windows share the choices: block a site in one window, the other window's lock turns red and its next request is refused. A question open in two windows for the same host is settled in both by one answer.
 47. Limits (expected): a permission already given to a loaded page stays active until the page is reloaded (no live revocation); `www.example.org` and `example.org` are two sites; other permissions (clipboard reading, sensors, MIDI) are refused without a question; Windows privacy settings (camera, microphone, location) and notification settings can still refuse what Guppy allowed, and Windows may show web notifications only in its notification center. Automated: `cargo test --manifest-path src-tauri/Cargo.toml permission` and `bash .athanor/check.sh quick permissions` (28 end-to-end tests).
+
+## Zoom per site
+48. Keys: open `https://example.org`, press `Ctrl+=` three times: the page is at 130 %. `Ctrl+-` once: 120 %. `Ctrl+0`: back to 100 %. At the ends the page stops at 500 % (about 40 presses) and at 30 % without any error.
+49. Wheel: hold `Ctrl` and turn the wheel up (zoom in) and down (zoom out): one step of 10 % per notch, same limits as the keys. Without `Ctrl` the wheel scrolls the page as usual. With `Ctrl` the page does not scroll. Also try over a page that embeds a frame of another site.
+50. Two sites: zoom `example.org` to 150 %, open `example.com` in another tab: it opens at 100 %. Switch between the tabs: each keeps its level. Open a second tab on `example.org`: it opens at 150 % and zooming in either tab changes both.
+51. Restart: with `example.org` at 150 % and `example.com` at 80 %, quit (close every window) and relaunch: both sites open again at their level. `Ctrl+0` on a site, quit and relaunch: it is at 100 % and its entry is gone from `%APPDATA%\org.guppy.browser\zoom.json`.
+52. Damaged file: close Guppy, write `{oops` in `zoom.json` (or delete it), relaunch: Guppy starts, every site is at 100 %. A value like `9000` is brought back to 500 and `5` to 30.
+53. Pages without a host: on `guppy://settings` press `Ctrl+=`: the zoom changes for this tab only and nothing is written to `zoom.json`; a new `guppy://settings` tab is at 100 %.
+54. Limits (expected): `www.example.org` and `example.org` are two sites; a frame of another site follows its page's zoom; no zoom indicator and no list of stored sites. Automated: `cargo test --manifest-path src-tauri/Cargo.toml zoom` and `bash .athanor/check.sh quick zoom` (16 end-to-end tests).
