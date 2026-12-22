@@ -7,6 +7,7 @@ use crate::downloads::Downloads;
 use crate::find::Find;
 use crate::history::History;
 use crate::permissions::{self, Decision, Permissions, Prompts};
+use crate::zoom::Zoom;
 use crate::i18n::{self, I18nData};
 use crate::settings::{normalize_hosts, Settings, SettingsStore};
 use crate::storage::{migrate_legacy, JsonStore};
@@ -26,6 +27,7 @@ pub struct AppState {
     pub find: Find,
     pub adblock: Adblock,
     pub permissions: Permissions,
+    pub zoom: Zoom,
     pub prompts: Mutex<Prompts>,
     pub windows: Mutex<Windows>,
     pub session: JsonStore,
@@ -66,6 +68,7 @@ impl AppState {
             find: Find::default(),
             adblock,
             permissions: Permissions::new(JsonStore::new(dir.join("permissions.json"), json!({}))),
+            zoom: Zoom::new(JsonStore::new(dir.join("zoom.json"), json!({}))),
             prompts: Mutex::default(),
             windows: Mutex::new(first_window()),
             session: JsonStore::new(dir.join("session.json"), json!({})),

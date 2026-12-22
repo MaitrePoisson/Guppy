@@ -311,6 +311,7 @@ pub fn quit(app: &AppHandle) {
     if !QUITTING.swap(true, Ordering::SeqCst) {
         tabs::save_session(app, None);
         downloads::quit(app);
+        app.state::<AppState>().zoom.flush();
     }
 }
 

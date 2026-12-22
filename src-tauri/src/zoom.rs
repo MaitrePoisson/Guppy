@@ -4,7 +4,9 @@ use crate::permissions::site_key;
 use crate::storage::JsonStore;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 pub const MIN_PERCENT: u32 = 30;
 pub const MAX_PERCENT: u32 = 500;
@@ -47,53 +49,143 @@ fn dump(sites: &BTreeMap<String, u32>) -> Value {
     Value::Object(sites.iter().map(|(host, percent)| (host.clone(), json!(percent))).collect::<Map<_, _>>())
 }
 
-pub struct Zoom {
+const QUIET: Duration = Duration::from_millis(300);
+const LONGEST: Duration = Duration::from_secs(2);
+
+#[derive(Default)]
+struct State {
+    sites: BTreeMap<String, u32>,
+    overflow: BTreeMap<String, u32>,
+    first: Option<Instant>,
+    last: Option<Instant>,
+    closed: bool,
+}
+
+struct Shared {
+    state: Mutex<State>,
+    wake: Condvar,
+    io: Mutex<()>,
     store: JsonStore,
-    session: Mutex<BTreeMap<String, u32>>,
+    quiet: Duration,
+    longest: Duration,
+    writes: AtomicUsize,
+}
+
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+impl Shared {
+    fn save(&self) {
+        let _io = locked(&self.io);
+        let snapshot = {
+            let mut state = locked(&self.state);
+            if state.last.take().is_none() {
+                return;
+            }
+            state.first = None;
+            dump(&state.sites)
+        };
+        self.writes.fetch_add(1, Ordering::SeqCst);
+        let _ = self.store.write(&snapshot);
+    }
+
+    fn run(&self) {
+        let mut state = locked(&self.state);
+        loop {
+            if state.closed {
+                return;
+            }
+            let due = state.first.zip(state.last).map(|(first, last)| (last + self.quiet).min(first + self.longest));
+            let wait = due.map(|due| due.saturating_duration_since(Instant::now()));
+            state = match wait {
+                Some(wait) if wait.is_zero() => {
+                    drop(state);
+                    self.save();
+                    locked(&self.state)
+                }
+                Some(wait) => self.wake.wait_timeout(state, wait).unwrap_or_else(|e| e.into_inner()).0,
+                None => self.wake.wait(state).unwrap_or_else(|e| e.into_inner()),
+            };
+        }
+    }
+}
+
+pub struct Zoom {
+    shared: Arc<Shared>,
 }
 
 impl Zoom {
     pub fn new(store: JsonStore) -> Self {
-        Self { store, session: Mutex::new(BTreeMap::new()) }
+        Self::with_delays(store, QUIET, LONGEST)
     }
 
-    fn session(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, u32>> {
-        self.session.lock().unwrap_or_else(|e| e.into_inner())
+    fn with_delays(store: JsonStore, quiet: Duration, longest: Duration) -> Self {
+        let sites = load(&store.read());
+        let shared = Arc::new(Shared {
+            state: Mutex::new(State { sites, ..State::default() }),
+            wake: Condvar::new(),
+            io: Mutex::new(()),
+            store,
+            quiet,
+            longest,
+            writes: AtomicUsize::new(0),
+        });
+        let worker = Arc::clone(&shared);
+        std::thread::spawn(move || worker.run());
+        Self { shared }
     }
 
     pub fn get(&self, input: &str) -> u32 {
         let Some(host) = site_key(input) else { return DEFAULT };
-        if let Some(percent) = self.session().get(&host) {
-            return *percent;
-        }
-        self.store.read().get(&host).and_then(parse_percent).unwrap_or(DEFAULT)
+        let state = locked(&self.shared.state);
+        state.overflow.get(&host).or_else(|| state.sites.get(&host)).copied().unwrap_or(DEFAULT)
     }
 
     pub fn apply(&self, input: &str, dir: i32) -> Option<u32> {
         let host = site_key(input)?;
-        let next = step(self.get(&host), dir);
-        let saved = self.store.update(|raw| {
-            let mut sites = load(&raw);
-            if next == DEFAULT {
-                sites.remove(&host);
-            } else if sites.contains_key(&host) || sites.len() < MAX_SITES {
-                sites.insert(host.clone(), next);
-            } else {
-                return (None, false);
+        let mut state = locked(&self.shared.state);
+        let current = state.overflow.get(&host).or_else(|| state.sites.get(&host)).copied().unwrap_or(DEFAULT);
+        let next = step(current, dir);
+        let before = state.sites.get(&host).copied();
+        let after = (next != DEFAULT && (before.is_some() || state.sites.len() < MAX_SITES)).then_some(next);
+        match after {
+            Some(percent) => {
+                state.overflow.remove(&host);
+                state.sites.insert(host, percent);
             }
-            (Some(dump(&sites)), true)
-        });
-        let mut session = self.session();
-        if matches!(saved, Ok(true)) || next == DEFAULT {
-            session.remove(&host);
-        } else {
-            session.insert(host, next);
+            None => {
+                state.sites.remove(&host);
+                if next == DEFAULT {
+                    state.overflow.remove(&host);
+                } else {
+                    state.overflow.insert(host, next);
+                }
+            }
+        }
+        if before != after {
+            let now = Instant::now();
+            state.first.get_or_insert(now);
+            state.last = Some(now);
+            self.shared.wake.notify_one();
         }
         Some(next)
     }
 
     pub fn all(&self) -> Vec<(String, u32)> {
-        load(&self.store.read()).into_iter().collect()
+        locked(&self.shared.state).sites.iter().map(|(host, percent)| (host.clone(), *percent)).collect()
+    }
+
+    pub fn flush(&self) {
+        self.shared.save();
+    }
+}
+
+impl Drop for Zoom {
+    fn drop(&mut self) {
+        locked(&self.shared.state).closed = true;
+        self.shared.wake.notify_all();
+        self.shared.save();
     }
 }
 
@@ -104,7 +196,16 @@ mod tests {
     use std::fs;
 
     fn zoom_at(dir: &std::path::Path) -> Zoom {
-        Zoom::new(JsonStore::new(dir.join("zoom.json"), json!({})))
+        timed(dir, Duration::from_secs(60), Duration::from_secs(60))
+    }
+
+    fn timed(dir: &std::path::Path, quiet: Duration, longest: Duration) -> Zoom {
+        Zoom::with_delays(JsonStore::new(dir.join("zoom.json"), json!({})), quiet, longest)
+    }
+
+    fn saved(dir: &std::path::Path, zoom: &Zoom) -> Value {
+        zoom.flush();
+        file(dir)
     }
 
     fn file(dir: &std::path::Path) -> Value {
@@ -149,7 +250,7 @@ mod tests {
             zoom.apply("https://example.com/a", 1);
         }
         assert_eq!(zoom.get("https://example.com/other?x=1"), 150);
-        assert_eq!(file(&dir), json!({"example.com": 150}));
+        assert_eq!(saved(&dir, &zoom), json!({"example.com": 150}));
         assert_eq!(zoom_at(&dir).get("https://example.com/"), 150);
         assert_eq!(zoom_at(&dir).all(), vec![("example.com".to_string(), 150)]);
     }
@@ -164,7 +265,7 @@ mod tests {
         assert_eq!(zoom.get("https://www.example.com/"), 100);
         assert_eq!(zoom.apply("http://[::1]:3000/", -1), Some(90));
         assert_eq!(zoom.get("http://[::1]/"), 90);
-        assert_eq!(file(&dir), json!({"example.com": 110, "[::1]": 90}));
+        assert_eq!(saved(&dir, &zoom), json!({"example.com": 110, "[::1]": 90}));
     }
 
     #[test]
@@ -175,6 +276,7 @@ mod tests {
             assert_eq!(zoom.apply(input, 1), None, "{input}");
             assert_eq!(zoom.get(input), 100, "{input}");
         }
+        zoom.flush();
         assert!(!dir.join("zoom.json").exists());
     }
 
@@ -185,9 +287,9 @@ mod tests {
         zoom.apply("a.example", 1);
         zoom.apply("b.example", -1);
         assert_eq!(zoom.apply("a.example", 0), Some(100));
-        assert_eq!(file(&dir), json!({"b.example": 90}));
+        assert_eq!(saved(&dir, &zoom), json!({"b.example": 90}));
         assert_eq!(zoom.apply("b.example", 1), Some(100));
-        assert_eq!(file(&dir), json!({}));
+        assert_eq!(saved(&dir, &zoom), json!({}));
         assert_eq!(zoom_at(&dir).get("b.example"), 100);
     }
 
@@ -215,6 +317,7 @@ mod tests {
         assert_eq!(zoom.get("a.example"), 100);
         assert!(dir.join("zoom.json.bak").exists());
         assert_eq!(zoom.apply("a.example", 1), Some(110));
+        zoom.flush();
         assert_eq!(zoom_at(&dir).get("a.example"), 110);
         for body in ["[1,2,3]", "\"text\"", "42", "null", ""] {
             fs::write(dir.join("zoom.json"), body).unwrap();
@@ -251,7 +354,7 @@ mod tests {
         fs::write(dir.join("zoom.json"), r#"{"a.example":"abc","b.example":200}"#).unwrap();
         let zoom = zoom_at(&dir);
         zoom.apply("c.example", 1);
-        assert_eq!(file(&dir), json!({"b.example": 200, "c.example": 110}));
+        assert_eq!(saved(&dir, &zoom), json!({"b.example": 200, "c.example": 110}));
     }
 
     #[test]
@@ -264,26 +367,111 @@ mod tests {
         assert_eq!(zoom.apply("new.example", 1), Some(110));
         assert_eq!(zoom.get("new.example"), 110);
         assert_eq!(zoom.apply("new.example", 1), Some(120));
+        zoom.flush();
         assert_eq!(zoom_at(&dir).get("new.example"), 100);
         assert_eq!(zoom_at(&dir).all().len(), MAX_SITES);
         assert_eq!(zoom.apply("h5.example", 1), Some(160));
+        zoom.flush();
         assert_eq!(zoom_at(&dir).get("h5.example"), 160);
         assert_eq!(zoom.apply("new.example", 0), Some(100));
         assert_eq!(zoom.get("new.example"), 100);
         assert_eq!(zoom.apply("h6.example", 0), Some(100));
         assert_eq!(zoom.apply("another.example", 1), Some(110));
+        zoom.flush();
         assert_eq!(zoom_at(&dir).get("another.example"), 110);
     }
 
     #[test]
-    fn a_failed_write_keeps_the_level_for_the_session() {
+    fn a_failed_write_keeps_the_level_and_the_next_change_retries() {
         let dir = tmp();
         fs::create_dir_all(dir.join("zoom.json")).unwrap();
         let zoom = zoom_at(&dir);
         assert_eq!(zoom.apply("a.example", 1), Some(110));
+        zoom.flush();
         assert_eq!(zoom.get("a.example"), 110);
+        assert_eq!(zoom.shared.writes.load(Ordering::SeqCst), 1);
+        fs::remove_dir_all(dir.join("zoom.json")).unwrap();
         assert_eq!(zoom.apply("a.example", 1), Some(120));
-        assert_eq!(zoom.apply("a.example", 0), Some(100));
-        assert_eq!(zoom.get("a.example"), 100);
+        assert_eq!(saved(&dir, &zoom), json!({"a.example": 120}));
+    }
+
+    #[test]
+    fn applying_never_writes_by_itself_and_flush_writes_at_once() {
+        let dir = tmp();
+        let zoom = zoom_at(&dir);
+        zoom.flush();
+        assert_eq!(zoom.apply("unknown.example", 0), Some(100));
+        zoom.flush();
+        assert_eq!(zoom.shared.writes.load(Ordering::SeqCst), 0);
+        assert!(!dir.join("zoom.json").exists());
+        for _ in 0..50 {
+            zoom.apply("a.example", 1);
+        }
+        assert_eq!(zoom.shared.writes.load(Ordering::SeqCst), 0);
+        assert!(!dir.join("zoom.json").exists());
+        assert_eq!(saved(&dir, &zoom), json!({"a.example": 500}));
+        assert_eq!(zoom.shared.writes.load(Ordering::SeqCst), 1);
+        zoom.flush();
+        assert_eq!(zoom.shared.writes.load(Ordering::SeqCst), 1);
+        assert_eq!(zoom.apply("a.example", 1), Some(500));
+        zoom.flush();
+        assert_eq!(zoom.shared.writes.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn a_burst_of_changes_is_written_once_after_the_quiet_delay() {
+        let dir = tmp();
+        let zoom = timed(&dir, Duration::from_millis(150), Duration::from_secs(30));
+        for n in 0..50 {
+            zoom.apply("a.example", if n < 20 { 1 } else { -1 });
+        }
+        assert_eq!(zoom.shared.writes.load(Ordering::SeqCst), 0);
+        std::thread::sleep(Duration::from_millis(700));
+        assert_eq!(zoom.shared.writes.load(Ordering::SeqCst), 1);
+        assert_eq!(file(&dir), json!({"a.example": 30}));
+        zoom.apply("b.example", 1);
+        std::thread::sleep(Duration::from_millis(700));
+        assert_eq!(zoom.shared.writes.load(Ordering::SeqCst), 2);
+        assert_eq!(file(&dir), json!({"a.example": 30, "b.example": 110}));
+    }
+
+    #[test]
+    fn a_continuous_series_is_still_written_before_the_longest_delay() {
+        let dir = tmp();
+        let zoom = timed(&dir, Duration::from_millis(400), Duration::from_millis(500));
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_millis(900) {
+            zoom.apply("a.example", 1);
+            zoom.apply("a.example", -1);
+            zoom.apply("a.example", 1);
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(zoom.shared.writes.load(Ordering::SeqCst) >= 1);
+        assert!(dir.join("zoom.json").exists());
+    }
+
+    #[test]
+    fn dropping_the_zoom_saves_what_is_pending() {
+        let dir = tmp();
+        {
+            let zoom = zoom_at(&dir);
+            zoom.apply("a.example", 1);
+            assert!(!dir.join("zoom.json").exists());
+        }
+        assert_eq!(file(&dir), json!({"a.example": 110}));
+    }
+
+    #[test]
+    fn many_levels_are_read_from_memory() {
+        let dir = tmp();
+        let zoom = zoom_at(&dir);
+        for n in 0..MAX_SITES {
+            zoom.apply(&format!("h{n}.example"), 1);
+        }
+        let start = Instant::now();
+        for n in 0..MAX_SITES {
+            assert_eq!(zoom.get(&format!("h{n}.example")), 110);
+        }
+        assert!(start.elapsed() < Duration::from_millis(500));
     }
 }
