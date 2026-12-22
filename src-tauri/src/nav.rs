@@ -98,12 +98,13 @@ fn open_devtools(webview: &Webview) -> Result<(), String> {
 }
 
 pub fn zoom(app: &AppHandle, window: u64, dir: i32) -> Result<f64, String> {
+    let id = app.state::<AppState>().windows().active(window).ok_or("no active tab")?;
+    zoom_tab(app, id, dir)
+}
+
+pub fn zoom_tab(app: &AppHandle, id: u64, dir: i32) -> Result<f64, String> {
     let state = app.state::<AppState>();
-    let (id, url) = {
-        let windows = state.windows();
-        let id = windows.active(window).ok_or("no active tab")?;
-        (id, windows.tab(id).map(|tab| tab.url.clone()).unwrap_or_default())
-    };
+    let url = state.windows().tab(id).map(|tab| tab.url.clone()).ok_or("no such tab")?;
     let percent = match state.zoom.apply(&url, dir) {
         Some(percent) => {
             let key = site_key(&url);

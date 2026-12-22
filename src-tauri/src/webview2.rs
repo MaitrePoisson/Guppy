@@ -300,6 +300,34 @@ fn watch_permissions(core: &ICoreWebView2, app: AppHandle, tab: Option<u64>) {
 
 pub const HIDE_TAURI: &str = "(()=>{if(location.hostname!=='guppy.localhost')delete window.__TAURI__;})();";
 
+pub const WHEEL_ZOOM: &str = "(()=>{addEventListener('wheel',(e)=>{if(!e.ctrlKey||!e.deltaY||typeof window.guppyZoom!=='function')return;e.preventDefault();window.guppyZoom(JSON.stringify({guppyZoom:e.deltaY<0?1:-1}));},{capture:true,passive:false});})();";
+
+pub fn watch_wheel<F>(webview: &Webview, handle: F)
+where
+    F: Fn(i32) + Send + 'static,
+{
+    let _ = webview.with_webview(move |platform| unsafe {
+        let Ok(core) = platform.controller().CoreWebView2() else { return };
+        let done = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(())));
+        let _ = core.CallDevToolsProtocolMethod(w!("Runtime.addBinding"), w!("{\"name\":\"guppyZoom\"}"), &done);
+        let enabled = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(())));
+        let _ = core.CallDevToolsProtocolMethod(w!("Runtime.enable"), w!("{}"), &enabled);
+        if let Ok(receiver) = core.GetDevToolsProtocolEventReceiver(w!("Runtime.bindingCalled")) {
+            let _ = receiver.add_DevToolsProtocolEventReceived(
+                &DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |_, args| {
+                    let call = args.and_then(|a| text(|v| a.ParameterObjectAsJson(v))).and_then(|json| serde_json::from_str::<Value>(&json).ok());
+                    let called = call.as_ref().filter(|c| c["name"] == "guppyZoom").and_then(|c| c["payload"].as_str());
+                    if let Some(dir) = called.and_then(security::wheel_direction) {
+                        handle(dir);
+                    }
+                    Ok(())
+                })),
+                &mut Default::default(),
+            );
+        }
+    });
+}
+
 pub const READY_ATTEMPTS: u32 = 50;
 pub const READY_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
 const AUTOFILL_PASSES: u32 = 40;

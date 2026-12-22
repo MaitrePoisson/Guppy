@@ -24,7 +24,7 @@ async function until(fn, label, ms = 20000) {
 const serve = () => new Promise((resolve) => {
   const server = http.createServer((request, response) => {
     response.setHeader('content-type', 'text/html');
-    response.end(`<title>Page ${request.url.slice(1)}</title><body>${request.url}</body>`);
+    response.end(`<title>Page ${request.url.slice(1)}</title><body style="height:5000px">${request.url}</body>`);
   });
   server.listen(0, () => resolve(server));
 });
@@ -133,5 +133,54 @@ test('a sleeping tab is skipped by the host update and gets the level on waking'
   } finally {
     await g.close();
     srv.close();
+  }
+});
+
+test('Ctrl + wheel zooms one of our steps per notch, without Ctrl the page scrolls, and a burst keeps the interface responsive', { timeout: 240000 }, async () => {
+  const srv = await serve();
+  const port = srv.address().port;
+  const site = `http://127.0.0.1:${port}/a`;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-zoom-'));
+  const g = await launchApp({ language: 'en', userDataDir: dir });
+  const t = api(g);
+  try {
+    await until(async () => (await t.list()).length === 1, 'initial tab');
+    const a = await t.create(site);
+    await until(async () => (await t.tab(a))?.title === 'Page a' && !(await t.tab(a)).loading, 'page a');
+    const page = await g.page(site);
+    const base = await ratioOf(page);
+    await page.mouse.move(100, 100);
+    const notches = async (count, deltaY) => {
+      await page.keyboard.down('Control');
+      for (let n = 0; n < count; n++) await page.mouse.wheel(0, deltaY);
+      await page.keyboard.up('Control');
+    };
+
+    await notches(5, -100);
+    await until(() => zoomFile(dir)?.['127.0.0.1'] === 150, 'five notches up = 150%');
+    await until(async () => Math.abs((await ratioOf(page)) / base - 1.5) < 0.01, 'devicePixelRatio follows our steps');
+    assert.equal(await page.evaluate(() => window.scrollY), 0, 'the page did not scroll');
+    await notches(5, 100);
+    await until(() => zoomFile(dir) && !('127.0.0.1' in zoomFile(dir)), 'five notches down = back to 100%');
+    await until(async () => Math.abs((await ratioOf(page)) / base - 1) < 0.01, 'ratio back to 100%');
+
+    await page.mouse.wheel(0, 400);
+    await until(async () => (await page.evaluate(() => window.scrollY)) > 0, 'a wheel without Ctrl scrolls');
+    assert.ok(Math.abs((await ratioOf(page)) / base - 1) < 0.01, 'no zoom without Ctrl');
+
+    for (const payload of ['x', '{"guppyZoom":5}', '{"guppyZoom":1,"tab":1}', '[1]']) await page.evaluate((p) => window.guppyZoom(p), payload);
+    await sleep(500);
+    assert.equal(zoomFile(dir) && '127.0.0.1' in zoomFile(dir), false, 'invalid page messages are ignored');
+
+    await notches(30, -100);
+    const started = Date.now();
+    await t.list();
+    assert.ok(Date.now() - started < 3000, 'the interface answers during a burst');
+    await until(() => zoomFile(dir)?.['127.0.0.1'] === 400, 'thirty notches up = 400%');
+    await until(async () => Math.abs((await ratioOf(page)) / base - 4) < 0.02, 'ratio at 400%');
+  } finally {
+    await g.close();
+    srv.close();
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

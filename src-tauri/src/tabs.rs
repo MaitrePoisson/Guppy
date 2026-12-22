@@ -751,6 +751,7 @@ fn build(app: &AppHandle, owner: u64, id: u64, target: tauri::Url) -> Result<(),
     let builder = WebviewBuilder::new(tab_label(id), WebviewUrl::External(target))
         .initialization_script(webview2::DENIED_QUERIES)
         .initialization_script(webview2::HIDE_TAURI)
+        .initialization_script(webview2::WHEEL_ZOOM)
         .on_navigation(move |target| match allow_navigation(&guard, id, target.as_str()) {
             security::Verdict::Allow => true,
             security::Verdict::External => {
@@ -817,6 +818,13 @@ fn build(app: &AppHandle, owner: u64, id: u64, target: tauri::Url) -> Result<(),
         let fullscreen = app.clone();
         webview2::watch_fullscreen(&webview, move |on| set_html_fullscreen(&fullscreen, id, on));
         crate::shortcuts::watch(app, &webview);
+        let wheel = app.clone();
+        webview2::watch_wheel(&webview, move |dir| {
+            let app = wheel.clone();
+            tauri::async_runtime::spawn(async move {
+                let _ = crate::nav::zoom_tab(&app, id, dir);
+            });
+        });
         crate::context_menu::watch(app, &webview);
         crate::downloads::watch(app, &webview, id);
         crate::auth::watch(app, &webview, id);

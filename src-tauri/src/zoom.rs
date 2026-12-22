@@ -172,6 +172,7 @@ impl Zoom {
         Some(next)
     }
 
+    #[cfg(test)]
     pub fn all(&self) -> Vec<(String, u32)> {
         locked(&self.shared.state).sites.iter().map(|(host, percent)| (host.clone(), *percent)).collect()
     }

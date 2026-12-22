@@ -147,6 +147,12 @@ pub fn guard<R: Runtime>(handler: impl Fn(Invoke<R>) -> bool + Send + Sync + 'st
     }
 }
 
+pub fn wheel_direction(payload: &str) -> Option<i32> {
+    let value: serde_json::Value = serde_json::from_str(payload).ok()?;
+    let object = value.as_object().filter(|o| o.len() == 1)?;
+    object.get("guppyZoom")?.as_i64().filter(|d| d.abs() == 1).map(|d| d as i32)
+}
+
 pub fn is_filterable_source(url: &str) -> bool {
     Url::parse(url).is_ok_and(|u| matches!(u.scheme(), "http" | "https") && !matches!(u.host_str(), Some(UI_HOST | PAGE_HOST)))
 }
@@ -158,6 +164,15 @@ pub fn is_permission_allowed(permission: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_wheel_payload_is_exactly_one_step_up_or_down() {
+        assert_eq!(wheel_direction(r#"{"guppyZoom":1}"#), Some(1));
+        assert_eq!(wheel_direction(r#"{"guppyZoom": -1}"#), Some(-1));
+        for bad in ["", "1", "[1]", "null", r#""guppyZoom""#, "{}", r#"{"guppyZoom":0}"#, r#"{"guppyZoom":2}"#, r#"{"guppyZoom":1.0}"#, r#"{"guppyZoom":"1"}"#, r#"{"guppyZoom":null}"#, r#"{"guppyZoom":1,"tab":2}"#, r#"{"zoom":1}"#, r#"{"guppyZoom":9223372036854775807}"#] {
+            assert_eq!(wheel_direction(bad), None, "{bad}");
+        }
+    }
 
     #[test]
     fn external_links_are_mail_and_phone_only() {
