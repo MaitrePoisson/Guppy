@@ -163,7 +163,13 @@ test('web permissions: denied unless the site was allowed, native browser featur
     await web.click('#copy');
     assert.equal(await web.evaluate('window.copyResult'), 'copied', 'clipboard copy still granted');
 
-    const state = await g.ui.evaluate(() => window.__TAURI__.core.invoke('test_state'));
+    let state;
+    for (let n = 0; n < 20; n++) {
+      state = await g.ui.evaluate(() => window.__TAURI__.core.invoke('test_state'));
+      const open = state.webviews.filter((w) => w.lockDown && w.lockDown.autofill);
+      if (!open.length) break;
+      await new Promise((r) => setTimeout(r, 250));
+    }
     const off = { contextMenus: true, statusBar: false, zoomControl: false, autofill: false, passwordAutosave: false };
     const locked = (label) => state.webviews.find((w) => w.label === label)?.lockDown;
     const tab = state.webviews.find((w) => w.label.startsWith('tab-') && w.url.startsWith(base)).label;

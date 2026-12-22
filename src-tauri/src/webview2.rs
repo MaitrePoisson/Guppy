@@ -302,6 +302,8 @@ pub const HIDE_TAURI: &str = "(()=>{if(location.hostname!=='guppy.localhost')del
 
 pub const READY_ATTEMPTS: u32 = 50;
 pub const READY_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
+const AUTOFILL_PASSES: u32 = 40;
+const AUTOFILL_WAIT: std::time::Duration = std::time::Duration::from_millis(250);
 
 pub fn retry(attempts: u32, wait: std::time::Duration, mut attempt: impl FnMut() -> bool) -> bool {
     for turn in 0..attempts {
@@ -321,10 +323,6 @@ fn apply_lock_down(platform: &tauri::webview::PlatformWebview, tab: Option<u64>,
         if let Ok(settings) = core.Settings() {
             let _ = settings.SetIsStatusBarEnabled(false);
             let _ = settings.SetIsZoomControlEnabled(false);
-            if let Ok(settings) = settings.cast::<ICoreWebView2Settings4>() {
-                let _ = settings.SetIsGeneralAutofillEnabled(false);
-                let _ = settings.SetIsPasswordAutosaveEnabled(false);
-            }
             if tab.is_some() {
                 if let Ok(settings) = settings.cast::<ICoreWebView2Settings3>() {
                     let _ = settings.SetAreBrowserAcceleratorKeysEnabled(false);
@@ -334,6 +332,18 @@ fn apply_lock_down(platform: &tauri::webview::PlatformWebview, tab: Option<u64>,
         watch_permissions(&core, app, tab);
     }
     true
+}
+
+fn disable_autofill(platform: &tauri::webview::PlatformWebview) -> bool {
+    unsafe {
+        let Ok(core) = platform.controller().CoreWebView2() else { return false };
+        let Ok(settings) = core.Settings().and_then(|s| s.cast::<ICoreWebView2Settings4>()) else { return false };
+        let set = settings.SetIsGeneralAutofillEnabled(false).is_ok() & settings.SetIsPasswordAutosaveEnabled(false).is_ok();
+        let mut general = BOOL(1);
+        let mut password = BOOL(1);
+        let read = settings.IsGeneralAutofillEnabled(&mut general).is_ok() & settings.IsPasswordAutosaveEnabled(&mut password).is_ok();
+        set && read && !general.as_bool() && !password.as_bool()
+    }
 }
 
 pub fn lock_down(webview: &Webview, tab: Option<u64>) {
@@ -346,6 +356,10 @@ pub fn lock_down(webview: &Webview, tab: Option<u64>) {
         });
         if !applied {
             eprintln!("lock_down: {} never became ready, its settings were not applied", webview.label());
+        }
+        for _ in 0..AUTOFILL_PASSES {
+            on_main(&webview, disable_autofill);
+            std::thread::sleep(AUTOFILL_WAIT);
         }
     });
 }
