@@ -604,6 +604,10 @@ impl Adblock {
         }
     }
 
+    pub fn embedded(extra: &str) -> Adblock {
+        Adblock::new(&format!("{}\n{}", include_str!("../filters/guppy-filters.txt"), include_str!("../filters/hosts.txt")), extra)
+    }
+
     pub fn bytes(&self) -> usize {
         self.engine.bytes()
     }
@@ -1109,7 +1113,7 @@ mod tests {
     fn engine_over_random_urls_never_panics() {
         let e = engine("||ads.com^\n/ads/*\n|https://t.\n@@||ads.com/ok^\n||x.net^$third-party,script\n*promo*$domain=a.com");
         let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
-        let alphabet: Vec<char> = "abcdhpst:/.?&=#@[]%-_*^|~ 0123é".chars().collect();
+        let alphabet: Vec<char> = "abcdhpst:/.?&=#@[]%-_*^|~ 0123\u{e9}".chars().collect();
         for _ in 0..3000 {
             let len = (rng.next() % 80) as usize;
             let tail: String = (0..len).map(|_| alphabet[(rng.next() as usize) % alphabet.len()]).collect();
@@ -1247,5 +1251,44 @@ mod tests {
         assert_eq!(s.decide(1, "https://extra.net/a", PAGE, Kind::Image), Verdict::Block);
         assert_eq!(s.decide(1, ADS, PAGE, Kind::Document), Verdict::Allow);
         assert_eq!(s.decide(1, ADS, "", Kind::Script), Verdict::Block);
+    }
+
+    const LIST: &str = include_str!("../filters/guppy-filters.txt");
+    const HOSTS: &str = include_str!("../filters/hosts.txt");
+
+    #[test]
+    fn embedded_lists_parse_without_unsupported_lines() {
+        for text in [LIST, HOSTS] {
+            let parsed = FilterList::parse(text);
+            assert_eq!(parsed.stats.unsupported, 0);
+            assert!(parsed.stats.comments > 0);
+        }
+        let parsed = FilterList::parse(LIST);
+        assert!(parsed.stats.rules + parsed.stats.exceptions >= 300, "{:?}", parsed.stats);
+        assert!(FilterList::parse(HOSTS).stats.rules >= 100);
+    }
+
+    #[test]
+    fn embedded_lists_have_no_duplicate_rules() {
+        let all = FilterList::parse(&format!("{LIST}\n{HOSTS}"));
+        let mut seen = HashSet::new();
+        for rule in &all.rules {
+            assert!(seen.insert(format!("{rule:?}")), "duplicate {rule:?}");
+        }
+    }
+
+    #[test]
+    fn embedded_shield_blocks_trackers_and_spares_normal_sites() {
+        let s = Adblock::embedded("");
+        let page = "https://news.example.org/story";
+        for url in ["https://ad.doubleclick.net/x.js", "https://www.google-analytics.com/analytics.js", "https://zqtk.net/p.gif", "https://cdn.coinhive.com/lib.js"] {
+            assert_eq!(s.decide(1, url, page, Kind::Script), Verdict::Block, "{url}");
+        }
+        for url in ["https://example.org/a.js", "https://github.com/x/y", "https://www.wikipedia.org/", "https://www.paypal.com/sdk.js", "https://www.google.com/recaptcha/api.js"] {
+            assert_eq!(s.decide(1, url, page, Kind::Script), Verdict::Allow, "{url}");
+        }
+        assert_eq!(s.decide(1, "https://www.sovrn.com/a.js", "https://www.sovrn.com/", Kind::Script), Verdict::Allow);
+        assert_eq!(s.decide(1, "https://www.sovrn.com/a.js", page, Kind::Script), Verdict::Block);
+        assert!(s.bytes() < 8 * 1024 * 1024);
     }
 }
