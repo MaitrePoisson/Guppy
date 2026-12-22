@@ -383,7 +383,7 @@ test('tab menu: move to a new window or to another window, French labels, keyboa
     };
 
     let entries = await menu(g.ui, X);
-    assert.deepEqual(entries.at(-1), { type: 'item', id: 'tab.moveToNewWindow', label: FR['tabs.moveToNewWindow'], accel: null, enabled: true });
+    assert.deepEqual(entries.at(-1), { type: 'item', id: 'tab.moveToNewWindow', label: FR['tabs.moveToNewWindow'], accel: null, checked: null, enabled: true });
     assert.ok(!entries.some((e) => e.type === 'submenu'), 'no "move to window" with a single window');
 
     const b = await t.open(1, 2);

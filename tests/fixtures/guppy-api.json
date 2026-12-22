@@ -34,6 +34,17 @@
         "nullable": []
       },
       {
+        "path": "permissions.menu",
+        "params": [
+          "id",
+          "x",
+          "y"
+        ],
+        "channel": "permissions:menu",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
         "path": "permissions.site",
         "params": [
           "host"

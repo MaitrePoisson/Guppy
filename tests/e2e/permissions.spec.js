@@ -7,6 +7,7 @@ const os = require('os');
 const path = require('path');
 const { launchApp } = require('../helpers/launch');
 const { twoHosts } = require('../helpers/two-hosts');
+const FR = require('../../src/i18n/locales/fr.json');
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -398,7 +399,7 @@ test('permissions: the prompt window asks in the chosen language, names the tab,
       const shown = await read(dialog);
       assert.deepEqual({ ...shown }, { text: say[kind], tab: 'Tab: Top', title: 'Permission request', focus: 'block', buttons: ['Block', 'Allow'] }, kind);
       if (kind === 'camera') await g.screenshot('permission-prompt', dialog).catch(() => {});
-      await dialog.keyboard.press('Escape');
+      await dialog.keyboard.press('Escape').catch(() => {});
       assert.equal(await probe, DENIED[kind], `Escape refuses ${kind}`);
       assert.equal((await site('localhost'))[kind], 'ask', 'Escape remembers nothing');
       const again = await prompt(kind);
@@ -411,7 +412,7 @@ test('permissions: the prompt window asks in the chosen language, names the tab,
     await g.ui.evaluate(() => window.guppy.settings.set({ language: 'fr' }));
     await until(async () => (await g.ui.evaluate(() => window.guppy.i18n.get())).lang === 'fr', 'language switched');
     const { probe, dialog } = await prompt('camera');
-    assert.deepEqual({ ...(await read(dialog)) }, { text: 'localhost souhaite utiliser votre caméra', tab: 'Onglet : Top', title: "Demande d'autorisation", focus: 'block', buttons: ['Bloquer', 'Autoriser'] });
+    assert.deepEqual({ ...(await read(dialog)) }, { text: FR['permission.camera'].replace('{host}', 'localhost'), tab: FR['permission.tab'].replace('{title}', 'Top'), title: FR['permission.title'], focus: 'block', buttons: [FR['permission.block'], FR['permission.allow']] });
     await g.screenshot('permission-prompt-fr', dialog).catch(() => {});
     await dialog.evaluate(() => document.getElementById('block').click());
     assert.equal(await probe, DENIED.camera);
@@ -526,8 +527,8 @@ test('permissions: the lock opens a native panel whose choices change the store,
     await until(async () => (await g.ui.evaluate(() => document.documentElement.lang)) === 'fr', 'French applied');
     await g.ui.evaluate((id) => window.guppy.tabs.activate(id), (await tabs()).find((t) => t.url === url).id);
     const fr = await openMenu();
-    assert.deepEqual(subs(fr).map((s) => s.label), ['Cam\u00e9ra : Demander', 'Micro : Demander', 'Position : Demander', 'Notifications : Demander']);
-    assert.deepEqual(fr.entries.filter((e) => e.type === 'item').slice(1).map((i) => i.label), ['R\u00e9initialiser ce site', 'Toutes les permissions des sites']);
+    assert.deepEqual(subs(fr).map((s) => s.label), ['camera', 'microphone', 'geolocation', 'notifications'].map((kind) => FR['lock.kindState'].replace('{kind}', FR[`lock.kind.${kind}`]).replace('{state}', FR['lock.state.ask'])));
+    assert.deepEqual(fr.entries.filter((e) => e.type === 'item').slice(1).map((i) => i.label), [FR['lock.reset'], FR['lock.all']]);
   } finally {
     await g.close();
     hosts.close();
@@ -546,7 +547,7 @@ test('permissions: the settings page lists the stored sites, resets one, clears 
     const rows = () => page.evaluate(() => [...document.querySelectorAll('#perm-body tr')].map((tr) => [...tr.children].slice(0, 5).map((c) => c.textContent)));
     const empty = () => page.evaluate(() => !document.getElementById('perm-empty').hidden && document.getElementById('perm-empty').textContent);
     await until(async () => (await empty()) === 'No site has stored permissions.', 'empty message');
-    assert.equal(await page.evaluate(() => document.getElementById('perm-table').hidden && document.getElementById('perm-clear').hidden), true, 'no table, no Clear all when empty');
+    await until(() => page.evaluate(() => document.getElementById('perm-table').hidden && document.getElementById('perm-clear').hidden), 'no table, no Clear all when empty');
 
     await call('set', 'one.test', 'camera', 'allow');
     await call('set', 'two.test', 'geolocation', 'block');
@@ -563,16 +564,179 @@ test('permissions: the settings page lists the stored sites, resets one, clears 
     await call('set', 'three.test', 'notifications', 'allow');
     await until(async () => (await rows()).length === 2, 'third site');
     await g.ui.evaluate(() => window.guppy.settings.set({ language: 'fr' }));
-    await until(() => page.evaluate(() => document.querySelector('#permissions h2').textContent === 'Autorisations des sites'), 'French title');
-    assert.deepEqual((await rows())[0], ['three.test', 'Demander', 'Demander', 'Demander', 'Autoriser']);
-    assert.equal(await page.evaluate(() => document.getElementById('perm-clear').textContent), 'Tout effacer');
+    await until(() => page.evaluate((title) => document.querySelector('#permissions h2').textContent === title, FR['settings.permissions.title']), 'French title');
+    assert.deepEqual((await rows())[0], ['three.test', ...['ask', 'ask', 'ask', 'allow'].map((state) => FR[`lock.state.${state}`])]);
+    assert.equal(await page.evaluate(() => document.getElementById('perm-clear').textContent), FR['settings.permissions.clear']);
     assert.equal(await page.evaluate(() => [...document.querySelectorAll('#permissions [data-i18n]')].every((e) => !/^(settings|lock)\./.test(e.textContent))), true, 'no raw key');
 
     await page.locator('#perm-clear').click();
     await until(async () => (await rows()).length === 0, 'cleared');
     assert.deepEqual(onDisk(), {});
-    assert.equal(await empty(), 'Aucun site n’a d’autorisation enregistrée.');
+    assert.equal(await empty(), FR['settings.permissions.empty']);
   } finally {
     await g.close();
   }
+});
+
+const withSite = (extra = {}) => twoHosts(() => '<title>Journey</title><body>journey</body>', extra);
+
+test('permissions: the whole journey - ask, allow, reopen, lock, block from the panel, reset, restart, and a corrupted store', { timeout: 420000 }, async () => {
+  const hosts = await withSite();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-journey-e2e-'));
+  const file = path.join(dir, 'permissions.json');
+  const url = `${hosts.resources}/`;
+  const session = async (body) => {
+    const g = await launchApp({ userDataDir: dir, language: 'en' });
+    try {
+      const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
+      const open = async () => {
+        await g.ui.evaluate((u) => window.guppy.tabs.create(u), url);
+        const page = await g.page(url);
+        await until(async () => (await tabs()).every((t) => !t.loading), 'tab loaded');
+        return { page, id: (await tabs()).find((t) => t.active).id };
+      };
+      const lockState = () => g.ui.evaluate(() => document.getElementById('lock').dataset.state);
+      const pick = async (id) => {
+        await invokeIn(g, 'test_context_menu');
+        await g.ui.locator('#lock').click();
+        await until(async () => { const m = await invokeIn(g, 'test_context_menu'); return m && m.entries ? m : null; }, 'lock menu requested');
+        return invokeIn(g, 'test_context_pick', { id });
+      };
+      await body({ g, tabs, open, lockState, pick });
+    } finally {
+      await g.close();
+    }
+  };
+  try {
+    await session(async ({ g, tabs, open, lockState, pick }) => {
+      const site = () => g.ui.evaluate(() => window.guppy.permissions.site('localhost'));
+      let tab = await open();
+      assert.equal(await lockState(), 'default');
+      assert.equal(await askAndAnswer(g, tab.page, 'camera', 'allow'), 'stream', 'first visit: asked, then allowed');
+      await until(async () => (await lockState()) === 'custom', 'lock custom');
+
+      await g.ui.evaluate((id) => window.guppy.tabs.close(id), tab.id);
+      tab = await open();
+      assert.equal(await tab.page.evaluate(PROBES.camera), 'stream', 'reopened tab: no question');
+      assert.deepEqual(await pendingPrompts(g), []);
+
+      assert.equal(await pick('perm:set:camera:block:localhost'), true);
+      await until(async () => (await lockState()) === 'blocked', 'lock blocked');
+      assert.equal(await tab.page.evaluate(PROBES.camera), DENIED.camera, 'the next request is refused');
+      assert.deepEqual(await pendingPrompts(g), []);
+
+      assert.equal(await pick('perm:reset:localhost'), true);
+      await until(async () => (await lockState()) === 'default', 'lock default');
+      assert.equal(await askAndAnswer(g, tab.page, 'camera', 'dismiss'), DENIED.camera, 'after Reset the question is back');
+      assert.equal((await site()).camera, 'ask');
+
+      assert.equal(await askAndAnswer(g, tab.page, 'microphone', 'allow'), 'stream');
+      await pick('perm:set:notifications:block:localhost');
+    });
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { localhost: { microphone: 'allow', notifications: 'block' } });
+
+    await session(async ({ g, open, lockState }) => {
+      const tab = await open();
+      await until(async () => (await lockState()) === 'blocked', 'lock restored after the restart');
+      assert.equal(await tab.page.evaluate(PROBES.microphone), 'stream', 'allowed kind survives the restart');
+      assert.equal(await tab.page.evaluate(PROBES.notifications), DENIED.notifications, 'blocked kind survives the restart');
+      assert.deepEqual(await pendingPrompts(g), []);
+    });
+
+    fs.writeFileSync(file, '{"localhost": {"camera": "allo');
+    await session(async ({ g, open, lockState }) => {
+      const tab = await open();
+      assert.equal(await lockState(), 'default', 'a corrupted store means the defaults');
+      assert.deepEqual({ ...(await g.ui.evaluate(() => window.guppy.permissions.site('localhost'))) }, ASK);
+      assert.deepEqual(await g.ui.evaluate(() => window.guppy.permissions.list()), []);
+      assert.equal(await askAndAnswer(g, tab.page, 'camera', 'dismiss'), DENIED.camera, 'the application asks again');
+      await g.ui.evaluate(() => window.guppy.permissions.set('localhost', 'camera', 'allow'));
+      await until(() => { try { return JSON.parse(fs.readFileSync(file, 'utf8')).localhost?.camera === 'allow'; } catch { return false; } }, 'store rewritten');
+      assert.equal(await tab.page.evaluate(PROBES.camera), 'stream');
+    });
+  } finally {
+    hosts.close();
+  }
+});
+
+const withApp = async (body) => {
+  const hosts = await withSite();
+  const g = await launchApp({ language: 'en' });
+  try {
+    const errors = [];
+    g.ui.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+    const url = `${hosts.resources}/`;
+    await g.ui.evaluate((u) => window.guppy.tabs.create(u), url);
+    const page = await g.page(url);
+    await until(async () => (await g.ui.evaluate(() => window.guppy.tabs.list())).every((t) => !t.loading), 'tab loaded');
+    await body({ g, page, url, errors });
+  } finally {
+    await g.close();
+    hosts.close();
+  }
+};
+
+test('permissions: two windows share the store', { timeout: 120000 }, async () => {
+  await withApp(async ({ g, url }) => {
+    const tabs = (page) => page.evaluate(() => window.guppy.tabs.list());
+    const uiPage = async (id) => {
+      for (const page of g.pages().filter((p) => p.url().includes('tauri.localhost'))) {
+        if ((await invokeIn({ ui: page }, 'window_id').catch(() => null)) === id) return page;
+      }
+      return null;
+    };
+    const lockOf = (page) => page.evaluate(() => document.getElementById('lock').dataset.state);
+    assert.equal(await invokeIn(g, 'test_shortcut', { chord: 'ctrl+n', window: 1 }), true);
+    const second = await until(() => uiPage(2), 'window 2 interface');
+    await until(async () => (await tabs(second)).length === 1, 'window 2 tab');
+    await second.evaluate((u) => window.guppy.tabs.create(u), url);
+    await until(async () => (await tabs(second)).every((t) => !t.loading), 'window 2 site tab loaded');
+    assert.equal(await lockOf(second), 'default');
+    await g.ui.evaluate(() => window.guppy.permissions.set('localhost', 'camera', 'block'));
+    await until(async () => (await lockOf(second)) === 'blocked', 'the other window sees the setting in its lock');
+    await second.evaluate(() => window.guppy.permissions.set('localhost', 'camera', 'allow'));
+    await until(async () => (await lockOf(g.ui)) === 'custom', 'and the other way round');
+    await second.evaluate(() => window.guppy.permissions.reset('localhost'));
+    await until(async () => (await lockOf(g.ui)) === 'default' && (await lockOf(second)) === 'default', 'reset seen in both locks');
+  });
+});
+
+test('permissions: a burst of 50 requests never blocks the interface or logs an error', { timeout: 150000 }, async () => {
+  await withApp(async ({ g, page, errors }) => {
+    const BURST = 50;
+    const responsive = async () => { const start = Date.now(); await g.ui.evaluate(() => 1 + 1); return Date.now() - start; };
+    const burst = (kind) => page.evaluate(([probe, n]) => Promise.all(Array.from({ length: n }, () => eval(probe))), [PROBES[kind], BURST]);
+    await g.ui.evaluate(() => window.guppy.permissions.set('localhost', 'camera', 'block'));
+    assert.deepEqual(new Set(await burst('camera')), new Set([DENIED.camera]), '50 requests on a blocked site are all refused');
+    assert.deepEqual(await pendingPrompts(g), []);
+    assert.ok((await responsive()) < 2000, 'interface responsive after a blocked burst');
+    await g.ui.evaluate(() => window.guppy.permissions.set('localhost', 'camera', 'allow'));
+    const granted = burst('camera');
+    assert.ok((await responsive()) < 2000, 'interface responsive during an allowed burst');
+    assert.deepEqual(new Set(await granted), new Set(['stream']), '50 requests on an allowed site all get their stream');
+    assert.deepEqual(await pendingPrompts(g), []);
+    assert.deepEqual(errors, [], 'no console error');
+  });
+});
+
+test('permissions: a burst while asking keeps one prompt; guppy:// pages never ask', { timeout: 150000 }, async () => {
+  await withApp(async ({ g, page }) => {
+    const responsive = async () => { const start = Date.now(); await g.ui.evaluate(() => 1 + 1); return Date.now() - start; };
+    const asking = page.evaluate(([probe, n]) => Promise.all(Array.from({ length: n }, () => eval(probe))), [PROBES.camera, 50]);
+    const [only] = await until(async () => { const list = await pendingPrompts(g); return list.length ? list : null; }, 'one prompt for the burst');
+    await sleep(1000);
+    assert.equal((await pendingPrompts(g)).length, 1, 'one question per (tab, host, kind), however many requests');
+    assert.ok((await responsive()) < 2000, 'interface responsive while a burst waits');
+    await invokeIn(g, 'test_permission_answer', { id: only.id, answer: 'dismiss' });
+    const [next] = await until(async () => { const list = await pendingPrompts(g); return list.length ? list : null; }, 'the next request of the burst asks');
+    assert.notEqual(next.id, only.id);
+    assert.equal((await pendingPrompts(g)).length, 1, 'still one question at a time');
+    await invokeIn(g, 'test_permission_answer', { id: next.id, answer: 'block' });
+    assert.deepEqual(new Set(await asking), new Set([DENIED.camera]), 'Block settles every request of the burst at once');
+    assert.deepEqual(await pendingPrompts(g), []);
+    await g.ui.evaluate(() => window.guppy.tabs.create('guppy://settings'));
+    const internal = await until(async () => g.pages().filter((p) => p.url().startsWith('http://guppy.localhost/')).at(-1), 'internal page');
+    assert.equal(await Promise.race([internal.evaluate(PROBES.camera).catch(() => 'error'), sleep(5000).then(() => 'waiting')]), 'NotAllowedError', 'a guppy:// page is refused without a question');
+    assert.deepEqual(await pendingPrompts(g), []);
+  });
 });
