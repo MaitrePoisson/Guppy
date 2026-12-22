@@ -85,10 +85,15 @@ test('settings: engine, home page, language, restore, auto update, settings:chan
     const web = await until(() => g.pages().find((p) => p.url() === site), 'web page');
     assert.equal(await web.evaluate(() => typeof window.guppyInternal), 'undefined');
     assert.notEqual(await web.evaluate(() => window.__TAURI__?.core.invoke('settings_get').then(() => 'ok', () => 'refused') ?? 'none'), 'ok');
+    assert.deepEqual(await g.ui.evaluate(() => window.guppy.adblock.state()), { enabled: true, allowlist: [], blocked_total: 0 });
+    assert.deepEqual(await g.ui.evaluate(() => window.guppy.adblock.toggleSite(' News.Example.ORG ')), { enabled: true, allowlist: ['news.example.org'], blocked_total: 0 });
+    await assert.rejects(g.ui.evaluate(() => window.guppy.adblock.toggleSite('not a host')), /invalid host/);
+    assert.deepEqual((await g.ui.evaluate(() => window.guppy.settings.get())).adblockAllowlist, ['news.example.org']);
+    assert.deepEqual(await g.ui.evaluate(() => window.guppy.adblock.toggleSite('news.example.org')), { enabled: true, allowlist: [], blocked_total: 0 });
     await g.close();
 
     g = await launchApp({ userDataDir: dir });
-    assert.deepEqual(await g.ui.evaluate(() => window.guppy.settings.get()), { searchEngine: 'google', homepage: site, restoreTabs: false, bookmarksBar: true, autoUpdate: false, language: 'fr', discardAfterMinutes: 30 });
+    assert.deepEqual(await g.ui.evaluate(() => window.guppy.settings.get()), { searchEngine: 'google', homepage: site, restoreTabs: false, bookmarksBar: true, autoUpdate: false, language: 'fr', discardAfterMinutes: 30, adblockEnabled: true, adblockAllowlist: [] });
     await until(async () => (await act())?.title === 'My home', 'persistent home at startup');
   } finally {
     await g.close();

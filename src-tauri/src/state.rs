@@ -1,12 +1,13 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
+use crate::adblock::Adblock;
 use crate::auth::Auth;
 use crate::bookmarks::Bookmarks;
 use crate::downloads::Downloads;
 use crate::find::Find;
 use crate::history::History;
 use crate::i18n::{self, I18nData};
-use crate::settings::{Settings, SettingsStore};
+use crate::settings::{normalize_hosts, Settings, SettingsStore};
 use crate::storage::{migrate_legacy, JsonStore};
 use crate::updater::{AppFeed, Updater};
 use crate::windows::Windows;
@@ -22,6 +23,7 @@ pub struct AppState {
     pub downloads: Downloads,
     pub auth: Auth,
     pub find: Find,
+    pub adblock: Adblock,
     pub windows: Mutex<Windows>,
     pub session: JsonStore,
     pub updater: Mutex<Updater<AppFeed>>,
@@ -34,6 +36,11 @@ fn first_window() -> Windows {
     windows
 }
 
+fn sync_adblock(adblock: &Adblock, settings: &Settings) {
+    adblock.set_enabled(settings.adblock_enabled);
+    adblock.set_allowlist(settings.adblock_allowlist.clone());
+}
+
 impl AppState {
     pub fn open(dir: &Path, legacy: Option<&Path>) -> io::Result<Self> {
         std::fs::create_dir_all(dir)?;
@@ -44,6 +51,8 @@ impl AppState {
         let feed = std::env::var("GUPPY_UPDATE_URL").ok();
         let delay = std::env::var("GUPPY_UPDATE_DELAY_MS").ok();
         let updater = Updater::new(AppFeed::new(), !cfg!(debug_assertions) || crate::updater::fake_requested(), feed.as_deref(), delay.as_deref(), settings.get().auto_update);
+        let adblock = Adblock::embedded("");
+        sync_adblock(&adblock, &settings.get());
         Ok(Self {
             settings,
             history: History::new(JsonStore::new(dir.join("history.json"), json!([]))),
@@ -51,6 +60,7 @@ impl AppState {
             downloads: Downloads::new(JsonStore::new(dir.join("downloads.json"), json!([])), dir.to_path_buf()),
             auth: Auth::default(),
             find: Find::default(),
+            adblock,
             windows: Mutex::new(first_window()),
             session: JsonStore::new(dir.join("session.json"), json!({})),
             updater: Mutex::new(updater),
@@ -74,9 +84,27 @@ impl AppState {
         i18n::data(lang, self.language())
     }
 
+    pub fn adblock_state(&self) -> Value {
+        let settings = self.settings.get();
+        json!({"enabled": settings.adblock_enabled, "allowlist": settings.adblock_allowlist, "blocked_total": self.adblock.total()})
+    }
+
+    pub fn adblock_toggle_patch(&self, host: &str) -> Result<Value, String> {
+        let host = normalize_hosts(&json!([host])).and_then(|mut hosts| hosts.pop()).ok_or("invalid host")?;
+        let mut list = self.settings.get().adblock_allowlist;
+        match list.iter().position(|item| *item == host) {
+            Some(at) => {
+                list.remove(at);
+            }
+            None => list.push(host),
+        }
+        Ok(json!({"adblockAllowlist": list}))
+    }
+
     pub fn set_settings(&self, patch: &Value) -> Result<(Settings, Option<I18nData>), String> {
         let before = self.language();
         let next = self.settings.set(patch)?;
+        sync_adblock(&self.adblock, &next);
         let after = self.language();
         let changed = if after != before { self.i18n_get(None).ok() } else { None };
         Ok((next, changed))
@@ -123,5 +151,34 @@ mod tests {
         let state = AppState::open(&tmp().join("data"), None).unwrap();
         assert_eq!(state.settings.get(), Default::default());
         assert!(state.history.list(None).is_empty());
+    }
+
+    #[test]
+    fn adblock_follows_the_settings_at_start_and_after_each_change() {
+        let dir = tmp().join("data");
+        let state = AppState::open(&dir, None).unwrap();
+        assert!(state.adblock.enabled());
+        assert_eq!(state.adblock_state(), json!({"enabled": true, "allowlist": [], "blocked_total": 0}));
+        state.set_settings(&json!({"adblockEnabled": false, "adblockAllowlist": ["Example.org"]})).unwrap();
+        assert!(!state.adblock.enabled());
+        assert!(state.adblock.is_allowed_site("www.example.org"));
+        assert_eq!(state.adblock_state(), json!({"enabled": false, "allowlist": ["example.org"], "blocked_total": 0}));
+        let again = AppState::open(&dir, None).unwrap();
+        assert!(!again.adblock.enabled() && again.adblock.is_allowed_site("example.org"));
+        assert!(state.set_settings(&json!({"adblockEnabled": "no"})).is_err());
+        assert!(!state.adblock.enabled());
+    }
+
+    #[test]
+    fn toggling_a_site_adds_then_removes_the_normalized_host() {
+        let state = AppState::open(&tmp().join("data"), None).unwrap();
+        let patch = state.adblock_toggle_patch(" News.Example.ORG. ").unwrap();
+        assert_eq!(patch, json!({"adblockAllowlist": ["news.example.org"]}));
+        state.set_settings(&patch).unwrap();
+        assert!(state.adblock.is_allowed_site("news.example.org"));
+        assert_eq!(state.adblock_toggle_patch("news.example.org").unwrap(), json!({"adblockAllowlist": []}));
+        for bad in ["", "a b", "http://x.org", "a..b"] {
+            assert_eq!(state.adblock_toggle_patch(bad).unwrap_err(), "invalid host", "{bad}");
+        }
     }
 }

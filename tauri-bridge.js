@@ -4,6 +4,8 @@
   const INTERNAL_CALLS = {
     'settings.get': ['settings_get'],
     'settings.set': ['settings_set', 'patch'],
+    'adblock.state': ['adblock_state'],
+    'adblock.toggleSite': ['adblock_toggle_site', 'host'],
     'i18n.get': ['i18n_get', 'lang'],
     'bookmarks.list': ['bookmarks_list'],
     'bookmarks.tree': ['bookmarks_tree'],
@@ -34,6 +36,8 @@
         calls: {
           'settings.get': ['settings_get'],
           'settings.set': ['settings_set', 'patch'],
+          'adblock.state': ['adblock_state'],
+          'adblock.toggleSite': ['adblock_toggle_site', 'host'],
           'i18n.get': ['i18n_get', 'lang'],
           'bookmarks.list': ['bookmarks_list'],
           'bookmarks.toggle': ['bookmarks_toggle'],

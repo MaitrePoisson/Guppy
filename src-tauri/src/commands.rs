@@ -46,6 +46,18 @@ pub fn apply_settings(app: &AppHandle, patch: &Value) -> Result<Settings, String
 }
 
 #[tauri::command]
+pub fn adblock_state(state: State<AppState>) -> Value {
+    state.adblock_state()
+}
+
+#[tauri::command]
+pub fn adblock_toggle_site(app: AppHandle, host: String) -> Result<Value, String> {
+    let patch = app.state::<AppState>().adblock_toggle_patch(&host)?;
+    apply_settings(&app, &patch)?;
+    Ok(app.state::<AppState>().adblock_state())
+}
+
+#[tauri::command]
 pub fn i18n_get(state: State<AppState>, lang: Option<String>) -> Result<I18nData, String> {
     state.i18n_get(lang.as_deref())
 }

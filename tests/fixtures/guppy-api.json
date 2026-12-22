@@ -18,6 +18,22 @@
         "nullable": []
       },
       {
+        "path": "adblock.state",
+        "params": [],
+        "channel": "adblock:state",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "adblock.toggleSite",
+        "params": [
+          "host"
+        ],
+        "channel": "adblock:toggleSite",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
         "path": "i18n.get",
         "params": [
           "lang"
@@ -295,6 +311,22 @@
           "patch"
         ],
         "channel": "internal:settings:set",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "adblock.state",
+        "params": [],
+        "channel": "internal:adblock:state",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "adblock.toggleSite",
+        "params": [
+          "host"
+        ],
+        "channel": "internal:adblock:toggleSite",
         "kind": "invoke",
         "nullable": []
       },

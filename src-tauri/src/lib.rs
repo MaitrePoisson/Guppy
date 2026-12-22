@@ -116,6 +116,8 @@ pub fn run() {
     let builder = builder.invoke_handler(security::guard(tauri::generate_handler![
         commands::settings_get,
         commands::settings_set,
+        commands::adblock_state,
+        commands::adblock_toggle_site,
         commands::i18n_get,
         commands::history_list,
         commands::history_remove,
@@ -195,6 +197,8 @@ pub fn run() {
     let builder = builder.invoke_handler(security::guard(tauri::generate_handler![
         commands::settings_get,
         commands::settings_set,
+        commands::adblock_state,
+        commands::adblock_toggle_site,
         commands::i18n_get,
         commands::history_list,
         commands::history_remove,

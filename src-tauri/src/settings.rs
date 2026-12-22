@@ -9,6 +9,7 @@ pub const LANGUAGES: [&str; 2] = ["en", "fr"];
 pub const HOME: &str = "guppy://home";
 pub const MAX_DISCARD_MINUTES: i64 = 1440;
 pub const DEFAULT_DISCARD_MINUTES: i64 = 30;
+pub const MAX_ALLOWLIST: usize = 200;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -20,6 +21,8 @@ pub struct Settings {
     pub auto_update: bool,
     pub language: Option<String>,
     pub discard_after_minutes: i64,
+    pub adblock_enabled: bool,
+    pub adblock_allowlist: Vec<String>,
 }
 
 impl Default for Settings {
@@ -32,6 +35,8 @@ impl Default for Settings {
             auto_update: true,
             language: None,
             discard_after_minutes: DEFAULT_DISCARD_MINUTES,
+            adblock_enabled: true,
+            adblock_allowlist: Vec::new(),
         }
     }
 }
@@ -49,6 +54,20 @@ fn whole_minutes(v: &Value) -> Option<i64> {
     (0..=MAX_DISCARD_MINUTES).contains(&n).then_some(n)
 }
 
+pub fn normalize_hosts(v: &Value) -> Option<Vec<String>> {
+    let mut hosts: Vec<String> = Vec::new();
+    for item in v.as_array()? {
+        let host = item.as_str()?.trim().trim_end_matches('.').to_ascii_lowercase();
+        if !crate::adblock::valid_host(&host) {
+            return None;
+        }
+        if !hosts.contains(&host) {
+            hosts.push(host);
+        }
+    }
+    (hosts.len() <= MAX_ALLOWLIST).then_some(hosts)
+}
+
 fn valid(key: &str, v: &Value) -> Option<bool> {
     Some(match key {
         "searchEngine" => v.as_str().is_some_and(|s| ENGINES.contains(&s)),
@@ -56,6 +75,8 @@ fn valid(key: &str, v: &Value) -> Option<bool> {
         "restoreTabs" | "bookmarksBar" | "autoUpdate" => v.is_boolean(),
         "language" => v.is_null() || v.as_str().is_some_and(|s| LANGUAGES.contains(&s)),
         "discardAfterMinutes" => whole_minutes(v).is_some(),
+        "adblockEnabled" => v.is_boolean(),
+        "adblockAllowlist" => normalize_hosts(v).is_some(),
         _ => return None,
     })
 }
@@ -69,11 +90,13 @@ fn apply(settings: &mut Settings, key: &str, v: &Value) {
         "autoUpdate" => settings.auto_update = v.as_bool().unwrap_or_default(),
         "language" => settings.language = v.as_str().map(String::from),
         "discardAfterMinutes" => settings.discard_after_minutes = whole_minutes(v).unwrap_or_default(),
+        "adblockEnabled" => settings.adblock_enabled = v.as_bool().unwrap_or_default(),
+        "adblockAllowlist" => settings.adblock_allowlist = normalize_hosts(v).unwrap_or_default(),
         _ => {}
     }
 }
 
-const KEYS: [&str; 7] = [
+const KEYS: [&str; 9] = [
     "searchEngine",
     "homepage",
     "restoreTabs",
@@ -81,6 +104,8 @@ const KEYS: [&str; 7] = [
     "autoUpdate",
     "language",
     "discardAfterMinutes",
+    "adblockEnabled",
+    "adblockAllowlist",
 ];
 
 pub fn from_value(stored: &Value) -> Settings {
@@ -268,7 +293,7 @@ mod tests {
         let v = serde_json::to_value(base()).unwrap();
         assert_eq!(
             v,
-            json!({"searchEngine": "duckduckgo", "homepage": "guppy://home", "restoreTabs": true, "bookmarksBar": false, "autoUpdate": true, "language": null, "discardAfterMinutes": 30})
+            json!({"searchEngine": "duckduckgo", "homepage": "guppy://home", "restoreTabs": true, "bookmarksBar": false, "autoUpdate": true, "language": null, "discardAfterMinutes": 30, "adblockEnabled": true, "adblockAllowlist": []})
         );
     }
 
@@ -280,5 +305,35 @@ mod tests {
         assert_eq!(s.language.as_deref(), Some("fr"));
         assert!(!s.restore_tabs && s.bookmarks_bar);
         assert_eq!(s.discard_after_minutes, 30);
+    }
+
+    #[test]
+    fn adblock_settings_default_on_with_an_empty_allowlist_and_old_files_are_read() {
+        let (s, _) = make(Some(json!({"searchEngine": "google"})));
+        assert!(s.get().adblock_enabled);
+        assert!(s.get().adblock_allowlist.is_empty());
+        assert!(!s.set(&json!({"adblockEnabled": false})).unwrap().adblock_enabled);
+        assert!(!s.get().adblock_enabled);
+        for bad in [json!("true"), json!(1), json!(null)] {
+            assert_eq!(s.set(&json!({"adblockEnabled": bad})).unwrap_err(), "invalid value for adblockEnabled");
+        }
+    }
+
+    #[test]
+    fn the_allowlist_is_normalized_deduplicated_and_bounded() {
+        let (s, _) = make(None);
+        let set = s.set(&json!({"adblockAllowlist": [" Example.COM ", "example.com", "a.b.org.", "x_y.net"]})).unwrap();
+        assert_eq!(set.adblock_allowlist, ["example.com", "a.b.org", "x_y.net"]);
+        assert_eq!(s.get().adblock_allowlist, ["example.com", "a.b.org", "x_y.net"]);
+        let many: Vec<String> = (0..MAX_ALLOWLIST).map(|i| format!("h{i}.org")).collect();
+        assert_eq!(s.set(&json!({"adblockAllowlist": many})).unwrap().adblock_allowlist.len(), MAX_ALLOWLIST);
+        let too_many: Vec<String> = (0..=MAX_ALLOWLIST).map(|i| format!("h{i}.org")).collect();
+        let long = "a".repeat(64);
+        for bad in [json!(too_many), json!("a.org"), json!([1]), json!([""]), json!(["a b.org"]), json!(["a..org"]), json!(["http://a.org"]), json!(["é.org"]), json!([long]), json!(null)] {
+            assert_eq!(s.set(&json!({"adblockAllowlist": bad})).unwrap_err(), "invalid value for adblockAllowlist", "{bad}");
+        }
+        assert_eq!(s.get().adblock_allowlist.len(), MAX_ALLOWLIST);
+        let (s, _) = make(Some(json!({"adblockAllowlist": ["ok.org", "not valid"]})));
+        assert!(s.get().adblock_allowlist.is_empty());
     }
 }
