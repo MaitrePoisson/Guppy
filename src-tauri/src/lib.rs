@@ -170,6 +170,8 @@ pub fn run() {
         commands::downloads_clear_finished,
         commands::auth_info,
         commands::auth_answer,
+        commands::permission_info,
+        commands::permission_answer,
         commands::menu_popup,
         commands::tabs_menu,
         commands::find_search,
@@ -202,6 +204,7 @@ pub fn run() {
         e2e::test_adblock,
         e2e::test_permission_list,
         e2e::test_permission_answer,
+        e2e::test_close_window,
         e2e::test_quit
     ]));
     #[cfg(not(feature = "e2e"))]
@@ -260,6 +263,8 @@ pub fn run() {
         commands::downloads_clear_finished,
         commands::auth_info,
         commands::auth_answer,
+        commands::permission_info,
+        commands::permission_answer,
         commands::menu_popup,
         commands::tabs_menu,
         commands::find_search,

@@ -19,6 +19,7 @@ const SURFACES = [
   { kind: 'internal', location: { protocol: 'guppy:', hostname: 'home', pathname: '/' } },
   { kind: 'find', location: { protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/find/find.html' } },
   { kind: 'auth', location: { protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/auth/auth.html' } },
+  { kind: 'permission', location: { protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/permission/permission.html' } },
 ];
 
 const expectedCommand = (channel) => COMMAND_EXCEPTIONS[channel]
@@ -110,7 +111,8 @@ test('bridge: page picks the surface from its location', () => {
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/index.html' }), 'ui');
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/find/find.html' }), 'find');
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/auth/auth.html' }), 'auth');
+  assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/permission/permission.html' }), 'permission');
   assert.strictEqual(pick({ protocol: 'guppy:', hostname: 'history', pathname: '/' }), 'internal');
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'guppy.localhost', pathname: '/home.html' }), 'internal');
-  assert.deepStrictEqual(Object.keys(CHANNELS).sort(), ['auth', 'find', 'internal', 'ui']);
+  assert.deepStrictEqual(Object.keys(CHANNELS).sort(), ['auth', 'find', 'internal', 'permission', 'ui']);
 });

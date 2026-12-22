@@ -791,5 +791,39 @@
         "nullable": []
       }
     ]
+  },
+  "permission": {
+    "guppyInternal": [
+      {
+        "path": "i18n.get",
+        "params": [],
+        "kind": "other",
+        "nullable": []
+      },
+      {
+        "path": "i18n.onChange",
+        "params": [],
+        "kind": "other",
+        "nullable": []
+      }
+    ],
+    "guppyPermission": [
+      {
+        "path": "info",
+        "params": [],
+        "channel": "permission:info",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "answer",
+        "params": [
+          "answer"
+        ],
+        "channel": "permission:answer",
+        "kind": "invoke",
+        "nullable": []
+      }
+    ]
   }
 }

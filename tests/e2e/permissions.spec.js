@@ -273,7 +273,7 @@ test('permissions: one answer settles the same question in other tabs; a closed 
     await count(2);
     await g.ui.evaluate((id) => window.guppy.tabs.close(id), one.id);
     await count(1);
-    assert.equal(await closing, 'gone');
+    assert.ok(['gone', DENIED.microphone].includes(await closing), 'a closed tab is refused or gone');
     assert.equal((await pendingPrompts(g))[0].kind, 'notifications', 'the other tab keeps its question');
     await invokeIn(g, 'test_permission_answer', { id: (await pendingPrompts(g))[0].id, answer: 'dismiss' });
     assert.equal(await kept, DENIED.notifications);
@@ -294,6 +294,80 @@ test('permissions: one answer settles the same question in other tabs; a closed 
     await invokeIn(g, 'test_permission_answer', { id: (await pendingPrompts(g))[0].id, answer: 'dismiss' });
     assert.equal(await same, 'gone');
     assert.deepEqual(errors, [], 'no console error');
+  } finally {
+    await g.close();
+    hosts.close();
+  }
+});
+
+test('permissions: a prompt opens its own window, one at a time; answering, closing and the command policy', { timeout: 300000 }, async () => {
+  const hosts = await twoHosts(() => '<title>Top</title><body>top</body>');
+  const g = await launchApp({ language: 'en' });
+  try {
+    const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
+    const site = (host) => g.ui.evaluate((h) => window.guppy.permissions.site(h), host);
+    const open = async (url) => {
+      await g.ui.evaluate((u) => window.guppy.tabs.create(u), url);
+      const page = await g.page(url);
+      await until(async () => (await tabs()).every((t) => !t.loading), 'tab loaded');
+      return { page, id: (await tabs()).find((t) => t.active).id };
+    };
+    const dialogs = () => g.pages().filter((p) => p.url().includes('permission.html'));
+    const shown = async (count) => until(async () => {
+      const found = dialogs();
+      if (found.length !== count) return null;
+      const ready = await Promise.all(found.map((p) => p.evaluate(() => document.getElementById('host').textContent !== '').catch(() => false)));
+      return ready.every(Boolean) ? found : null;
+    }, `${count} prompt windows`);
+    const info = (dialog) => dialog.evaluate(() => window.guppyPermission.info());
+    const click = (dialog, id) => dialog.evaluate((i) => document.getElementById(i).click(), id);
+
+    const one = await open(`${hosts.resources}/`);
+    const other = await open(`${hosts.resources}/?other`);
+    assert.equal((await tabs()).find((t) => t.active).id, other.id);
+    const both = one.page.evaluate(BOTH);
+    const [first] = await shown(1);
+    assert.equal((await tabs()).find((t) => t.active).id, one.id, 'the asking tab is brought forward');
+    const found = await info(first);
+    assert.equal(found.host, 'localhost');
+    assert.equal(found.title, 'Top');
+    assert.ok(['camera', 'microphone'].includes(found.kind));
+    assert.equal(typeof found.i18n.lang, 'string');
+    await until(async () => (await pendingPrompts(g)).length === 2, 'second prompt queued');
+    await sleep(500);
+    assert.equal(dialogs().length, 1, 'one window per browser window, the next one waits');
+    for (const command of ['permissions_set', 'permissions_list', 'tabs_list', 'auth_answer', 'test_permission_answer', 'test_quit']) {
+      await assert.rejects(first.evaluate((c) => window.__TAURI__.core.invoke(c, { host: 'localhost', kind: 'camera', setting: 'allow', id: 1, answer: 'allow', credentials: null }), command), /not allowed|not found|forbidden/i, command);
+    }
+    assert.equal((await site('localhost'))[found.kind], 'ask', 'the prompt window could not change a setting');
+    await assert.rejects(first.evaluate(() => window.guppyPermission.answer('maybe')), /unknown answer/);
+
+    await click(first, 'allow');
+    const second = await until(async () => {
+      const [only, ...extra] = dialogs();
+      const next = only && !extra.length ? await info(only).catch(() => null) : null;
+      return next && next.kind !== found.kind ? only : null;
+    }, 'the next question opens after the answer');
+    assert.equal((await site('localhost'))[found.kind], 'allow', 'Allow through the window is remembered');
+    await invokeIn(g, 'test_close_window', { label: await second.evaluate(() => window.__TAURI__.webview.getCurrentWebview().label) });
+    assert.equal(await both, 'NotAllowedError', 'closing the window refuses the whole request');
+    await shown(0);
+    const left = found.kind === 'camera' ? 'microphone' : 'camera';
+    assert.equal((await site('localhost'))[left], 'ask', 'closing remembers nothing');
+    assert.deepEqual(await pendingPrompts(g), []);
+
+    assert.equal(await one.page.evaluate(PROBES[found.kind]), 'stream', 'no window once allowed');
+    assert.equal(dialogs().length, 0);
+    const again = one.page.evaluate(PROBES[left]);
+    const [third] = await shown(1);
+    await click(third, 'block');
+    assert.equal(await again, 'NotAllowedError');
+    assert.equal((await site('localhost'))[left], 'block');
+    const pending = one.page.evaluate(PROBES.notifications);
+    await shown(1);
+    await g.ui.evaluate((id) => window.guppy.tabs.close(id), one.id);
+    await shown(0);
+    assert.ok(['gone', DENIED.notifications].includes(await pending.catch(() => 'gone')), 'the question of a closed tab is refused');
   } finally {
     await g.close();
     hosts.close();

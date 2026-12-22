@@ -115,6 +115,15 @@
         },
       },
     },
+    permission: {
+      guppyPermission: {
+        calls: {
+          info: ['permission_info'],
+          answer: ['permission_answer', 'answer'],
+        },
+        events: {},
+      },
+    },
     auth: {
       guppyAuth: {
         calls: {
@@ -176,16 +185,16 @@
     const file = loc.pathname.split('/').pop();
     if (file === 'find.html') return 'find';
     if (file === 'auth.html') return 'auth';
+    if (file === 'permission.html') return 'permission';
     return loc.protocol === 'guppy:' || /(^|\.)guppy\.localhost$/.test(loc.hostname) ? 'internal' : 'ui';
   };
 
   const install = (target, loc) => {
     const kind = pick(loc);
     for (const [name, surface] of Object.entries(CHANNELS[kind])) target[name] = buildApi(target, surface);
-    if (kind === 'auth') {
-      target.guppyInternal = {
-        i18n: { get: () => target.guppyAuth.info().then((info) => info.i18n), onChange: () => {} },
-      };
+    if (kind === 'auth' || kind === 'permission') {
+      const info = () => (kind === 'auth' ? target.guppyAuth : target.guppyPermission).info();
+      target.guppyInternal = { i18n: { get: () => info().then((found) => found.i18n), onChange: () => {} } };
     }
     return kind;
   };

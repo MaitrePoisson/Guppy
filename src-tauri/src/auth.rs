@@ -8,7 +8,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tauri::webview::WebviewBuilder;
-use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, Webview, WebviewUrl, WindowBuilder, WindowEvent};
+use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, Webview, WebviewUrl, Window, WindowBuilder, WindowEvent};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
 
@@ -226,7 +226,7 @@ fn open_next(app: &AppHandle) {
     });
 }
 
-fn set_enabled(app: &AppHandle, window: u64, enabled: bool) {
+pub fn set_enabled(app: &AppHandle, window: u64, enabled: bool) {
     if let Some(owner) = app.get_window(&labels::win(window)) {
         if let Ok(hwnd) = owner.hwnd() {
             let _ = unsafe { EnableWindow(HWND(hwnd.0), enabled) };
@@ -234,41 +234,44 @@ fn set_enabled(app: &AppHandle, window: u64, enabled: bool) {
     }
 }
 
-fn open_dialog(app: &AppHandle, challenge: &Challenge) -> Result<(), String> {
-    let state = app.state::<AppState>();
-    let owner = state.windows().owner_of_tab(challenge.tab).ok_or("no window for the tab")?;
+pub fn modal(app: &AppHandle, owner: u64, label: &str, title: &str, page: &str, (width, height): (f64, f64)) -> Result<Window, String> {
     let main = app.get_window(&labels::win(owner)).ok_or("no such window")?;
-    let label = labels::auth(challenge.id);
-    let title = i18n::translate(app.state::<AppState>().language(), "auth.title", &[]);
     let scale = main.scale_factor().map_err(|e| e.to_string())?;
     let at = main.outer_position().map_err(|e| e.to_string())?.to_logical::<f64>(scale);
     let size = main.inner_size().map_err(|e| e.to_string())?.to_logical::<f64>(scale);
-    let (x, y) = (at.x + (size.width - WIDTH) / 2.0, at.y + (size.height - HEIGHT).clamp(0.0, 80.0));
+    let (x, y) = (at.x + (size.width - width) / 2.0, at.y + (size.height - height).clamp(0.0, 80.0));
+    let window = WindowBuilder::new(app, label)
+        .title(title)
+        .inner_size(width, height)
+        .position(x, y)
+        .resizable(false)
+        .minimizable(false)
+        .maximizable(false)
+        .skip_taskbar(true)
+        .parent(&main)
+        .map_err(|e| e.to_string())?
+        .build()
+        .map_err(|e| e.to_string())?;
+    let content = WebviewBuilder::new(label, WebviewUrl::App(page.into()));
+    window.add_child(content, LogicalPosition::new(0.0, 0.0), LogicalSize::new(width, height)).map_err(|e| e.to_string())?;
+    if let Some(webview) = app.get_webview(label) {
+        webview2::lock_down(&webview, None);
+    }
+    Ok(window)
+}
+
+fn open_dialog(app: &AppHandle, challenge: &Challenge) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let owner = state.windows().owner_of_tab(challenge.tab).ok_or("no window for the tab")?;
+    let label = labels::auth(challenge.id);
+    let title = i18n::translate(app.state::<AppState>().language(), "auth.title", &[]);
     state.auth.bind(challenge.id, owner);
     set_enabled(app, owner, false);
-    let built = (|| {
-        let window = WindowBuilder::new(app, &label)
-            .title(title)
-            .inner_size(WIDTH, HEIGHT)
-            .position(x, y)
-            .resizable(false)
-            .minimizable(false)
-            .maximizable(false)
-            .skip_taskbar(true)
-            .parent(&main)
-            .map_err(|e| e.to_string())?
-            .build()
-            .map_err(|e| e.to_string())?;
-        let page = WebviewBuilder::new(&label, WebviewUrl::App(DIALOG_PAGE.into()));
-        window.add_child(page, LogicalPosition::new(0.0, 0.0), LogicalSize::new(WIDTH, HEIGHT)).map_err(|e| e.to_string())?;
-        Ok::<_, String>(window)
-    })();
-    let window = built.inspect_err(|_| {
+    let window = modal(app, owner, &label, &title, DIALOG_PAGE, (WIDTH, HEIGHT)).inspect_err(|_| {
         state.auth.unbind(challenge.id);
         set_enabled(app, owner, true);
     })?;
     if let Some(webview) = app.get_webview(&label) {
-        webview2::lock_down(&webview, None);
         crate::context_menu::watch(app, &webview);
     }
     let closing = app.clone();

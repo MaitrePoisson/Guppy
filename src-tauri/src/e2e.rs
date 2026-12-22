@@ -326,6 +326,11 @@ pub fn test_permission_answer(app: AppHandle, id: u64, answer: String) -> Result
 }
 
 #[tauri::command]
+pub fn test_close_window(app: AppHandle, label: String) -> Result<(), String> {
+    app.get_window(&label).ok_or("no such window")?.close().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub fn test_quit(app: AppHandle) {
     app.exit(0);
 }

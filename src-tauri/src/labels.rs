@@ -30,6 +30,10 @@ pub fn auth(id: u64) -> String {
     format!("auth-{id}")
 }
 
+pub fn permission(id: u64) -> String {
+    format!("permission-{id}")
+}
+
 fn numbered(label: &str, prefixes: &[&str]) -> bool {
     prefixes.iter().any(|prefix| label.strip_prefix(prefix).is_some_and(|n| n.parse::<u64>().is_ok()))
 }
@@ -50,6 +54,14 @@ pub fn is_auth(label: &str) -> bool {
     numbered(label, &["auth-"])
 }
 
+pub fn permission_of(label: &str) -> Option<u64> {
+    label.strip_prefix("permission-")?.parse().ok()
+}
+
+pub fn is_permission(label: &str) -> bool {
+    permission_of(label).is_some()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -60,6 +72,7 @@ mod tests {
         assert_eq!(ui(1), "ui-1");
         assert_eq!(find(3), "find-3");
         assert_eq!(auth(7), "auth-7");
+        assert_eq!(permission(8), "permission-8");
     }
 
     #[test]
@@ -84,6 +97,12 @@ mod tests {
     }
 
     #[test]
+    fn the_prompt_label_maps_back_to_its_number_and_is_nothing_else() {
+        assert_eq!((permission_of(&permission(9)), permission_of("permission-"), permission_of("permission-x"), permission_of("auth-9")), (Some(9), None, None, None));
+        assert!(is_permission("permission-3") && !is_permission("auth-3") && !is_ui("permission-3") && !is_auth("permission-3") && window_number("permission-1").is_none());
+    }
+
+    #[test]
     fn only_interface_labels_are_recognised() {
         assert!(is_ui("ui-1") && is_ui("find-12"));
         assert!(!is_ui("ui") && !is_ui("find") && !is_ui("ui-x") && !is_ui("tab-1") && !is_ui("ui-1-2") && !is_ui("xui-1"));
@@ -98,7 +117,7 @@ mod tests {
                 continue;
             }
             let text = fs::read_to_string(&path).unwrap();
-            for literal in ["\"ui\"", "\"find\"", "\"ui-", "\"find-", "\"auth-", "\"win-"] {
+            for literal in ["\"ui\"", "\"find\"", "\"ui-", "\"find-", "\"auth-", "\"permission-", "\"win-"] {
                 assert!(!text.contains(literal), "{} spells {literal}", path.display());
             }
         }

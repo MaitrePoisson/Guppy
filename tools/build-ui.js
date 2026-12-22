@@ -7,7 +7,7 @@ const root = path.join(__dirname, '..');
 const out = path.join(root, '.build', 'ui');
 
 const FILES = ['index.html', 'styles.css', 'renderer.js'];
-const DIRS = ['src/internal', 'src/find', 'src/auth', 'src/i18n'];
+const DIRS = ['src/internal', 'src/find', 'src/auth', 'src/permission', 'src/i18n'];
 
 function copyDir(from, to) {
   fs.mkdirSync(to, { recursive: true });

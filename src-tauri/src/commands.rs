@@ -7,7 +7,7 @@ use crate::permissions::{self, Kind, Setting};
 use crate::settings::Settings;
 use crate::state::AppState;
 use crate::updater::UpdateState;
-use crate::{auth, bookmarks_io, downloads, find, nav, tabs};
+use crate::{auth, bookmarks_io, downloads, find, nav, prompt, tabs};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State, Webview, Window};
 
@@ -162,6 +162,16 @@ pub async fn auth_info(app: AppHandle) -> Result<Value, String> {
 #[tauri::command]
 pub async fn auth_answer(app: AppHandle, webview: Webview, credentials: Option<auth::Answer>) -> Result<(), String> {
     auth::answer(&app, webview.label(), credentials)
+}
+
+#[tauri::command]
+pub async fn permission_info(app: AppHandle, webview: Webview) -> Result<Value, String> {
+    prompt::info(&app, webview.label())
+}
+
+#[tauri::command]
+pub async fn permission_answer(app: AppHandle, webview: Webview, answer: String) -> Result<(), String> {
+    prompt::answer_from(&app, webview.label(), &answer)
 }
 
 #[tauri::command]

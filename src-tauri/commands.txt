@@ -59,6 +59,8 @@ find_close ui
 find_ready ui
 auth_info auth
 auth_answer auth
+permission_info permission
+permission_answer permission
 test_nav e2e
 test_keys e2e
 test_foreground e2e
@@ -84,4 +86,5 @@ test_window e2e
 test_adblock e2e
 test_permission_list e2e
 test_permission_answer e2e
+test_close_window e2e
 test_quit e2e

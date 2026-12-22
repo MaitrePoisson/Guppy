@@ -10,6 +10,7 @@ const LISTING: &str = include_str!("../commands.txt");
 const UI_HOST: &str = "tauri.localhost";
 const PAGE_HOST: &str = "guppy.localhost";
 const AUTH_PATH: &str = "/src/auth/auth.html";
+const PERMISSION_PATH: &str = "/src/permission/permission.html";
 
 pub const USER_SCHEMES: [&str; 4] = ["http", "https", "guppy", "file"];
 pub const EXTERNAL_SCHEMES: [&str; 2] = ["mailto", "tel"];
@@ -85,12 +86,14 @@ pub enum Access {
     Page,
     Ui,
     Auth,
+    Permission,
 }
 
 pub fn access_of(command: &str) -> Option<Access> {
     LISTING.lines().filter_map(|line| line.split_once(' ')).find(|(name, _)| *name == command).map(|(_, kind)| match kind {
         "page" => Access::Page,
         "auth" => Access::Auth,
+        "permission" => Access::Permission,
         _ => Access::Ui,
     })
 }
@@ -103,15 +106,22 @@ fn is_auth_page(url: &str) -> bool {
     host_is(url, UI_HOST) && Url::parse(url).is_ok_and(|u| u.path() == AUTH_PATH)
 }
 
+fn is_permission_page(url: &str) -> bool {
+    host_is(url, UI_HOST) && Url::parse(url).is_ok_and(|u| u.path() == PERMISSION_PATH)
+}
+
 pub fn is_authorized(command: &str, window: &str, label: &str, url: &str) -> bool {
     if labels::is_auth(window) {
         return window == label && access_of(command) == Some(Access::Auth) && is_auth_page(url);
+    }
+    if labels::is_permission(window) {
+        return window == label && access_of(command) == Some(Access::Permission) && is_permission_page(url);
     }
     let Some(number) = labels::window_number(window) else { return false };
     match access_of(command) {
         None => false,
         Some(access) => {
-            let ui = access != Access::Auth && labels::is_ui(label) && labels::window_of(label) == Some(number) && host_is(url, UI_HOST);
+            let ui = !matches!(access, Access::Auth | Access::Permission) && labels::is_ui(label) && labels::window_of(label) == Some(number) && host_is(url, UI_HOST);
             let page = access == Access::Page && label.strip_prefix("tab-").is_some_and(|id| id.parse::<u64>().is_ok()) && host_is(url, PAGE_HOST);
             ui || page
         }
@@ -252,11 +262,13 @@ mod tests {
         let internal = include_str!("../capabilities/internal.json");
         let e2e = include_str!("../capabilities-e2e/e2e.json");
         let dialog = include_str!("../capabilities/auth.json");
+        let prompt = include_str!("../capabilities/permission.json");
         for line in LISTING.lines() {
             let (name, kind) = line.split_once(' ').unwrap();
             let permission = format!("\"allow-{}\"", name.replace('_', "-"));
-            assert_eq!(default.contains(&permission), kind != "e2e" && kind != "auth", "default {name}");
+            assert_eq!(default.contains(&permission), !["e2e", "auth", "permission"].contains(&kind), "default {name}");
             assert_eq!(dialog.contains(&permission), kind == "auth", "auth {name}");
+            assert_eq!(prompt.contains(&permission), kind == "permission", "permission {name}");
             assert_eq!(internal.contains(&permission), kind == "page", "internal {name}");
             assert_eq!(e2e.contains(&permission), kind == "e2e", "e2e {name}");
         }
@@ -277,6 +289,25 @@ mod tests {
         for command in ["settings_get", "tabs_list", "downloads_list", "nav_go", "test_quit", "unknown_command"] {
             assert!(!is_authorized(command, &own, &own, dialog), "{command} from the dialog");
         }
+    }
+
+    #[test]
+    fn the_prompt_commands_are_reachable_from_the_prompt_window_only() {
+        let page = "http://tauri.localhost/src/permission/permission.html";
+        let (own, other) = (labels::permission(4), labels::permission(5));
+        for command in ["permission_info", "permission_answer"] {
+            assert!(is_authorized(command, &own, &own, page), "{command}");
+            assert!(!is_authorized(command, &own, &own, "http://tauri.localhost/src/auth/auth.html"), "{command} from another page");
+            assert!(!is_authorized(command, &own, &own, "http://guppy.localhost/src/permission/permission.html"), "{command} from a guppy page");
+            assert!(!is_authorized(command, &own, &other, page), "{command} from a webview of another label");
+            assert!(!is_authorized(command, "main", &labels::ui(labels::MAIN_ID), page), "{command} from the interface");
+            assert!(!is_authorized(command, "main", "tab-3", "http://guppy.localhost/settings"), "{command} from a tab");
+            assert!(!is_authorized(command, &labels::auth(4), &labels::auth(4), page), "{command} from a login dialog");
+        }
+        for command in ["settings_get", "permissions_set", "permissions_list", "tabs_list", "auth_answer", "test_permission_answer", "test_quit", "unknown_command"] {
+            assert!(!is_authorized(command, &own, &own, page), "{command} from the prompt");
+        }
+        assert!(!is_authorized("auth_answer", &labels::auth(4), &labels::auth(4), page), "the login dialog keeps to its own page");
     }
 
     #[test]
