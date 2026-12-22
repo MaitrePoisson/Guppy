@@ -533,3 +533,46 @@ test('permissions: the lock opens a native panel whose choices change the store,
     hosts.close();
   }
 });
+
+test('permissions: the settings page lists the stored sites, resets one, clears all, follows changes and speaks French', { timeout: 300000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-perm-settings-e2e-'));
+  const file = path.join(dir, 'permissions.json');
+  const onDisk = () => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {});
+  const g = await launchApp({ userDataDir: dir, language: 'en' });
+  try {
+    const call = (name, ...args) => g.ui.evaluate(([n, a]) => window.guppy.permissions[n](...a), [name, args]);
+    await g.ui.evaluate(() => window.guppy.tabs.create('guppy://settings#permissions'));
+    const page = await until(() => g.page('guppy.localhost/settings').catch(() => null), 'settings page');
+    const rows = () => page.evaluate(() => [...document.querySelectorAll('#perm-body tr')].map((tr) => [...tr.children].slice(0, 5).map((c) => c.textContent)));
+    const empty = () => page.evaluate(() => !document.getElementById('perm-empty').hidden && document.getElementById('perm-empty').textContent);
+    await until(async () => (await empty()) === 'No site has stored permissions.', 'empty message');
+    assert.equal(await page.evaluate(() => document.getElementById('perm-table').hidden && document.getElementById('perm-clear').hidden), true, 'no table, no Clear all when empty');
+
+    await call('set', 'one.test', 'camera', 'allow');
+    await call('set', 'two.test', 'geolocation', 'block');
+    await until(async () => (await rows()).length === 2, 'both sites appear (live)');
+    assert.deepEqual(await rows(), [['one.test', 'Allow', 'Ask', 'Ask', 'Ask'], ['two.test', 'Ask', 'Ask', 'Block', 'Ask']]);
+    assert.equal(await empty(), false);
+    await g.screenshot('permissions-settings', page).catch(() => {});
+
+    await page.locator('#perm-body tr', { hasText: 'one.test' }).locator('button', { hasText: /^Reset$/ }).click();
+    await until(async () => (await rows()).length === 1, 'one site left');
+    assert.deepEqual(onDisk(), { 'two.test': { geolocation: 'block' } });
+    assert.equal((await rows())[0][0], 'two.test');
+
+    await call('set', 'three.test', 'notifications', 'allow');
+    await until(async () => (await rows()).length === 2, 'third site');
+    await g.ui.evaluate(() => window.guppy.settings.set({ language: 'fr' }));
+    await until(() => page.evaluate(() => document.querySelector('#permissions h2').textContent === 'Autorisations des sites'), 'French title');
+    assert.deepEqual((await rows())[0], ['three.test', 'Demander', 'Demander', 'Demander', 'Autoriser']);
+    assert.equal(await page.evaluate(() => document.getElementById('perm-clear').textContent), 'Tout effacer');
+    assert.equal(await page.evaluate(() => [...document.querySelectorAll('#permissions [data-i18n]')].every((e) => !/^(settings|lock)\./.test(e.textContent))), true, 'no raw key');
+
+    await page.locator('#perm-clear').click();
+    await until(async () => (await rows()).length === 0, 'cleared');
+    assert.deepEqual(onDisk(), {});
+    assert.equal(await empty(), 'Aucun site n’a d’autorisation enregistrée.');
+  } finally {
+    await g.close();
+  }
+});

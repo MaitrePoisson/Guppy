@@ -53,6 +53,23 @@
         <button type="submit" data-i18n="settings.adblock.add">Add a site</button>
       </form>
     </section>
+    <section class="card" id="permissions">
+      <h2 data-i18n="settings.permissions.title">Site permissions</h2>
+      <p class="muted" data-i18n="settings.permissions.hint">Sites for which you chose Allow or Block. Every other site asks first.</p>
+      <table class="perm-table" id="perm-table">
+        <thead><tr>
+          <th scope="col" data-i18n="settings.permissions.site">Site</th>
+          <th scope="col" data-i18n="lock.kind.camera">Camera</th>
+          <th scope="col" data-i18n="lock.kind.microphone">Microphone</th>
+          <th scope="col" data-i18n="lock.kind.geolocation">Location</th>
+          <th scope="col" data-i18n="lock.kind.notifications">Notifications</th>
+          <th scope="col"></th>
+        </tr></thead>
+        <tbody id="perm-body"></tbody>
+      </table>
+      <p class="muted" id="perm-empty" data-i18n="settings.permissions.empty">No site has stored permissions.</p>
+      <button type="button" id="perm-clear" class="secondary" data-i18n="settings.permissions.clear">Clear all</button>
+    </section>
     <section class="card">
       <h2 data-i18n="settings.language.title">Language</h2>
       <p class="muted" data-i18n="settings.language.hint">Applies at once to the window, the menus and every guppy:// page.</p>

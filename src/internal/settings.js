@@ -13,6 +13,9 @@ const allowList = document.getElementById('allow-list');
 const allowEmpty = document.getElementById('allow-empty');
 const allowHost = document.getElementById('allow-host');
 const blockedTotal = document.getElementById('blocked-total');
+const permBody = document.getElementById('perm-body');
+const KINDS = ['camera', 'microphone', 'geolocation', 'notifications'];
+let sites = [];
 let last = null;
 let total = 0;
 
@@ -62,6 +65,44 @@ function render(s) {
   window.guppyInternal.adblock.state().then((a) => { total = a.blocked_total; showTotal(); }, () => {});
 }
 
+function renderPermissions() {
+  permBody.replaceChildren(...sites.map((site) => {
+    const tr = document.createElement('tr');
+    const name = document.createElement('th');
+    name.scope = 'row';
+    name.textContent = site.host;
+    tr.append(name);
+    for (const kind of KINDS) {
+      const td = document.createElement('td');
+      td.textContent = t('lock.state.' + site[kind]);
+      td.dataset.kind = kind;
+      td.dataset.state = site[kind];
+      tr.append(td);
+    }
+    const reset = document.createElement('button');
+    reset.type = 'button';
+    reset.textContent = t('settings.permissions.reset');
+    reset.setAttribute('aria-label', t('settings.permissions.resetHost', { host: site.host }));
+    reset.addEventListener('click', () => window.guppyInternal.permissions.reset(site.host).catch(() => {}));
+    const td = document.createElement('td');
+    td.append(reset);
+    tr.append(td);
+    return tr;
+  }));
+  document.getElementById('perm-table').hidden = !sites.length;
+  document.getElementById('perm-clear').hidden = !sites.length;
+  document.getElementById('perm-empty').hidden = sites.length > 0;
+}
+
+async function loadPermissions() {
+  sites = await window.guppyInternal.permissions.list();
+  renderPermissions();
+}
+
+document.getElementById('perm-clear').addEventListener('click', () => window.guppyInternal.permissions.clear().catch(() => {}));
+window.guppyInternal.permissions.onChange(() => loadPermissions().catch(() => {}));
+loadPermissions().catch(() => {});
+
 for (const r of document.querySelectorAll('input[name=engine]')) {
   r.addEventListener('change', () => save({ searchEngine: r.value }));
 }
@@ -88,4 +129,4 @@ window.i18nReady.then(async () => {
   for (const l of d.languages) language.add(new Option(l.name, l.code));
   language.value = d.lang;
 });
-window.onLanguage((lang) => { language.value = lang; if (last) show(...last); showTotal(); });
+window.onLanguage((lang) => { language.value = lang; if (last) show(...last); showTotal(); renderPermissions(); });
