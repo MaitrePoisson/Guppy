@@ -221,7 +221,7 @@ mod tests {
         assert_eq!(route("/home.html"), Route::Page("home.html".into()));
         assert_eq!(route("/home.js"), Route::Asset("home.js".into()));
         assert_eq!(route("/internal.css"), Route::Asset("internal.css".into()));
-        for name in ["tokens.css", "components.css", "home.css", "legacy.css"] {
+        for name in ["tokens.css", "components.css", "home.css", "settings.css", "legacy.css"] {
             assert_eq!(route(&format!("/{name}")), Route::Asset(name.into()));
         }
         assert_eq!(route("/tauri-bridge.js"), Route::Asset("tauri-bridge.js".into()));

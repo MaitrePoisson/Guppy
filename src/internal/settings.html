@@ -6,57 +6,60 @@
   <meta charset="utf-8">
   <title data-i18n="page.settings.title">Settings</title>
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:">
-  <link rel="stylesheet" href="legacy.css">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="components.css">
+  <link rel="stylesheet" href="internal.css">
+  <link rel="stylesheet" href="settings.css">
 </head>
 <body>
   <main>
     <h1 data-i18n="page.settings.title">Settings</h1>
     <section class="card">
-      <h2 data-i18n="settings.engine.title">Search engine</h2>
+      <h2 class="card-title" data-i18n="settings.engine.title">Search engine</h2>
       <p class="muted" data-i18n="settings.engine.hint">Used by the address bar and the home page.</p>
-      <label class="opt"><input type="radio" name="engine" value="duckduckgo"> DuckDuckGo</label>
-      <label class="opt"><input type="radio" name="engine" value="google"> Google</label>
+      <label class="opt check-row"><input class="check" type="radio" name="engine" value="duckduckgo"> DuckDuckGo</label>
+      <label class="opt check-row"><input class="check" type="radio" name="engine" value="google"> Google</label>
     </section>
     <section class="card">
-      <h2 data-i18n="settings.home.title">Home page</h2>
+      <h2 class="card-title" data-i18n="settings.home.title">Home page</h2>
       <p class="muted" data-i18n="settings.home.hint">Opened by the ⌂ button and in every new tab. "guppy://home" or an http(s) address.</p>
       <form class="row" id="home-form">
-        <input id="homepage" type="text" autocomplete="off" spellcheck="false" data-i18n-aria-label="settings.home.title" aria-label="Home page">
-        <button type="submit" data-i18n="settings.save">Save</button>
-        <button type="button" id="home-reset" data-i18n="settings.default">Default</button>
+        <input class="field" id="homepage" type="text" autocomplete="off" spellcheck="false" data-i18n-aria-label="settings.home.title" aria-label="Home page">
+        <button type="submit" class="btn-primary" data-i18n="settings.save">Save</button>
+        <button type="button" id="home-reset" class="btn-secondary" data-i18n="settings.default">Default</button>
       </form>
     </section>
     <section class="card">
-      <h2 data-i18n="settings.startup.title">On startup</h2>
-      <label class="opt"><input type="checkbox" id="restore"> <span data-i18n="settings.restore">Reopen the tabs from the last session</span></label>
+      <h2 class="card-title" data-i18n="settings.startup.title">On startup</h2>
+      <label class="opt check-row"><input class="check" type="checkbox" id="restore"> <span data-i18n="settings.restore">Reopen the tabs from the last session</span></label>
     </section>
     <section class="card">
-      <h2 data-i18n="settings.update.title">Updates</h2>
+      <h2 class="card-title" data-i18n="settings.update.title">Updates</h2>
       <p class="muted" data-i18n="settings.update.hint">Updates download in the background; restart from the toolbar to install them.</p>
-      <label class="opt"><input type="checkbox" id="autoUpdate"> <span data-i18n="settings.update.auto">Check for updates automatically</span></label>
+      <label class="opt check-row"><input class="check" type="checkbox" id="autoUpdate"> <span data-i18n="settings.update.auto">Check for updates automatically</span></label>
     </section>
     <section class="card">
-      <h2 data-i18n="settings.discard.title">Inactive tabs</h2>
+      <h2 class="card-title" data-i18n="settings.discard.title">Inactive tabs</h2>
       <p class="muted" data-i18n="settings.discard.hint">Free the memory of tabs you have not used for a while. They stay in the bar and reload when you open them.</p>
-      <label class="opt"><span data-i18n="settings.discard.label">Put inactive tabs to sleep after (minutes, 0 = never)</span> <input type="number" id="discard" min="0" max="1440" step="1" data-i18n-aria-label="settings.discard.label" aria-label="Minutes"></label>
+      <label class="opt check-row"><span data-i18n="settings.discard.label">Put inactive tabs to sleep after (minutes, 0 = never)</span> <input class="field" type="number" id="discard" min="0" max="1440" step="1" data-i18n-aria-label="settings.discard.label" aria-label="Minutes"></label>
     </section>
     <section class="card">
-      <h2 data-i18n="settings.adblock.title">Ad and tracker blocking</h2>
+      <h2 class="card-title" data-i18n="settings.adblock.title">Ad and tracker blocking</h2>
       <p class="muted" data-i18n="settings.adblock.hint">Blocks requests to known ad and tracking hosts before they leave the browser. Nothing is sent anywhere.</p>
-      <label class="opt"><input type="checkbox" id="adblockEnabled"> <span data-i18n="settings.adblock.enable">Block ads and trackers</span></label>
+      <label class="opt check-row"><input class="check" type="checkbox" id="adblockEnabled"> <span data-i18n="settings.adblock.enable">Block ads and trackers</span></label>
       <p class="muted" id="blocked-total"></p>
       <h3 data-i18n="settings.adblock.allowTitle">Exempt sites (subdomains included)</h3>
       <ul class="allow-list" id="allow-list"></ul>
       <p class="muted" id="allow-empty" data-i18n="settings.adblock.allowEmpty">No exempt site.</p>
       <form class="row" id="allow-form">
-        <input id="allow-host" type="text" autocomplete="off" spellcheck="false" data-i18n-aria-label="settings.adblock.add" aria-label="Add a site" data-i18n-placeholder="settings.adblock.placeholder" placeholder="example.org">
-        <button type="submit" data-i18n="settings.adblock.add">Add a site</button>
+        <input class="field" id="allow-host" type="text" autocomplete="off" spellcheck="false" data-i18n-aria-label="settings.adblock.add" aria-label="Add a site" data-i18n-placeholder="settings.adblock.placeholder" placeholder="example.org">
+        <button type="submit" class="btn-primary" data-i18n="settings.adblock.add">Add a site</button>
       </form>
     </section>
     <section class="card" id="permissions">
-      <h2 data-i18n="settings.permissions.title">Site permissions</h2>
+      <h2 class="card-title" data-i18n="settings.permissions.title">Site permissions</h2>
       <p class="muted" data-i18n="settings.permissions.hint">Sites for which you chose Allow or Block. Every other site asks first.</p>
-      <table class="perm-table" id="perm-table">
+      <table class="perm-table table" id="perm-table">
         <thead><tr>
           <th scope="col" data-i18n="settings.permissions.site">Site</th>
           <th scope="col" data-i18n="lock.kind.camera">Camera</th>
@@ -68,14 +71,14 @@
         <tbody id="perm-body"></tbody>
       </table>
       <p class="muted" id="perm-empty" data-i18n="settings.permissions.empty">No site has stored permissions.</p>
-      <button type="button" id="perm-clear" class="secondary" data-i18n="settings.permissions.clear">Clear all</button>
+      <button type="button" id="perm-clear" class="btn-danger" data-i18n="settings.permissions.clear">Clear all</button>
     </section>
     <section class="card">
-      <h2 data-i18n="settings.language.title">Language</h2>
+      <h2 class="card-title" data-i18n="settings.language.title">Language</h2>
       <p class="muted" data-i18n="settings.language.hint">Applies at once to the window, the menus and every guppy:// page.</p>
-      <select id="language" data-i18n-aria-label="settings.language.title" aria-label="Language"></select>
+      <select class="field" id="language" data-i18n-aria-label="settings.language.title" aria-label="Language"></select>
     </section>
-    <p id="status" class="status muted" role="status"></p>
+    <p id="status" class="status" role="status"></p>
   </main>
   <script src="i18n.js"></script>
   <script src="settings.js"></script>

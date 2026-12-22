@@ -29,6 +29,7 @@
 .btn-icon { width: var(--gp-control-md); padding: 0; background: transparent; color: var(--gp-text); border-radius: var(--gp-radius-pill); }
 .btn-icon:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--gp-hover); }
 .btn-icon:active:not(:disabled):not([aria-disabled="true"]) { background: var(--gp-pressed); }
+:is(.btn, .btn-primary, .btn-secondary, .btn-danger, .btn-ghost, .btn-icon)[hidden] { display: none; }
 .btn-sm { height: var(--gp-control-sm); padding: 0 var(--gp-space-3); }
 .btn-icon.btn-sm { width: var(--gp-control-sm); padding: 0; }
 

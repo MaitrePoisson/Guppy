@@ -50,6 +50,7 @@ test('settings: engine, home page, language, restore, auto update, settings:chan
     await until(() => inSettings('document.getElementById("status").textContent === "Saved."'), 'engine saved');
     await until(async () => (await events()).some((s) => s.searchEngine === 'google'), 'settings:changed with the new engine');
     await g.screenshot('tauri-m89-settings', await g.page('guppy.localhost/settings'));
+    await g.screenshot('theme-settings', await g.page('guppy.localhost/settings'));
 
     await g.ui.evaluate(() => window.guppy.tabs.create('guppy://home'));
     await until(async () => (await act()).title === 'Home', 'new home');
@@ -61,7 +62,7 @@ test('settings: engine, home page, language, restore, auto update, settings:chan
     const setHome = (v) => inSettings(`(() => { const h = document.getElementById('homepage'); h.value = ${JSON.stringify(v)}; document.getElementById('home-form').requestSubmit(); })()`);
     const before = (await events()).length;
     await setHome('javascript:alert(1)');
-    await until(() => inSettings('document.getElementById("status").classList.contains("bad") && document.getElementById("homepage").value === "guppy://home"'), 'value rejected');
+    await until(() => inSettings('document.getElementById("status").classList.contains("status-error") && document.getElementById("homepage").value === "guppy://home"'), 'value rejected');
     assert.equal((await events()).length, before, 'a refused change emits nothing');
     await setHome(site);
     await until(() => inSettings(`document.getElementById("homepage").value === ${JSON.stringify(site)} && document.getElementById("status").textContent === "Saved."`), 'home saved');
@@ -127,7 +128,7 @@ test('settings: ad blocking switch and exempt sites are saved on disk, an invali
 
     const before = JSON.stringify(stored());
     await add('http://x y');
-    await until(() => inSettings('document.getElementById("status").classList.contains("bad") && document.getElementById("status").textContent.startsWith("Not a site name")'), 'invalid entry refused');
+    await until(() => inSettings('document.getElementById("status").classList.contains("status-error") && document.getElementById("status").textContent.startsWith("Not a site name")'), 'invalid entry refused');
     assert.equal(JSON.stringify(stored()), before, 'nothing written');
     assert.deepEqual(await list(), ['example.org']);
 
@@ -145,3 +146,19 @@ test('settings: ad blocking switch and exempt sites are saved on disk, an invali
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('settings: the page in French, down to the permissions', { timeout: 120000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-settings-fr-'));
+  const g = await launchApp({ userDataDir: dir, language: 'fr' });
+  try {
+    await g.ui.evaluate(() => window.guppy.tabs.create('guppy://settings'));
+    const page = await until(() => g.pages().find((p) => p.url().includes('guppy.localhost/settings')), 'settings page');
+    await until(() => page.evaluate('document.title === "Param\u00e8tres" && document.getElementById("language").value === "fr"'), 'French page');
+    await page.evaluate('document.getElementById("permissions").scrollIntoView()');
+    await g.screenshot('theme-settings-fr', page);
+  } finally {
+    await g.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+

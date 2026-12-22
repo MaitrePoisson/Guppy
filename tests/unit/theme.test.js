@@ -77,7 +77,8 @@ test('old variable names are reported and the three pages link the shared sheets
     assert.deepEqual([...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1]), ['tokens.css', 'components.css', 'internal.css', `${page}.css`], page);
     assert.deepEqual(rawValues(`${page}.html`, html), []);
   }
-  for (const page of ['settings', 'bookmarks', 'history', 'downloads']) {
+  assert.deepEqual([...fs.readFileSync(path.join(root, 'src/internal/settings.html'), 'utf8').matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1]), ['tokens.css', 'components.css', 'internal.css', 'settings.css']);
+  for (const page of ['bookmarks', 'history', 'downloads']) {
     assert.deepEqual([...fs.readFileSync(path.join(root, `src/internal/${page}.html`), 'utf8').matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1]), ['legacy.css'], page);
   }
 });

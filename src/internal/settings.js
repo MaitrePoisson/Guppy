@@ -22,7 +22,8 @@ let total = 0;
 function show(key, bad) {
   last = key && [key, !!bad];
   status.textContent = key ? t(key) : '';
-  status.classList.toggle('bad', !!bad);
+  status.classList.toggle('status-error', !!bad);
+  status.classList.toggle('status-ok', !!key && !bad);
 }
 
 async function save(patch, rejected = 'settings.rejected') {
@@ -50,10 +51,12 @@ function render(s) {
   adblockOn.checked = s.adblockEnabled;
   allowList.replaceChildren(...s.adblockAllowlist.map((host) => {
     const li = document.createElement('li');
+    li.className = 'list-row';
     const name = document.createElement('span');
     const remove = document.createElement('button');
     name.textContent = host;
     remove.type = 'button';
+    remove.className = 'btn-secondary btn-sm';
     remove.dataset.i18n = 'settings.adblock.remove';
     remove.textContent = t('settings.adblock.remove');
     remove.setAttribute('aria-label', t('settings.adblock.removeHost', { host }));
@@ -81,6 +84,7 @@ function renderPermissions() {
     }
     const reset = document.createElement('button');
     reset.type = 'button';
+    reset.className = 'btn-secondary btn-sm';
     reset.textContent = t('settings.permissions.reset');
     reset.setAttribute('aria-label', t('settings.permissions.resetHost', { host: site.host }));
     reset.addEventListener('click', () => window.guppyInternal.permissions.reset(site.host).catch(() => {}));
