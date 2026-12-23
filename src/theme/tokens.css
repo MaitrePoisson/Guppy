@@ -14,6 +14,9 @@
   --gp-danger-bg: #b3261e;
   --gp-on-danger: #ffffff;
   --gp-success: #86efac;
+  --gp-private-bg: #1b1530;
+  --gp-private-badge: #3a2a66;
+  --gp-on-private: #efeaff;
 
   --gp-hover: rgba(255, 255, 255, 0.08);
   --gp-pressed: rgba(255, 255, 255, 0.14);

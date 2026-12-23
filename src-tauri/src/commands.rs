@@ -436,6 +436,11 @@ pub fn update_install(state: State<AppState>) -> bool {
 }
 
 #[tauri::command]
+pub fn private_state(state: State<AppState>, webview: Webview) -> bool {
+    caller_private(&state, &webview).is_some()
+}
+
+#[tauri::command]
 pub fn window_id(state: State<AppState>, webview: Webview) -> Result<u64, String> {
     caller_window(&state, &webview)
 }

@@ -1,6 +1,7 @@
 {
   "tabs.new": "Nouvel onglet",
   "tabs.close": "Fermer l'onglet",
+  "private.badge": "Privée",
   "tabs.moveToNewWindow": "Déplacer vers une nouvelle fenêtre",
   "tabs.closeOthers": "Fermer les autres onglets",
   "tabs.duplicate": "Dupliquer l'onglet",

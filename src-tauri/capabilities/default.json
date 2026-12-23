@@ -62,6 +62,7 @@
     "allow-update-check",
     "allow-update-install",
     "allow-window-id",
+    "allow-private-state",
     "allow-menu-popup",
     "allow-tabs-menu",
     "allow-find-search",

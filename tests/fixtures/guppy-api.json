@@ -254,6 +254,13 @@
         "nullable": []
       },
       {
+        "path": "private.state",
+        "params": [],
+        "channel": "private:state",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
         "path": "tabs.list",
         "params": [],
         "channel": "tabs:list",

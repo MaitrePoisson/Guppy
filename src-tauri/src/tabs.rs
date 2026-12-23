@@ -259,9 +259,14 @@ pub fn saved_session(saved: &Value) -> (Vec<String>, Option<usize>) {
 pub fn window_title(state: &AppState, window: u64) -> String {
     let windows = state.windows();
     let language = state.language();
-    match windows.active(window).and_then(|id| windows.tab(id)) {
+    let title = match windows.active(window).and_then(|id| windows.tab(id)) {
         Some(tab) => format!("{} - Guppy", display_title(&tab.url, &shown_url(&tab.url), tab.title.as_deref(), language)),
         None => "Guppy".into(),
+    };
+    if windows.is_private(window) {
+        format!("{title} \u{2014} Private browsing")
+    } else {
+        title
     }
 }
 

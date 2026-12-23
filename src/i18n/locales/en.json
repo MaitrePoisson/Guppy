@@ -1,6 +1,7 @@
 {
   "tabs.new": "New tab",
   "tabs.close": "Close tab",
+  "private.badge": "Private",
   "tabs.moveToNewWindow": "Move to new window",
   "tabs.closeOthers": "Close other tabs",
   "tabs.duplicate": "Duplicate tab",

@@ -51,6 +51,7 @@ update_get ui
 update_check ui
 update_install ui
 window_id ui
+private_state ui
 menu_popup ui
 tabs_menu ui
 find_search ui

@@ -29,6 +29,9 @@ Colors (surfaces, from the darkest):
 | `--gp-danger-bg` | Destructive button |
 | `--gp-on-danger` | Text on the destructive button |
 | `--gp-success` | Success text |
+| `--gp-private-bg` | Tab bar of a private window |
+| `--gp-private-badge` | Background of the "Private" label |
+| `--gp-on-private` | Text of the "Private" label |
 
 States (translucent layers drawn over any surface):
 

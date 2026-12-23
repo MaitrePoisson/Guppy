@@ -23,9 +23,11 @@ const PAIRS = [
   ['success', 'bg', 4.5], ['success', 'surface', 4.5], ['success', 'raised', 4.5],
   ['border-strong', 'bg', 3], ['border-strong', 'surface', 3], ['border-strong', 'raised', 3],
   ['accent', 'bg', 3, 'focus ring'],
+  ['text', 'private-bg', 4.5], ['text-2', 'private-bg', 4.5], ['accent', 'private-bg', 4.5], ['danger', 'private-bg', 4.5],
+  ['on-private', 'private-badge', 4.5], ['border-strong', 'private-bg', 3], ['accent', 'private-bg', 3, 'focus ring'],
 ];
 const LAYERS = ['hover', 'pressed', 'selected'];
-const SURFACES = ['bg', 'surface', 'raised'];
+const SURFACES = ['bg', 'surface', 'raised', 'private-bg'];
 
 function parseTokens(css) {
   const tokens = {};

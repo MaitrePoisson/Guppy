@@ -63,6 +63,7 @@
           'update.check': ['update_check'],
           'update.install': ['update_install'],
           windowId: ['window_id'],
+          'private.state': ['private_state'],
           'tabs.list': ['tabs_list'],
           'tabs.create': ['tabs_create', 'url'],
           'tabs.close': ['tabs_close', 'id'],

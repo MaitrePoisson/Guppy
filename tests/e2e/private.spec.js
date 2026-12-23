@@ -277,3 +277,45 @@ test('a tab never crosses between private and normal windows and moves to a new 
     srv.close();
   }
 });
+
+test('only a private window shows the Private label, the violet tab bar and the Private browsing title, with the same heights', { timeout: 120000 }, async () => {
+  const g = await launchApp({ language: 'en' });
+  try {
+    const state = (window) => invokeIn(g.ui, 'test_state', window ? { window } : {});
+    const look = (page) => page.evaluate(() => {
+      const badge = document.getElementById('private-badge');
+      const height = (id) => Math.round(document.getElementById(id).getBoundingClientRect().height);
+      return {
+        flag: document.documentElement.dataset.private,
+        shown: !badge.hidden && getComputedStyle(badge).display !== 'none',
+        text: badge.textContent,
+        bar: getComputedStyle(document.getElementById('tabbar')).backgroundColor,
+        heights: [height('tabbar'), height('toolbar')],
+      };
+    });
+    await until(async () => (await g.ui.evaluate(() => document.documentElement.dataset.private)) === 'false', 'normal window state read');
+    const normal = await look(g.ui);
+    assert.equal(normal.shown, false);
+    assert.ok(!(await state()).title.includes('Private browsing'));
+
+    assert.equal(await invokeIn(g.ui, 'test_private_window'), 2);
+    const ui = await until(async () => {
+      for (const page of g.pages().filter((p) => p.url().includes('tauri.localhost'))) {
+        if ((await invokeIn(page, 'window_id').catch(() => null)) === 2) return page;
+      }
+      return null;
+    }, 'private window interface');
+    await until(async () => (await ui.evaluate(() => document.documentElement.dataset.private)) === 'true', 'private window state read');
+    const priv = await look(ui);
+    assert.deepEqual([priv.shown, priv.text], [true, 'Private']);
+    assert.notEqual(priv.bar, normal.bar);
+    assert.deepEqual(priv.heights, normal.heights, 'same heights');
+    assert.deepEqual(normal.heights, [36, 44]);
+    await until(async () => ((await state('win-2')).title || '').endsWith('Private browsing'), 'private window title');
+    assert.equal((await look(g.ui)).shown, false, 'the normal window is unchanged');
+    await g.screenshot('m214-private-window', ui);
+    await g.screenshot('m214-normal-window');
+  } finally {
+    await g.close();
+  }
+});

@@ -8,7 +8,12 @@ tabsEl.addEventListener('wheel', (e) => { tabsEl.scrollLeft += e.deltaY || e.del
 const newBtn = Object.assign(document.createElement('button'), { id: 'newtab', className: 'btn-icon btn-sm', title: 'New tab', ariaLabel: 'New tab' });
 newBtn.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
 newBtn.onclick = () => window.guppy.tabs.create();
-tabbar.append(tabsEl, newBtn);
+const privateBadge = Object.assign(document.createElement('span'), { id: 'private-badge', hidden: true, textContent: 'Private' });
+tabbar.append(tabsEl, newBtn, privateBadge);
+window.guppy.private.state().then((on) => {
+  document.documentElement.dataset.private = String(on);
+  privateBadge.hidden = !on;
+});
 
 const CLOSE_SVG = '<svg viewBox="0 0 16 16" width="10" height="10"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
 const els = new Map();
@@ -319,6 +324,7 @@ function applyLanguage({ lang, messages }) {
     for (const el of document.querySelectorAll(`[data-i18n-${attr}]`)) el.setAttribute(attr, tr(el.getAttribute(`data-i18n-${attr}`), el.getAttribute(attr)));
   }
   newBtn.title = newBtn.ariaLabel = tr('tabs.new', 'New tab');
+  privateBadge.textContent = tr('private.badge', 'Private');
   for (const b of tabsEl.querySelectorAll('.close')) labelClose(b);
   syncToolbar();
   syncStar();
