@@ -671,7 +671,12 @@ fn rect(area: Area) -> Rect {
 fn areas(app: &AppHandle, id: u64) -> Option<(Area, Area)> {
     let window = app.get_window(&labels::win(id))?;
     let size = window.inner_size().ok()?.to_logical::<f64>(window.scale_factor().ok()?);
-    let chrome = if page_covers_window(app, id) { 0.0 } else { chrome_height(app.state::<AppState>().settings.get().bookmarks_bar) };
+    let chrome = if page_covers_window(app, id) {
+        0.0
+    } else {
+        let split = app.state::<AppState>().windows().split(id).is_some() && split::fits(size.width);
+        chrome_height(app.state::<AppState>().settings.get().bookmarks_bar) + if split { split::STRIP } else { 0.0 }
+    };
     Some(layout(size.width, size.height, chrome))
 }
 
@@ -832,6 +837,7 @@ fn split_ratio(app: &AppHandle, window: u64, ratio: f64) -> Result<(), String> {
     let changed = app.state::<AppState>().windows().list(window).ok_or("no such window")?.set_split_ratio(ratio);
     if changed {
         sync(app, window);
+        emit_split(app, window);
     }
     Ok(())
 }
@@ -864,6 +870,11 @@ pub fn emit_update(app: &AppHandle, id: u64) {
         let _ = window.set_title(&window_title(&state, id));
     }
     let _ = app.emit_to(labels::ui(id), "tabs:update", states(&state, id));
+    emit_split(app, id);
+}
+
+fn emit_split(app: &AppHandle, id: u64) {
+    let _ = app.emit_to(labels::ui(id), "split:update", split_info(app, id));
 }
 
 pub fn save_session(app: &AppHandle, window: Option<u64>) {

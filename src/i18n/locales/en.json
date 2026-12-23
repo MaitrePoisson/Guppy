@@ -11,6 +11,8 @@
   "tabs.moveToNewWindow": "Move to new window",
   "tabs.closeOthers": "Close other tabs",
   "tabs.duplicate": "Duplicate tab",
+  "tabs.splitOpen": "Open in split view",
+  "tabs.splitClose": "Close split view",
   "tabs.moveToWindow": "Move to window",
   "toolbar.back": "Back",
   "toolbar.forward": "Forward",

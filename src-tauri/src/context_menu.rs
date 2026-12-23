@@ -55,6 +55,8 @@ const IDS: &[&str] = &[
     "tab.closeOthers",
     "tab.reopen",
     "tab.duplicate",
+    "tab.split",
+    "tab.unsplit",
     "tab.moveToNewWindow",
 ];
 
@@ -114,12 +116,13 @@ pub fn entries(lang: &str, page: Option<Page>, target: &Target) -> Vec<Entry> {
 
 const MOVE_TO_WINDOW: &str = "tab.moveToWindow:";
 
-pub fn tab_entries(lang: &str, tab_count: usize, can_reopen: bool, others: &[(u64, String)]) -> Vec<Entry> {
+pub fn tab_entries(lang: &str, tab_count: usize, can_reopen: bool, in_split: bool, others: &[(u64, String)]) -> Vec<Entry> {
     let mut entries = vec![
         item(lang, "tab.close", "menu.closeTab", true),
         item(lang, "tab.closeOthers", "tabs.closeOthers", tab_count > 1),
         item(lang, "tab.reopen", "menu.reopen", can_reopen),
         item(lang, "tab.duplicate", "tabs.duplicate", true),
+        if in_split { item(lang, "tab.unsplit", "tabs.splitClose", true) } else { item(lang, "tab.split", "tabs.splitOpen", true) },
         Entry::Separator,
         item(lang, "tab.moveToNewWindow", "tabs.moveToNewWindow", true),
     ];
@@ -333,7 +336,7 @@ fn run_bookmark(app: &AppHandle, window: u64, action: &str, id: &str) -> Result<
 pub fn popup_tab(app: &AppHandle, window: Window, id: u64, x: f64, y: f64) -> Result<(), String> {
     let state = app.state::<AppState>();
     let language = state.language();
-    let (count, can_reopen, others) = {
+    let (count, can_reopen, in_split, others) = {
         let windows = state.windows();
         let owner = windows.owner_of_tab(id).ok_or_else(|| format!("Unknown tab: {id}"))?;
         let list = &windows.get(owner).ok_or("no such window")?.tabs;
@@ -341,9 +344,9 @@ pub fn popup_tab(app: &AppHandle, window: Window, id: u64, x: f64, y: f64) -> Re
             let tab = w.tabs.active().and_then(|a| w.tabs.get(a));
             (w.id, tab.map_or_else(|| "Guppy".to_string(), |t| tabs::display_title(&t.url, &tabs::shown_url(&t.url), t.title.as_deref(), language)))
         };
-        (list.tabs().len(), list.can_reopen(), windows.all().iter().filter(|w| windows.movable(owner, w.id)).map(named).collect::<Vec<_>>())
+        (list.tabs().len(), list.can_reopen(), list.split().is_some_and(|s| s.has(id)), windows.all().iter().filter(|w| windows.movable(owner, w.id)).map(named).collect::<Vec<_>>())
     };
-    popup_at(app, window, x, y, tab_entries(language, count, can_reopen, &others), Some(id))
+    popup_at(app, window, x, y, tab_entries(language, count, can_reopen, in_split, &others), Some(id))
 }
 
 pub fn popup_adblock(app: &AppHandle, window: Window, id: u64, x: f64, y: f64) -> Result<(), String> {
@@ -431,6 +434,11 @@ fn run(app: &AppHandle, id: &str, pending: &Pending) -> Result<(), String> {
         "tab.close" => tabs::close(app, tab),
         "tab.closeOthers" => tabs::close_others(app, tab),
         "tab.reopen" => tabs::reopen(app, window).map(|_| ()),
+        "tab.split" => {
+            let active = app.state::<AppState>().windows().active(window);
+            tabs::split_open(app, window, Some(tab).filter(|t| active != Some(*t)))
+        }
+        "tab.unsplit" => tabs::split_close(app, window),
         "tab.moveToNewWindow" => {
             let (x, y) = crate::windows::pointer(app);
             crate::windows::move_tab(app, tab, crate::windows::Target::Pointer(x, y)).map(|_| ())
@@ -531,18 +539,19 @@ mod tests {
 
     #[test]
     fn tab_menu_states_and_languages() {
-        assert_eq!(ids(&tab_entries("en", 1, false, &[])), ["tab.close", "tab.closeOthers!", "tab.reopen!", "tab.duplicate", "-", "tab.moveToNewWindow"]);
+        assert_eq!(ids(&tab_entries("en", 1, false, false, &[])), ["tab.close", "tab.closeOthers!", "tab.reopen!", "tab.duplicate", "tab.split", "-", "tab.moveToNewWindow"]);
+        assert_eq!(ids(&tab_entries("en", 2, false, true, &[]))[4], "tab.unsplit");
         let others = [(2, "Page b & c".to_string()), (5, "x".repeat(80))];
-        let with_others = tab_entries("en", 3, true, &others);
-        assert_eq!(ids(&with_others), ["tab.close", "tab.closeOthers", "tab.reopen", "tab.duplicate", "-", "tab.moveToNewWindow", "submenu"]);
+        let with_others = tab_entries("en", 3, true, false, &others);
+        assert_eq!(ids(&with_others), ["tab.close", "tab.closeOthers", "tab.reopen", "tab.duplicate", "tab.split", "-", "tab.moveToNewWindow", "submenu"]);
         let Some(Entry::Submenu { label, items }) = with_others.last() else { panic!("a submenu") };
         assert_eq!(label, "Move to window");
         assert_eq!(ids(items), ["tab.moveToWindow:2", "tab.moveToWindow:5"]);
         assert!(matches!(&items[0], Entry::Item { label, .. } if label == "Page b && c"));
         assert!(matches!(&items[1], Entry::Item { label, .. } if label.chars().count() == MAX_LABEL));
-        assert!(matches!(tab_entries("fr", 3, true, &others).last(), Some(Entry::Submenu { label, .. }) if label != "Move to window"));
+        assert!(matches!(tab_entries("fr", 3, true, false, &others).last(), Some(Entry::Submenu { label, .. }) if label != "Move to window"));
         let labels = |lang| {
-            tab_entries(lang, 2, true, &[]).into_iter().chain(entries(lang, Some(PAGE), &Target { link: Some("https://a.org".into()), image: Some("https://a.org/i".into()), selection: true, editable: true })).filter_map(|e| match e {
+            tab_entries(lang, 2, true, false, &[]).into_iter().chain(entries(lang, Some(PAGE), &Target { link: Some("https://a.org".into()), image: Some("https://a.org/i".into()), selection: true, editable: true })).filter_map(|e| match e {
                 Entry::Item { label, .. } => Some(label),
                 _ => None,
             }).collect::<Vec<_>>()
@@ -646,7 +655,7 @@ mod tests {
 
     #[test]
     fn every_entry_id_is_handled() {
-        let all = tab_entries("en", 2, true, &[]).into_iter().chain(entries("en", Some(PAGE), &Target { link: Some("https://a.org".into()), image: Some("https://a.org/i".into()), selection: true, editable: true }));
+        let all = tab_entries("en", 2, true, false, &[]).into_iter().chain(entries("en", Some(PAGE), &Target { link: Some("https://a.org".into()), image: Some("https://a.org/i".into()), selection: true, editable: true }));
         for entry in all {
             if let Entry::Item { id, .. } = entry {
                 assert!(IDS.contains(&id.as_str()), "{id} is not in IDS");

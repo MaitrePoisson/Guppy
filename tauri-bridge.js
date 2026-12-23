@@ -74,6 +74,7 @@
           'tabs.menu': ['tabs_menu', 'id', 'x', 'y'],
           'tabs.navigate': ['nav_go', 'id', 'input'],
           'tabs.action': ['nav_action', 'id', 'name'],
+          'split.state': ['split_state'],
         },
         events: {
           'i18n.onChange': ['i18n:changed', true],
@@ -83,6 +84,7 @@
           'ui.onFocusOmnibox': ['ui:focus-omnibox', false],
           'update.onState': ['update:state', true],
           'tabs.onUpdate': ['tabs:update', true],
+          'split.onUpdate': ['split:update', true],
         },
       },
     },

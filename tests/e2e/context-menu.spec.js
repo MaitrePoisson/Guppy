@@ -144,8 +144,8 @@ test('right click in the window: editing only, nothing elsewhere; the tab menu f
     assert.ok(!(await t.invoke('test_context_menu'))?.entries, 'no menu on a button');
 
     m = await t.rightClick(t.g.ui, '.tab');
-    assert.deepEqual(ids(m.entries), ['tab.close', 'tab.closeOthers!', 'tab.reopen!', 'tab.duplicate', '-', 'tab.moveToNewWindow']);
-    assert.deepEqual(labels(m.entries), ['Close Tab', 'Close other tabs', 'Reopen Closed Tab', 'Duplicate tab', 'Move to new window']);
+    assert.deepEqual(ids(m.entries), ['tab.close', 'tab.closeOthers!', 'tab.reopen!', 'tab.duplicate', 'tab.split', '-', 'tab.moveToNewWindow']);
+    assert.deepEqual(labels(m.entries), ['Close Tab', 'Close other tabs', 'Reopen Closed Tab', 'Duplicate tab', 'Open in split view', 'Move to new window']);
     assert.equal(m.tab, t.id);
     await t.invoke('test_context_pick', { id: 'tab.duplicate' });
     await until(async () => (await t.tabs()).length === 2 && (await t.tabs()).every((x) => x.url === t.base + '/'), 'duplicated');
@@ -191,7 +191,7 @@ test('the menus follow the language, and no default menu of the browser is allow
     m = await t.rightClick(t.tab(), '#i');
     assert.equal(labels(m.entries)[0], fr['ctx.copyImage']);
     m = await t.rightClick(t.g.ui, '.tab');
-    assert.deepEqual(labels(m.entries), ['menu.closeTab', 'tabs.closeOthers', 'menu.reopen', 'tabs.duplicate', 'tabs.moveToNewWindow'].map((k) => fr[k]));
+    assert.deepEqual(labels(m.entries), ['menu.closeTab', 'tabs.closeOthers', 'menu.reopen', 'tabs.duplicate', 'tabs.splitOpen', 'tabs.moveToNewWindow'].map((k) => fr[k]));
     const state = await t.invoke('test_state');
     for (const w of state.webviews) assert.equal(w.lockDown?.contextMenus, true, `${w.label}: the browser menu is only reachable through the handled event`);
     await t.g.ui.evaluate(() => window.guppy.settings.set({ language: 'en' }));

@@ -227,3 +227,83 @@ test('the divider bar: cursor and highlight, real drag in real time, 200 px mini
     await t.stop();
   }
 });
+
+test('the view marks its two tabs, the 3 px strip follows the panes, the tab menu opens and closes the view, a third tab replaces the active pane only', { timeout: 300000 }, async () => {
+  const t = await start();
+  try {
+    const third = await t.g.ui.evaluate((u) => window.guppy.tabs.create(u), `${t.origin}/c2`);
+    await until(async () => (await t.tabs()).find((x) => x.id === third && x.title === 'Pane D' && !x.loading), 'page D');
+    await t.invoke('tabs_activate', { id: t.a.id });
+    const uiHeight = async () => { const s = await t.state(); const ui = s.webviews.find((w) => w.label === 'ui-1'); return Math.round(ui.height / s.scale); };
+    const plain = await uiHeight();
+    const marked = () => t.g.ui.evaluate(() => [...document.querySelectorAll('.tab.in-split')].map((e) => Number(e.dataset.id)));
+    const strip = () => t.g.ui.evaluate(() => {
+      const el = document.getElementById('split-strip');
+      return { hidden: getComputedStyle(el).display === 'none', height: Math.round(el.getBoundingClientRect().height), segments: [...el.children].map((c) => [Math.round(c.getBoundingClientRect().width), c.classList.contains('active'), getComputedStyle(c).backgroundColor]) };
+    });
+    const menu = async (id) => {
+      await t.g.ui.evaluate(([i]) => window.guppy.tabs.menu(i, 40, 20), [id]);
+      return until(async () => { const m = await t.invoke('test_context_menu'); return m?.entries ? m : null; }, 'a tab menu');
+    };
+    const entry = (m, id) => m.entries.find((e) => e.id === id);
+
+    assert.deepEqual(await marked(), [], 'no tab is marked outside the view');
+    assert.equal((await strip()).hidden, true, 'no strip outside the view');
+    let m = await menu(t.b.id);
+    assert.equal(entry(m, 'tab.split').label, 'Open in split view');
+    assert.equal(entry(m, 'tab.unsplit'), undefined);
+    await t.invoke('test_context_pick', { id: 'tab.split' });
+    const view = await until(async () => { const v = await t.invoke('split_state'); return v?.shown ? v : null; }, 'view opened by the tab menu');
+    assert.deepEqual([view.left, view.right, view.active], [t.a.id, t.b.id, t.a.id]);
+    assert.deepEqual(await marked(), [t.a.id, t.b.id], 'both tabs of the view carry .in-split');
+
+    const left = await t.page('Pane A');
+    const right = await t.page('Pane B');
+    const widths = async () => [await left.evaluate(() => window.innerWidth), await right.evaluate(() => window.innerWidth)];
+    const follows = async () => {
+      const s = await strip();
+      const [l, r] = await widths();
+      return !s.hidden && s.segments.length === 2 && Math.abs(s.segments[0][0] - l) <= 2 && Math.abs(s.segments[1][0] - r) <= 2 ? s : null;
+    };
+    const seen = await until(follows, 'strip segments have the pane widths');
+    assert.equal(seen.height, 3);
+    assert.equal(await uiHeight(), plain + 3, 'the interface grows by the strip only in the view');
+    assert.deepEqual(seen.segments.map((x) => x[1]), [true, false], 'the accent marks the active pane');
+    assert.notEqual(seen.segments[0][2], seen.segments[1][2]);
+    await t.g.screenshot('split-strip');
+
+    await t.invoke('test_focus', { label: `tab-${t.b.id}` });
+    await until(async () => (await strip()).segments.map((x) => x[1]).join() === 'false,true', 'the accent follows the active pane');
+
+    const bar = await until(async () => t.g.pages().find((p) => p.url().includes('split.html')), 'divider page');
+    await bar.mouse.move(3, 100);
+    await bar.mouse.down();
+    await bar.mouse.move(163, 100);
+    await bar.mouse.up();
+    await until(async () => { const [l, r] = await widths(); return l - r > 200 && (await follows()); }, 'the strip follows a drag of the divider');
+
+    await t.invoke('tabs_activate', { id: third });
+    const replaced = await until(async () => { const v = await t.invoke('split_state'); return v && v.right === third ? v : null; }, 'the third tab replaces the active (right) pane');
+    assert.deepEqual([replaced.left, replaced.right, replaced.active], [t.a.id, third, third]);
+    assert.deepEqual(await marked(), [t.a.id, third]);
+    assert.equal((await t.tabs()).find((x) => x.id === t.b.id).inSplit, false);
+    const after = await t.state();
+    assert.ok(shown(after, third) && shown(after, t.a.id) && !shown(after, t.b.id), 'only the two panes of the view are shown');
+
+    m = await menu(t.a.id);
+    assert.equal(entry(m, 'tab.unsplit').label, 'Close split view');
+    assert.equal(entry(m, 'tab.split'), undefined);
+    await t.invoke('test_context_pick', { id: 'tab.unsplit' });
+    await until(async () => (await t.invoke('split_state')) === null, 'view closed by the tab menu');
+    assert.deepEqual(await marked(), []);
+    await until(async () => (await strip()).hidden && (await uiHeight()) === plain, 'strip gone, interface back to its height');
+    assert.equal((await t.tabs()).length, 3, 'no tab was closed');
+
+    m = await menu(t.b.id);
+    await t.invoke('test_context_pick', { id: 'tab.split' });
+    const again = await until(async () => { const v = await t.invoke('split_state'); return v?.shown ? v : null; }, 'another tab opens in the second pane');
+    assert.deepEqual([again.left, again.right], [third, t.b.id]);
+  } finally {
+    await t.stop();
+  }
+});

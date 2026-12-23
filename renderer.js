@@ -17,6 +17,8 @@ window.guppy.private.state().then((on) => {
 
 const CLOSE_SVG = '<svg viewBox="0 0 16 16" width="10" height="10"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
 const els = new Map();
+const SPLIT_BAR = 6;
+const SPLIT_MIN = 200;
 
 const labelClose = (b) => { b.title = b.ariaLabel = tr('tabs.close', 'Close tab'); };
 
@@ -118,6 +120,7 @@ function render(list) {
     if (!el) { el = makeTab(t.id); els.set(t.id, el); }
     if (tabsEl.children[i] !== el) tabsEl.insertBefore(el, tabsEl.children[i] || null);
     el.classList.toggle('active', t.active);
+    el.classList.toggle('in-split', !!t.inSplit);
     if (t.active) el.scrollIntoView({ inline: 'nearest' });
     el.classList.toggle('loading', t.loading);
     el.classList.toggle('discarded', !!t.discarded);
@@ -335,6 +338,22 @@ function applyLanguage({ lang, messages }) {
 window.guppy.i18n.onChange(applyLanguage);
 window.guppy.i18n.get().then(applyLanguage);
 
+const strip = $('split-strip');
+let view = null;
+function drawStrip() {
+  strip.hidden = !view?.shown;
+  if (strip.hidden) return;
+  const usable = innerWidth - SPLIT_BAR;
+  const low = SPLIT_MIN / usable;
+  const left = Math.min(Math.max(Math.round(usable * Math.min(Math.max(view.ratio, low), 1 - low)), SPLIT_MIN), Math.floor(usable - SPLIT_MIN));
+  strip.style.gridTemplateColumns = `${left}px ${usable - left}px`;
+  strip.children[0].classList.toggle('active', view.active === view.left);
+  strip.children[1].classList.toggle('active', view.active === view.right);
+}
+const onSplit = (s) => { view = s; drawStrip(); };
+window.addEventListener('resize', drawStrip);
+window.guppy.split.onUpdate(onSplit);
+window.guppy.split.state().then(onSplit);
 window.guppy.tabs.onUpdate(onTabs);
 window.guppy.tabs.list().then(onTabs);
 document.documentElement.dataset.ready = 'true';

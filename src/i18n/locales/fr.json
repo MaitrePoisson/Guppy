@@ -11,6 +11,8 @@
   "tabs.moveToNewWindow": "Déplacer vers une nouvelle fenêtre",
   "tabs.closeOthers": "Fermer les autres onglets",
   "tabs.duplicate": "Dupliquer l'onglet",
+  "tabs.splitOpen": "Ouvrir en vue scindée",
+  "tabs.splitClose": "Fermer la vue scindée",
   "tabs.moveToWindow": "Déplacer vers la fenêtre",
   "toolbar.back": "Précédent",
   "toolbar.forward": "Suivant",

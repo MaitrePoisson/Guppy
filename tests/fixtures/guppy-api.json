@@ -367,6 +367,22 @@
         "nullable": []
       },
       {
+        "path": "split.state",
+        "params": [],
+        "channel": "split:state",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "split.onUpdate",
+        "params": [
+          "cb"
+        ],
+        "channel": "split:update",
+        "kind": "on",
+        "nullable": []
+      },
+      {
         "path": "permissions.onChange",
         "params": [
           "cb"
