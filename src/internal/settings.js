@@ -132,6 +132,7 @@ document.getElementById('allow-form').addEventListener('submit', async (e) => {
 discard.addEventListener('change', () => save({ discardAfterMinutes: discard.valueAsNumber }));
 language.addEventListener('change', () => save({ language: language.value }));
 api.get().then(render);
+api.onChange(render);
 window.i18nReady.then(async () => {
   const d = await window.guppyInternal.i18n.get();
   for (const l of d.languages) language.add(new Option(l.name, l.code));

@@ -59,13 +59,13 @@ const render = ({ groups }) => {
   choose(0);
 };
 
-const finish = (slept) => {
+const finish = (message) => {
   done = true;
   list.replaceChildren();
   rows = [];
   picks = [];
   q.setAttribute('aria-expanded', 'false');
-  empty.textContent = window.t(slept === 0 ? 'palette.slept.none' : slept === 1 ? 'palette.slept.one' : 'palette.slept.other', { n: slept });
+  empty.textContent = message;
   setTimeout(() => palette.close(), 1200);
 };
 
@@ -74,8 +74,9 @@ const validate = async (newTab) => {
   const pick = picks[current];
   if (!pick) return;
   try {
-    const slept = await palette.run(pick.kind, pick.id, newTab);
-    if (typeof slept === 'number') finish(slept);
+    const out = await palette.run(pick.kind, pick.id, newTab);
+    if (typeof out === 'number') finish(window.t(out === 0 ? 'palette.slept.none' : out === 1 ? 'palette.slept.one' : 'palette.slept.other', { n: out }));
+    else if (typeof out === 'string') finish(window.t(`palette.theme.${out}`));
   } catch {
     run();
   }

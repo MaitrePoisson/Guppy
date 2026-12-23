@@ -91,6 +91,7 @@
         calls: INTERNAL_CALLS,
         events: {
           'i18n.onChange': ['i18n:changed', true],
+          'settings.onChange': ['settings:changed', true],
           'bookmarks.onChange': ['bookmarks:changed', false],
           'downloads.onChange': ['downloads:changed', false],
           'history.onChange': ['history:changed', false],

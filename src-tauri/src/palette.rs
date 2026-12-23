@@ -26,7 +26,7 @@ pub const LIMIT: usize = 6;
 pub const ACTIONS: &[(&str, &str, &[&str])] = &[
     ("new-private-window", "palette.action.new-private-window", &["palette.keywords.new-private-window"]),
     ("sleep-tabs", "palette.action.sleep-tabs", &["palette.keywords.sleep-tabs"]),
-    ("toggle-theme", "palette.action.toggle-theme", &["palette.keywords.toggle-theme"]),
+    ("toggle-theme", "palette.action.toggle-theme.light", &["palette.keywords.toggle-theme"]),
     ("clear-cache", "palette.action.clear-cache", &["palette.keywords.clear-cache"]),
 ];
 
@@ -209,12 +209,16 @@ fn tab_candidates(list: &[tabs::Tab], active: Option<u64>, language: &str) -> Ve
         .collect()
 }
 
-fn action_candidates(language: &str) -> Vec<Candidate> {
+pub fn other_theme(theme: &str) -> &'static str {
+    if theme == "light" { "dark" } else { "light" }
+}
+
+fn action_candidates(language: &str, theme: &str) -> Vec<Candidate> {
     ACTIONS
         .iter()
         .map(|(id, title, keywords)| Candidate {
             id: (*id).into(),
-            title: i18n::translate(language, title, &[]),
+            title: i18n::translate(language, &if *id == "toggle-theme" { format!("palette.action.toggle-theme.{}", other_theme(theme)) } else { (*title).to_string() }, &[]),
             keywords: keywords.iter().map(|k| i18n::translate(language, k, &[])).collect::<Vec<_>>().join(" "),
             ..Candidate::default()
         })
@@ -231,7 +235,7 @@ pub fn query(app: &AppHandle, window: u64, text: &str, seq: u64) -> Value {
     };
     let bookmarks: Vec<Candidate> = state.bookmarks.list().iter().filter_map(Candidate::from_bookmark).collect();
     let history: Vec<Candidate> = if private { Vec::new() } else { state.history.list(None).iter().map(Candidate::from_history).collect() };
-    let actions = action_candidates(language);
+    let actions = action_candidates(language, &state.settings.get().theme);
     let text: String = text.chars().take(MAX_QUERY).collect();
     let groups = search(&text, &Sources { tabs: &tabs, bookmarks: &bookmarks, history: &history, actions: &actions }, LIMIT);
     json!({ "seq": seq, "language": language, "groups": groups })
@@ -265,7 +269,7 @@ pub fn resolve(kind: Kind, id: &str, new_tab: bool, window_tabs: &[u64], stored_
     }
 }
 
-pub fn run(app: &AppHandle, window: u64, kind: Kind, id: &str, new_tab: bool) -> Result<Option<usize>, String> {
+pub fn run(app: &AppHandle, window: u64, kind: Kind, id: &str, new_tab: bool) -> Result<Option<Value>, String> {
     let state = app.state::<AppState>();
     let (tab_ids, private, active) = {
         let windows = state.windows();
@@ -292,7 +296,11 @@ pub fn run(app: &AppHandle, window: u64, kind: Kind, id: &str, new_tab: bool) ->
                 close(app, window);
                 windows::create_private(app, Some(window)).map(|_| None)
             }
-            "sleep-tabs" => Ok(Some(discard::sweep_window(app, window))),
+            "sleep-tabs" => Ok(Some(json!(discard::sweep_window(app, window)))),
+            "toggle-theme" => {
+                let target = other_theme(&state.settings.get().theme);
+                crate::commands::apply_settings(app, &json!({ "theme": target })).map(|_| Some(json!(target)))
+            }
             _ => Ok(None),
         },
         Target::Ignored => Ok(None),
@@ -653,12 +661,20 @@ mod tests {
         list.update(7, |t| t.title = Some("Page A".into()));
         let found = tab_candidates(list.tabs(), list.active(), "en");
         assert_eq!((found[0].id.as_str(), found[0].title.as_str(), found[0].url.as_str(), found[0].active), ("7", "Page A", "https://a.example/page", true));
-        let fr = action_candidates("fr");
-        let en = action_candidates("en");
+        let fr = action_candidates("fr", "dark");
+        let en = action_candidates("en", "dark");
         assert_eq!(fr.len(), 4);
         assert!(fr.iter().zip(&en).all(|(f, e)| f.id == e.id && f.title != e.title && f.title != f.id && !f.keywords.is_empty() && !f.keywords.contains("palette.")));
         let s = Sources { actions: &fr, ..Sources::default() };
         assert_eq!(search("fenetre privee", &s, LIMIT)[3].items[0].id, "new-private-window");
+    }
+
+    #[test]
+    fn the_theme_action_names_the_theme_it_leads_to() {
+        let title = |lang, theme| action_candidates(lang, theme).into_iter().find(|c| c.id == "toggle-theme").unwrap().title;
+        assert_eq!((other_theme("dark"), other_theme("light"), other_theme("?")), ("light", "dark", "light"));
+        assert_eq!((title("en", "dark").as_str(), title("en", "light").as_str()), ("Switch to light theme", "Switch to dark theme"));
+        assert_eq!(title("fr", "dark"), "Passer au th\u{e8}me clair");
     }
 
     #[test]

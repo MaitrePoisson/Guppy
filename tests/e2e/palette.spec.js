@@ -308,7 +308,7 @@ test('the palette lists tabs, bookmarks, history and actions in groups, filters 
     assert.deepEqual(all.groups[0].items, [['Palette', t.url]]);
     assert.deepEqual(titles(all, 'Bookmarks').sort(), ['Cafe favoris', 'Guppy site'], 'folders are not listed');
     assert.equal(titles(all, 'History').length, 6, 'six at most');
-    assert.deepEqual(all.groups[3].items.map((i) => i[0]), ['New private window', 'Put background tabs to sleep', 'Switch between dark and light theme', 'Clear the cache']);
+    assert.deepEqual(all.groups[3].items.map((i) => i[0]), ['New private window', 'Put background tabs to sleep', 'Switch to light theme', 'Clear the cache']);
     assert.deepEqual([all.role, all.expanded, all.controls, all.listRole, all.emptyRole, all.empty], ['combobox', 'true', 'list', 'listbox', 'status', '']);
     assert.equal(all.selected, 0, 'the first result is selected');
     assert.equal(all.selectedCount, 1);
@@ -381,7 +381,7 @@ test('the palette speaks French: group titles, actions found by their French wor
     const all = await showing(page, (v) => v.groups.length === 4, 'four groups');
     assert.deepEqual(all.groups.map((g) => g.label), ['Onglets', 'Favoris', 'Historique', 'Actions']);
     assert.equal(await page.evaluate(() => document.documentElement.lang), 'fr');
-    assert.deepEqual(all.groups[3].items.map((i) => i[0]), ['Nouvelle fen\u00eatre priv\u00e9e', 'Mettre l\u0065s onglets en arri\u00e8re-plan en veille', 'Basculer entre le th\u00e8me sombre et clair', 'Vider le cache']);
+    assert.deepEqual(all.groups[3].items.map((i) => i[0]), ['Nouvelle fen\u00eatre priv\u00e9e', 'Mettre l\u0065s onglets en arri\u00e8re-plan en veille', 'Passer au th\u00e8me clair', 'Vider le cache']);
     for (const text of ['fenetre privee', 'incognito', 'NAVIGATION PRIV\u00c9E']) {
       await type(page, text);
       const found = await showing(page, (v) => titles(v, 'Actions').length > 0, `action for ${text}`);
@@ -614,6 +614,51 @@ test('"Put background tabs to sleep" sleeps only the inactive tabs of its own wi
     assert.equal((await t.invoke('test_state', { window: 'win-2' })).private, false);
     assert.equal(t.overlays().length, 0, 'the palette closes');
   } finally {
+    await t.stop();
+  }
+});
+
+test('the theme action switches dark and light everywhere at once, names the theme it leads to, is saved and survives a restart', { timeout: 420000 }, async () => {
+  const t = await start();
+  let again;
+  try {
+    await t.invoke('test_shortcut', { chord: 'ctrl+n' });
+    await until(async () => (await t.invoke('test_state')).windows.includes('win-2'), 'second window');
+    const ui2 = await windowUi(t, 2);
+    await t.g.ui.evaluate(() => window.guppy.tabs.create('guppy://settings'));
+    const settings = await until(async () => t.g.pages().find((p) => p.url().includes('guppy.localhost/settings')), 'settings page');
+    const themeOf = (p) => p.evaluate(() => document.documentElement.dataset.theme);
+    const everywhere = (theme, label) => until(async () => (await Promise.all([t.g.ui, ui2, settings].map(themeOf))).every((x) => x === theme), label);
+    await everywhere('dark', 'dark everywhere');
+
+    const toggleFrom = async (window, label) => {
+      await t.invoke('test_shortcut', { chord: 'ctrl+k', window });
+      const page = await t.ready();
+      await type(page, 'theme');
+      await showing(page, (v) => titles(v, 'Actions')[0] === label && v.selected === 0, `the action reads "${label}"`);
+      return page;
+    };
+
+    const page = await toggleFrom(1, 'Switch to light theme');
+    await press(page, 'Enter');
+    const v = await showing(page, (x) => x.empty !== '', 'a status line');
+    assert.equal(v.empty, 'Theme: Light');
+    await until(async () => (await themeOf(page)) === 'light', 'the palette itself turns light', 1000);
+    await everywhere('light', 'light everywhere');
+    await until(async () => (await settings.evaluate('document.querySelector("input[name=theme]:checked").value')) === 'light', 'the settings page follows', 3000);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(t.dir, 'settings.json'), 'utf8')).theme, 'light');
+    await until(async () => t.overlays().length === 0, 'the palette closes by itself', 5000);
+
+    const back = await toggleFrom(2, 'Switch to dark theme');
+    await press(back, 'Escape');
+    await until(async () => t.overlays().length === 0, 'the palette closes');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(t.dir, 'settings.json'), 'utf8')).theme, 'light', 'closing without validating changes nothing');
+
+    await t.g.close();
+    again = await launchApp({ language: null, userDataDir: t.dir });
+    await until(async () => (await themeOf(again.ui)) === 'light', 'the choice survives a restart');
+  } finally {
+    await again?.close().catch(() => {});
     await t.stop();
   }
 });
