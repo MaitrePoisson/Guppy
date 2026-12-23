@@ -46,6 +46,7 @@ pub struct Item {
     pub title: String,
     pub subtitle: String,
     pub active: bool,
+    pub rank: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -88,6 +89,20 @@ pub fn fold(text: &str) -> String {
     for c in text.chars().flat_map(char::to_lowercase) {
         match c {
             '\u{300}'..='\u{36f}' => {}
+            '\u{1ea0}'..='\u{1ef9}' => out.push(match (c as u32 - 0x1ea0) / 2 {
+                0..=11 => 'a',
+                12..=19 => 'e',
+                20..=21 => 'i',
+                22..=33 => 'o',
+                34..=40 => 'u',
+                _ => 'y',
+            }),
+            '\u{11f}' | '\u{121}' => out.push('g'),
+            '\u{131}' => out.push('i'),
+            '\u{1a1}' => out.push('o'),
+            '\u{1b0}' => out.push('u'),
+            '\u{219}' => out.push('s'),
+            '\u{21b}' => out.push('t'),
             '\u{e0}' | '\u{e1}' | '\u{e2}' | '\u{e3}' | '\u{e4}' | '\u{e5}' | '\u{101}' | '\u{103}' | '\u{105}' => out.push('a'),
             '\u{e7}' | '\u{107}' | '\u{10d}' => out.push('c'),
             'ď' | 'đ' => out.push('d'),
@@ -115,7 +130,7 @@ const PREFIX: u32 = 300;
 const SUBSTRING: u32 = 200;
 const SUBSEQUENCE: u32 = 100;
 
-fn word_score(word: &str, hay: &str) -> u32 {
+fn word_score(word: &str, hay: &str, scattered: bool) -> u32 {
     let mut starts_word = false;
     let mut found = false;
     for (i, _) in hay.match_indices(word) {
@@ -130,6 +145,9 @@ fn word_score(word: &str, hay: &str) -> u32 {
     }
     if found {
         return SUBSTRING;
+    }
+    if !scattered {
+        return 0;
     }
     let mut letters = word.chars();
     let mut next = letters.next();
@@ -146,11 +164,15 @@ pub fn score(query: &str, text: &str) -> u32 {
 }
 
 fn score_folded(query: &str, hay: &str) -> u32 {
+    score_words(query, hay, true)
+}
+
+fn score_words(query: &str, hay: &str, scattered: bool) -> u32 {
     let mut total = 0;
     let mut any = false;
     for word in query.split_whitespace() {
         any = true;
-        match word_score(word, hay) {
+        match word_score(word, hay, scattered) {
             0 => return 0,
             s => total += s,
         }
@@ -168,10 +190,11 @@ fn pick(group: Kind, list: &[Candidate], query: &str, limit: usize, skip: Option
             continue;
         }
         let rank = if query.is_empty() {
-            1
+            1 + u32::from(c.active)
         } else {
-            let whole = score_folded(query, &fold(&format!("{} {} {}", c.title, c.url, c.keywords)));
-            if whole == 0 { 0 } else { whole + score_folded(query, &fold(&c.title)) }
+            let title = score_folded(query, &fold(&c.title));
+            let whole = score_words(query, &fold(&format!("{} {} {}", c.title, c.url, c.keywords)), false);
+            if whole > 0 { whole + title } else { title }
         };
         if rank > 0 {
             scored.push((rank, c));
@@ -181,7 +204,7 @@ fn pick(group: Kind, list: &[Candidate], query: &str, limit: usize, skip: Option
     let items = scored
         .into_iter()
         .take(limit)
-        .map(|(_, c)| Item { id: c.id.clone(), title: c.title.clone(), subtitle: c.url.clone(), active: c.active })
+        .map(|(rank, c)| Item { id: c.id.clone(), title: c.title.clone(), subtitle: c.url.clone(), active: c.active, rank })
         .collect();
     Group { kind: group, items }
 }
@@ -447,7 +470,8 @@ fn lost_focus(app: &AppHandle, window: u64, epoch: u64) {
             .flatten()
             .filter_map(|label| app.get_webview(&label))
             .any(|webview| webview2::has_focus(&webview).unwrap_or(false));
-        if let Some(webview) = origin(&app, window, from_ui).filter(|_| !taken) {
+        let active = app.get_window(&labels::win(window)).and_then(|w| w.is_focused().ok()).unwrap_or(false);
+        if let Some(webview) = origin(&app, window, from_ui).filter(|_| !taken && active) {
             let _ = webview.set_focus();
         }
     });
@@ -491,6 +515,25 @@ mod tests {
         assert_eq!(fold("ÆON Straße"), "aeon strasse");
         assert_eq!(fold("e\u{301}te\u{301}"), "ete");
         assert_eq!(fold("plain ASCII 42"), "plain ascii 42");
+    }
+
+    #[test]
+    fn fold_covers_turkish_vietnamese_and_romanian_letters() {
+        assert_eq!(fold("A\u{11f}a\u{e7} T\u{fc}rk\u{e7}e"), "agac turkce");
+        assert_eq!(fold("Vi\u{1ec7}t Nam \u{1b0}\u{1a1}ng \u{1ef3}"), "viet nam uong y");
+        assert_eq!(fold("\u{218}tefan \u{21b}ara"), "stefan tara");
+    }
+
+    #[test]
+    fn scattered_letters_never_match_an_address_and_the_active_tab_leads_an_empty_query() {
+        let marks = vec![cand("b1", "Nouveautes", "https://blog.example/news")];
+        let acts = vec![cand("a1", "Switch to light theme", "")];
+        let s = Sources { bookmarks: &marks, actions: &acts, ..Sources::default() };
+        let found = search("thm", &s, LIMIT);
+        assert!(found[1].items.is_empty(), "no match in the address");
+        assert_eq!(ids(&found[3]), ["a1"]);
+        let tabs = vec![cand("t1", "A", "https://a.example/"), Candidate { active: true, ..cand("t2", "B", "https://b.example/") }];
+        assert_eq!(ids(&search("", &Sources { tabs: &tabs, ..Sources::default() }, LIMIT)[0]), ["t2", "t1"]);
     }
 
     #[test]
@@ -584,10 +627,10 @@ mod tests {
 
     #[test]
     fn groups_serialize_as_camel_case_json() {
-        let g = Group { kind: Kind::Action, items: vec![Item { id: "x".into(), title: "T".into(), subtitle: "S".into(), active: true }] };
+        let g = Group { kind: Kind::Action, items: vec![Item { id: "x".into(), title: "T".into(), subtitle: "S".into(), active: true, rank: 7 }] };
         assert_eq!(
             serde_json::to_value(&g).unwrap(),
-            json!({"kind": "action", "items": [{"id": "x", "title": "T", "subtitle": "S", "active": true}]})
+            json!({"kind": "action", "items": [{"id": "x", "title": "T", "subtitle": "S", "active": true, "rank": 7}]})
         );
         for (k, name) in [(Kind::Tab, "tab"), (Kind::Bookmark, "bookmark"), (Kind::History, "history")] {
             assert_eq!(serde_json::to_value(k).unwrap(), json!(name));

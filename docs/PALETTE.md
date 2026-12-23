@@ -6,13 +6,13 @@
 
 - **Open**: `Ctrl+K`, from the interface (including the address bar) or from a web page. The field is focused at once.
 - **Close**: `Esc`, `Ctrl+K` again, or a click outside the card. Focus goes back to where it was: the page of the active tab, or the address bar if it had it.
-- **Move**: `↑` / `↓` (the list wraps). The first result is selected when the list appears.
+- **Move**: `↑` / `↓` (the list wraps). The result selected when the list appears is the best match of all groups (the first one on a tie); with an empty field it is the active tab, listed first. `Tab` keeps the focus in the field.
 - **Validate**: `Enter`, or a click on a result. `Ctrl+Enter` (or `Ctrl` + click) opens a bookmark or a history entry in a new tab; a tab is simply switched to.
 - The palette also closes when the active tab changes, when the window closes, or when the find bar opens (and the find bar closes when the palette opens).
 
 ## Results
 
-The query is matched without regard to case or accents (an unaccented query finds accented titles), on the title and the address. Partial words match, and every word of the query must match. A prefix of a word ranks above a part of a word, which ranks above scattered letters. Each group shows at most 6 results.
+The query is matched without regard to case or accents (an unaccented query finds accented titles), on the title and the address. Partial words match, and every word of the query must match. A prefix of a word ranks above a part of a word, which ranks above scattered letters; scattered letters count only in the title (never in an address or keywords). Accents are folded for the Latin letters of French, German, Polish, Czech, Turkish, Romanian and Vietnamese. The actions are also found by the words of their request ("put inactive tabs to sleep", "change theme"). When a group holds more than 6 matches only the 6 best are shown, with no indicator. Each group shows at most 6 results.
 
 | Group | What it holds | On validation |
 |---|---|---|
@@ -32,7 +32,7 @@ With an empty field the palette lists the tabs, the actions, the 6 latest bookma
 | Switch to light / dark theme | toggles the `theme` setting, for every window and page at once; the label names the theme you will get |
 | Clear the cache | removes the disk cache and the cache storage of the window's profile. Cookies, passwords, history and site data are kept |
 
-**Confirmation.** Only *Clear the cache* is destructive. The first validation turns the line into "Press Enter again to clear the cache — Esc to cancel" with a *Clear cache* button; a second `Enter` (or a click on the button) runs it. The back end refuses the action without that confirmation, whatever the page sends. After an action a status line (for example "3 tabs put to sleep", "Cache cleared") shows for about a second, and the palette closes by itself or at the next key.
+**Confirmation.** Only *Clear the cache* is destructive. `Ctrl+Enter` on it asks for the same confirmation. The first validation turns the line into "Press Enter again to clear the cache — Esc to cancel" with a *Clear cache* button; a second `Enter` (or a click on the button) runs it. The back end refuses the action without that confirmation, whatever the page sends. After an action a status line (for example "3 tabs put to sleep", "Cache cleared") shows for about a second, and the palette closes by itself or at the next key.
 
 Texts and synonyms follow the language of the application (`palette.*` in `src/i18n/locales`).
 

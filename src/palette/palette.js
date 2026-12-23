@@ -40,6 +40,7 @@ const render = ({ groups }) => {
   list.replaceChildren();
   rows = [];
   picks = [];
+  const bestRank = [];
   for (const group of groups) {
     if (!group.items.length) continue;
     const box = el('div', 'group');
@@ -58,6 +59,7 @@ const render = ({ groups }) => {
       row.addEventListener('click', (e) => { choose(rows.indexOf(row)); validate(e.ctrlKey || e.metaKey); });
       rows.push(row);
       picks.push({ kind: group.kind, id: item.id });
+      bestRank.push(item.rank);
       box.append(row);
     }
     list.append(box);
@@ -66,7 +68,7 @@ const render = ({ groups }) => {
   q.setAttribute('aria-expanded', String(rows.length > 0));
   q.setAttribute('aria-activedescendant', '');
   current = -1;
-  choose(0);
+  choose(Math.max(0, bestRank.indexOf(Math.max(...bestRank))));
 };
 
 const askClear = () => {
@@ -110,7 +112,7 @@ const validate = async (newTab) => {
   await pending;
   const pick = picks[current];
   if (!pick) return;
-  if (pick.kind === 'action' && pick.id === 'clear-cache' && !newTab) { askClear(); return; }
+  if (pick.kind === 'action' && pick.id === 'clear-cache') { askClear(); return; }
   try {
     const out = await palette.run(pick.kind, pick.id, newTab);
     if (typeof out === 'number') finish(window.t(out === 0 ? 'palette.slept.none' : out === 1 ? 'palette.slept.one' : 'palette.slept.other', { n: out }));
@@ -139,6 +141,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'Escape') { e.preventDefault(); if (confirming) cancelClear(); else palette.close(); }
   else if (confirming) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); clearCache(); } else if (e.key.startsWith('Arrow')) e.preventDefault(); }
   else if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); validate(e.ctrlKey || e.metaKey); }
+  else if (e.key === 'Tab') e.preventDefault();
   else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); choose(current + (e.key === 'ArrowDown' ? 1 : -1)); }
 });
 const listeners = [palette.onFocus(select)];
