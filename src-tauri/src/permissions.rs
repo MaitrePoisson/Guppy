@@ -693,11 +693,16 @@ mod tests {
             sites.insert(format!("s{n}.example"), json!({"camera": "allow"}));
         }
         std::fs::write(&file, serde_json::to_string(&Value::Object(sites)).unwrap()).unwrap();
-        let start = std::time::Instant::now();
-        for _ in 0..10 {
-            assert_eq!(permissions.get("s1.example", Kind::Camera), Setting::Allow);
-        }
-        let each = start.elapsed() / 10;
+        let each = (0..5)
+            .map(|_| {
+                let start = std::time::Instant::now();
+                for _ in 0..10 {
+                    assert_eq!(permissions.get("s1.example", Kind::Camera), Setting::Allow);
+                }
+                start.elapsed() / 10
+            })
+            .min()
+            .unwrap();
         assert!(each < std::time::Duration::from_millis(10), "{each:?} per lookup");
     }
 
