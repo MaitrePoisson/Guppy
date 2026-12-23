@@ -4,7 +4,7 @@ use crate::i18n::translate;
 use crate::labels;
 use crate::protocol::{from_webview_url, to_webview_url};
 use crate::security;
-use crate::split::Split;
+use crate::split::{self, Panes, Split};
 use crate::state::AppState;
 use crate::url::resolve_input;
 use crate::webview2;
@@ -164,12 +164,10 @@ impl TabList {
         self.active = Some(id);
     }
 
-    #[allow(dead_code)]
     pub fn split(&self) -> Option<Split> {
         self.split
     }
 
-    #[allow(dead_code)]
     pub fn open_split(&mut self, other: u64) -> Result<(), String> {
         self.index_of(other)?;
         match self.active {
@@ -181,7 +179,6 @@ impl TabList {
         }
     }
 
-    #[allow(dead_code)]
     pub fn close_split(&mut self) {
         self.split = None;
     }
@@ -372,6 +369,7 @@ pub fn states(state: &AppState, window: u64) -> Vec<Value> {
     let windows = state.windows();
     let active = windows.active(window);
     let language = state.language();
+    let split = windows.split(window);
     windows.get(window).map_or(&[][..], |w| w.tabs.tabs())
         .iter()
         .map(|tab| {
@@ -388,6 +386,7 @@ pub fn states(state: &AppState, window: u64) -> Vec<Value> {
                 "bookmarked": state.bookmarks.has(&shown),
                 "discarded": tab.discarded,
                 "blocked": tab.blocked,
+                "inSplit": split.is_some_and(|s| s.has(tab.id)),
             })
         })
         .collect()
@@ -692,19 +691,124 @@ pub fn sync(app: &AppHandle, window: u64) {
             let _ = if hidden { webview.hide() } else { webview.show() };
         }
     }
-    for id in ids {
-        let Some(webview) = app.get_webview(&tab_label(id)) else { continue };
-        if active == Some(id) {
-            crate::webview2::memory_target(&webview, false);
-            let _ = webview.set_bounds(rect(page));
-            let _ = webview.show();
-        } else {
-            let _ = webview.hide();
-            crate::webview2::memory_target(&webview, true);
+    let mut shown: Vec<(u64, Area)> = match shown_split(app, window, page) {
+        Some((s, p)) => vec![(s.left, p.left), (s.right, p.right)],
+        None => active.map(|id| (id, page)).into_iter().collect(),
+    };
+    shown.sort_by(|a, b| a.1.width.total_cmp(&b.1.width));
+    for id in &ids {
+        if !shown.iter().any(|(s, _)| s == id) {
+            if let Some(webview) = app.get_webview(&tab_label(*id)) {
+                let _ = webview.hide();
+                crate::webview2::memory_target(&webview, true);
+            }
         }
+    }
+    for (id, area) in shown {
+        let Some(webview) = app.get_webview(&tab_label(id)) else { continue };
+        crate::webview2::memory_target(&webview, false);
+        let _ = webview.set_bounds(rect(area));
+        let _ = webview.show();
     }
     crate::find::layout(app, window);
     crate::palette::layout(app, window);
+}
+
+fn shown_split(app: &AppHandle, window: u64, page: Area) -> Option<(Split, Panes)> {
+    let split = app.state::<AppState>().windows().split(window)?;
+    (split::fits(page.width) && !page_covers_window(app, window)).then(|| (split, split::panes(page, split.ratio)))
+}
+
+pub fn split_info(app: &AppHandle, window: u64) -> Value {
+    let (state, active) = (app.state::<AppState>(), app.state::<AppState>().windows().active(window));
+    let split = state.windows().split(window);
+    let shown = areas(app, window).is_some_and(|(_, page)| shown_split(app, window, page).is_some());
+    split.map_or(Value::Null, |s| json!({ "left": s.left, "right": s.right, "active": active, "ratio": s.ratio, "shown": shown }))
+}
+
+pub fn split_open(app: &AppHandle, window: u64, tab: Option<u64>) -> Result<(), String> {
+    if let Some(tab) = tab {
+        if window_of_tab(app, tab)? != window {
+            return Err(format!("Unknown tab: {tab}"));
+        }
+    }
+    exclusive(|| {
+        let opened = split_open_now(app, window, tab);
+        reconcile(app);
+        opened
+    })
+}
+
+fn split_open_now(app: &AppHandle, window: u64, tab: Option<u64>) -> Result<(), String> {
+    let (ids, active, open) = {
+        let state = app.state::<AppState>();
+        let windows = state.windows();
+        (windows.ids(window), windows.active(window), windows.split(window).is_some())
+    };
+    let active = active.ok_or("no active tab")?;
+    if open {
+        return tab.map_or(Ok(()), |tab| activate_now(app, tab));
+    }
+    let other = match tab {
+        Some(tab) => Some(tab),
+        None => cycled(&ids, Some(active), 1).filter(|next| *next != active),
+    };
+    let fresh = if other.is_none() { Some(create_now(app, window, None)?) } else { None };
+    let other = other.or(fresh).ok_or("no tab to split with")?;
+    {
+        let state = app.state::<AppState>();
+        let mut windows = state.windows();
+        let list = windows.list(window).ok_or("no such window")?;
+        list.activate(active)?;
+        list.open_split(other)?;
+        if fresh.is_some() {
+            list.activate(other)?;
+        }
+    }
+    revive(app, other)?;
+    sync(app, window);
+    emit_update(app, window);
+    Ok(())
+}
+
+pub fn split_close(app: &AppHandle, window: u64) -> Result<(), String> {
+    exclusive(|| {
+        let active = {
+            let state = app.state::<AppState>();
+            let mut windows = state.windows();
+            windows.list(window).ok_or("no such window")?.close_split();
+            windows.active(window)
+        };
+        sync(app, window);
+        if let Some(webview) = active.and_then(|id| app.get_webview(&tab_label(id))) {
+            let _ = webview.set_focus();
+        }
+        emit_update(app, window);
+        Ok(())
+    })
+}
+
+pub fn split_toggle(app: &AppHandle, window: u64) -> Result<(), String> {
+    if app.state::<AppState>().windows().split(window).is_some() {
+        split_close(app, window)
+    } else {
+        split_open(app, window, None)
+    }
+}
+
+pub fn pane_focused(app: &AppHandle, tab: u64) {
+    let Ok(window) = window_of_tab(app, tab) else { return };
+    let state = app.state::<AppState>();
+    let switched = {
+        let mut windows = state.windows();
+        let in_view = windows.split(window).is_some_and(|s| s.has(tab));
+        in_view && windows.active(window) != Some(tab) && windows.list(window).is_some_and(|list| list.activate(tab).is_ok())
+    };
+    if switched {
+        crate::find::tab_changed(app, window, tab);
+        crate::palette::tab_changed(app, window);
+        emit_update(app, window);
+    }
 }
 
 pub fn emit_update_all(app: &AppHandle) {

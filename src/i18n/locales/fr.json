@@ -150,6 +150,7 @@
   "bookmarks.exportDone": "Favoris exportés.",
   "bookmarks.importInvalid": "Ce fichier n’est pas un fichier de favoris valide.",
   "bookmarks.exportFailed": "Les favoris n’ont pas pu être enregistrés dans ce fichier.",
+  "menu.splitView": "Vue scindée",
   "menu.bookmarksBarShow": "Afficher la barre de favoris",
   "menu.bookmarksBarHide": "Masquer la barre de favoris",
   "bookmarksBar.label": "Barre de favoris",

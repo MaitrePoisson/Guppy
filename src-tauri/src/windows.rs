@@ -115,7 +115,6 @@ impl Windows {
         self.get(window)?.tabs.active()
     }
 
-    #[allow(dead_code)]
     pub fn split(&self, window: u64) -> Option<Split> {
         self.get(window)?.tabs.split()
     }

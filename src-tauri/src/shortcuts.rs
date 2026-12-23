@@ -26,6 +26,7 @@ pub enum Action {
     Fullscreen,
     OpenInternal(&'static str),
     ToggleBookmarksBar,
+    SplitToggle,
 }
 
 pub const TABLE: &[(&str, Action)] = &[
@@ -48,6 +49,7 @@ pub const TABLE: &[(&str, Action)] = &[
     ("ctrl+l", Action::Omnibox),
     ("ctrl+f", Action::Find),
     ("ctrl+k", Action::Palette),
+    ("ctrl+shift+s", Action::SplitToggle),
     ("ctrl+r", Action::Nav("reload")),
     ("f5", Action::Nav("reload")),
     ("ctrl+shift+r", Action::Nav("reloadHard")),
@@ -106,6 +108,7 @@ fn run(app: &AppHandle, window: u64, action: Action) -> Result<(), String> {
         Action::Omnibox => focus_omnibox(app, window),
         Action::Find => crate::find::open(app, window),
         Action::Palette => crate::palette::toggle(app, window),
+        Action::SplitToggle => tabs::split_toggle(app, window),
         Action::Nav(name) => nav::on_active(app, window, name),
         Action::Bookmark => tabs::toggle_bookmark(&app.state::<AppState>(), window).map(|_| ()),
         Action::Zoom(dir) => nav::zoom(app, window, dir).map(|_| ()),
@@ -132,6 +135,7 @@ const ITEMS: &[(&str, &str, Option<&str>, Action)] = &[
     ("newTab", "menu.newTab", Some("Ctrl+T"), Action::NewTab),
     ("newWindow", "menu.newWindow", Some("Ctrl+N"), Action::NewWindow),
     ("newPrivateWindow", "menu.newPrivateWindow", Some("Ctrl+Shift+N"), Action::NewPrivateWindow),
+    ("splitView", "menu.splitView", Some("Ctrl+Shift+S"), Action::SplitToggle),
     ("bookmarksBar", "menu.bookmarksBarShow", Some("Ctrl+Shift+B"), Action::ToggleBookmarksBar),
     ("bookmarks", "menu.bookmarks", Some("Ctrl+Shift+O"), Action::OpenInternal("bookmarks")),
     ("history", "menu.history", Some("Ctrl+H"), Action::OpenInternal("history")),
@@ -157,6 +161,7 @@ pub fn menu_entries(lang: &str, bar: bool) -> Vec<Entry> {
         one("newWindow"),
         one("newPrivateWindow"),
         Entry::Separator,
+        one("splitView"),
         one("bookmarksBar"),
         one("bookmarks"),
         one("history"),

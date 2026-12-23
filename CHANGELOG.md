@@ -4,6 +4,9 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+- Split view: `Ctrl+Shift+S` (or **Split View** in the ⋮ menu) shows the active tab on the left and the next tab (or a new one) on the right, side by side in the same window, 50 / 50 with a 6 px gap. Clicking a page makes its pane the active one (the address bar follows, each pane keeps its own history, scrolling and typing); the same shortcut closes the view without closing any tab. Tabs of the view are marked `inSplit` and the view is described by the `split_state` command. The draggable separator and the tab bar marks follow in the next releases.
+
 ## [1.6.1] - 2026-12-23
 
 ### Changed

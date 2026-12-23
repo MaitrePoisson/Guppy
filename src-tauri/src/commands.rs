@@ -497,6 +497,21 @@ pub async fn find_ready(app: AppHandle, webview: Webview) -> Result<(), String> 
 }
 
 #[tauri::command]
+pub async fn split_state(app: AppHandle, webview: Webview) -> Result<Value, String> {
+    Ok(tabs::split_info(&app, caller_window(&app.state::<AppState>(), &webview)?))
+}
+
+#[tauri::command]
+pub async fn split_open(app: AppHandle, webview: Webview, tab: Option<u64>) -> Result<(), String> {
+    tabs::split_open(&app, caller_window(&app.state::<AppState>(), &webview)?, tab)
+}
+
+#[tauri::command]
+pub async fn split_close(app: AppHandle, webview: Webview) -> Result<(), String> {
+    tabs::split_close(&app, caller_window(&app.state::<AppState>(), &webview)?)
+}
+
+#[tauri::command]
 pub async fn palette_ready(app: AppHandle, webview: Webview) -> Result<(), String> {
     crate::palette::ready(&app, caller_window(&app.state::<AppState>(), &webview)?);
     Ok(())

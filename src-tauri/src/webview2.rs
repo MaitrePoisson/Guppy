@@ -413,6 +413,11 @@ pub fn lock_down_state(webview: &Webview) -> Option<Value> {
 }
 
 pub fn attach(webview: &Webview, app: AppHandle, id: u64) {
+    let focused = app.clone();
+    watch_got_focus(webview, move || {
+        let app = focused.clone();
+        tauri::async_runtime::spawn(async move { tabs::pane_focused(&app, id) });
+    });
     let _ = webview.with_webview(move |platform| unsafe {
         let Ok(core) = platform.controller().CoreWebView2() else { return };
         let mut token = Default::default();
@@ -1048,6 +1053,21 @@ pub fn chord_name_in(layout: HKL, key: u32, ctrl: bool, shift: bool, alt: bool) 
     };
     let held = [(ctrl, "ctrl"), (alt, "alt"), (shift, "shift")].iter().filter(|(on, _)| *on).map(|(_, n)| *n).collect::<Vec<_>>();
     Some(held.into_iter().chain([name.as_str()]).collect::<Vec<_>>().join("+"))
+}
+
+pub fn watch_got_focus<F>(webview: &Webview, got: F)
+where
+    F: Fn() + Send + Sync + 'static,
+{
+    let _ = webview.with_webview(move |platform| unsafe {
+        let _ = platform.controller().add_GotFocus(
+            &FocusChangedEventHandler::create(Box::new(move |_, _| {
+                got();
+                Ok(())
+            })),
+            &mut Default::default(),
+        );
+    });
 }
 
 pub fn watch_lost_focus<F>(webview: &Webview, lost: F)

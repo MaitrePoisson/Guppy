@@ -150,6 +150,7 @@
   "bookmarks.exportDone": "Bookmarks exported.",
   "bookmarks.importInvalid": "This file is not a valid bookmarks file.",
   "bookmarks.exportFailed": "The bookmarks could not be saved to this file.",
+  "menu.splitView": "Split View",
   "menu.bookmarksBarShow": "Show Bookmarks Bar",
   "menu.bookmarksBarHide": "Hide Bookmarks Bar",
   "bookmarksBar.label": "Bookmarks bar",

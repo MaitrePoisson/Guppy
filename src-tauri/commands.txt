@@ -60,6 +60,9 @@ find_match_case ui
 find_next ui
 find_close ui
 find_ready ui
+split_state ui
+split_open ui
+split_close ui
 palette_ready ui
 palette_query ui
 palette_run ui
