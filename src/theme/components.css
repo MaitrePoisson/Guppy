@@ -32,6 +32,7 @@
 :is(.btn, .btn-primary, .btn-secondary, .btn-danger, .btn-ghost, .btn-icon)[hidden] { display: none; }
 .btn-sm { height: var(--gp-control-sm); padding: 0 var(--gp-space-3); }
 .btn-icon.btn-sm { width: var(--gp-control-sm); padding: 0; }
+.btn-icon[aria-pressed="true"], .btn-icon[aria-pressed="true"]:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--gp-selected); color: var(--gp-accent); }
 
 .field {
   height: var(--gp-control-md); padding: 0 var(--gp-space-3); border: 1px solid var(--gp-border-strong); border-radius: var(--gp-radius-pill);
@@ -97,6 +98,6 @@ select.field { padding-right: var(--gp-space-2); cursor: pointer; }
 @media (forced-colors: active) {
   .btn, .btn-primary, .btn-secondary, .btn-danger, .btn-ghost, .btn-icon, .field, .card, .badge, .dialog { border: 1px solid ButtonText; }
   .btn:disabled, .btn-primary:disabled, .btn-secondary:disabled, .btn-danger:disabled, .btn-ghost:disabled, .btn-icon:disabled, .field:disabled { border-color: GrayText; }
-  .list-row[aria-selected="true"], .list-row.is-selected { outline: 2px solid Highlight; }
+  .list-row[aria-selected="true"], .list-row.is-selected, .btn-icon[aria-pressed="true"] { outline: 2px solid Highlight; }
   :focus-visible { outline: var(--gp-focus-width) solid Highlight; }
 }

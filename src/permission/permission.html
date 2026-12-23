@@ -6,15 +6,17 @@
   <meta charset="utf-8">
   <title>Permission request</title>
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <link rel="stylesheet" href="../theme/tokens.css">
+  <link rel="stylesheet" href="../theme/components.css">
   <link rel="stylesheet" href="../auth/auth.css">
 </head>
 <body>
-  <form id="form" role="dialog" aria-modal="true" aria-labelledby="question" aria-describedby="tab">
-    <h1 id="question"></h1>
+  <form id="form" class="dialog" role="dialog" aria-modal="true" aria-labelledby="question" aria-describedby="tab">
+    <h1 id="question" class="dialog-title"></h1>
     <p id="tab" class="realm" hidden></p>
-    <div class="buttons">
-      <button id="block" type="button" data-i18n="permission.block">Block</button>
-      <button id="allow" type="button" class="primary" data-i18n="permission.allow">Allow</button>
+    <div class="dialog-actions">
+      <button id="block" type="button" class="btn-secondary" data-i18n="permission.block">Block</button>
+      <button id="allow" type="button" class="btn-primary" data-i18n="permission.allow">Allow</button>
     </div>
   </form>
   <script src="../internal/i18n.js"></script>

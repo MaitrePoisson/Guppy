@@ -5,7 +5,7 @@ const path = require('node:path');
 
 const root = path.join(__dirname, '..');
 const TOKENS = 'src/theme/tokens.css';
-const MIGRATED = ['src/theme/tokens.css', 'src/theme/components.css', 'index.html', 'styles.css', 'src/internal/internal.css', 'src/internal/home.css', 'src/internal/welcome.css', 'src/internal/error.css', 'src/internal/home.html', 'src/internal/welcome.html', 'src/internal/error.html', 'src/internal/settings.css', 'src/internal/settings.html', 'src/internal/bookmarks.css', 'src/internal/downloads.css', 'src/internal/bookmarks.html', 'src/internal/history.html', 'src/internal/downloads.html'];
+const MIGRATED = ['src/theme/tokens.css', 'src/theme/components.css', 'index.html', 'styles.css', 'src/internal/internal.css', 'src/internal/home.css', 'src/internal/welcome.css', 'src/internal/error.css', 'src/internal/home.html', 'src/internal/welcome.html', 'src/internal/error.html', 'src/internal/settings.css', 'src/internal/settings.html', 'src/internal/bookmarks.css', 'src/internal/downloads.css', 'src/internal/bookmarks.html', 'src/internal/history.html', 'src/internal/downloads.html', 'src/auth/auth.css', 'src/auth/auth.html', 'src/find/find.css', 'src/find/find.html', 'src/permission/permission.html'];
 
 const PAIRS = [
   ['text', 'bg', 4.5], ['text', 'surface', 4.5], ['text', 'raised', 4.5],

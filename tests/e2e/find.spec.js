@@ -83,6 +83,9 @@ test('Ctrl+F opens the bar, the counter reads n of N, Enter and Shift+Enter loop
     await t.counts(bar, '2 of 3');
     fs.mkdirSync(SHOTS_DIR, { recursive: true });
     await t.g.screenshot('tauri-m101-find', t.tab());
+    assert.notEqual(await bar.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--gp-bg').trim()), '', 'theme tokens loaded');
+    assert.equal(await bar.evaluate(() => document.getElementById('case').getAttribute('aria-pressed')), 'false');
+    await t.g.screenshot('find-bar', bar).catch(() => {});
 
     await bar.evaluate(() => { const q = document.getElementById('q'); q.select(); });
     await typeIn(bar, 'zzzz');

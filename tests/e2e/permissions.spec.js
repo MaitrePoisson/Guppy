@@ -398,6 +398,7 @@ test('permissions: the prompt window asks in the chosen language, names the tab,
       const { probe, dialog } = await prompt(kind);
       const shown = await read(dialog);
       assert.deepEqual({ ...shown }, { text: say[kind], tab: 'Tab: Top', title: 'Permission request', focus: 'block', buttons: ['Block', 'Allow'] }, kind);
+      assert.notEqual(await dialog.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--gp-bg').trim()), '', 'theme tokens loaded');
       if (kind === 'camera') await g.screenshot('permission-prompt', dialog).catch(() => {});
       await dialog.keyboard.press('Escape').catch(() => {});
       assert.equal(await probe, DENIED[kind], `Escape refuses ${kind}`);

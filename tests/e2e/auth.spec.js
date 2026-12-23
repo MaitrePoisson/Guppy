@@ -61,6 +61,7 @@ test('the dialog names the site and the realm; cancel leaves the tab alive; a wr
     assert.ok(shown.realm.includes('Guppy Test Realm'), shown.realm);
     assert.deepEqual([shown.type, shown.title], ['password', 'Sign in']);
     fs.mkdirSync(SHOTS_DIR, { recursive: true });
+    assert.notEqual(await dialog.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--gp-bg').trim()), '', 'theme tokens loaded');
     await t.g.screenshot('auth-dialog', dialog).catch(() => {});
 
     await dialog.evaluate(() => document.getElementById('cancel').click());

@@ -84,4 +84,11 @@ test('old variable names are reported and the three pages link the shared sheets
     assert.deepEqual(rawValues(`${page}.html`, html), []);
   }
   assert.ok(!fs.existsSync(path.join(root, 'src/internal/legacy.css')));
+  for (const [page, sheet] of [['auth', 'auth'], ['find', 'find'], ['permission', 'auth']]) {
+    const html = fs.readFileSync(path.join(root, `src/${page}/${page}.html`), 'utf8');
+    const links = [...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1]);
+    assert.deepEqual(links, ['../theme/tokens.css', '../theme/components.css', `${page === 'permission' ? '../auth/' : ''}${sheet}.css`], page);
+    assert.deepEqual(rawValues(`${page}.html`, html), []);
+  }
+  assert.match(components, /\.btn-icon\[aria-pressed="true"\][^}]*--gp-selected/);
 });
