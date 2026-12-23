@@ -101,7 +101,7 @@ test('Update UI: settings checkbox applies at once', { timeout: 120000 }, async 
     const page = await g.page('guppy.localhost/settings');
     await until(() => page.evaluate("window.i18nReady.then(() => !document.documentElement.classList.contains('i18n-pending'))").catch(() => false), 'settings translated');
     await until(() => page.evaluate('document.getElementById("autoUpdate").checked'), 'checked by default');
-    assert.strictEqual(await page.evaluate('document.querySelector("label[class=opt] [data-i18n=\\"settings.update.auto\\"]").textContent'), 'Check for updates automatically');
+    assert.strictEqual(await page.evaluate('document.querySelector("label.opt [data-i18n=\\"settings.update.auto\\"]").textContent'), 'Check for updates automatically');
     const state = () => g.ui.evaluate(() => window.guppy.update.get()).then((s) => s.status);
     await page.evaluate('document.getElementById("autoUpdate").click()');
     await until(async () => (await state()) === 'disabled', 'disabled at once');

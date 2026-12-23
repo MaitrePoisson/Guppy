@@ -4,6 +4,8 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-23
+
 ### Added
 - Zoom per site (`src-tauri/src/zoom.rs`): each host keeps its own zoom level (30 to 500 %, 10 % steps, 100 % by default), set with `Ctrl+=`, `Ctrl+-`, `Ctrl+0` or `Ctrl` + mouse wheel (same steps and limits, plain wheel still scrolls). The level is stored in `zoom.json`, written in the background, and applied to every tab, popup and window of the host at once and on the next visit, after a restart too. `Ctrl+0` (numeric keypad included) removes the entry. A missing or damaged file means 100 %.
 - Checks: 387 Rust tests (steps, bounds, host keys, corrupt file, write retry, flush) and the end-to-end `zoom` and `zoom-review` specs (16 tests: restart, two hosts, popups, frames, `guppy://` pages, corrupt file, bursts, AZERTY keys).
@@ -13,6 +15,8 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 - A badge in the address bar counts the requests blocked on the page (per tab, reset on navigation, at most 5 updates per second); clicking it opens a menu to disable or enable blocking on that site.
 - Settings: a switch for blocking and a list of exempt sites (host and subdomains), in `guppy://settings`; `adblockEnabled` and `adblockAllowlist` in `settings.json`.
 - Checks: 335 Rust tests, among them the parsing of the lists and the matching of URLs; the end-to-end `adblock` spec (24 tests: every resource type, tabs, iframes, sleeping and moved tabs, 200 blocked images, closing a window). 60 000 rules: 7.6 µs per check, 5.0 MB of index.
+- Unified visual refresh: one theme for every page and window (`src/theme/tokens.css`: 46 tokens; `src/theme/components.css`: 23 components), with no raw color, radius or shadow anywhere else. The interface, the `guppy://` pages (home, welcome, settings, bookmarks, history, downloads, error) and the sign-in, permission and find windows all use it, with visible focus rings, AA contrast, narrow windows (360 px), reduced motion and forced colors. `docs/THEME.md` documents it and the README screenshots were regenerated.
+- Checks: `tools/check-theme.js` (no raw value, token contrasts) and the end-to-end `theme` and `theme-review` specs (rendered styles compared from page to page, contrast measured on the real text, three widths).
 
 ### Changed
 - The per-tab zoom (50 to 300 %) is replaced by the per-site zoom above (30 to 500 %): the level is no longer lost when a tab is closed or the application restarts.

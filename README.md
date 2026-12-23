@@ -11,7 +11,7 @@
   <img alt="Tauri 2" src="https://img.shields.io/badge/Tauri-2-24c8db?logo=tauri&logoColor=white">
   <img alt="License: source-available, non-commercial" src="https://img.shields.io/badge/license-source--available-orange">
   <img alt="Platform: Windows" src="https://img.shields.io/badge/platform-Windows-0078d6">
-  <img alt="Version 1.3.0" src="https://img.shields.io/badge/version-1.3.0-2ea44f">
+  <img alt="Version 1.4.0" src="https://img.shields.io/badge/version-1.4.0-2ea44f">
 </p>
 
 ## About
@@ -185,7 +185,7 @@ When a site (Basic or Digest) or a proxy asks for a login, Guppy shows a modal d
 ### Updates and signing
 
 - **Updates**: Guppy checks for a new release 30 seconds after start and every 6 hours, downloads it in the background and installs it when you click **Restart to update**. A discreet toolbar button appears only when something is happening (*Update available*, *Downloading N%*, *Restart to update*, *Update failed*); it is the same in every window. Turn it all off with **Settings → Updates**. Installed builds only. Every package is checked against a minisign signature whose public key ships with the application. See [docs/UPDATES.md](docs/UPDATES.md).
-- **From 1.2.0**: the 1.2.0 release was built on Electron. It finds this version through a `latest.yml` feed, replaces itself in the same folder and keeps your bookmarks, history and settings (copied to the new data folder at the first launch). Version 1.3.0 is the first Tauri release; it is built and delivered in `deliverable/` but its GitHub release (tag, `GuppySetup.exe`, `latest.json`, `latest.yml`) is still to be published by the owner (see [UPDATES.md](docs/UPDATES.md#publishing-a-release)).
+- **From 1.2.0**: the 1.2.0 release was built on Electron. It finds this version through a `latest.yml` feed, replaces itself in the same folder and keeps your bookmarks, history and settings (copied to the new data folder at the first launch). Version 1.3.0 is the first Tauri release; version 1.4.0 is built and delivered in `deliverable/` but its GitHub release (tag, `GuppySetup.exe`, `latest.json`, `latest.yml`) is still to be published by the owner (see [UPDATES.md](docs/UPDATES.md#publishing-a-release)).
 - **Signing**: `CSC_LINK` and `CSC_KEY_PASSWORD` sign `Guppy.exe` and the installer with Authenticode; without them the build is unsigned and says so. See [docs/SIGNING.md](docs/SIGNING.md).
 
 ### Ad and tracker blocking
