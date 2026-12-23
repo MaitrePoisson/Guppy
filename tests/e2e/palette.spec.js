@@ -123,7 +123,7 @@ test('Ctrl+K typed in the field closes the palette; Ctrl+K from the address bar 
 });
 
 test('the card follows the window size and never leaves a 600 by 400 window', { timeout: 240000 }, async () => {
-  const t = await start();
+  const t = await start({ history: SEED_HISTORY, bookmarks: SEED_BOOKMARKS });
   try {
     await t.invoke('test_shortcut', { chord: 'ctrl+k' });
     const page = await t.ready();
@@ -136,6 +136,8 @@ test('the card follows the window size and never leaves a 600 by 400 window', { 
     await t.invoke('test_window', { action: 'size', width: 600, height: 400 });
     await until(() => fits(600, 400), 'inside a 600 by 400 window');
     await t.g.screenshot('palette-narrow', page);
+    const layout = await page.evaluate(() => { const d = document.documentElement; const l = document.getElementById('list'); const c = document.querySelector('.card'); return { x: d.scrollWidth - d.clientWidth, y: d.scrollHeight - d.clientHeight, cardY: c.scrollHeight - c.clientHeight, scrolls: l.scrollHeight > l.clientHeight, listX: l.scrollWidth - l.clientWidth }; });
+    assert.deepEqual(layout, { x: 0, y: 0, cardY: 0, scrolls: true, listX: 0 }, 'nothing overflows, the list scrolls inside the card');
     const narrow = await t.webview('palette-1');
     await t.invoke('test_window', { action: 'size', width: 1100, height: 700 });
     await until(async () => (await t.webview('palette-1')).x > narrow.x && (await t.webview('palette-1')).height > narrow.height && (await fits(1100, 700)), 'follows the growth');
@@ -365,6 +367,7 @@ test('the palette lists tabs, bookmarks, history and actions in groups, filters 
     await type(page, 'zzzzqqqq');
     const none = await showing(page, (v) => v.optionIds.length === 0 && v.empty === 'No results', 'nothing found');
     assert.deepEqual([none.expanded, none.emptyRole, none.groups.length, none.active], ['false', 'status', 0, '']);
+    await t.g.screenshot('palette-empty', page);
     await type(page, '');
     await showing(page, (v) => v.groups.length === 4 && v.empty === '', 'everything again');
 
@@ -440,6 +443,7 @@ test('the palette only reads the tabs of its own window, nothing of a private wi
       const page = await t.ready();
       await type(page, text);
       const found = await showing(page, () => true, 'a first answer');
+      if (window === 3) await t.g.screenshot('palette-private', page);
       await sleep(400);
       const settled = await view(page);
       await t.invoke('test_shortcut', { chord: 'ctrl+k', window });
