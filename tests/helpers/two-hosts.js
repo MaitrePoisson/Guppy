@@ -21,7 +21,9 @@ async function twoHosts(pageHtml, routes = {}) {
     if (ext === '.css') return response.end('body{}');
     if (ext === '.json') return response.end('{}');
     if (ext === '.js') return response.end(`window.${host}Ran = (window.${host}Ran || 0) + 1;`);
-    const html = path === '/' ? pageHtml(resources) : routes[path] && routes[path](resources, page);
+    const marked = /^\/p-(\w+)$/.exec(path);
+    const mark = marked && `<title>Marked</title><script>document.cookie = 'n${marked[1]}=v${marked[1]}; path=/'; localStorage.setItem('n${marked[1]}', 'v${marked[1]}');</script>`;
+    const html = path === '/' ? pageHtml(resources) : mark || (routes[path] && routes[path](resources, page));
     response.end(html || '<title>Other</title><body>other</body>');
   };
   const pageServer = http.createServer(handler('page'));

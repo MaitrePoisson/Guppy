@@ -351,3 +351,59 @@ test('the first and every new tab of a private window open guppy://private, with
     await g.close();
   }
 });
+
+test('Ctrl+Shift+N opens private windows whose cookies and storage never meet the normal ones or each other', { timeout: 180000 }, async () => {
+  const { twoHosts } = require('../helpers/two-hosts');
+  const hosts = await twoHosts(() => '<title>Root</title>');
+  const token = () => require('crypto').randomBytes(5).toString('hex');
+  const [a, b, c] = [token(), token(), token()];
+  const g = await launchApp({ language: 'en' });
+  try {
+    const tabsOf = (page) => page.evaluate(() => window.guppy.tabs.list());
+    const uiOf = (id) => until(async () => {
+      for (const page of g.pages().filter((p) => p.url().includes('tauri.localhost'))) {
+        if ((await invokeIn(page, 'window_id').catch(() => null)) === id) return page;
+      }
+      return null;
+    }, `window ${id} interface`);
+    const press = async (chord, window) => assert.equal(await invokeIn(g.ui, 'test_shortcut', { chord, window }), true, `${chord} is bound`);
+    const isPrivate = async (id) => (await invokeIn(g.ui, 'test_state', { window: `win-${id}` })).private;
+    const visit = async (ui, path) => {
+      const url = `${hosts.page}${path}`;
+      await until(async () => (await tabsOf(ui).catch(() => [])).find((t) => t.active && !t.loading), 'tab ready');
+      await invokeIn(ui, 'nav_go', { id: (await tabsOf(ui)).find((t) => t.active).id, input: url });
+      return until(() => g.pages().find((p) => p.url() === url), `page ${path}`);
+    };
+    const seen = (page) => page.evaluate(() => ({ cookie: document.cookie, storage: Object.keys(localStorage).sort() }));
+
+    await visit(g.ui, `/p-${a}`);
+    assert.equal(await isPrivate(1), false);
+
+    await press('ctrl+shift+n', 1);
+    const second = await uiOf(2);
+    assert.equal(await isPrivate(2), true, 'Ctrl+Shift+N opens a private window');
+    await press('ctrl+n', 2);
+    const third = await uiOf(3);
+    assert.equal(await isPrivate(3), true, 'Ctrl+N from a private window opens another private window');
+    await press('ctrl+n', 1);
+    const fourth = await uiOf(4);
+    assert.equal(await isPrivate(4), false, 'Ctrl+N from a normal window stays normal');
+
+    assert.deepEqual(await seen(await visit(second, `/p-${b}`)), { cookie: `n${b}=v${b}`, storage: [`n${b}`] }, 'the first private window sees nothing of the normal one');
+    assert.deepEqual(await seen(await visit(third, `/p-${c}`)), { cookie: `n${c}=v${c}`, storage: [`n${c}`] }, 'the second private window sees nothing of the first');
+    assert.deepEqual(await seen(await visit(g.ui, '/q-normal')), { cookie: `n${a}=v${a}`, storage: [`n${a}`] }, 'the normal window sees nothing of the private ones');
+    assert.deepEqual(await seen(await visit(fourth, '/q-fourth')), { cookie: `n${a}=v${a}`, storage: [`n${a}`] }, 'a second normal window shares the normal session');
+    assert.deepEqual(await seen(await visit(second, '/q-again')), { cookie: `n${b}=v${b}`, storage: [`n${b}`] }, 'a private window keeps its own session');
+
+    const privateTab = (await tabsOf(second)).find((t) => t.active);
+    const normalTab = (await tabsOf(g.ui)).find((t) => t.active);
+    await assert.rejects(invokeIn(third, 'tabs_adopt', { sourceWindowId: 2, id: privateTab.id }), /unknown source tab/);
+    await assert.rejects(invokeIn(fourth, 'tabs_adopt', { sourceWindowId: 2, id: privateTab.id }), /unknown source tab/);
+    await assert.rejects(invokeIn(second, 'tabs_adopt', { sourceWindowId: 1, id: normalTab.id }), /unknown source tab/);
+    assert.equal((await tabsOf(second)).length, 1);
+    assert.equal((await tabsOf(g.ui)).length, 1);
+  } finally {
+    await g.close();
+    hosts.close();
+  }
+});
