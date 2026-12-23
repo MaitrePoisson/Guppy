@@ -22,7 +22,13 @@ async function attach(target) {
     socket.send(JSON.stringify({ id, method, params }));
   });
   const evaluate = async (expression) => {
-    const result = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    let result;
+    for (let attempt = 0; ; attempt++) {
+      try { result = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); break; } catch (error) {
+        if (attempt >= 4 || !/Execution context was destroyed|Cannot find context/.test(error.message)) throw error;
+        await sleep(300);
+      }
+    }
     if (result.exceptionDetails) throw new Error(JSON.stringify(result.exceptionDetails.exception));
     return result.result.value;
   };
