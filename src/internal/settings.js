@@ -44,6 +44,7 @@ function showTotal() {
 
 function render(s) {
   for (const r of document.querySelectorAll('input[name=engine]')) r.checked = r.value === s.searchEngine;
+  for (const r of document.querySelectorAll('input[name=theme]')) r.checked = r.value === s.theme;
   home.value = s.homepage;
   restore.checked = s.restoreTabs;
   autoUpdate.checked = s.autoUpdate;
@@ -109,6 +110,9 @@ loadPermissions().catch(() => {});
 
 for (const r of document.querySelectorAll('input[name=engine]')) {
   r.addEventListener('change', () => save({ searchEngine: r.value }));
+}
+for (const r of document.querySelectorAll('input[name=theme]')) {
+  r.addEventListener('change', () => save({ theme: r.value }));
 }
 restore.addEventListener('change', () => save({ restoreTabs: restore.checked }));
 autoUpdate.addEventListener('change', () => save({ autoUpdate: autoUpdate.checked }));

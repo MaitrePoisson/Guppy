@@ -162,3 +162,27 @@ test('settings: the page in French, down to the permissions', { timeout: 120000 
   }
 });
 
+
+test('settings: the Appearance choice saves the theme and applies it live, in French too', { timeout: 120000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-settings-theme-'));
+  const g = await launchApp({ userDataDir: dir, language: 'fr' });
+  try {
+    await g.ui.evaluate(() => window.guppy.tabs.create('guppy://settings'));
+    const page = await until(() => g.pages().find((p) => p.url().includes('guppy.localhost/settings')), 'settings page');
+    const text = (sel) => page.evaluate((s) => document.querySelector(s).textContent.trim(), sel);
+    const themeOf = (p) => p.evaluate(() => document.documentElement.dataset.theme);
+    await until(() => page.evaluate('document.title === "Param\u00e8tres"'), 'French page');
+    assert.equal(await text('[data-i18n="settings.theme.title"]'), 'Apparence');
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('input[name=theme]')].map((r) => r.parentElement.textContent.trim())), ['Sombre', 'Clair']);
+    assert.equal(await page.evaluate('document.querySelector("input[name=theme]:checked").value'), 'dark');
+    await page.evaluate('document.querySelector("input[name=theme][value=light]").click()');
+    await until(async () => (await themeOf(page)) === 'light' && (await themeOf(g.ui)) === 'light', 'light applied live to the page and the window');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')).theme, 'light');
+    assert.equal(await page.evaluate('document.querySelector("input[name=theme]:checked").value'), 'light');
+    await page.evaluate('document.querySelector("input[name=theme][value=dark]").click()');
+    await until(async () => (await themeOf(page)) === 'dark' && (await themeOf(g.ui)) === 'dark', 'dark again');
+  } finally {
+    await g.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
