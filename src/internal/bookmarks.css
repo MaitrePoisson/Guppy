@@ -30,4 +30,4 @@
 .acts .confirm { margin-right: var(--gp-space-2); font-size: var(--gp-text-sm); }
 .acts .btn-secondary, .acts .btn-danger { margin-left: var(--gp-space-1); }
 .acts select { max-width: 200px; font-size: var(--gp-text-sm); }
-@media (max-width: 640px) { .tn { flex-wrap: wrap; } .tn:has(.confirm) .acts { flex: 1 0 100%; justify-content: flex-end; flex-wrap: wrap; } }
+@media (max-width: 640px) { .tn { flex-wrap: wrap; } .tn .acts { flex: 1 0 100%; justify-content: flex-end; flex-wrap: wrap; } }

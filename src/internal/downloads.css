@@ -10,3 +10,4 @@
 .dl .bar > div { height: 100%; background: var(--gp-accent); transition: width var(--gp-duration) var(--gp-ease); }
 .dl[data-state="cancelled"] .bar > div, .dl[data-state="interrupted"] .bar > div { background: var(--gp-text-2); }
 .dl .acts { flex: none; display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: var(--gp-space-2); max-width: 360px; padding: var(--gp-space-2) 0; }
+@media (max-width: 640px) { .dl { flex-wrap: wrap; } .dl .acts { flex: 1 0 100%; max-width: none; padding-top: 0; } }
