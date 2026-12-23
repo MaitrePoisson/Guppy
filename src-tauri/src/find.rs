@@ -134,7 +134,7 @@ pub fn open(app: &AppHandle, window: u64) -> Result<(), String> {
         inner.query.clear();
         inner.result = None;
     });
-    let builder = WebviewBuilder::new(&label, WebviewUrl::App(PAGE.into()));
+    let builder = crate::theme::style(app, WebviewBuilder::new(&label, WebviewUrl::App(PAGE.into())));
     if let Err(error) = frame.add_child(builder, LogicalPosition::new(0.0, 0.0), LogicalSize::new(WIDTH, HEIGHT)) {
         state.find.write(window, |inner| inner.open = false);
         return Err(error.to_string());

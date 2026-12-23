@@ -765,7 +765,7 @@ fn build(app: &AppHandle, owner: u64, id: u64, target: tauri::Url) -> Result<(),
     let titled = app.clone();
     let loaded = app.clone();
     let private = app.state::<AppState>().windows().is_private(owner);
-    let builder = crate::private::configure(WebviewBuilder::new(tab_label(id), WebviewUrl::External(target)), owner, private)
+    let builder = crate::theme::style(app, crate::private::configure(WebviewBuilder::new(tab_label(id), WebviewUrl::External(target)), owner, private))
         .initialization_script(webview2::DENIED_QUERIES)
         .initialization_script(webview2::HIDE_TAURI)
         .initialization_script(webview2::WHEEL_ZOOM)

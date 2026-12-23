@@ -257,11 +257,12 @@ pub fn modal(app: &AppHandle, owner: u64, label: &str, title: &str, page: &str, 
         .minimizable(false)
         .maximizable(false)
         .skip_taskbar(true)
+        .background_color(crate::theme::background(&crate::theme::current(app)))
         .parent(&main)
         .map_err(|e| e.to_string())?
         .build()
         .map_err(|e| e.to_string())?;
-    let content = WebviewBuilder::new(label, WebviewUrl::App(page.into()));
+    let content = crate::theme::style(app, WebviewBuilder::new(label, WebviewUrl::App(page.into())));
     window.add_child(content, LogicalPosition::new(0.0, 0.0), LogicalSize::new(width, height)).map_err(|e| e.to_string())?;
     if let Some(webview) = app.get_webview(label) {
         webview2::lock_down(&webview, None);

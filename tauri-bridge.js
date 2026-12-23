@@ -199,6 +199,12 @@
       const onChange = (cb) => listen(target, 'i18n:changed', true, cb);
       target.guppyInternal = { i18n: { get: () => info().then((found) => found.i18n), onChange } };
     }
+    const html = target.document?.documentElement;
+    if (html) {
+      const set = (theme) => { html.dataset.theme = theme; };
+      invoke(target, 'theme_get', [], []).then(set, () => {});
+      try { listen(target, 'theme:changed', true, set).ready.catch(() => {}); } catch {}
+    }
     return kind;
   };
 

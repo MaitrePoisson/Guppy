@@ -116,3 +116,21 @@ test('bridge: page picks the surface from its location', () => {
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'guppy.localhost', pathname: '/home.html' }), 'internal');
   assert.deepStrictEqual(Object.keys(CHANNELS).sort(), ['auth', 'find', 'internal', 'permission', 'ui']);
 });
+
+test('bridge: data-theme on <html> follows theme_get and theme:changed, on every surface', async () => {
+  for (const surface of SURFACES) {
+    const { window, listeners } = fakeWindow();
+    const html = { dataset: {} };
+    window.document = { documentElement: html };
+    window.__TAURI__.core.invoke = (command) => Promise.resolve(command === 'theme_get' ? 'light' : null);
+    install(window, surface.location);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.strictEqual(html.dataset.theme, 'light', surface.kind);
+    listeners['theme:changed'][0]({ payload: 'dark' });
+    assert.strictEqual(html.dataset.theme, 'dark', surface.kind);
+  }
+  const html = { dataset: { theme: 'dark' } };
+  install({ document: { documentElement: html } }, SURFACES[0].location);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.strictEqual(html.dataset.theme, 'dark', 'without Tauri the page keeps its theme');
+});

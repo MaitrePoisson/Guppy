@@ -239,7 +239,7 @@ fn work_at(app: &AppHandle, x: f64, y: f64) -> Option<Area> {
 }
 
 pub fn open(app: &AppHandle, id: u64, wish: Option<Wish>) -> tauri::Result<()> {
-    let builder = WindowBuilder::new(app, labels::win(id)).title("Guppy").min_inner_size(600.0, 400.0);
+    let builder = WindowBuilder::new(app, labels::win(id)).title("Guppy").min_inner_size(600.0, 400.0).background_color(crate::theme::background(&crate::theme::current(app)));
     let builder = match &wish {
         Some(wish) => {
             let spot = place_window(wish.x, wish.y, wish.work, DEFAULT_SIZE);
@@ -254,7 +254,7 @@ pub fn open(app: &AppHandle, id: u64, wish: Option<Wish>) -> tauri::Result<()> {
     }
     let size = window.inner_size()?.to_logical::<f64>(window.scale_factor()?);
     let ui = window.add_child(
-        private::configure(WebviewBuilder::new(labels::ui(id), WebviewUrl::App("index.html".into())), id, private),
+        crate::theme::style(app, private::configure(WebviewBuilder::new(labels::ui(id), WebviewUrl::App("index.html".into())), id, private)),
         LogicalPosition::new(0.0, 0.0),
         LogicalSize::new(size.width, tabs::UI_HEIGHT.min(size.height)),
     )?;

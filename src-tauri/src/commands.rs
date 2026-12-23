@@ -46,6 +46,7 @@ pub fn apply_settings(app: &AppHandle, patch: &Value) -> Result<Settings, String
     let _ = app.emit("settings:changed", &settings);
     let _ = app.emit("ui:bookmarksBar", settings.bookmarks_bar);
     if settings.theme != theme_before {
+        crate::theme::apply_native(app, &settings.theme);
         let _ = app.emit("theme:changed", &settings.theme);
     }
     if let Some(data) = changed {

@@ -25,6 +25,7 @@ mod settings;
 mod shortcuts;
 mod state;
 mod storage;
+mod theme;
 mod tabs;
 mod updater;
 mod url;
