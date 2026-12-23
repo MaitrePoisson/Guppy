@@ -119,6 +119,16 @@ cargo test --manifest-path src-tauri/Cargo.toml                 # Rust unit test
 
 The end-to-end tests build the application with the `e2e` feature (test commands that never exist in a release build) the first time they run. A manual checklist is in [TEST_GUIDE.md](TEST_GUIDE.md).
 
+### Publishing a release
+
+```
+npm run deliver                        # builds GuppySetup.exe and Guppy-win-x64.zip in deliverable/
+npm run release:publish -- --dry-run   # shows the tag, the notes and the gh commands
+npm run release:publish                # tag, GitHub release, files and SHA-256 sums
+```
+
+The notes come from the matching `## [X.Y.Z]` section of `CHANGELOG.md`. Pushing a `vX.Y.Z` tag alone also creates the release through `.github/workflows/release.yml` (notes only, no files). A tag without a release shows nothing on the releases page: that is why the earlier versions were missing. Signing the update feeds (`latest.json`, `latest.yml`) needs the owner's minisign key and stays manual: see [docs/UPDATES.md](docs/UPDATES.md#publishing-a-release).
+
 ## Usage
 
 ### Keyboard shortcuts

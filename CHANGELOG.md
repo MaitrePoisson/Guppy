@@ -4,6 +4,10 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+- Release publishing (`tools/publish-release.js`, `npm run release:publish`): creates the tag if needed and the GitHub release with the notes of this file, the installers and their SHA-256 sums; `--dry-run` only shows the commands.
+- `.github/workflows/release.yml`: pushing a `vX.Y.Z` tag (or running the workflow by hand) creates the release with the notes of this file and checks that the tag matches the version. The procedure is in `docs/UPDATES.md`.
+
 ## [1.5.0] - 2026-12-23
 
 Version 1.4.0 was never published: this release includes everything listed under 1.4.0 below.

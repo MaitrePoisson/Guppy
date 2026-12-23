@@ -42,6 +42,25 @@ The tool runs `tauri signer generate`, refuses to write inside the repository or
 
 State of 1.5.0 (1.4.0 was tagged locally but never published, so 1.5.0 carries its changes): built and verified in `deliverable/`, local tag `v1.5.0`, not published: the installer there is not signed with the update key, so no `latest.json` exists yet and the key is not available to the build. Publishing is the owner's step (steps 2 to 4 below, with the key and its password). 1.3.0 was published as a plain release without `latest.json`.
 
+### In short
+
+```
+# 1. Version: src-tauri/tauri.conf.json, package.json, Cargo.toml; move CHANGELOG "Unreleased" under "## [X.Y.Z]"; commit
+npm run deliver                    # 2. GuppySetup.exe and Guppy-win-x64.zip in deliverable/
+npm run release:publish -- --dry-run   # 3. shows the tag, the notes and the gh commands, changes nothing
+npm run release:publish            # 4. creates and pushes the tag if needed, then the GitHub release with the files
+```
+
+`tools/publish-release.js` takes the version from `package.json`, the notes from the `## [X.Y.Z]` section of `CHANGELOG.md`, and the files present in `deliverable/` (`GuppySetup.exe`, `Guppy-win-x64.zip`, `latest.json`, `latest.yml`, `GuppySetup.exe.sig`); their SHA-256 are added to the notes. It needs `gh auth status` to be logged in. Run again, it updates the existing release (notes, files with `--clobber`) instead of failing. It refuses a tag that differs from `v<version>` of `package.json`.
+
+Without the script, `git push origin vX.Y.Z` (an annotated tag on the release commit) is enough: `.github/workflows/release.yml` creates the release with the notes of the CHANGELOG and checks that the tag matches the version. It builds nothing and uploads no file, so add the files afterwards with `npm run release:publish` or `gh release upload vX.Y.Z deliverable/GuppySetup.exe deliverable/Guppy-win-x64.zip`. A tag already pushed can be published from the Actions tab (*Release*, *Run workflow*, field `tag`).
+
+**Why releases used to be missing**: a tag is not a release. Pushing `v1.5.0` only creates a tag; GitHub shows nothing under *Releases* until a release is created for it, and that was a manual command with no script or workflow behind it. Both now exist, so a pushed tag no longer ends without a release.
+
+**What stays with the owner**: the minisign private key and its password (never in the repository nor in CI, so the workflow cannot sign). A release published without them has no `latest.json`, so installed 1.3.0 or later copies see no update. To add it: steps 2 and 3 below, then `gh release upload vX.Y.Z deliverable/latest.json deliverable/latest.yml --clobber`.
+
+### Step by step with the signing key
+
 1. Raise the version in `src-tauri/tauri.conf.json` and `package.json`.
 2. Build the installer with the private key in the environment: `TAURI_SIGNING_PRIVATE_KEY` (the key text or its file path) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Next to `GuppySetup.exe` this produces `GuppySetup.exe.sig`. For an installer built without the key, sign it by hand: `npx tauri signer sign -f <key file> GuppySetup.exe`.
 3. Write the feeds: `node tools/make-update-feed.js GuppySetup.exe --notes release-notes.md`. It first checks the signature against the public key in `tauri.conf.json` and refuses to write anything if it does not match, then writes next to the installer:
