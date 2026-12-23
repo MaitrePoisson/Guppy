@@ -40,7 +40,7 @@ The tool runs `tauri signer generate`, refuses to write inside the repository or
 
 ## Publishing a release
 
-State of 1.4.0: built and verified in `deliverable/`, not published yet (the installer there is not signed with the update key). No tag, no GitHub release and no `latest.json` exist for it, nor for 1.3.0; publishing is the owner's step, with the update key (see below).
+State of 1.4.0: built and verified in `deliverable/`, local tag `v1.4.0`, not published: the installer there is not signed with the update key, so no `latest.json` exists yet and the key is not available to the build. Publishing is the owner's step (steps 2 to 4 below, with the key and its password). 1.3.0 was published as a plain release without `latest.json`.
 
 1. Raise the version in `src-tauri/tauri.conf.json` and `package.json`.
 2. Build the installer with the private key in the environment: `TAURI_SIGNING_PRIVATE_KEY` (the key text or its file path) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Next to `GuppySetup.exe` this produces `GuppySetup.exe.sig`. For an installer built without the key, sign it by hand: `npx tauri signer sign -f <key file> GuppySetup.exe`.
