@@ -64,6 +64,17 @@ Release documentation lives in `docs/SIGNING.md` and `docs/UPDATES.md` (publishi
 
 Private browsing (`src-tauri/src/private.rs`, the window kinds in `src-tauri/src/windows.rs`) must never write anything about a private window to disk: read `docs/PRIVATE.md` before touching history, downloads, permissions, zoom, authentication or session code, and keep the `private`, `private-disk` and `private-review` e2e specs green.
 
+## A release at every milestone
+
+Important rule for the developer: **every finished milestone is pushed as a release, with no exception, before the next milestone starts.**
+
+- **When**: a milestone is finished when its features are implemented and the checks (build, tests, `bash .athanor/check.sh`) pass. A milestone whose commit changes no file tracked by git (work of the workshop only) has nothing to release.
+- **Version number**: Semantic Versioning, always increasing from the last tag: a minor version (`v1.6.0`, `v1.7.0`) when users see a change, a patch version (`v1.6.1`) otherwise (documentation, tooling, tests).
+- **Steps**: `npm run release:bump -- X.Y.Z` (the version files, the README badge and the CHANGELOG), `npm run deliver` when the application code changed, commit `[CHORE] Release - Publish version X.Y.Z`, `npm run release:publish` (annotated tag `vX.Y.Z`, GitHub release with the CHANGELOG notes, installers and SHA-256 sums), then `git push origin main`. [docs/UPDATES.md](docs/UPDATES.md#publishing-a-release) has the details and the checks.
+- **Notes**: the short description of the release is the `## [X.Y.Z]` section of `CHANGELOG.md`; write it as part of the milestone.
+- **If it fails** (no remote, missing authentication, `gh` refused): say so clearly (`BLOCKERS.md`, a task for the owner), never skip the rule silently, and do not start the next milestone until the release exists.
+- The rule starts with version 1.6.0: the earlier milestones are covered by the tags `v1.1.0` to `v1.5.0`.
+
 ## Pull requests
 
 1. Fork the repository and create a branch from `main`.

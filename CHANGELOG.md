@@ -4,11 +4,14 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-23
+
 ### Added
 - Command palette (`src-tauri/src/palette.rs`, `src/palette/`): `Ctrl+K` opens a card over the page that searches the tabs of the window, the bookmarks and the history (case and accent insensitive, 6 results per group) and offers four actions: new private window, put background tabs to sleep, switch theme and clear the cache (with a confirmation). `Ctrl+K` is now taken from web pages. Details and limits in `docs/PALETTE.md`.
 - Light theme: new `theme` setting (`dark` by default, `light`) in the settings page and from the palette, applied at once to every window and page; contrast checked for both themes by `tools/check-theme.js`.
 - Release publishing (`tools/publish-release.js`, `npm run release:publish`): creates the tag if needed and the GitHub release with the notes of this file, the installers and their SHA-256 sums; `--dry-run` only shows the commands.
 - `.github/workflows/release.yml`: pushing a `vX.Y.Z` tag (or running the workflow by hand) creates the release with the notes of this file and checks that the tag matches the version. The procedure is in `docs/UPDATES.md`.
+- Rule *A release at every milestone* in `CONTRIBUTING.md` (condition, version numbers, steps, what to do when it fails) and `tools/bump-version.js` (`npm run release:bump -- X.Y.Z`): sets the version in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `src-tauri/Cargo.lock` and the README badge, and moves the Unreleased notes under the new version; it refuses an older version or empty notes.
 
 ## [1.5.0] - 2026-12-23
 

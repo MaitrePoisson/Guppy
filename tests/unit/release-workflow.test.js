@@ -22,6 +22,15 @@ test('the release is published for the tag with the repository token, never as a
   assert.ok(!/(ghp_|gho_|github_pat_)/.test(text));
 });
 
+test('CONTRIBUTING.md states the rule of a release at every milestone and the way to follow it', () => {
+  const rules = fs.readFileSync(path.join(__dirname, '..', '..', 'CONTRIBUTING.md'), 'utf8');
+  assert.match(rules, /^## A release at every milestone$/m);
+  assert.match(rules, /every finished milestone is pushed as a release/);
+  assert.match(rules, /npm run release:bump -- X\.Y\.Z/);
+  assert.match(rules, /npm run release:publish/);
+  assert.match(rules, /do not start the next milestone until the release exists/);
+});
+
 test('the tag is checked against package.json and the notes come from the CHANGELOG', () => {
   assert.match(text, /\[ "\$TAG" != "v\$version" \]/);
   assert.match(text, /require\('\.\/tools\/publish-release'\)/);

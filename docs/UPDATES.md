@@ -44,8 +44,10 @@ State of 1.5.0 (1.4.0 was tagged locally but never published, so 1.5.0 carries i
 
 ### In short
 
+This is the procedure of the rule *A release at every milestone* in [CONTRIBUTING.md](../CONTRIBUTING.md#a-release-at-every-milestone): every finished milestone ends with it.
+
 ```
-# 1. Version: src-tauri/tauri.conf.json, package.json, Cargo.toml; move CHANGELOG "Unreleased" under "## [X.Y.Z]"; commit
+npm run release:bump -- X.Y.Z      # 1. Version in the 6 version files; CHANGELOG "Unreleased" moves under "## [X.Y.Z]"; then commit
 npm run deliver                    # 2. GuppySetup.exe and Guppy-win-x64.zip in deliverable/
 npm run release:publish -- --dry-run   # 3. shows the tag, the notes and the gh commands, changes nothing
 npm run release:publish            # 4. creates and pushes the tag if needed, then the GitHub release with the files

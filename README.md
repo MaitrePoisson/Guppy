@@ -11,7 +11,7 @@
   <img alt="Tauri 2" src="https://img.shields.io/badge/Tauri-2-24c8db?logo=tauri&logoColor=white">
   <img alt="License: source-available, non-commercial" src="https://img.shields.io/badge/license-source--available-orange">
   <img alt="Platform: Windows" src="https://img.shields.io/badge/platform-Windows-0078d6">
-  <img alt="Version 1.5.0" src="https://img.shields.io/badge/version-1.5.0-2ea44f">
+  <img alt="Version 1.6.0" src="https://img.shields.io/badge/version-1.6.0-2ea44f">
 </p>
 
 ## About
@@ -121,6 +121,8 @@ cargo test --manifest-path src-tauri/Cargo.toml                 # Rust unit test
 The end-to-end tests build the application with the `e2e` feature (test commands that never exist in a release build) the first time they run. A manual checklist is in [TEST_GUIDE.md](TEST_GUIDE.md).
 
 ### Publishing a release
+
+Every finished milestone is pushed as a release (see [CONTRIBUTING.md](CONTRIBUTING.md#a-release-at-every-milestone)); `npm run release:bump -- X.Y.Z` sets the version first.
 
 ```
 npm run deliver                        # builds GuppySetup.exe and Guppy-win-x64.zip in deliverable/
