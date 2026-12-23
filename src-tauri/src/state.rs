@@ -6,7 +6,7 @@ use crate::bookmarks::Bookmarks;
 use crate::downloads::Downloads;
 use crate::find::Find;
 use crate::history::History;
-use crate::permissions::{self, Decision, Permissions, Prompts};
+use crate::permissions::{self, Decision, Permissions, Prompts, Site};
 use crate::zoom::Zoom;
 use crate::i18n::{self, I18nData};
 use crate::settings::{normalize_hosts, Settings, SettingsStore};
@@ -14,9 +14,15 @@ use crate::storage::{migrate_legacy, JsonStore};
 use crate::updater::{AppFeed, Updater};
 use crate::windows::Windows;
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::io;
 use std::path::Path;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
+
+pub struct PrivateStore {
+    pub permissions: Permissions,
+    pub zoom: Zoom,
+}
 
 pub struct AppState {
     pub settings: SettingsStore,
@@ -28,6 +34,7 @@ pub struct AppState {
     pub adblock: Adblock,
     pub permissions: Permissions,
     pub zoom: Zoom,
+    pub private: Mutex<HashMap<u64, Arc<PrivateStore>>>,
     pub prompts: Mutex<Prompts>,
     pub windows: Mutex<Windows>,
     pub session: JsonStore,
@@ -69,6 +76,7 @@ impl AppState {
             adblock,
             permissions: Permissions::new(JsonStore::new(dir.join("permissions.json"), json!({}))),
             zoom: Zoom::new(JsonStore::new(dir.join("zoom.json"), json!({}))),
+            private: Mutex::default(),
             prompts: Mutex::default(),
             windows: Mutex::new(first_window()),
             session: JsonStore::new(dir.join("session.json"), json!({})),
@@ -97,13 +105,57 @@ impl AppState {
         self.prompts.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    pub fn decide_permission(&self, kind: i32, uri: &str, tab_url: &str) -> Decision {
+    pub fn private_store(&self, window: u64) -> Arc<PrivateStore> {
+        let mut stores = self.private.lock().unwrap_or_else(|e| e.into_inner());
+        Arc::clone(stores.entry(window).or_insert_with(|| Arc::new(PrivateStore { permissions: Permissions::private(), zoom: Zoom::private() })))
+    }
+
+    pub fn forget_private(&self, window: u64) {
+        self.private.lock().unwrap_or_else(|e| e.into_inner()).remove(&window);
+    }
+
+    pub fn private_window_of_tab(&self, tab: u64) -> Option<u64> {
+        let windows = self.windows();
+        windows.owner_of_tab(tab).filter(|window| windows.is_private(*window))
+    }
+
+    pub fn private_window(&self, window: u64) -> Option<u64> {
+        self.windows().is_private(window).then_some(window)
+    }
+
+    pub fn site_permissions(&self, private: Option<u64>, host: &str) -> Site {
+        if let Some(store) = private.map(|window| self.private_store(window)).filter(|store| store.permissions.has(host)) {
+            return store.permissions.site(host);
+        }
+        self.permissions.site(host)
+    }
+
+    pub fn permission_list(&self, private: Option<u64>) -> Vec<(String, Site)> {
+        match private {
+            Some(window) => permissions::overlay(self.permissions.all(), self.private_store(window).permissions.all()),
+            None => self.permissions.all(),
+        }
+    }
+
+    pub fn write_permissions<R>(&self, private: Option<u64>, write: impl FnOnce(&Permissions) -> R) -> R {
+        match private {
+            Some(window) => write(&self.private_store(window).permissions),
+            None => write(&self.permissions),
+        }
+    }
+
+    pub fn zoom_level(&self, private: Option<u64>, url: &str) -> u32 {
+        private.and_then(|window| self.private_store(window).zoom.stored(url)).unwrap_or_else(|| self.zoom.get(url))
+    }
+
+    pub fn decide_permission(&self, tab: Option<u64>, kind: i32, uri: &str, tab_url: &str) -> Decision {
         let allowed = |yes| if yes { Decision::Allow } else { Decision::Deny };
         let Some(kind) = permissions::Kind::from_webview2(kind) else {
             return allowed(crate::security::is_permission_allowed(crate::webview2::permission_name(kind)));
         };
         let Some(host) = permissions::site_key(uri).or_else(|| permissions::site_key(tab_url)) else { return Decision::Deny };
-        match self.permissions.get(&host, kind) {
+        let private = tab.and_then(|tab| self.private_window_of_tab(tab));
+        match self.site_permissions(private, &host)[kind.index()] {
             permissions::Setting::Allow => Decision::Allow,
             permissions::Setting::Block => Decision::Deny,
             permissions::Setting::Ask => Decision::Ask(kind, host),
@@ -155,6 +207,41 @@ mod tests {
     }
 
     #[test]
+    fn a_private_window_reads_the_saved_choice_writes_its_own_and_shares_nothing() {
+        use permissions::{Kind, Setting};
+        let dir = tmp().join("data");
+        let state = AppState::open(&dir, None).unwrap();
+        state.permissions.set("a.test", Kind::Camera, Setting::Allow).unwrap();
+        state.zoom.apply("https://a.test/", 1);
+        state.zoom.flush();
+        let (first, second, normal_tab, tab, other_tab) = {
+            let mut windows = state.windows();
+            let (first, second) = (windows.add_private(), windows.add_private());
+            let normal = windows.add();
+            (first, second, windows.add_tab(normal, "https://a.test/").unwrap(), windows.add_tab(first, "https://a.test/").unwrap(), windows.add_tab(second, "https://a.test/").unwrap())
+        };
+        let bytes = |name: &str| std::fs::read(dir.join(name)).unwrap();
+        let (permissions_before, zoom_before) = (bytes("permissions.json"), bytes("zoom.json"));
+        assert_eq!(state.private_window_of_tab(tab), Some(first));
+        assert_eq!(state.private_window_of_tab(normal_tab), None);
+        assert_eq!(state.decide_permission(Some(tab), 2, "https://a.test/", ""), Decision::Allow, "no private value: the saved one answers");
+        state.write_permissions(Some(first), |store| store.set("a.test", Kind::Camera, Setting::Block)).unwrap();
+        assert_eq!(state.decide_permission(Some(tab), 2, "https://a.test/", ""), Decision::Deny);
+        assert_eq!(state.decide_permission(Some(other_tab), 2, "https://a.test/", ""), Decision::Allow, "another private window");
+        assert_eq!(state.decide_permission(Some(normal_tab), 2, "https://a.test/", ""), Decision::Allow, "a normal window");
+        assert_eq!(state.permission_list(Some(first)).len(), 1);
+        state.write_permissions(Some(first), |store| store.reset("a.test")).unwrap();
+        assert!(state.permission_list(Some(first)).is_empty() && state.permission_list(None).len() == 1);
+        assert_eq!(state.zoom_level(Some(first), "https://a.test/"), 110, "the saved zoom until a private one exists");
+        assert_eq!(state.private_store(first).zoom.apply_over("https://a.test/", 1, 110), Some(120));
+        assert_eq!((state.zoom_level(Some(first), "https://a.test/"), state.zoom_level(Some(second), "https://a.test/"), state.zoom_level(None, "https://a.test/")), (120, 110, 110));
+        state.private_store(first).zoom.flush();
+        assert_eq!((bytes("permissions.json"), bytes("zoom.json")), (permissions_before, zoom_before));
+        state.forget_private(first);
+        assert_eq!(state.zoom_level(Some(first), "https://a.test/"), 110, "gone with the window");
+    }
+
+    #[test]
     fn a_permission_request_is_decided_by_the_site_setting_of_the_asking_host() {
         use permissions::{Kind, Setting};
         let state = AppState::open(&tmp().join("data"), None).unwrap();
@@ -162,18 +249,18 @@ mod tests {
         state.permissions.set("b.test", Kind::Camera, Setting::Block).unwrap();
         state.permissions.set("a.test", Kind::Geolocation, Setting::Block).unwrap();
         let ask = |kind, host: &str| Decision::Ask(kind, host.to_string());
-        assert_eq!(state.decide_permission(2, "https://a.test/page", "https://other.test/"), Decision::Allow);
-        assert_eq!(state.decide_permission(2, "https://b.test/", "https://a.test/"), Decision::Deny);
-        assert_eq!(state.decide_permission(2, "https://c.test/", "https://a.test/"), ask(Kind::Camera, "c.test"));
-        assert_eq!(state.decide_permission(3, "https://a.test/", "https://a.test/"), Decision::Deny);
-        assert_eq!(state.decide_permission(1, "https://a.test/", "https://a.test/"), ask(Kind::Microphone, "a.test"));
-        assert_eq!(state.decide_permission(4, "https://a.test/", "https://a.test/"), ask(Kind::Notifications, "a.test"));
-        assert_eq!(state.decide_permission(2, "", "https://a.test/x"), Decision::Allow);
-        assert_eq!(state.decide_permission(2, "about:blank", "http://A.test:8080/x"), Decision::Allow);
-        assert_eq!(state.decide_permission(2, "", ""), Decision::Deny);
-        assert_eq!(state.decide_permission(2, "file:///c:/x.html", "file:///c:/x.html"), Decision::Deny);
-        assert_eq!(state.decide_permission(7, "https://c.test/", "https://c.test/"), Decision::Allow);
-        assert_eq!(state.decide_permission(6, "https://a.test/", "https://a.test/"), Decision::Deny);
+        assert_eq!(state.decide_permission(None, 2, "https://a.test/page", "https://other.test/"), Decision::Allow);
+        assert_eq!(state.decide_permission(None, 2, "https://b.test/", "https://a.test/"), Decision::Deny);
+        assert_eq!(state.decide_permission(None, 2, "https://c.test/", "https://a.test/"), ask(Kind::Camera, "c.test"));
+        assert_eq!(state.decide_permission(None, 3, "https://a.test/", "https://a.test/"), Decision::Deny);
+        assert_eq!(state.decide_permission(None, 1, "https://a.test/", "https://a.test/"), ask(Kind::Microphone, "a.test"));
+        assert_eq!(state.decide_permission(None, 4, "https://a.test/", "https://a.test/"), ask(Kind::Notifications, "a.test"));
+        assert_eq!(state.decide_permission(None, 2, "", "https://a.test/x"), Decision::Allow);
+        assert_eq!(state.decide_permission(None, 2, "about:blank", "http://A.test:8080/x"), Decision::Allow);
+        assert_eq!(state.decide_permission(None, 2, "", ""), Decision::Deny);
+        assert_eq!(state.decide_permission(None, 2, "file:///c:/x.html", "file:///c:/x.html"), Decision::Deny);
+        assert_eq!(state.decide_permission(None, 7, "https://c.test/", "https://c.test/"), Decision::Allow);
+        assert_eq!(state.decide_permission(None, 6, "https://a.test/", "https://a.test/"), Decision::Deny);
     }
 
     #[test]
@@ -185,24 +272,24 @@ mod tests {
         state.permissions.set("localhost", Kind::Microphone, Setting::Allow).unwrap();
         let ask = |kind, host: &str| Decision::Ask(kind, host.to_string());
         for uri in ["http://[::1]:3000/", "https://[0:0:0:0:0:0:0:1]/x", "http://[::1]"] {
-            assert_eq!(state.decide_permission(2, uri, "http://other.test/"), Decision::Deny, "{uri}");
+            assert_eq!(state.decide_permission(None, 2, uri, "http://other.test/"), Decision::Deny, "{uri}");
         }
         for uri in ["https://b\u{fc}cher.de/", "https://B\u{dc}CHER.de.:8443/", "https://xn--bcher-kva.de"] {
-            assert_eq!(state.decide_permission(2, uri, "http://other.test/"), Decision::Allow, "{uri}");
+            assert_eq!(state.decide_permission(None, 2, uri, "http://other.test/"), Decision::Allow, "{uri}");
         }
         for uri in ["http://LOCALHOST:1/", "http://localhost./", "http://localhost"] {
-            assert_eq!(state.decide_permission(1, uri, ""), Decision::Allow, "{uri}");
-            assert_eq!(state.decide_permission(2, uri, ""), ask(Kind::Camera, "localhost"), "{uri}");
+            assert_eq!(state.decide_permission(None, 1, uri, ""), Decision::Allow, "{uri}");
+            assert_eq!(state.decide_permission(None, 2, uri, ""), ask(Kind::Camera, "localhost"), "{uri}");
         }
-        assert_eq!(state.decide_permission(2, "http://127.0.0.1/", ""), ask(Kind::Camera, "127.0.0.1"));
+        assert_eq!(state.decide_permission(None, 2, "http://127.0.0.1/", ""), ask(Kind::Camera, "127.0.0.1"));
         let long = format!("http://{}.org/", "a".repeat(64));
         for uri in [long.as_str(), "blob:http://localhost/1", "data:text/html,x", "http://guppy.localhost/", "http://tauri.localhost/"] {
-            assert_eq!(state.decide_permission(2, uri, uri), Decision::Deny, "{uri}");
+            assert_eq!(state.decide_permission(None, 2, uri, uri), Decision::Deny, "{uri}");
         }
-        assert_eq!(state.decide_permission(2, "data:text/html,x", "http://[::1]/"), Decision::Deny, "a data: frame follows the tab that holds it");
-        assert_eq!(state.decide_permission(2, "blob:http://localhost/1", "http://localhost/"), ask(Kind::Camera, "localhost"));
+        assert_eq!(state.decide_permission(None, 2, "data:text/html,x", "http://[::1]/"), Decision::Deny, "a data: frame follows the tab that holds it");
+        assert_eq!(state.decide_permission(None, 2, "blob:http://localhost/1", "http://localhost/"), ask(Kind::Camera, "localhost"));
         for code in [0, 5, 6, 8, 9, 10, 11, 12, 13, 99, -1] {
-            assert_eq!(state.decide_permission(code, "http://localhost/", "http://localhost/"), Decision::Deny, "{code}");
+            assert_eq!(state.decide_permission(None, code, "http://localhost/", "http://localhost/"), Decision::Deny, "{code}");
         }
     }
 

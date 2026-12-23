@@ -66,6 +66,7 @@ struct Shared {
     wake: Condvar,
     io: Mutex<()>,
     store: JsonStore,
+    shadow: bool,
     quiet: Duration,
     longest: Duration,
     writes: AtomicUsize,
@@ -123,16 +124,21 @@ pub struct Zoom {
 
 impl Zoom {
     pub fn new(store: JsonStore) -> Self {
-        Self::with_delays(store, QUIET, LONGEST)
+        Self::with_delays(store, false, QUIET, LONGEST)
     }
 
-    fn with_delays(store: JsonStore, quiet: Duration, longest: Duration) -> Self {
+    pub fn private() -> Self {
+        Self::with_delays(JsonStore::ephemeral(json!({})), true, QUIET, LONGEST)
+    }
+
+    fn with_delays(store: JsonStore, shadow: bool, quiet: Duration, longest: Duration) -> Self {
         let sites = load(&store.read());
         let shared = Arc::new(Shared {
             state: Mutex::new(State { sites, ..State::default() }),
             wake: Condvar::new(),
             io: Mutex::new(()),
             store,
+            shadow,
             quiet,
             longest,
             writes: AtomicUsize::new(0),
@@ -142,19 +148,27 @@ impl Zoom {
         Self { shared }
     }
 
-    pub fn get(&self, input: &str) -> u32 {
-        let Some(host) = site_key(input) else { return DEFAULT };
+    pub fn stored(&self, input: &str) -> Option<u32> {
+        let host = site_key(input)?;
         let state = locked(&self.shared.state);
-        state.overflow.get(&host).or_else(|| state.sites.get(&host)).copied().unwrap_or(DEFAULT)
+        state.overflow.get(&host).or_else(|| state.sites.get(&host)).copied()
+    }
+
+    pub fn get(&self, input: &str) -> u32 {
+        self.stored(input).unwrap_or(DEFAULT)
     }
 
     pub fn apply(&self, input: &str, dir: i32) -> Option<u32> {
+        self.apply_over(input, dir, DEFAULT)
+    }
+
+    pub fn apply_over(&self, input: &str, dir: i32, base: u32) -> Option<u32> {
         let host = site_key(input)?;
         let mut state = locked(&self.shared.state);
-        let current = state.overflow.get(&host).or_else(|| state.sites.get(&host)).copied().unwrap_or(DEFAULT);
+        let current = state.overflow.get(&host).or_else(|| state.sites.get(&host)).copied().unwrap_or(base);
         let next = step(current, dir);
         let before = state.sites.get(&host).copied();
-        let after = (next != DEFAULT && (before.is_some() || state.sites.len() < MAX_SITES)).then_some(next);
+        let after = ((next != DEFAULT || self.shared.shadow) && (before.is_some() || state.sites.len() < MAX_SITES)).then_some(next);
         match after {
             Some(percent) => {
                 state.overflow.remove(&host);
@@ -207,7 +221,7 @@ mod tests {
     }
 
     fn timed(dir: &std::path::Path, quiet: Duration, longest: Duration) -> Zoom {
-        Zoom::with_delays(JsonStore::new(dir.join("zoom.json"), json!({})), quiet, longest)
+        Zoom::with_delays(JsonStore::new(dir.join("zoom.json"), json!({})), false, quiet, longest)
     }
 
     fn saved(dir: &std::path::Path, zoom: &Zoom) -> Value {
@@ -217,6 +231,25 @@ mod tests {
 
     fn file(dir: &std::path::Path) -> Value {
         serde_json::from_str(&fs::read_to_string(dir.join("zoom.json")).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn a_private_zoom_starts_from_the_saved_level_and_leaves_the_file_alone() {
+        let dir = tmp();
+        let normal = zoom_at(&dir);
+        normal.apply("https://a.test/", 1);
+        let bytes = saved(&dir, &normal);
+        let private = Zoom::private();
+        assert_eq!(private.stored("https://a.test/"), None, "no private value yet: the caller falls back to the saved one");
+        assert_eq!(private.apply_over("https://a.test/", 1, normal.get("https://a.test/")), Some(120));
+        assert_eq!(private.stored("https://a.test/"), Some(120));
+        assert_eq!(normal.get("https://a.test/"), 110);
+        assert_eq!(private.apply_over("https://a.test/", 0, 110), Some(100));
+        assert_eq!(private.stored("https://a.test/"), Some(100), "a private reset hides the saved level");
+        assert_eq!(Zoom::private().stored("https://a.test/"), None, "two private zooms share nothing");
+        private.flush();
+        assert_eq!(file(&dir), bytes);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
     }
 
     #[test]

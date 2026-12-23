@@ -8,6 +8,7 @@ use std::sync::Mutex;
 
 pub struct JsonStore {
     file: PathBuf,
+    memory: Option<Mutex<Value>>,
     defaults: Value,
     lock: Mutex<()>,
 }
@@ -20,12 +21,25 @@ impl JsonStore {
     pub fn new(file: impl Into<PathBuf>, defaults: Value) -> Self {
         Self {
             file: file.into(),
+            memory: None,
+            defaults,
+            lock: Mutex::new(()),
+        }
+    }
+
+    pub fn ephemeral(defaults: Value) -> Self {
+        Self {
+            file: PathBuf::new(),
+            memory: Some(Mutex::new(defaults.clone())),
             defaults,
             lock: Mutex::new(()),
         }
     }
 
     fn read_locked(&self) -> Value {
+        if let Some(memory) = &self.memory {
+            return memory.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        }
         let Ok(raw) = fs::read_to_string(&self.file) else {
             return self.defaults.clone();
         };
@@ -42,6 +56,10 @@ impl JsonStore {
     }
 
     fn write_locked(&self, data: &Value) -> io::Result<()> {
+        if let Some(memory) = &self.memory {
+            *memory.lock().unwrap_or_else(|e| e.into_inner()) = data.clone();
+            return Ok(());
+        }
         if let Some(dir) = self.file.parent() {
             fs::create_dir_all(dir)?;
         }
@@ -127,6 +145,18 @@ mod tests {
 
     fn fixture() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/fixtures/profile-1.2.0")
+    }
+
+    #[test]
+    fn an_ephemeral_store_keeps_values_in_memory_and_never_touches_the_disk() {
+        let dir = tmp();
+        let store = JsonStore::ephemeral(json!({"x": 1}));
+        assert_eq!(store.read(), json!({"x": 1}));
+        store.write(&json!({"x": 2})).unwrap();
+        assert_eq!(store.read(), json!({"x": 2}));
+        assert_eq!(store.update(|v| (Some(json!({"x": v["x"].as_i64().unwrap() + 1})), ())).map(|_| store.read()).unwrap(), json!({"x": 3}));
+        assert_eq!(JsonStore::ephemeral(json!({"x": 1})).read(), json!({"x": 1}), "two stores share nothing");
+        assert_eq!(std::fs::read_dir(dir).unwrap().count(), 0);
     }
 
     #[test]

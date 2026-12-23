@@ -21,13 +21,14 @@ const RETRY: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Login {
+    pub scope: u64,
     pub site: String,
     pub realm: String,
 }
 
 impl Login {
     fn key(&self) -> String {
-        format!("{}|{}", self.site, self.realm)
+        format!("{}|{}|{}", self.scope, self.site, self.realm)
     }
 }
 
@@ -41,7 +42,7 @@ pub fn normalize_realm(realm: &str) -> String {
 
 pub fn describe_login(uri: &str, realm: Option<&str>) -> Login {
     let site = url::Url::parse(uri).ok().filter(|u| matches!(u.scheme(), "http" | "https")).map(|u| u.origin().ascii_serialization());
-    Login { site: site.unwrap_or_default(), realm: normalize_realm(realm.unwrap_or_default()) }
+    Login { scope: 0, site: site.unwrap_or_default(), realm: normalize_realm(realm.unwrap_or_default()) }
 }
 
 #[derive(Deserialize)]
@@ -105,6 +106,13 @@ impl Auth {
         }
         inner.sent.insert(attempt, now);
         inner.saved.get(&key).map(|s| (s.user.clone(), s.pass.clone()))
+    }
+
+    pub fn forget_scope(&self, scope: u64) {
+        let mut inner = self.lock();
+        let prefix = format!("{scope}|");
+        inner.saved.retain(|key, _| !key.starts_with(&prefix));
+        inner.sent.retain(|attempt, _| !attempt.starts_with(&prefix));
     }
 
     pub fn enqueue(&self, tab: u64, uri: &str, login: Login) {
@@ -182,7 +190,8 @@ pub fn watch(app: &AppHandle, webview: &Webview, tab: u64) {
     let app = app.clone();
     webview2::watch_auth(webview, move |uri, challenge| {
         let state = app.state::<AppState>();
-        let login = describe_login(uri, webview2::challenge_field(challenge, "realm").as_deref());
+        let mut login = describe_login(uri, webview2::challenge_field(challenge, "realm").as_deref());
+        login.scope = state.private_window_of_tab(tab).unwrap_or(0);
         if let Some(found) = state.auth.lookup(&login, uri, Instant::now()) {
             return Some(found);
         }
@@ -357,7 +366,7 @@ mod tests {
 
     #[test]
     fn the_site_is_the_origin_of_the_request() {
-        assert_eq!(login("http://127.0.0.1:8080/a/b?x=1", "R"), Login { site: "http://127.0.0.1:8080".into(), realm: "R".into() });
+        assert_eq!(login("http://127.0.0.1:8080/a/b?x=1", "R"), Login { scope: 0, site: "http://127.0.0.1:8080".into(), realm: "R".into() });
         assert_eq!(login("https://example.com/x", "").site, "https://example.com");
         assert_eq!(login("https://example.com:8443/x", "").site, "https://example.com:8443");
         assert_eq!(login("file:///x", "").site, "");
@@ -448,6 +457,20 @@ mod tests {
         assert!(auth.lookup(&login("http://h2:1/x", "R"), "http://h2:1/x", now).is_none());
         auth.loaded(1);
         assert!(auth.lookup(&login("http://h:1/third", "R"), "http://h:1/third", now).is_some(), "a page load does not forget them");
+    }
+
+    #[test]
+    fn a_login_remembered_in_a_private_window_is_served_to_that_window_only() {
+        let (auth, now) = (Auth::default(), Instant::now());
+        let scoped = |uri: &str, scope: u64| Login { scope, ..login(uri, "R") };
+        auth.enqueue(1, "http://h:1/a", scoped("http://h:1/a", 5));
+        let open = auth.advance().unwrap();
+        auth.finish(open.id, answer("u", "p", true));
+        assert!(auth.lookup(&scoped("http://h:1/b", 5), "http://h:1/b", now).is_some());
+        assert!(auth.lookup(&scoped("http://h:1/b", 0), "http://h:1/c", now).is_none(), "not served to a normal window");
+        assert!(auth.lookup(&scoped("http://h:1/b", 6), "http://h:1/d", now).is_none(), "not served to another private window");
+        auth.forget_scope(5);
+        assert!(auth.lookup(&scoped("http://h:1/b", 5), "http://h:1/e", now).is_none(), "gone with its window");
     }
 
     #[test]

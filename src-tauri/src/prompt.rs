@@ -73,28 +73,41 @@ fn settle(app: &AppHandle, resolved: Vec<Resolved>) {
 
 pub fn settle_stored(app: &AppHandle) {
     let state = app.state::<AppState>();
-    let resolved = state.prompts().settle_stored(|p| state.permissions.get(&p.host, p.kind));
+    let private = private_windows(app);
+    let resolved = state.prompts().settle_stored(|p| state.site_permissions(private.contains(&p.window).then_some(p.window), &p.host)[p.kind.index()]);
     settle(app, resolved);
 }
 
-fn remember(app: &AppHandle, host: &str, kind: Kind, setting: Setting) {
+fn private_windows(app: &AppHandle) -> BTreeSet<u64> {
+    app.state::<AppState>().windows().all().iter().filter(|w| w.private).map(|w| w.id).collect()
+}
+
+fn remember(app: &AppHandle, window: u64, host: &str, kind: Kind, setting: Setting) {
     let state = app.state::<AppState>();
-    let before = state.permissions.site(host);
-    if state.permissions.set(host, kind, setting).is_ok() && state.permissions.site(host) != before {
+    let private = state.private_window(window);
+    let before = state.site_permissions(private, host);
+    if state.write_permissions(private, |store| store.set(host, kind, setting)).is_ok() && state.site_permissions(private, host) != before {
         let _ = app.emit("permissions:changed", ());
     }
 }
 
 pub fn answer(app: &AppHandle, id: u64, answer: Answer) -> bool {
     let state = app.state::<AppState>();
+    let private = private_windows(app);
     let (asked, resolved) = {
         let mut prompts = state.prompts();
-        (prompts.get(id), prompts.answer(id, answer))
+        let asked = prompts.get(id);
+        let own = asked.as_ref().map(|p| p.window);
+        let shares = |p: &Prompt| match own {
+            Some(window) if private.contains(&window) => p.window == window,
+            _ => !private.contains(&p.window),
+        };
+        (asked, prompts.answer_in(id, answer, shares))
     };
     let Some(asked) = asked.filter(|_| !resolved.is_empty()) else { return false };
     match answer {
-        Answer::Allow => remember(app, &asked.host, asked.kind, Setting::Allow),
-        Answer::Block => remember(app, &asked.host, asked.kind, Setting::Block),
+        Answer::Allow => remember(app, asked.window, &asked.host, asked.kind, Setting::Allow),
+        Answer::Block => remember(app, asked.window, &asked.host, asked.kind, Setting::Block),
         Answer::Dismiss => {}
     }
     settle(app, resolved);

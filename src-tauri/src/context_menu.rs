@@ -358,7 +358,8 @@ pub fn popup_permissions(app: &AppHandle, window: Window, id: u64, x: f64, y: f6
     let state = app.state::<AppState>();
     let url = state.windows().tab(id).map(|t| t.url.clone()).ok_or_else(|| format!("Unknown tab: {id}"))?;
     let host = permissions::site_key(&url);
-    let site = host.as_deref().map(|h| state.permissions.site(h)).unwrap_or_default();
+    let private = state.private_window_of_tab(id);
+    let site = host.as_deref().map(|h| state.site_permissions(private, h)).unwrap_or_default();
     popup_at(app, window, x, y, permission_entries(state.language(), host.as_deref(), &site), Some(id))
 }
 
@@ -390,9 +391,10 @@ pub fn on_menu(app: &AppHandle, id: &str) -> bool {
     }
     if let Some(perm) = parse_perm(id) {
         tauri::async_runtime::spawn(async move {
+            let private = app.state::<AppState>().private_window_of_tab(pending.tab.unwrap_or_default());
             let _ = match perm {
-                Perm::Set(kind, setting, host) => crate::commands::permissions_set(app, host, kind.key().into(), setting.key().into()).map(|_| ()),
-                Perm::Reset(host) => crate::commands::permissions_reset(app, host).map(|_| ()),
+                Perm::Set(kind, setting, host) => crate::commands::set_permission(&app, private, &host, kind.key(), setting.key()).map(|_| ()),
+                Perm::Reset(host) => crate::commands::reset_permission(&app, private, &host).map(|_| ()),
                 Perm::All => tabs::create(&app, pending.window, Some("guppy://settings#permissions".into())).map(|_| ()),
             };
         });

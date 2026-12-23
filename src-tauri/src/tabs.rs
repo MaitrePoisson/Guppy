@@ -445,7 +445,7 @@ pub fn visited(app: &AppHandle, tab: u64, url: &str, title: Option<&str>) {
 pub fn apply_zoom(app: &AppHandle, webview: &tauri::Webview, id: u64) {
     let state = app.state::<AppState>();
     let (url, session) = state.windows().tab(id).map_or((String::new(), crate::zoom::DEFAULT), |t| (t.url.clone(), t.zoom));
-    let percent = if crate::permissions::site_key(&url).is_some() { state.zoom.get(&url) } else { session };
+    let percent = if crate::permissions::site_key(&url).is_some() { state.zoom_level(state.private_window_of_tab(id), &url) } else { session };
     let _ = webview.set_zoom(crate::zoom::factor(percent));
 }
 

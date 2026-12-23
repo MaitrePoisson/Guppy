@@ -105,14 +105,14 @@ fn parse_site(entry: &Value) -> Site {
     site
 }
 
-fn load(raw: &Value) -> BTreeMap<String, Site> {
+fn load(raw: &Value, shadow: bool) -> BTreeMap<String, Site> {
     let mut sites = BTreeMap::new();
     for (host, entry) in raw.as_object().into_iter().flatten() {
         if site_key(host).as_deref() != Some(host.as_str()) {
             continue;
         }
         let site = parse_site(entry);
-        if site.iter().any(|setting| *setting != Setting::Ask) {
+        if shadow || site.iter().any(|setting| *setting != Setting::Ask) {
             sites.insert(host.clone(), site);
         }
     }
@@ -128,31 +128,47 @@ fn dump(sites: &BTreeMap<String, Site>) -> Value {
     Value::Object(out)
 }
 
+pub fn overlay(saved: Vec<(String, Site)>, private: Vec<(String, Site)>) -> Vec<(String, Site)> {
+    let mut sites: BTreeMap<String, Site> = saved.into_iter().collect();
+    sites.extend(private);
+    sites.into_iter().filter(|(_, site)| site.iter().any(|setting| *setting != Setting::Ask)).collect()
+}
+
 pub struct Permissions {
     store: JsonStore,
+    shadow: bool,
 }
 
 impl Permissions {
     pub fn new(store: JsonStore) -> Self {
-        Self { store }
+        Self { store, shadow: false }
+    }
+
+    pub fn private() -> Self {
+        Self { store: JsonStore::ephemeral(json!({})), shadow: true }
+    }
+
+    pub fn has(&self, input: &str) -> bool {
+        site_key(input).is_some_and(|host| self.store.read().get(&host).is_some())
     }
 
     pub fn site(&self, input: &str) -> Site {
         site_key(input).and_then(|host| self.store.read().get(&host).map(parse_site)).unwrap_or_default()
     }
 
+    #[cfg(test)]
     pub fn get(&self, input: &str, kind: Kind) -> Setting {
         self.site(input)[kind.index()]
     }
 
     pub fn all(&self) -> Vec<(String, Site)> {
-        load(&self.store.read()).into_iter().collect()
+        load(&self.store.read(), self.shadow).into_iter().collect()
     }
 
     fn change<R>(&self, edit: impl FnOnce(&mut BTreeMap<String, Site>) -> Result<R, String>) -> Result<R, String> {
         self.store
             .update(|raw| {
-                let mut sites = load(&raw);
+                let mut sites = load(&raw, self.shadow);
                 match edit(&mut sites) {
                     Ok(done) => (Some(dump(&sites)), Ok(done)),
                     Err(error) => (None, Err(error)),
@@ -164,7 +180,7 @@ impl Permissions {
     pub fn set(&self, input: &str, kind: Kind, setting: Setting) -> Result<(), String> {
         let host = site_key(input).ok_or_else(|| format!("invalid site: {input}"))?;
         self.change(|sites| {
-            if !sites.contains_key(&host) && setting == Setting::Ask {
+            if !self.shadow && !sites.contains_key(&host) && setting == Setting::Ask {
                 return Ok(());
             }
             if !sites.contains_key(&host) && sites.len() >= MAX_SITES {
@@ -172,7 +188,7 @@ impl Permissions {
             }
             let site = sites.entry(host.clone()).or_default();
             site[kind.index()] = setting;
-            if site.iter().all(|setting| *setting == Setting::Ask) {
+            if !self.shadow && site.iter().all(|setting| *setting == Setting::Ask) {
                 sites.remove(&host);
             }
             Ok(())
@@ -181,7 +197,16 @@ impl Permissions {
 
     pub fn reset(&self, input: &str) -> Result<bool, String> {
         let host = site_key(input).ok_or_else(|| format!("invalid site: {input}"))?;
-        self.change(|sites| Ok(sites.remove(&host).is_some()))
+        let shadow = self.shadow;
+        self.change(|sites| {
+            let had = sites.get(&host).is_some_and(|site| site.iter().any(|setting| *setting != Setting::Ask));
+            if shadow {
+                sites.insert(host, Site::default());
+                Ok(had)
+            } else {
+                Ok(sites.remove(&host).is_some())
+            }
+        })
     }
 
     pub fn clear(&self) -> Result<(), String> {
@@ -267,10 +292,15 @@ impl Prompts {
         self.list.iter().map(|p| (p.clone(), self.active.get(&p.window) == Some(&p.id))).collect()
     }
 
+    #[cfg(test)]
     pub fn answer(&mut self, id: u64, answer: Answer) -> Vec<Resolved> {
+        self.answer_in(id, answer, |_| true)
+    }
+
+    pub fn answer_in(&mut self, id: u64, answer: Answer, shares: impl Fn(&Prompt) -> bool) -> Vec<Resolved> {
         let Some(asked) = self.get(id) else { return Vec::new() };
         let remembered = answer != Answer::Dismiss;
-        self.take(|p| p.id == id || (remembered && p.host == asked.host && p.kind == asked.kind), answer == Answer::Allow)
+        self.take(|p| p.id == id || (remembered && p.host == asked.host && p.kind == asked.kind && shares(p)), answer == Answer::Allow)
     }
 
     pub fn settle_stored(&mut self, stored: impl Fn(&Prompt) -> Setting) -> Vec<Resolved> {
@@ -306,6 +336,41 @@ mod tests {
     fn open() -> (Permissions, std::path::PathBuf) {
         let file = tmp().join("permissions.json");
         (Permissions::new(JsonStore::new(&file, json!({}))), file)
+    }
+
+    #[test]
+    fn a_private_store_shadows_the_saved_choice_and_the_saved_file_stays_identical() {
+        let (saved, file) = open();
+        saved.set("a.test", Kind::Camera, Setting::Allow).unwrap();
+        let bytes = std::fs::read(&file).unwrap();
+        let private = Permissions::private();
+        assert!(!private.has("a.test"));
+        private.set("a.test", Kind::Microphone, Setting::Block).unwrap();
+        assert!(private.has("https://a.test/x"));
+        assert_eq!(private.site("a.test"), [Setting::Ask, Setting::Block, Setting::Ask, Setting::Ask]);
+        private.reset("a.test").unwrap();
+        assert!(private.has("a.test") && private.site("a.test") == [Setting::Ask; 4], "a private reset hides the saved choice");
+        private.set("b.test", Kind::Camera, Setting::Ask).unwrap();
+        assert!(private.has("b.test"), "an explicit Ask is kept too");
+        assert!(overlay(saved.all(), private.all()).is_empty());
+        private.set("c.test", Kind::Camera, Setting::Allow).unwrap();
+        let hosts: Vec<_> = overlay(saved.all(), private.all()).into_iter().map(|(h, _)| h).collect();
+        assert_eq!(hosts, ["c.test"]);
+        assert_eq!(Permissions::private().all().len(), 0, "two private stores share nothing");
+        assert_eq!(std::fs::read(&file).unwrap(), bytes);
+    }
+
+    #[test]
+    fn an_answer_only_resolves_the_prompts_that_share_its_scope() {
+        let mut prompts = Prompts::default();
+        let (private, _) = prompts.enqueue(2, 20, "a.test", Kind::Camera);
+        let (normal, _) = prompts.enqueue(1, 10, "a.test", Kind::Camera);
+        let (other_private, _) = prompts.enqueue(3, 30, "a.test", Kind::Camera);
+        let done = prompts.answer_in(private, Answer::Allow, |p| p.window == 2);
+        assert_eq!(done.iter().map(|r| r.id).collect::<Vec<_>>(), vec![private]);
+        let done = prompts.answer_in(normal, Answer::Block, |p| p.window == 1);
+        assert_eq!(done.iter().map(|r| r.id).collect::<Vec<_>>(), vec![normal]);
+        assert_eq!(prompts.get(other_private).map(|p| p.window), Some(3));
     }
 
     #[test]

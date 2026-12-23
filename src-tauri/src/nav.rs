@@ -105,12 +105,17 @@ pub fn zoom(app: &AppHandle, window: u64, dir: i32) -> Result<f64, String> {
 pub fn zoom_tab(app: &AppHandle, id: u64, dir: i32) -> Result<f64, String> {
     let state = app.state::<AppState>();
     let url = state.windows().tab(id).map(|tab| tab.url.clone()).ok_or("no such tab")?;
-    let percent = match state.zoom.apply(&url, dir) {
+    let private = state.private_window_of_tab(id);
+    let applied = match private {
+        Some(window) => state.private_store(window).zoom.apply_over(&url, dir, state.zoom.get(&url)),
+        None => state.zoom.apply(&url, dir),
+    };
+    let percent = match applied {
         Some(percent) => {
             let key = site_key(&url);
             let same_site: Vec<u64> = {
                 let windows = state.windows();
-                let on_site = |id: &u64| windows.tab(*id).is_some_and(|tab| site_key(&tab.url) == key);
+                let on_site = |id: &u64| windows.tab(*id).is_some_and(|tab| site_key(&tab.url) == key) && (private.is_none() || windows.owner_of_tab(*id) == private);
                 windows.all_tab_ids().into_iter().filter(on_site).collect()
             };
             for tab in same_site {

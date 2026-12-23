@@ -353,6 +353,8 @@ pub fn closed(app: &AppHandle, id: u64) {
     tabs::window_closed(app, id, &ids);
     downloads::window_closed(app, &ids);
     state.windows().remove(id);
+    state.forget_private(id);
+    state.auth.forget_scope(id);
     if private && !QUITTING.load(Ordering::SeqCst) {
         private::discard(app, id);
     }

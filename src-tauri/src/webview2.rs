@@ -278,7 +278,7 @@ fn watch_permissions(core: &ICoreWebView2, app: AppHandle, tab: Option<u64>) {
                 args.PermissionKind(&mut kind)?;
                 let uri = text(|v| args.Uri(v)).unwrap_or_default();
                 let tab_url = text(|v| source.Source(v)).unwrap_or_default();
-                let decision = app.state::<AppState>().decide_permission(kind.0, &uri, &tab_url);
+                let decision = app.state::<AppState>().decide_permission(tab, kind.0, &uri, &tab_url);
                 if crate::permissions::Kind::from_webview2(kind.0).is_some() {
                     if let Ok(args) = args.cast::<ICoreWebView2PermissionRequestedEventArgs3>() {
                         let _ = args.SetSavesInProfile(false);

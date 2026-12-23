@@ -70,29 +70,34 @@ pub async fn permissions_menu(app: AppHandle, window: Window, id: u64, x: f64, y
     crate::context_menu::popup_permissions(&app, window, id, x, y)
 }
 
-#[tauri::command]
-pub fn permissions_site(state: State<AppState>, host: String) -> Value {
-    permissions::site_json(&state.permissions.site(&host))
+fn caller_private(state: &AppState, webview: &Webview) -> Option<u64> {
+    caller_window(state, webview).ok().and_then(|window| state.private_window(window))
 }
 
 #[tauri::command]
-pub fn permissions_set(app: AppHandle, host: String, kind: String, setting: String) -> Result<Value, String> {
-    let kind = Kind::from_key(&kind).ok_or_else(|| format!("invalid kind: {kind}"))?;
-    let setting = Setting::from_key(&setting).ok_or_else(|| format!("invalid setting: {setting}"))?;
+pub fn permissions_site(state: State<AppState>, webview: Webview, host: String) -> Value {
+    permissions::site_json(&state.site_permissions(caller_private(&state, &webview), &host))
+}
+
+pub fn set_permission(app: &AppHandle, private: Option<u64>, host: &str, kind: &str, setting: &str) -> Result<Value, String> {
+    let kind = Kind::from_key(kind).ok_or_else(|| format!("invalid kind: {kind}"))?;
+    let setting = Setting::from_key(setting).ok_or_else(|| format!("invalid setting: {setting}"))?;
     let state = app.state::<AppState>();
-    let before = state.permissions.site(&host);
-    state.permissions.set(&host, kind, setting)?;
-    let after = state.permissions.site(&host);
+    let before = state.site_permissions(private, host);
+    state.write_permissions(private, |store| store.set(host, kind, setting))?;
+    let after = state.site_permissions(private, host);
     if after != before {
         let _ = app.emit("permissions:changed", ());
-        crate::prompt::settle_stored(&app);
+        crate::prompt::settle_stored(app);
     }
     Ok(permissions::site_json(&after))
 }
 
-#[tauri::command]
-pub fn permissions_reset(app: AppHandle, host: String) -> Result<bool, String> {
-    let removed = app.state::<AppState>().permissions.reset(&host)?;
+pub fn reset_permission(app: &AppHandle, private: Option<u64>, host: &str) -> Result<bool, String> {
+    let state = app.state::<AppState>();
+    let before = state.site_permissions(private, host);
+    state.write_permissions(private, |store| store.reset(host))?;
+    let removed = state.site_permissions(private, host) != before;
     if removed {
         let _ = app.emit("permissions:changed", ());
     }
@@ -100,10 +105,19 @@ pub fn permissions_reset(app: AppHandle, host: String) -> Result<bool, String> {
 }
 
 #[tauri::command]
-pub fn permissions_list(state: State<AppState>) -> Vec<Value> {
+pub fn permissions_set(app: AppHandle, webview: Webview, host: String, kind: String, setting: String) -> Result<Value, String> {
+    set_permission(&app, caller_private(&app.state::<AppState>(), &webview), &host, &kind, &setting)
+}
+
+#[tauri::command]
+pub fn permissions_reset(app: AppHandle, webview: Webview, host: String) -> Result<bool, String> {
+    reset_permission(&app, caller_private(&app.state::<AppState>(), &webview), &host)
+}
+
+#[tauri::command]
+pub fn permissions_list(state: State<AppState>, webview: Webview) -> Vec<Value> {
     state
-        .permissions
-        .all()
+        .permission_list(caller_private(&state, &webview))
         .iter()
         .map(|(host, site)| {
             let mut entry = permissions::site_json(site);
@@ -114,11 +128,17 @@ pub fn permissions_list(state: State<AppState>) -> Vec<Value> {
 }
 
 #[tauri::command]
-pub fn permissions_clear(app: AppHandle) -> Result<(), String> {
+pub fn permissions_clear(app: AppHandle, webview: Webview) -> Result<(), String> {
     let state = app.state::<AppState>();
-    let had_any = !state.permissions.all().is_empty();
-    state.permissions.clear()?;
-    if had_any {
+    let private = caller_private(&state, &webview);
+    let hosts: Vec<String> = state.permission_list(private).into_iter().map(|(host, _)| host).collect();
+    for host in &hosts {
+        state.write_permissions(private, |store| store.reset(host))?;
+    }
+    if private.is_none() {
+        state.permissions.clear()?;
+    }
+    if !hosts.is_empty() {
         let _ = app.emit("permissions:changed", ());
     }
     Ok(())
