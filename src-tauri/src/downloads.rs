@@ -198,6 +198,7 @@ struct Inner {
     entries: Vec<Entry>,
     live: HashMap<String, Live>,
     reserved: HashSet<PathBuf>,
+    private: HashMap<PathBuf, (u64, Option<u64>)>,
     retired: HashSet<u64>,
     written: Option<Instant>,
     changed: bool,
@@ -252,12 +253,29 @@ impl Downloads {
         resolve_dir(forced.as_deref(), &self.user_data, &std::env::temp_dir(), fallback.unwrap_or_else(|| self.user_data.join("downloads")))
     }
 
-    pub fn plan(&self, dir: &Path, raw_name: &str) -> PathBuf {
+    pub fn plan(&self, dir: &Path, raw_name: &str, private_tab: Option<u64>) -> PathBuf {
         let _ = std::fs::create_dir_all(dir);
         let mut inner = self.lock();
         let path = unique_path(dir, &sanitize_name(raw_name), |p| inner.reserved.contains(p) || p.exists());
         inner.reserved.insert(path.clone());
+        if let Some(tab) = private_tab {
+            inner.private.insert(path.clone(), (tab, None));
+        }
         path
+    }
+
+    pub fn claim_private(&self, path: &Path, op: u64) -> bool {
+        self.lock().private.get_mut(path).map(|p| p.1 = Some(op)).is_some()
+    }
+
+    pub fn private_event(&self, op: u64, ended: bool) -> bool {
+        let mut inner = self.lock();
+        let Some(path) = inner.private.iter().find(|(_, p)| p.1 == Some(op)).map(|(path, _)| path.clone()) else { return false };
+        if ended {
+            inner.private.remove(&path);
+            inner.reserved.remove(&path);
+        }
+        true
     }
 
     pub fn begin(&self, path: &Path, url: &str, total: i64, op: u64, tab: u64, at: Instant) -> String {
@@ -391,13 +409,18 @@ impl Downloads {
     }
 
     pub fn is_downloading(&self, tab: u64) -> bool {
-        self.lock().live.values().any(|l| l.tab == tab)
+        let inner = self.lock();
+        inner.live.values().any(|l| l.tab == tab) || inner.private.values().any(|p| p.0 == tab)
     }
 
     pub fn abandon(&self, tabs: Option<&[u64]>, at: Instant) -> Vec<PathBuf> {
         let mut inner = self.lock();
         let ids: Vec<String> = inner.live.iter().filter(|(_, l)| tabs.is_none_or(|t| t.contains(&l.tab))).map(|(id, _)| id.clone()).collect();
-        let mut files = Vec::new();
+        let mut files: Vec<PathBuf> = inner.private.iter().filter(|(_, p)| tabs.is_none_or(|t| t.contains(&p.0))).map(|(path, _)| path.clone()).collect();
+        for path in &files {
+            inner.private.remove(path);
+            inner.reserved.remove(path);
+        }
         for id in &ids {
             if let Some(entry) = inner.entries.iter_mut().find(|e| e.id == *id) {
                 entry.state = State::Interrupted;
@@ -437,24 +460,49 @@ fn webview_state(event: &Value) -> Option<(Wv, bool)> {
     }
 }
 
+fn on_started(app: &AppHandle, tab: u64) {
+    webview2::note_download_nav(tab);
+    if tabs::is_fresh_extra(app, tab) {
+        app.state::<AppState>().downloads.retire(tab);
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            tabs::retire(&app, tab);
+        });
+    }
+}
+
+fn settle(app: &AppHandle, tab: u64) {
+    let state = app.state::<AppState>();
+    let busy = state.downloads.is_downloading(tab);
+    tabs::update(app, tab, |t| t.downloading = busy);
+    if !busy && state.downloads.take_retired_idle(tab) {
+        if let Some(webview) = app.get_webview(&tabs::tab_label(tab)) {
+            let _ = webview.close();
+        }
+    }
+}
+
 fn on_event(app: &AppHandle, tab: u64, event: Value) {
     #[cfg(feature = "e2e")]
     crate::e2e::note("download-event", event.clone());
     let state = app.state::<AppState>();
     let op = number(&event, "id") as u64;
-    let touched = match event.get("event").and_then(Value::as_str) {
+    let kind = event.get("event").and_then(Value::as_str);
+    let path = PathBuf::from(event.get("path").and_then(Value::as_str).unwrap_or_default());
+    let ended = webview_state(&event).is_some_and(|(wv, resumable)| wv == Wv::Completed || (wv == Wv::Interrupted && !resumable));
+    let private = if kind == Some("started") { state.downloads.claim_private(&path, op) } else { state.downloads.private_event(op, ended) };
+    if private {
+        if kind == Some("started") {
+            on_started(app, tab);
+        }
+        settle(app, tab);
+        return;
+    }
+    let touched = match kind {
         Some("started") => {
-            let path = PathBuf::from(event.get("path").and_then(Value::as_str).unwrap_or_default());
             let url = event.get("url").and_then(Value::as_str).unwrap_or_default();
             state.downloads.begin(&path, url, number(&event, "total"), op, tab, Instant::now());
-            webview2::note_download_nav(tab);
-            if tabs::is_fresh_extra(app, tab) {
-                state.downloads.retire(tab);
-                let app = app.clone();
-                tauri::async_runtime::spawn(async move {
-                    tabs::retire(&app, tab);
-                });
-            }
+            on_started(app, tab);
             Some(tab)
         }
         Some("progress") => state.downloads.update(op, number(&event, "received"), number(&event, "total"), None, Instant::now()),
@@ -463,13 +511,7 @@ fn on_event(app: &AppHandle, tab: u64, event: Value) {
     };
     notify(app);
     if let Some(tab) = touched {
-        let busy = state.downloads.is_downloading(tab);
-        tabs::update(app, tab, |t| t.downloading = busy);
-        if !busy && state.downloads.take_retired_idle(tab) {
-            if let Some(webview) = app.get_webview(&tabs::tab_label(tab)) {
-                let _ = webview.close();
-            }
-        }
+        settle(app, tab);
     }
 }
 
@@ -489,7 +531,8 @@ fn watch_now(app: &AppHandle, webview: &Webview, tab: u64) {
                 let name = &requested_name(disposition, url, suggested);
                 let state = planner.state::<AppState>();
                 let dir = state.downloads.folder(planner.path().download_dir().ok());
-                state.downloads.plan(&dir, name)
+                let private = state.windows().is_private_tab(tab);
+                state.downloads.plan(&dir, name, private.then_some(tab))
             },
             move |event| on_event(&sink, tab, event),
         )
@@ -567,7 +610,7 @@ mod tests {
     }
 
     fn start(d: &Downloads, dir: &Path, name: &str, op: u64) -> String {
-        let path = d.plan(&dir.join("dl"), name);
+        let path = d.plan(&dir.join("dl"), name, None);
         d.begin(&path, "https://a.test/f.bin", 1000, op, 1, Instant::now())
     }
 
@@ -748,7 +791,7 @@ mod tests {
     fn abandoning_ends_only_the_running_downloads_of_the_given_tabs() {
         let (d, dir) = engine();
         let a = start(&d, &dir, "a.bin", 1);
-        let b = d.plan(&dir.join("dl"), "b.bin");
+        let b = d.plan(&dir.join("dl"), "b.bin", None);
         d.begin(&b, "https://a.test/b.bin", 1000, 2, 9, Instant::now());
         let files = d.abandon(Some(&[1]), Instant::now());
         assert_eq!(files, vec![dir.join("dl").join("a.bin")]);
@@ -763,6 +806,25 @@ mod tests {
     }
 
     #[test]
+    fn a_private_download_keeps_a_unique_name_but_no_entry_and_ends_with_its_window() {
+        let (d, dir) = engine();
+        let folder = dir.join("dl");
+        let first = d.plan(&folder, "p.bin", Some(7));
+        let second = d.plan(&folder, "p.bin", Some(8));
+        assert_ne!(first, second);
+        assert!(d.claim_private(&first, 1) && !d.claim_private(&folder.join("other.bin"), 2));
+        assert!(d.private_event(1, false) && !d.private_event(99, false));
+        assert!(d.list().is_empty() && d.view().is_empty() && !d.take_changed());
+        assert!(!dir.join("downloads.json").exists() || on_disk(&dir).is_empty());
+        assert!(d.is_downloading(7) && d.is_downloading(8));
+        assert_eq!(d.abandon(Some(&[7]), Instant::now()), vec![first.clone()]);
+        assert!(!d.is_downloading(7) && d.is_downloading(8) && !d.private_event(1, false));
+        assert!(d.claim_private(&second, 3) && d.private_event(3, true) && !d.is_downloading(8));
+        assert_eq!(d.plan(&folder, "p.bin", None), first);
+        assert!(d.list().is_empty() && !d.take_changed());
+    }
+
+    #[test]
     fn cancelling_frees_the_name_and_ignores_late_events() {
         let (d, dir) = engine();
         let id = start(&d, &dir, "f.bin", 3);
@@ -770,7 +832,7 @@ mod tests {
         assert_eq!(d.list()[0].state, State::Cancelled);
         assert_eq!(d.update(3, 5, 1000, Some((Wv::Interrupted, false)), Instant::now()), None);
         assert_eq!(d.list()[0].state, State::Cancelled);
-        assert_eq!(d.plan(&dir.join("dl"), "f.bin"), dir.join("dl").join("f.bin"));
+        assert_eq!(d.plan(&dir.join("dl"), "f.bin", None), dir.join("dl").join("f.bin"));
     }
 
     #[test]

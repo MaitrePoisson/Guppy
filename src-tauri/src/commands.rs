@@ -129,14 +129,21 @@ pub fn i18n_get(state: State<AppState>, lang: Option<String>) -> Result<I18nData
     state.i18n_get(lang.as_deref())
 }
 
+fn from_private_tab(state: &AppState, webview: &Webview) -> bool {
+    tabs::id_of_label(webview.label()).is_some_and(|tab| state.windows().is_private_tab(tab))
+}
+
 #[tauri::command]
-pub fn history_list(state: State<AppState>, q: Option<String>) -> Vec<Entry> {
+pub fn history_list(state: State<AppState>, webview: Webview, q: Option<String>) -> Vec<Entry> {
+    if from_private_tab(&state, &webview) {
+        return Vec::new();
+    }
     state.history.list(q.as_deref())
 }
 
 #[tauri::command]
-pub fn history_remove(app: AppHandle, state: State<AppState>, id: String) -> bool {
-    let removed = state.history.remove(&id);
+pub fn history_remove(app: AppHandle, state: State<AppState>, webview: Webview, id: String) -> bool {
+    let removed = !from_private_tab(&state, &webview) && state.history.remove(&id);
     if removed {
         let _ = app.emit("history:changed", ());
     }
@@ -144,7 +151,10 @@ pub fn history_remove(app: AppHandle, state: State<AppState>, id: String) -> boo
 }
 
 #[tauri::command]
-pub fn history_clear(app: AppHandle, state: State<AppState>) {
+pub fn history_clear(app: AppHandle, state: State<AppState>, webview: Webview) {
+    if from_private_tab(&state, &webview) {
+        return;
+    }
     state.history.clear();
     let _ = app.emit("history:changed", ());
 }
@@ -157,7 +167,10 @@ pub async fn history_open(app: AppHandle, state: State<'_, AppState>, webview: W
 }
 
 #[tauri::command]
-pub fn downloads_list(state: State<AppState>) -> Vec<downloads::View> {
+pub fn downloads_list(state: State<AppState>, webview: Webview) -> Vec<downloads::View> {
+    if from_private_tab(&state, &webview) {
+        return Vec::new();
+    }
     state.downloads.view()
 }
 
@@ -182,18 +195,18 @@ pub async fn permission_answer(app: AppHandle, webview: Webview, answer: String)
 }
 
 #[tauri::command]
-pub async fn downloads_pause(app: AppHandle, id: String) -> bool {
-    downloads::act(&app, &id, downloads::Action::Pause)
+pub async fn downloads_pause(app: AppHandle, webview: Webview, id: String) -> bool {
+    !from_private_tab(&app.state::<AppState>(), &webview) && downloads::act(&app, &id, downloads::Action::Pause)
 }
 
 #[tauri::command]
-pub async fn downloads_resume(app: AppHandle, id: String) -> bool {
-    downloads::act(&app, &id, downloads::Action::Resume)
+pub async fn downloads_resume(app: AppHandle, webview: Webview, id: String) -> bool {
+    !from_private_tab(&app.state::<AppState>(), &webview) && downloads::act(&app, &id, downloads::Action::Resume)
 }
 
 #[tauri::command]
-pub async fn downloads_cancel(app: AppHandle, id: String) -> bool {
-    downloads::act(&app, &id, downloads::Action::Cancel)
+pub async fn downloads_cancel(app: AppHandle, webview: Webview, id: String) -> bool {
+    !from_private_tab(&app.state::<AppState>(), &webview) && downloads::act(&app, &id, downloads::Action::Cancel)
 }
 
 #[tauri::command]
@@ -207,15 +220,15 @@ pub async fn downloads_show_in_folder(app: AppHandle, id: String) -> bool {
 }
 
 #[tauri::command]
-pub fn downloads_remove(app: AppHandle, state: State<AppState>, id: String) -> bool {
-    let removed = state.downloads.remove(&id);
+pub fn downloads_remove(app: AppHandle, state: State<AppState>, webview: Webview, id: String) -> bool {
+    let removed = !from_private_tab(&state, &webview) && state.downloads.remove(&id);
     downloads::notify(&app);
     removed
 }
 
 #[tauri::command]
-pub fn downloads_clear_finished(app: AppHandle, state: State<AppState>) -> usize {
-    let removed = state.downloads.clear_finished();
+pub fn downloads_clear_finished(app: AppHandle, state: State<AppState>, webview: Webview) -> usize {
+    let removed = if from_private_tab(&state, &webview) { 0 } else { state.downloads.clear_finished() };
     downloads::notify(&app);
     removed
 }

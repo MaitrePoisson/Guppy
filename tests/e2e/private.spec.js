@@ -7,6 +7,10 @@ const os = require('os');
 const path = require('path');
 const http = require('http');
 const { launchApp } = require('../helpers/launch');
+const { launchRaw, attach } = require('../helpers/raw-cdp');
+const { startSlowServer } = require('../helpers/slow-server');
+
+const sha = (file) => require('crypto').createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -138,5 +142,97 @@ test('a private visit never reaches the history and the session is written from 
     await g.close();
     srv.close();
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const rawInvoke = (page, command, args = {}) => page.evaluate(`window.__TAURI__.core.invoke(${JSON.stringify(command)}, ${JSON.stringify(args)})`);
+
+async function privateWindow(g) {
+  assert.equal(await g.invoke('test_private_window'), 2);
+  return until(async () => {
+    const targets = (await (await fetch(`http://127.0.0.1:${g.port}/json`)).json()).filter((t) => t.type === 'page' && t.url.includes('tauri.localhost'));
+    for (const target of targets) {
+      const page = await attach(target);
+      if ((await rawInvoke(page, 'window_id').catch(() => null)) === 2) return page;
+      page.socket.close();
+    }
+    return null;
+  }, 'private window interface');
+}
+
+async function goIn(page, url) {
+  const tab = await until(async () => { const t = (await page.evaluate('window.guppy.tabs.list()').catch(() => [])).find((x) => x.active); return t && !t.loading && t; }, 'tab ready');
+  await rawInvoke(page, 'nav_go', { id: tab.id, input: url });
+}
+
+const call = async (page, api, name, ...args) => {
+  await until(() => page.evaluate(`typeof window.guppyInternal === 'object' && typeof window.guppyInternal.${api} === 'object'`).catch(() => false), 'page bridge');
+  return page.evaluate(`window.guppyInternal.${api}.${name}(...${JSON.stringify(args)})`);
+};
+
+test('a private download lands in the downloads folder under a unique name with no trace in the lists, and the pages stay empty and read only', { timeout: 240000 }, async () => {
+  const srv = await startSlowServer({ size: 256 * 1024, chunks: 4, interval: 100 });
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-private-dl-'));
+  fs.writeFileSync(path.join(folder, 'slow.bin'), 'already here');
+  const g = await launchRaw({ language: 'en', env: { GUPPY_DOWNLOADS_DIR: folder } });
+  try {
+    await goIn(g, `${srv.url}/fast.txt`);
+    const kept = await until(async () => (await g.invoke('test_downloads')).find((e) => e.name === 'fast.txt' && e.state === 'completed'), 'positive control: a normal download is listed');
+    const ui = await privateWindow(g);
+    await goIn(ui, `${srv.url}/slow.bin`);
+    const file = path.join(folder, 'slow (1).bin');
+    await until(() => fs.existsSync(file) && fs.statSync(file).size === srv.size, 'the private download is complete on disk');
+    assert.equal(sha(file), srv.hash);
+    assert.equal(fs.readFileSync(path.join(folder, 'slow.bin'), 'utf8'), 'already here', 'an existing file is never overwritten');
+    await sleep(500);
+    assert.deepEqual((await g.invoke('test_downloads')).map((e) => e.name), ['fast.txt'], 'the private download is not in the list');
+    assert.ok(!fs.readFileSync(path.join(g.dir, 'downloads.json'), 'utf8').includes('slow'), 'nor on disk');
+
+    await goIn(ui, 'guppy://downloads');
+    const page = await g.page('guppy.localhost/downloads');
+    assert.deepEqual(await call(page, 'downloads', 'list'), [], 'the private downloads page is empty');
+    assert.equal(await call(page, 'downloads', 'remove', kept.id), false);
+    assert.equal(await call(page, 'downloads', 'clearFinished'), 0);
+    for (const action of ['pause', 'resume', 'cancel']) assert.equal(await call(page, 'downloads', action, kept.id), false);
+    assert.deepEqual((await g.invoke('test_downloads')).map((e) => e.name), ['fast.txt'], 'a private page changes nothing in the normal downloads');
+    assert.equal((await g.invoke('downloads_list')).length, 1);
+  } finally {
+    await g.close();
+    srv.close();
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test('the history page of a private tab is empty and read only, and closing the window cancels a private download and removes its partial file', { timeout: 240000 }, async () => {
+  const srv = await startSlowServer({ size: 1024 * 1024, chunks: 20, interval: 250 });
+  const site = await serve();
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-private-cancel-'));
+  const g = await launchRaw({ language: 'en', env: { GUPPY_DOWNLOADS_DIR: folder } });
+  try {
+    await goIn(g, `${site.url}/seen`);
+    await until(async () => (await g.invoke('history_list', {})).some((e) => e.url === `${site.url}/seen`), 'positive control: a normal visit is in the history');
+    const ui = await privateWindow(g);
+    await goIn(ui, 'guppy://history');
+    const page = await g.page('guppy.localhost/history');
+    assert.deepEqual(await call(page, 'history', 'list'), [], 'the private history page is empty');
+    const [entry] = await g.invoke('history_list', {});
+    assert.equal(await call(page, 'history', 'remove', entry.id), false);
+    await call(page, 'history', 'clear');
+    assert.ok((await g.invoke('history_list', {})).some((e) => e.url === `${site.url}/seen`), 'a private page changes nothing in the normal history');
+
+    await goIn(ui, `${srv.url}/other.bin`);
+    const file = path.join(folder, 'other.bin');
+    await until(() => fs.existsSync(file) && fs.statSync(file).size > 0, 'the private download started');
+    await g.invoke('test_window', { action: 'close', window: 'win-2' });
+    await until(() => !fs.existsSync(file), 'the partial file is removed', 20000);
+    await sleep(1500);
+    assert.ok(!fs.existsSync(file), 'it does not come back');
+    assert.deepEqual(fs.readdirSync(folder), [], 'nothing is left in the downloads folder');
+    assert.deepEqual(await g.invoke('test_downloads'), []);
+  } finally {
+    await g.close();
+    srv.close();
+    site.close();
+    fs.rmSync(folder, { recursive: true, force: true });
   }
 });
