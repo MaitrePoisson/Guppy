@@ -282,6 +282,7 @@ pub async fn test_state(app: AppHandle, window: Option<String>) -> Value {
         "title": main.as_ref().and_then(|w| w.title().ok()),
         "fullscreen": main.as_ref().and_then(|w| w.is_fullscreen().ok()),
         "scale": scale,
+        "private": main.as_ref().and_then(|w| crate::labels::window_number(w.label())).is_some_and(|id| app.state::<AppState>().windows().is_private(id)),
         "outer": main.as_ref().and_then(|w| Some(json!({ "x": w.outer_position().ok()?.x, "y": w.outer_position().ok()?.y, "width": w.outer_size().ok()?.width, "height": w.outer_size().ok()?.height }))),
         "work": main.as_ref().and_then(|w| w.current_monitor().ok()?).map(|m| json!({ "x": m.work_area().position.x, "y": m.work_area().position.y, "width": m.work_area().size.width, "height": m.work_area().size.height })),
     })
@@ -300,6 +301,11 @@ pub fn test_window(app: AppHandle, action: String, width: Option<f64>, height: O
         other => return Err(format!("unknown action: {other}")),
     };
     done.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn test_private_window(app: AppHandle) -> Result<u64, String> {
+    crate::windows::create_private(&app)
 }
 
 #[tauri::command]

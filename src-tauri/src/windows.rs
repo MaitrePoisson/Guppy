@@ -3,7 +3,7 @@
 use crate::labels;
 use crate::state::AppState;
 use crate::tabs::{self, id_of_label, Area, Tab, TabList};
-use crate::{auth, downloads, find, shortcuts, webview2};
+use crate::{auth, downloads, find, private, shortcuts, webview2};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tauri::webview::WebviewBuilder;
@@ -20,6 +20,7 @@ pub struct Window {
     pub id: u64,
     pub label: String,
     pub tabs: TabList,
+    pub private: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -39,10 +40,30 @@ pub struct Windows {
 
 impl Windows {
     pub fn add(&mut self) -> u64 {
+        self.push(false)
+    }
+
+    pub fn add_private(&mut self) -> u64 {
+        self.push(true)
+    }
+
+    fn push(&mut self, private: bool) -> u64 {
         self.last_window += 1;
         let id = self.last_window;
-        self.list.push(Window { id, label: labels::win(id), tabs: TabList::default() });
+        self.list.push(Window { id, label: labels::win(id), tabs: TabList::default(), private });
         id
+    }
+
+    pub fn is_private(&self, window: u64) -> bool {
+        self.get(window).is_some_and(|w| w.private)
+    }
+
+    pub fn is_private_tab(&self, tab: u64) -> bool {
+        self.owner_of_tab(tab).is_some_and(|window| self.is_private(window))
+    }
+
+    pub fn normal_count(&self) -> usize {
+        self.list.iter().filter(|w| !w.private).count()
     }
 
     pub fn remove(&mut self, id: u64) -> bool {
@@ -213,12 +234,13 @@ pub fn open(app: &AppHandle, id: u64, wish: Option<Wish>) -> tauri::Result<()> {
         None => builder.inner_size(DEFAULT_SIZE.0, DEFAULT_SIZE.1),
     };
     let window = builder.build()?;
+    let private = app.state::<AppState>().windows().is_private(id);
     if let Some(wish) = &wish {
         fit(&window, wish);
     }
     let size = window.inner_size()?.to_logical::<f64>(window.scale_factor()?);
     let ui = window.add_child(
-        WebviewBuilder::new(labels::ui(id), WebviewUrl::App("index.html".into())),
+        private::configure(WebviewBuilder::new(labels::ui(id), WebviewUrl::App("index.html".into())), id, private),
         LogicalPosition::new(0.0, 0.0),
         LogicalSize::new(size.width, tabs::UI_HEIGHT.min(size.height)),
     )?;
@@ -229,7 +251,16 @@ pub fn open(app: &AppHandle, id: u64, wish: Option<Wish>) -> tauri::Result<()> {
 }
 
 pub fn create(app: &AppHandle, from: Option<u64>) -> Result<u64, String> {
-    let id = app.state::<AppState>().windows().add();
+    create_with(app, from, false)
+}
+
+pub fn create_private(app: &AppHandle) -> Result<u64, String> {
+    create_with(app, None, true)
+}
+
+fn create_with(app: &AppHandle, from: Option<u64>, private: bool) -> Result<u64, String> {
+    let state = app.state::<AppState>();
+    let id = if private { state.windows().add_private() } else { state.windows().add() };
     let wish = from.and_then(|from| app.get_window(&labels::win(from))).and_then(|w| beside(&w));
     if let Err(error) = open(app, id, wish) {
         app.state::<AppState>().windows().remove(id);
@@ -520,6 +551,18 @@ mod tests {
         assert!(!windows.adoptable(a, b, id));
         assert!(!windows.adoptable(b, a, id + 1));
         assert!(!windows.adoptable(b, 7, id));
+    }
+
+    #[test]
+    fn private_windows_are_marked_and_never_counted_as_normal() {
+        let mut windows = Windows::default();
+        let (normal, secret) = (windows.add(), windows.add_private());
+        let (in_normal, in_secret) = (windows.add_tab(normal, "https://x.example/").unwrap(), windows.add_tab(secret, "https://y.example/").unwrap());
+        assert_eq!((windows.is_private(normal), windows.is_private(secret), windows.is_private(9)), (false, true, false));
+        assert_eq!((windows.is_private_tab(in_normal), windows.is_private_tab(in_secret), windows.is_private_tab(99)), (false, true, false));
+        assert_eq!((windows.count(), windows.normal_count()), (2, 1));
+        windows.remove(normal);
+        assert_eq!(windows.normal_count(), 0);
     }
 
     #[test]

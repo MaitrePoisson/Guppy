@@ -32,6 +32,7 @@
     "allow-test-permission-list",
     "allow-test-permission-answer",
     "allow-test-close-window",
+    "allow-test-private-window",
     "allow-test-quit"
   ]
 }

@@ -1,0 +1,66 @@
+// Copyright (c) 2026 Maître Poisson.
+// All rights reserved except under the conditions of the LICENSE file.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('http');
+const { launchApp } = require('../helpers/launch');
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function until(fn, label, ms = 20000) {
+  const end = Date.now() + ms;
+  let value;
+  while (Date.now() < end) {
+    value = await fn();
+    if (value) return value;
+    await sleep(100);
+  }
+  throw new Error('timed out: ' + label);
+}
+
+function serve() {
+  const server = http.createServer((request, response) => {
+    response.setHeader('content-type', 'text/html; charset=utf-8');
+    response.end(`<!doctype html><title>Page ${request.url.slice(1)}</title><h1>${request.url}</h1>`);
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ url: `http://127.0.0.1:${server.address().port}`, close: () => server.closeAllConnections() || server.close() })));
+}
+
+const invokeIn = (page, command, args = {}) => page.evaluate(({ c, a }) => window.__TAURI__.core.invoke(c, a), { c: command, a: args });
+
+test('a private window has its own interface and tabs in a profile apart from the normal one', { timeout: 120000 }, async () => {
+  const srv = await serve();
+  const g = await launchApp({ language: 'en' });
+  try {
+    const state = (window) => invokeIn(g.ui, 'test_state', window ? { window } : {});
+    const tab = async (page) => (await page.evaluate(() => window.guppy.tabs.list())).find((t) => t.active);
+    const loaded = (page, url) => until(async () => { const t = await tab(page).catch(() => null); return t && t.url === url && !t.loading; }, `${url} loaded`);
+    await until(async () => { const t = await tab(g.ui); return t && !t.loading; }, 'first tab');
+    await invokeIn(g.ui, 'nav_go', { id: (await tab(g.ui)).id, input: `${srv.url}/normal` });
+    await loaded(g.ui, `${srv.url}/normal`);
+    const normalPage = await until(() => g.pages().find((p) => p.url() === `${srv.url}/normal`), 'normal page');
+    await normalPage.evaluate(() => localStorage.setItem('mark', 'from-normal'));
+    assert.equal((await state()).private, false);
+
+    assert.equal(await invokeIn(g.ui, 'test_private_window'), 2);
+    const ui = await until(async () => {
+      for (const page of g.pages().filter((p) => p.url().includes('tauri.localhost'))) {
+        if ((await invokeIn(page, 'window_id').catch(() => null)) === 2) return page;
+      }
+      return null;
+    }, 'private window interface');
+    assert.equal((await state('win-2')).private, true);
+    assert.equal((await state()).private, false);
+    await until(async () => { const t = await tab(ui).catch(() => null); return t && !t.loading; }, 'private first tab');
+
+    await invokeIn(ui, 'nav_go', { id: (await tab(ui)).id, input: `${srv.url}/private` });
+    await loaded(ui, `${srv.url}/private`);
+    const privatePage = await until(() => g.pages().find((p) => p.url() === `${srv.url}/private`), 'private page');
+    assert.equal(await privatePage.evaluate(() => localStorage.getItem('mark')), null, 'a private tab does not see the normal storage');
+    await privatePage.evaluate(() => localStorage.setItem('mark', 'from-private'));
+    assert.equal(await normalPage.evaluate(() => localStorage.getItem('mark')), 'from-normal', 'a private tab does not write the normal storage');
+  } finally {
+    await g.close();
+    srv.close();
+  }
+});
