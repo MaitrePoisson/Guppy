@@ -3,6 +3,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
+const http = require('http');
 const os = require('os');
 const path = require('path');
 const { launchApp } = require('../helpers/launch');
@@ -94,5 +95,31 @@ test('the title of a private window follows the language of the application', { 
     assert.ok(!title.includes('Private browsing'), title);
   } finally {
     await g.close();
+  }
+});
+
+test('a bookmark added from a private window is saved and shown to the normal windows, as the private page announces', { timeout: 120000 }, async () => {
+  const srv = http.createServer((req, res) => { res.setHeader('content-type', 'text/html'); res.end('<title>Marked</title><p>marked</p>'); });
+  await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${srv.address().port}/marked`;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-review-bookmark-'));
+  const g = await launchApp({ language: 'en', userDataDir: dir });
+  try {
+    const id = await invokeIn(g.ui, 'test_private_window');
+    const ui = await until(async () => {
+      for (const page of g.pages().filter((p) => p.url().includes('tauri.localhost'))) if ((await invokeIn(page, 'window_id').catch(() => null)) === id) return page;
+      return null;
+    }, 'private window interface');
+    const tab = await until(async () => { const t = (await ui.evaluate(() => window.guppy.tabs.list()).catch(() => [])).find((x) => x.active); return t && !t.loading && t; }, 'tab ready');
+    await invokeIn(ui, 'nav_go', { id: tab.id, input: url });
+    await until(async () => (await ui.evaluate(() => window.guppy.tabs.list())).some((t) => t.url === url && !t.loading), 'page loaded');
+    assert.equal(await invokeIn(ui, 'bookmarks_toggle'), true);
+    const shown = JSON.stringify(await invokeIn(g.ui, 'bookmarks_list'));
+    assert.ok(shown.includes('/marked'), 'the normal window lists the bookmark');
+    await until(async () => fs.existsSync(path.join(dir, 'bookmarks.json')) && fs.readFileSync(path.join(dir, 'bookmarks.json'), 'utf8').includes('/marked'), 'bookmarks.json written');
+  } finally {
+    await g.close();
+    srv.close();
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
