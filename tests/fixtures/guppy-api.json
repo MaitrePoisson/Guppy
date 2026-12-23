@@ -797,6 +797,16 @@
     ],
     "guppyPalette": [
       {
+        "path": "query",
+        "params": [
+          "text",
+          "seq"
+        ],
+        "channel": "palette:query",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
         "path": "close",
         "params": [],
         "channel": "palette:close",

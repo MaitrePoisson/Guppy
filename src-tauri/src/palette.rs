@@ -5,8 +5,9 @@
 
 use crate::state::AppState;
 use crate::tabs::{self, Area};
-use crate::{bookmarks, history, labels, shortcuts, theme, webview2};
+use crate::{bookmarks, history, i18n, labels, shortcuts, theme, webview2};
 use serde::Serialize;
+use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
@@ -87,21 +88,21 @@ pub fn fold(text: &str) -> String {
     for c in text.chars().flat_map(char::to_lowercase) {
         match c {
             '\u{300}'..='\u{36f}' => {}
-            'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' => out.push('a'),
-            'ç' | 'ć' | 'č' => out.push('c'),
+            '\u{e0}' | '\u{e1}' | '\u{e2}' | '\u{e3}' | '\u{e4}' | '\u{e5}' | '\u{101}' | '\u{103}' | '\u{105}' => out.push('a'),
+            '\u{e7}' | '\u{107}' | '\u{10d}' => out.push('c'),
             'ď' | 'đ' => out.push('d'),
-            'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ė' | 'ę' | 'ě' => out.push('e'),
-            'ì' | 'í' | 'î' | 'ï' | 'ī' | 'į' => out.push('i'),
+            '\u{e8}' | '\u{e9}' | '\u{ea}' | '\u{eb}' | '\u{113}' | '\u{117}' | '\u{119}' | '\u{11b}' => out.push('e'),
+            '\u{ec}' | '\u{ed}' | '\u{ee}' | '\u{ef}' | '\u{12b}' | '\u{12f}' => out.push('i'),
             'ł' => out.push('l'),
             'ñ' | 'ń' | 'ň' => out.push('n'),
-            'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' | 'ő' => out.push('o'),
+            '\u{f2}' | '\u{f3}' | '\u{f4}' | '\u{f5}' | '\u{f6}' | '\u{f8}' | '\u{14d}' | '\u{151}' => out.push('o'),
             'ř' => out.push('r'),
             'ś' | 'š' | 'ş' => out.push('s'),
             'ť' | 'ţ' => out.push('t'),
-            'ù' | 'ú' | 'û' | 'ü' | 'ū' | 'ů' | 'ű' | 'ų' => out.push('u'),
+            '\u{f9}' | '\u{fa}' | '\u{fb}' | '\u{fc}' | '\u{16b}' | '\u{16f}' | '\u{171}' | '\u{173}' => out.push('u'),
             'ý' | 'ÿ' => out.push('y'),
             'ź' | 'ż' | 'ž' => out.push('z'),
-            'œ' => out.push_str("oe"),
+            '\u{153}' => out.push_str("oe"),
             'æ' => out.push_str("ae"),
             'ß' => out.push_str("ss"),
             c => out.push(c),
@@ -195,6 +196,45 @@ pub fn search(query: &str, sources: &Sources, limit: usize) -> Vec<Group> {
         pick(Kind::History, sources.history, query, limit, Some(&bookmarked)),
         pick(Kind::Action, sources.actions, query, limit, None),
     ]
+}
+
+const MAX_QUERY: usize = 200;
+
+fn tab_candidates(list: &[tabs::Tab], active: Option<u64>, language: &str) -> Vec<Candidate> {
+    list.iter()
+        .map(|t| {
+            let shown = tabs::shown_url(&t.url);
+            Candidate { id: t.id.to_string(), title: tabs::display_title(&t.url, &shown, t.title.as_deref(), language), url: shown, active: active == Some(t.id), ..Candidate::default() }
+        })
+        .collect()
+}
+
+fn action_candidates(language: &str) -> Vec<Candidate> {
+    ACTIONS
+        .iter()
+        .map(|(id, title, keywords)| Candidate {
+            id: (*id).into(),
+            title: i18n::translate(language, title, &[]),
+            keywords: keywords.iter().map(|k| i18n::translate(language, k, &[])).collect::<Vec<_>>().join(" "),
+            ..Candidate::default()
+        })
+        .collect()
+}
+
+pub fn query(app: &AppHandle, window: u64, text: &str, seq: u64) -> Value {
+    let state = app.state::<AppState>();
+    let language = state.language();
+    let (tabs, private) = {
+        let windows = state.windows();
+        let found = windows.get(window);
+        (found.map(|w| tab_candidates(w.tabs.tabs(), w.tabs.active(), language)).unwrap_or_default(), found.is_some_and(|w| w.private))
+    };
+    let bookmarks: Vec<Candidate> = state.bookmarks.list().iter().filter_map(Candidate::from_bookmark).collect();
+    let history: Vec<Candidate> = if private { Vec::new() } else { state.history.list(None).iter().map(Candidate::from_history).collect() };
+    let actions = action_candidates(language);
+    let text: String = text.chars().take(MAX_QUERY).collect();
+    let groups = search(&text, &Sources { tabs: &tabs, bookmarks: &bookmarks, history: &history, actions: &actions }, LIMIT);
+    json!({ "seq": seq, "language": language, "groups": groups })
 }
 
 pub fn palette_area(window_width: f64, window_height: f64, chrome: f64) -> Area {
@@ -365,8 +405,8 @@ mod tests {
 
     #[test]
     fn fold_lowercases_and_strips_accents() {
-        assert_eq!(fold("Éléphant À Ça Über"), "elephant a ca uber");
-        assert_eq!(fold("Œuf Cœur"), "oeuf coeur");
+        assert_eq!(fold("\u{c9}l\u{e9}phant \u{c0} \u{c7}a \u{dc}ber"), "elephant a ca uber");
+        assert_eq!(fold("\u{152}uf C\u{153}ur"), "oeuf coeur");
         assert_eq!(fold("ÆON Straße"), "aeon strasse");
         assert_eq!(fold("e\u{301}te\u{301}"), "ete");
         assert_eq!(fold("plain ASCII 42"), "plain ascii 42");
@@ -391,25 +431,25 @@ mod tests {
 
     #[test]
     fn score_ignores_case_and_accents() {
-        assert!(score("ECOLE", "école primaire") > 0);
-        assert!(score("coeur", "Mon CŒUR") > 0);
-        assert_eq!(score("cafe", "un café"), score("café", "un cafe"));
+        assert!(score("ECOLE", "\u{e9}cole primaire") > 0);
+        assert!(score("coeur", "Mon C\u{152}UR") > 0);
+        assert_eq!(score("cafe", "un caf\u{e9}"), score("caf\u{e9}", "un cafe"));
     }
 
     fn sources_fixture() -> (Vec<Candidate>, Vec<Candidate>, Vec<Candidate>, Vec<Candidate>) {
         let tabs = vec![
             Candidate { active: true, ..cand("t1", "Guppy docs", "https://docs.example/guppy") },
-            cand("t2", "Réglages", "guppy://settings"),
+            cand("t2", "R\u{e9}glages", "guppy://settings"),
         ];
         let marks = vec![cand("b1", "Guppy blog", "https://blog.example/"), cand("b2", "Cuisine", "https://cuisine.example/")];
         let hist = vec![
-            cand("h1", "Blog (visité)", "https://blog.example/"),
+            cand("h1", "Blog (visit\u{e9})", "https://blog.example/"),
             cand("h2", "Guppy forum", "https://forum.example/"),
             cand("h3", "Internes", "guppy://history"),
         ];
         let actions = vec![
-            Candidate { keywords: "incognito navigation privee".into(), ..cand("new-private-window", "Nouvelle fenêtre privée", "") },
-            cand("toggle-theme", "Changer de thème", ""),
+            Candidate { keywords: "incognito navigation privee".into(), ..cand("new-private-window", "Nouvelle fen\u{ea}tre priv\u{e9}e", "") },
+            cand("toggle-theme", "Changer de th\u{e8}me", ""),
         ];
         (tabs, marks, hist, actions)
     }
@@ -493,7 +533,7 @@ mod tests {
     #[test]
     fn ten_thousand_history_entries_filter_quickly() {
         let hist: Vec<_> = (0..10_000)
-            .map(|i| cand(&format!("h{i}"), &format!("Page numéro {i} sur les poissons"), &format!("https://site{i}.example/chemin/{i}")))
+            .map(|i| cand(&format!("h{i}"), &format!("Page num\u{e9}ro {i} poissons"), &format!("https://site{i}.example/chemin/{i}")))
             .collect();
         let s = Sources { history: &hist, ..Sources::default() };
         let start = Instant::now();
@@ -542,5 +582,20 @@ mod tests {
         assert_eq!(palette.epoch(1), 0, "closed: nothing to dismiss");
         palette.begin(1, false);
         assert!(palette.epoch(1) > first, "reopened: the old overlay's event no longer matches");
+    }
+
+    #[test]
+    fn tabs_and_actions_are_candidates_in_the_current_language() {
+        let mut list = tabs::TabList::default();
+        list.add_with_id(7, "https://a.example/page");
+        list.update(7, |t| t.title = Some("Page A".into()));
+        let found = tab_candidates(list.tabs(), list.active(), "en");
+        assert_eq!((found[0].id.as_str(), found[0].title.as_str(), found[0].url.as_str(), found[0].active), ("7", "Page A", "https://a.example/page", true));
+        let fr = action_candidates("fr");
+        let en = action_candidates("en");
+        assert_eq!(fr.len(), 4);
+        assert!(fr.iter().zip(&en).all(|(f, e)| f.id == e.id && f.title != e.title && f.title != f.id && !f.keywords.is_empty() && !f.keywords.contains("palette.")));
+        let s = Sources { actions: &fr, ..Sources::default() };
+        assert_eq!(search("fenetre privee", &s, LIMIT)[3].items[0].id, "new-private-window");
     }
 }

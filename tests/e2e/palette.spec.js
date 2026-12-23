@@ -21,19 +21,22 @@ async function until(fn, label, ms = 20000) {
   throw new Error('timed out: ' + label);
 }
 
-async function start({ settings = {} } = {}) {
+async function start({ settings = {}, history, bookmarks } = {}) {
   const server = http.createServer((request, response) => {
     response.setHeader('content-type', 'text/html; charset=utf-8');
-    response.end('<!doctype html><title>Palette</title><body style="margin:0"><p>page</p><input id=f>');
+    const title = request.url.startsWith('/zebra-') ? `Zebra ${request.url.slice(7)}` : 'Palette';
+    response.end(`<!doctype html><title>${title}</title><body style="margin:0"><p>page</p><input id=f>`);
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const url = `http://127.0.0.1:${server.address().port}/`;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-palette-'));
   fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ language: 'en', ...settings }));
+  if (history) fs.writeFileSync(path.join(dir, 'history.json'), JSON.stringify(history));
+  if (bookmarks) fs.writeFileSync(path.join(dir, 'bookmarks.json'), JSON.stringify(bookmarks));
   const g = await launchApp({ language: null, userDataDir: dir });
   const invoke = (command, args = {}) => g.ui.evaluate(({ c, a }) => window.__TAURI__.core.invoke(c, a), { c: command, a: args });
   const act = async () => (await g.ui.evaluate(() => window.guppy.tabs.list())).find((t) => t.active);
-  await until(async () => (await act())?.title === 'Home', 'home');
+  await until(async () => ['Home', 'Accueil'].includes((await act())?.title), 'home');
   const id = (await act()).id;
   await g.ui.evaluate(([i, u]) => window.guppy.tabs.navigate(i, u), [id, url]);
   await until(async () => { const t = await act(); return t.title === 'Palette' && !t.loading; }, 'page loaded');
@@ -48,7 +51,7 @@ async function start({ settings = {} } = {}) {
   const gone = (label) => until(async () => !(await webview(label)), `${label} closed`);
   const focused = (label) => until(() => invoke('test_has_focus', { label }), `${label} focused`);
   const stop = async () => { await g.close().catch(() => {}); server.closeAllConnections(); server.close(); fs.rmSync(dir, { recursive: true, force: true }); };
-  return { g, id, invoke, act, overlays, ready, webview, gone, focused, stop, tab: () => g.pages().find((p) => p.url().startsWith(url)) };
+  return { g, id, url, dir, invoke, act, overlays, ready, webview, gone, focused, stop, tab: () => g.pages().find((p) => p.url().startsWith(url)) };
 }
 
 test('Ctrl+K opens a centred card with the field focused, Escape and Ctrl+K close it and give the focus back to the page', { timeout: 240000 }, async () => {
@@ -255,6 +258,204 @@ test('the palette closes when the page goes fullscreen, and the app keeps runnin
     await openPalette(t);
     await escape(await t.ready());
     await t.gone('palette-1');
+  } finally {
+    await t.stop();
+  }
+});
+
+const SEED_HISTORY = [
+  ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ id: `fish${n}`, title: `Poisson ${n}`, url: `https://fish.example/${n}`, visitedAt: 100 - n })),
+  { id: 'cafe', title: 'Caf\u00e9 de la gare', url: 'https://gare.example/menu', visitedAt: 50 },
+  { id: 'xss', title: '<img src=x onerror=window.__xss=1>', url: 'https://xss.example/', visitedAt: 40 },
+];
+const SEED_BOOKMARKS = [
+  { id: 'dir', type: 'folder', title: 'Cafe folder', addedAt: 1 },
+  { id: 'b1', title: 'Cafe favoris', url: 'https://cafe-fav.example/', addedAt: 2 },
+  { id: 'b2', title: 'Guppy site', url: 'https://guppy.example/', addedAt: 3 },
+];
+
+const type = (page, text) => page.evaluate((v) => { const q = document.getElementById('q'); q.value = v; q.dispatchEvent(new Event('input', { bubbles: true })); }, text);
+const press = (page, key) => page.evaluate((k) => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })), key);
+const view = (page) => page.evaluate(() => {
+  const q = document.getElementById('q');
+  const options = [...document.querySelectorAll('[role=option]')];
+  return {
+    role: q.getAttribute('role'),
+    expanded: q.getAttribute('aria-expanded'),
+    controls: q.getAttribute('aria-controls'),
+    active: q.getAttribute('aria-activedescendant'),
+    listRole: document.getElementById('list').getAttribute('role'),
+    emptyRole: document.getElementById('empty').getAttribute('role'),
+    empty: document.getElementById('empty').textContent,
+    selected: options.findIndex((o) => o.getAttribute('aria-selected') === 'true'),
+    selectedCount: options.filter((o) => o.getAttribute('aria-selected') === 'true').length,
+    optionIds: options.map((o) => o.id),
+    groups: [...document.querySelectorAll('[role=group]')].map((g) => ({
+      label: document.getElementById(g.getAttribute('aria-labelledby'))?.textContent,
+      items: [...g.querySelectorAll('[role=option]')].map((o) => [o.querySelector('.title').textContent, o.querySelector('.sub').textContent]),
+    })),
+  };
+});
+const showing = (page, ok, label) => until(async () => { const v = await view(page); return ok(v) ? v : null; }, label);
+const titles = (v, label) => (v.groups.find((g) => g.label === label)?.items || []).map((i) => i[0]);
+
+test('the palette lists tabs, bookmarks, history and actions in groups, filters on every keystroke and ignores accents and case', { timeout: 300000 }, async () => {
+  const t = await start({ history: SEED_HISTORY, bookmarks: SEED_BOOKMARKS });
+  try {
+    const page = await openPalette(t);
+    const all = await showing(page, (v) => v.groups.length === 4, 'four groups for an empty query');
+    assert.deepEqual(all.groups.map((g) => g.label), ['Tabs', 'Bookmarks', 'History', 'Actions']);
+    assert.deepEqual(all.groups[0].items, [['Palette', t.url]]);
+    assert.deepEqual(titles(all, 'Bookmarks').sort(), ['Cafe favoris', 'Guppy site'], 'folders are not listed');
+    assert.equal(titles(all, 'History').length, 6, 'six at most');
+    assert.deepEqual(all.groups[3].items.map((i) => i[0]), ['New private window', 'Put background tabs to sleep', 'Switch between dark and light theme', 'Clear the cache']);
+    assert.deepEqual([all.role, all.expanded, all.controls, all.listRole, all.emptyRole, all.empty], ['combobox', 'true', 'list', 'listbox', 'status', '']);
+    assert.equal(all.selected, 0, 'the first result is selected');
+    assert.equal(all.selectedCount, 1);
+    assert.equal(all.active, all.optionIds[0]);
+    assert.equal(await page.evaluate(() => [...document.querySelectorAll('[role=option]')].every((o) => o.closest('[role=group]'))), true);
+    await t.g.screenshot('palette-results', page);
+
+    for (const text of ['cafe', 'CAF\u00c9', 'Cafe']) {
+      await type(page, text);
+      const found = await showing(page, (v) => titles(v, 'History').includes('Caf\u00e9 de la gare'), `results for ${text}`);
+      assert.deepEqual(titles(found, 'Bookmarks'), ['Cafe favoris'], 'the folder named Cafe is not a result');
+      assert.deepEqual(titles(found, 'History'), ['Caf\u00e9 de la gare']);
+      assert.deepEqual(titles(found, 'Tabs'), []);
+    }
+
+    await type(page, 'poisson');
+    const fish = await showing(page, (v) => titles(v, 'History').length === 6, 'six fish at most');
+    assert.deepEqual(titles(fish, 'History'), [1, 2, 3, 4, 5, 6].map((n) => `Poisson ${n}`));
+    assert.equal(fish.selected, 0);
+
+    const n = fish.optionIds.length;
+    for (const [key, want] of [['ArrowDown', 1], ['ArrowUp', 0], ['ArrowUp', n - 1], ['ArrowUp', n - 2], ['ArrowDown', n - 1], ['ArrowDown', 0]]) {
+      await press(page, key);
+      const v = await view(page);
+      assert.equal(v.selected, want, `${key} selects ${want} of ${n}`);
+      assert.equal(v.selectedCount, 1);
+      assert.equal(v.active, v.optionIds[want]);
+    }
+    await type(page, 'poisson');
+    await showing(page, (v) => v.selected === 0, 'a new filter selects the first result again');
+    for (let tries = 0; tries < 5 && (await view(page)).selected !== 1; tries++) {
+      await page.keyboard.press('ArrowDown').catch(() => {});
+      await sleep(300);
+    }
+    assert.equal((await view(page)).selected, 1, 'a real ArrowDown moves the selection');
+
+    await page.locator('[role=option]').nth(3).hover();
+    await showing(page, (v) => v.selected === 3, 'hover selects the row');
+    await page.locator('[role=option]').nth(4).click();
+    await showing(page, (v) => v.selected === 4, 'a click selects the row');
+
+    await type(page, 'img');
+    const hostile = await showing(page, (v) => titles(v, 'History').length === 1, 'the hostile title is listed');
+    assert.deepEqual(titles(hostile, 'History'), ['<img src=x onerror=window.__xss=1>'], 'shown as text');
+    assert.equal(await page.evaluate(() => document.querySelectorAll('img').length + (window.__xss === undefined ? 0 : 1)), 0);
+
+    await type(page, 'zzzzqqqq');
+    const none = await showing(page, (v) => v.optionIds.length === 0 && v.empty === 'No results', 'nothing found');
+    assert.deepEqual([none.expanded, none.emptyRole, none.groups.length, none.active], ['false', 'status', 0, '']);
+    await type(page, '');
+    await showing(page, (v) => v.groups.length === 4 && v.empty === '', 'everything again');
+
+    await page.evaluate(() => {
+      const original = window.guppyPalette.query;
+      window.guppyPalette.query = (text, seq) => original(text, seq).then((answer) => (text === 'poisson' ? new Promise((resolve) => setTimeout(() => resolve(answer), 700)) : answer));
+    });
+    await type(page, 'poisson');
+    await type(page, 'guppy');
+    await sleep(1200);
+    const fresh = await view(page);
+    assert.deepEqual(titles(fresh, 'Bookmarks'), ['Guppy site']);
+    assert.deepEqual(titles(fresh, 'History'), [], 'the late answer for poisson was dropped');
+  } finally {
+    await t.stop();
+  }
+});
+
+test('the palette speaks French: group titles, actions found by their French words, and the empty message', { timeout: 300000 }, async () => {
+  const t = await start({ settings: { language: 'fr' }, history: SEED_HISTORY, bookmarks: SEED_BOOKMARKS });
+  try {
+    const page = await openPalette(t);
+    const all = await showing(page, (v) => v.groups.length === 4, 'four groups');
+    assert.deepEqual(all.groups.map((g) => g.label), ['Onglets', 'Favoris', 'Historique', 'Actions']);
+    assert.equal(await page.evaluate(() => document.documentElement.lang), 'fr');
+    assert.deepEqual(all.groups[3].items.map((i) => i[0]), ['Nouvelle fen\u00eatre priv\u00e9e', 'Mettre l\u0065s onglets en arri\u00e8re-plan en veille', 'Basculer entre le th\u00e8me sombre et clair', 'Vider le cache']);
+    for (const text of ['fenetre privee', 'incognito', 'NAVIGATION PRIV\u00c9E']) {
+      await type(page, text);
+      const found = await showing(page, (v) => titles(v, 'Actions').length > 0, `action for ${text}`);
+      assert.equal(titles(found, 'Actions')[0], 'Nouvelle fen\u00eatre priv\u00e9e', 'the best match comes first');
+    }
+    await type(page, 'zzzzqqqq');
+    const none = await showing(page, (v) => v.empty === 'Aucun r\u00e9sultat', 'message in French');
+    assert.equal(none.emptyRole, 'status');
+    await t.g.screenshot('palette-fr', page);
+  } finally {
+    await t.stop();
+  }
+});
+
+async function windowUi(t, n) {
+  return until(async () => {
+    for (const page of t.g.pages().filter((p) => p.url().includes('tauri.localhost') && !p.url().includes('palette.html'))) {
+      if ((await page.evaluate(() => window.__TAURI__.core.invoke('window_id')).catch(() => null)) === n) return page;
+    }
+    return null;
+  }, `interface of window ${n}`);
+}
+
+async function visit(t, ui, address, title) {
+  const active = async () => (await ui.evaluate(() => window.guppy.tabs.list())).find((x) => x.active);
+  await until(async () => (await active())?.id, 'a tab');
+  await ui.evaluate(({ id, input }) => window.__TAURI__.core.invoke('nav_go', { id, input }), { id: (await active()).id, input: address });
+  await until(async () => { const x = await active(); return x.title === title && !x.loading; }, `${title} loaded`);
+}
+
+const filesOf = (dir) => Object.fromEntries(fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => [e.name, require('crypto').createHash('sha256').update(fs.readFileSync(path.join(dir, e.name))).digest('hex')]));
+
+test('the palette only reads the tabs of its own window, nothing of a private window shows in a normal one, and a private window writes nothing', { timeout: 420000 }, async () => {
+  const t = await start({ history: SEED_HISTORY, bookmarks: SEED_BOOKMARKS });
+  try {
+    await t.invoke('test_shortcut', { chord: 'ctrl+n' });
+    await until(async () => (await t.invoke('test_state')).windows.includes('win-2'), 'second window');
+    await until(async () => (await t.webview('ui-2')) && (await t.webview('tab-2')), 'second window views');
+    await visit(t, await windowUi(t, 2), `${t.url}zebra-other`, 'Zebra other');
+    assert.equal(await t.invoke('test_private_window'), 3);
+    await until(async () => (await t.webview('ui-3')) && (await t.webview('tab-3')), 'private window views');
+    const privateUi = await windowUi(t, 3);
+    await visit(t, privateUi, `${t.url}zebra-private`, 'Zebra private');
+
+    const ask = async (window, text) => {
+      await t.invoke('test_shortcut', { chord: 'ctrl+k', window });
+      const page = await t.ready();
+      await type(page, text);
+      const found = await showing(page, () => true, 'a first answer');
+      await sleep(400);
+      const settled = await view(page);
+      await t.invoke('test_shortcut', { chord: 'ctrl+k', window });
+      await t.gone(`palette-${window}`);
+      return { found, settled };
+    };
+    assert.deepEqual(titles((await ask(1, 'zebra')).settled, 'Tabs'), [], 'a normal window sees no tab of another window');
+    assert.deepEqual(titles((await ask(1, '')).settled, 'Tabs'), ['Palette']);
+    assert.deepEqual(titles((await ask(2, 'zebra')).settled, 'Tabs'), ['Zebra other'], 'a window finds its own tab only');
+    assert.deepEqual(titles((await ask(2, 'palette')).settled, 'Tabs'), [], 'not the tab of the first window');
+
+    await sleep(1500);
+    const before = filesOf(t.dir);
+    const secret = 'quelquechosedunique';
+    const inPrivate = await ask(3, 'zebra');
+    assert.deepEqual(titles(inPrivate.settled, 'Tabs'), ['Zebra private'], 'a private window finds its own tab');
+    const empty = (await ask(3, '')).settled;
+    assert.deepEqual(empty.groups.map((g) => g.label), ['Tabs', 'Bookmarks', 'Actions'], 'no history is offered in a private window');
+    await ask(3, secret);
+    await sleep(500);
+    const after = filesOf(t.dir);
+    assert.deepEqual(after, before, 'no file of the profile changed while the palette ran in a private window');
+    for (const name of Object.keys(after)) assert.equal(fs.readFileSync(path.join(t.dir, name)).includes(secret), false, `${name} does not remember the query`);
   } finally {
     await t.stop();
   }

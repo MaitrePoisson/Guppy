@@ -1,11 +1,73 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
 const q = document.getElementById('q');
+const list = document.getElementById('list');
+const empty = document.getElementById('empty');
 const palette = window.guppyPalette;
-const select = () => { q.focus(); q.select(); };
+let sent = 0;
+let rows = [];
+let current = -1;
 
+const el = (tag, className, text) => {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+
+const choose = (index) => {
+  if (!rows.length) return;
+  current = (index + rows.length) % rows.length;
+  rows.forEach((row, i) => row.setAttribute('aria-selected', String(i === current)));
+  q.setAttribute('aria-activedescendant', rows[current].id);
+  rows[current].scrollIntoView({ block: 'nearest' });
+};
+
+const render = ({ groups }) => {
+  list.replaceChildren();
+  rows = [];
+  for (const group of groups) {
+    if (!group.items.length) continue;
+    const box = el('div', 'group');
+    const title = el('div', 'group-title', window.t(`palette.group.${group.kind}`));
+    title.id = `g-${group.kind}`;
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-labelledby', title.id);
+    box.append(title);
+    for (const item of group.items) {
+      const row = el('div', 'row');
+      row.id = `o-${group.kind}-${item.id}`;
+      row.setAttribute('role', 'option');
+      row.dataset.active = String(item.active);
+      row.append(el('span', 'title', item.title), el('span', 'sub', item.subtitle));
+      row.addEventListener('mousemove', () => choose(rows.indexOf(row)));
+      row.addEventListener('click', () => choose(rows.indexOf(row)));
+      rows.push(row);
+      box.append(row);
+    }
+    list.append(box);
+  }
+  empty.textContent = rows.length ? '' : window.t('palette.empty');
+  q.setAttribute('aria-expanded', String(rows.length > 0));
+  q.setAttribute('aria-activedescendant', '');
+  current = -1;
+  choose(0);
+};
+
+const run = async () => {
+  const seq = ++sent;
+  await window.i18nReady;
+  const answer = await palette.query(q.value, seq);
+  if (answer.seq === sent) render(answer);
+};
+
+const select = () => { q.focus(); q.select(); run(); };
+
+q.addEventListener('input', run);
+window.onLanguage(run);
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { e.preventDefault(); palette.close(); }
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); choose(current + (e.key === 'ArrowDown' ? 1 : -1)); }
 });
 const listeners = [palette.onFocus(select)];
 Promise.all(listeners.map((off) => off.ready)).then(() => window.__TAURI__.core.invoke('palette_ready'));

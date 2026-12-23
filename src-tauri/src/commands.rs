@@ -503,6 +503,11 @@ pub async fn palette_ready(app: AppHandle, webview: Webview) -> Result<(), Strin
 }
 
 #[tauri::command]
+pub async fn palette_query(app: AppHandle, webview: Webview, text: String, seq: u64) -> Result<Value, String> {
+    Ok(crate::palette::query(&app, caller_window(&app.state::<AppState>(), &webview)?, &text, seq))
+}
+
+#[tauri::command]
 pub async fn palette_close(app: AppHandle, webview: Webview) -> Result<(), String> {
     crate::palette::close(&app, caller_window(&app.state::<AppState>(), &webview)?);
     Ok(())

@@ -61,6 +61,7 @@ find_next ui
 find_close ui
 find_ready ui
 palette_ready ui
+palette_query ui
 palette_close ui
 auth_info auth
 auth_answer auth

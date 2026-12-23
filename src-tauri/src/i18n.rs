@@ -187,7 +187,9 @@ mod tests {
         let lock_kinds = kinds.map(|k| format!("lock.kind.{k}"));
         let prompts = kinds.map(|k| format!("permission.{k}"));
         let lock_states = ["ask", "allow", "block"].map(|s| format!("lock.state.{s}"));
-        states.into_iter().chain(actions).chain(lock).chain(lock_kinds).chain(prompts).chain(lock_states).collect()
+        let groups = ["tab", "bookmark", "history", "action"].map(|g| format!("palette.group.{g}"));
+        let palette = crate::palette::ACTIONS.iter().flat_map(|(_, title, words)| std::iter::once(*title).chain(words.iter().copied())).map(String::from);
+        states.into_iter().chain(actions).chain(lock).chain(lock_kinds).chain(prompts).chain(lock_states).chain(groups).chain(palette).collect()
     }
 
     fn sources(dir: &Path, out: &mut Vec<PathBuf>) {

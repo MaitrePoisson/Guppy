@@ -12,7 +12,9 @@
 </head>
 <body>
   <div class="card" role="dialog" aria-modal="true" data-i18n-aria-label="palette.label" aria-label="Command palette">
-    <input id="q" class="field" type="text" spellcheck="false" autocomplete="off" maxlength="200" data-i18n-placeholder="palette.placeholder" data-i18n-aria-label="palette.placeholder" placeholder="Search tabs, bookmarks, history and actions" aria-label="Search tabs, bookmarks, history and actions">
+    <input id="q" class="field" type="text" role="combobox" aria-expanded="false" aria-controls="list" aria-autocomplete="list" aria-activedescendant="" spellcheck="false" autocomplete="off" maxlength="200" data-i18n-placeholder="palette.placeholder" data-i18n-aria-label="palette.placeholder" placeholder="Search tabs, bookmarks, history and actions" aria-label="Search tabs, bookmarks, history and actions">
+    <div id="list" class="list" role="listbox" data-i18n-aria-label="palette.label" aria-label="Command palette"></div>
+    <p id="empty" class="empty" role="status"></p>
   </div>
   <script src="../internal/i18n.js"></script>
   <script src="palette.js"></script>
