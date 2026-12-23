@@ -32,8 +32,8 @@ html[data-private="true"] #tabbar { background: var(--gp-private-bg); }
 .tab.in-split.active { background-image: linear-gradient(var(--gp-accent), var(--gp-accent)), linear-gradient(var(--gp-split-active), var(--gp-split-active)); background-size: 100% 2px, 100% 2px; background-position: top, bottom; }
 #split-strip { position: fixed; left: 0; right: 0; bottom: 0; height: 3px; display: grid; column-gap: 6px; background: var(--gp-bg); }
 #split-strip[hidden] { display: none; }
-#split-strip span { background: var(--gp-split-idle); }
-#split-strip span.active { background: var(--gp-split-active); }
+#split-strip span { background: var(--gp-split-idle); align-self: end; height: 1px; }
+#split-strip span.active { background: var(--gp-split-active); height: 3px; }
 .tab.dragging { opacity: 0.4; }
 .tab.discarded:not(.active) { opacity: 0.7; font-style: italic; }
 .tab.drop-before::before, .tab.drop-after::after { content: ''; position: absolute; top: var(--gp-space-1); bottom: 0; width: 3px; border-radius: var(--gp-radius-pill); background: var(--gp-accent); }

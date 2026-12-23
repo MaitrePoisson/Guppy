@@ -4,6 +4,10 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Fixed
+- Split view: with the find bar open on a pane, clicking the other pane now activates it at once (closing the find bar no longer gives the focus back to the searched pane); releasing the divider in a window too narrow for two panes keeps the ratio for the widening; the 3 px strip is redrawn from the current state at each resize; the idle segment of the strip is 1 px high so the active pane is not told by color alone; the divider line at rest meets the 3:1 contrast in both themes (checked by `check-theme`); a screen reader announces which pane becomes active (English and French).
+- Added an independent end-to-end review spec of the split view (`tests/e2e/split-review.spec.js`: two real pages, fast drags, resizes, 20 open / close round trips without an orphan webview).
+
 ## [1.10.0] - 2026-12-23
 
 ### Added

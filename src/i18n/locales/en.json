@@ -1,5 +1,7 @@
 {
   "split.resize": "Resize the panes",
+  "split.paneLeft": "Left pane active",
+  "split.paneRight": "Right pane active",
   "tabs.new": "New tab",
   "tabs.close": "Close tab",
   "private.badge": "Private",

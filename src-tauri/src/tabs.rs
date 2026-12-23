@@ -819,8 +819,10 @@ pub fn split_toggle(app: &AppHandle, window: u64) -> Result<(), String> {
 
 pub fn split_drag(app: &AppHandle, window: u64, screen_x: f64, done: bool) -> Result<(), String> {
     let (_, page) = areas(app, window).ok_or("no such window")?;
-    let ratio = split::dragged_ratio(app, window, page, screen_x).ok_or("no such window")?;
-    split_ratio(app, window, ratio)?;
+    if split::fits(page.width) {
+        let ratio = split::dragged_ratio(app, window, page, screen_x).ok_or("no such window")?;
+        split_ratio(app, window, ratio)?;
+    }
     if done {
         let active = app.state::<AppState>().windows().active(window);
         if let Some(webview) = active.and_then(|id| app.get_webview(&tab_label(id))) {

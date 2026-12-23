@@ -338,11 +338,14 @@ function applyLanguage({ lang, messages }) {
 window.guppy.i18n.onChange(applyLanguage);
 window.guppy.i18n.get().then(applyLanguage);
 
-const strip = $('split-strip');
-let view = null;
+const strip = $('split-strip'), splitLive = $('split-live');
+let view = null, announced = null;
 function drawStrip() {
   strip.hidden = !view?.shown;
-  if (strip.hidden) return;
+  if (strip.hidden) { announced = null; splitLive.textContent = ''; return; }
+  const side = view.active === view.left ? 'left' : 'right';
+  if (announced !== null && announced !== side) splitLive.textContent = side === 'left' ? tr('split.paneLeft', 'Left pane active') : tr('split.paneRight', 'Right pane active');
+  announced = side;
   const usable = innerWidth - SPLIT_BAR;
   const low = SPLIT_MIN / usable;
   const left = Math.min(Math.max(Math.round(usable * Math.min(Math.max(view.ratio, low), 1 - low)), SPLIT_MIN), Math.floor(usable - SPLIT_MIN));
@@ -351,7 +354,7 @@ function drawStrip() {
   strip.children[1].classList.toggle('active', view.active === view.right);
 }
 const onSplit = (s) => { view = s; drawStrip(); };
-window.addEventListener('resize', drawStrip);
+window.addEventListener('resize', () => window.guppy.split.state().then(onSplit));
 window.guppy.split.onUpdate(onSplit);
 window.guppy.split.state().then(onSplit);
 window.guppy.tabs.onUpdate(onTabs);

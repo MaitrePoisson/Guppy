@@ -56,7 +56,7 @@
   --gp-control-sm: 32px;
   --gp-control-md: 38px;
   --gp-page-width: 760px;
-  --gp-split-bar: #2c333f;
+  --gp-split-bar: #6b7686;
   --gp-split-bar-hover: #2dd4bf;
   --gp-split-active: #2dd4bf;
   --gp-split-idle: #6b7686;
@@ -81,7 +81,7 @@
   --gp-private-bg: #ebe5f8;
   --gp-private-badge: #5b3fa8;
   --gp-on-private: #ffffff;
-  --gp-split-bar: #d3d9e1;
+  --gp-split-bar: #667284;
   --gp-split-bar-hover: #08564f;
   --gp-split-active: #08564f;
   --gp-split-idle: #667284;

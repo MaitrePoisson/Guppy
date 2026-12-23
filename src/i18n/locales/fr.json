@@ -1,5 +1,7 @@
 {
   "split.resize": "Redimensionner les panneaux",
+  "split.paneLeft": "Panneau de gauche actif",
+  "split.paneRight": "Panneau de droite actif",
   "tabs.new": "Nouvel onglet",
   "tabs.close": "Fermer l'onglet",
   "private.badge": "Privée",

@@ -198,6 +198,10 @@ pub fn set_match_case(app: &AppHandle, window: u64, on: bool) {
 }
 
 pub fn close(app: &AppHandle, window: u64) {
+    close_to(app, window, None);
+}
+
+fn close_to(app: &AppHandle, window: u64, focus: Option<u64>) {
     let (tab, was_open) = app.state::<AppState>().find.write(window, |inner| {
         let was_open = std::mem::take(&mut inner.open);
         inner.query.clear();
@@ -214,14 +218,14 @@ pub fn close(app: &AppHandle, window: u64) {
     if let Some(bar) = app.get_webview(&labels::find(window)) {
         let _ = bar.close();
     }
-    if let Some(webview) = webview {
+    if let Some(webview) = focus.and_then(|id| app.get_webview(&tabs::tab_label(id))).or(webview) {
         let _ = webview.set_focus();
     }
 }
 
 pub fn tab_changed(app: &AppHandle, window: u64, active: u64) {
     if app.state::<AppState>().find.tab(window).is_some_and(|tab| tab != active) {
-        close(app, window);
+        close_to(app, window, Some(active));
     }
 }
 
