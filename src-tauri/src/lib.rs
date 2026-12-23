@@ -46,7 +46,8 @@ fn open_state(app: &tauri::AppHandle) -> Result<state::AppState, Box<dyn std::er
 }
 
 fn focus_main(app: &tauri::AppHandle) {
-    let current = app.state::<state::AppState>().windows().current();
+    let current = app.state::<state::AppState>().windows().current_normal();
+    let Some(current) = current.or_else(|| windows::create(app, None).ok()) else { return };
     if let Some(window) = app.get_window(&labels::win(current)) {
         let _ = window.unminimize();
         let _ = window.show();

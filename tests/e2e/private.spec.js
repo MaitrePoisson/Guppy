@@ -105,3 +105,38 @@ test('private profiles left by a crash are swept at start and none stays after c
   await until(() => leftovers(dir).length === 0, 'no private profile left after the application quit', 15000);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('a private visit never reaches the history and the session is written from the normal window', { timeout: 180000 }, async () => {
+  const srv = await serve();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-private-hist-'));
+  const saved = () => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'session.json'), 'utf8')).urls || []; } catch { return []; } };
+  const g = await launchApp({ language: 'en', userDataDir: dir, env: { GUPPY_SESSION_MS: '300' } });
+  try {
+    const active = async (page) => (await page.evaluate(() => window.guppy.tabs.list()).catch(() => [])).find((t) => t.active);
+    const go = async (page, url) => {
+      const tab = await until(async () => { const t = await active(page); return t && !t.loading && t; }, 'tab ready');
+      await invokeIn(page, 'nav_go', { id: tab.id, input: url });
+      await until(async () => { const t = await active(page); return t && t.url === url && !t.loading; }, `${url} loaded`);
+    };
+    await go(g.ui, `${srv.url}/normal-visit`);
+    assert.equal(await invokeIn(g.ui, 'test_private_window'), 2);
+    const ui = await until(async () => {
+      for (const page of g.pages().filter((p) => p.url().includes('tauri.localhost'))) {
+        if ((await invokeIn(page, 'window_id').catch(() => null)) === 2) return page;
+      }
+      return null;
+    }, 'private window interface');
+    await go(ui, `${srv.url}/private-visit`);
+    await until(() => saved().includes(`${srv.url}/normal-visit`), 'the session comes from the normal window');
+    await sleep(1000);
+    assert.ok(!saved().some((u) => u.includes('private-visit')), 'no private tab in the session');
+    const urls = (await invokeIn(g.ui, 'history_list', {})).map((e) => e.url);
+    assert.ok(urls.includes(`${srv.url}/normal-visit`), 'positive control: the normal visit is in the history');
+    assert.ok(!urls.some((u) => u.includes('private-visit')), 'the private visit is not in the history');
+    assert.ok(!fs.readFileSync(path.join(dir, 'history.json'), 'utf8').includes('private-visit'), 'nor on disk');
+  } finally {
+    await g.close();
+    srv.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

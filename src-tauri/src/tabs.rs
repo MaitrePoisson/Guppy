@@ -434,8 +434,10 @@ pub fn untrust(app: &AppHandle, id: u64) {
     app.state::<AppState>().windows().update_tab(id, |tab| tab.trusted = false);
 }
 
-pub fn visited(app: &AppHandle, url: &str, title: Option<&str>) {
-    if app.state::<AppState>().history.record(url, title, crate::history::now_ms()) {
+pub fn visited(app: &AppHandle, tab: u64, url: &str, title: Option<&str>) {
+    let state = app.state::<AppState>();
+    let private = state.windows().is_private_tab(tab);
+    if !private && state.history.record(url, title, crate::history::now_ms()) {
         let _ = app.emit("history:changed", ());
     }
 }
@@ -671,7 +673,7 @@ pub fn save_session(app: &AppHandle, window: Option<u64>) {
     let state = app.state::<AppState>();
     let data = if state.settings.get().restore_tabs {
         let windows = state.windows();
-        match window.or_else(|| windows.focused(None)).and_then(|id| windows.get(id)) {
+        match windows.session_window(window).and_then(|id| windows.get(id)) {
             Some(w) => w.tabs.snapshot(),
             None => return,
         }
@@ -763,7 +765,9 @@ fn build(app: &AppHandle, owner: u64, id: u64, target: tauri::Url) -> Result<(),
         })
         .on_document_title_changed(move |webview, title| {
             let url = webview.url().map(|u| from_webview_url(u.as_str())).unwrap_or_default();
-            if titled.state::<AppState>().history.set_title(&url, Some(&title)) {
+            let state = titled.state::<AppState>();
+            let private = state.windows().is_private_tab(id);
+            if !private && state.history.set_title(&url, Some(&title)) {
                 let _ = titled.emit("history:changed", ());
             }
             update(&titled, id, |tab| tab.title = Some(title));

@@ -79,6 +79,7 @@ impl Windows {
         &self.list
     }
 
+    #[cfg(test)]
     pub fn count(&self) -> usize {
         self.list.len()
     }
@@ -123,6 +124,15 @@ impl Windows {
 
     pub fn current(&self) -> u64 {
         self.focused(None).unwrap_or(labels::MAIN_ID)
+    }
+
+    pub fn current_normal(&self) -> Option<u64> {
+        let focus = self.focus.and_then(|id| self.get(id)).filter(|w| !w.private);
+        focus.or_else(|| self.list.iter().rev().find(|w| !w.private)).map(|w| w.id)
+    }
+
+    pub fn session_window(&self, requested: Option<u64>) -> Option<u64> {
+        requested.filter(|id| self.get(*id).is_some_and(|w| !w.private)).or_else(|| self.current_normal())
     }
 
     pub fn new_tab_id(&mut self) -> u64 {
@@ -320,7 +330,12 @@ pub fn move_tab(app: &AppHandle, tab: u64, target: Target) -> Result<u64, String
 }
 
 pub fn closing(app: &AppHandle, id: u64) {
-    if !QUITTING.load(Ordering::SeqCst) && app.state::<AppState>().windows().count() == 1 {
+    let last_normal = {
+        let state = app.state::<AppState>();
+        let windows = state.windows();
+        !windows.is_private(id) && windows.normal_count() == 1
+    };
+    if !QUITTING.load(Ordering::SeqCst) && last_normal {
         tabs::save_session(app, Some(id));
     }
 }
@@ -568,6 +583,21 @@ mod tests {
         assert_eq!((windows.count(), windows.normal_count()), (2, 1));
         windows.remove(normal);
         assert_eq!(windows.normal_count(), 0);
+    }
+
+    #[test]
+    fn the_session_and_external_opens_never_target_a_private_window() {
+        let mut windows = Windows::default();
+        let (first, second, secret) = (windows.add(), windows.add(), windows.add_private());
+        windows.set_focus(secret);
+        assert_eq!(windows.focused(None), Some(secret));
+        assert_eq!((windows.current_normal(), windows.session_window(None), windows.session_window(Some(secret))), (Some(second), Some(second), Some(second)));
+        assert_eq!((windows.session_window(Some(first)), windows.session_window(Some(99))), (Some(first), Some(second)));
+        windows.set_focus(first);
+        assert_eq!((windows.current_normal(), windows.session_window(None)), (Some(first), Some(first)));
+        windows.remove(first);
+        windows.remove(second);
+        assert_eq!((windows.current_normal(), windows.session_window(None), windows.session_window(Some(secret))), (None, None, None));
     }
 
     #[test]

@@ -223,10 +223,10 @@ pub fn refresh(webview: &Webview, app: AppHandle, id: u64) {
     });
 }
 
-fn record(app: &AppHandle, core: &ICoreWebView2) {
+fn record(app: &AppHandle, id: u64, core: &ICoreWebView2) {
     let Some(url) = text(|v| unsafe { core.Source(v) }) else { return };
     let title = text(|v| unsafe { core.DocumentTitle(v) });
-    tabs::visited(app, &crate::protocol::from_webview_url(&url), title.as_deref());
+    tabs::visited(app, id, &crate::protocol::from_webview_url(&url), title.as_deref());
 }
 
 pub fn permission_name(kind: i32) -> &'static str {
@@ -491,7 +491,7 @@ pub fn attach(webview: &Webview, app: AppHandle, id: u64) {
                     if let Some(url) = text(|v| core.Source(v)) {
                         let url = crate::protocol::from_webview_url(&url);
                         tabs::update(&handle, id, |tab| tab.url = tabs::tidy_url(&url));
-                        record(&handle, &core);
+                        record(&handle, id, &core);
                     }
                 }
                 Ok(())
@@ -533,7 +533,7 @@ pub fn attach(webview: &Webview, app: AppHandle, id: u64) {
                 tabs::update(&handle, id, |tab| tab.loading = false);
                 if success.as_bool() || http >= 400 {
                     if let Some(core) = sender {
-                        record(&handle, &core);
+                        record(&handle, id, &core);
                     }
                 } else if let Some(failed) = tabs::take_stopped(&handle, id, blocked) {
                     tabs::trust(&handle, id);
