@@ -23,6 +23,7 @@
   "menu.zoom": "Zoom",
   "menu.newTab": "New Tab",
   "menu.newWindow": "New Window",
+  "menu.newPrivateWindow": "New Private Window",
   "menu.closeTab": "Close Tab",
   "menu.reopen": "Reopen Closed Tab",
   "menu.devtools": "Developer Tools",

@@ -251,11 +251,12 @@ pub fn open(app: &AppHandle, id: u64, wish: Option<Wish>) -> tauri::Result<()> {
 }
 
 pub fn create(app: &AppHandle, from: Option<u64>) -> Result<u64, String> {
-    create_with(app, from, false)
+    let private = from.is_some_and(|from| app.state::<AppState>().windows().is_private(from));
+    create_with(app, from, private)
 }
 
-pub fn create_private(app: &AppHandle) -> Result<u64, String> {
-    create_with(app, None, true)
+pub fn create_private(app: &AppHandle, from: Option<u64>) -> Result<u64, String> {
+    create_with(app, from, true)
 }
 
 fn create_with(app: &AppHandle, from: Option<u64>, private: bool) -> Result<u64, String> {

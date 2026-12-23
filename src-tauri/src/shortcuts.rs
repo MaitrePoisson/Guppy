@@ -11,6 +11,7 @@ use tauri::{AppHandle, Emitter, LogicalPosition, Manager, Webview, Window};
 pub enum Action {
     NewTab,
     NewWindow,
+    NewPrivateWindow,
     CloseTab,
     Cycle(i32),
     Shift(i32),
@@ -64,6 +65,7 @@ pub const TABLE: &[(&str, Action)] = &[
     ("ctrl+shift+o", Action::OpenInternal("bookmarks")),
     ("ctrl+shift+b", Action::ToggleBookmarksBar),
     ("ctrl+n", Action::NewWindow),
+    ("ctrl+shift+n", Action::NewPrivateWindow),
 ];
 
 pub fn lookup(chord: &str) -> Option<Action> {
@@ -111,6 +113,7 @@ fn run(app: &AppHandle, window: u64, action: Action) -> Result<(), String> {
             commands::apply_settings(app, &serde_json::json!({ "bookmarksBar": !on })).map(|_| ())
         }
         Action::NewWindow => crate::windows::create(app, Some(window)).map(|_| ()),
+        Action::NewPrivateWindow => crate::windows::create_private(app, Some(window)).map(|_| ()),
     }
 }
 
@@ -125,6 +128,7 @@ pub enum Entry {
 const ITEMS: &[(&str, &str, Option<&str>, Action)] = &[
     ("newTab", "menu.newTab", Some("Ctrl+T"), Action::NewTab),
     ("newWindow", "menu.newWindow", Some("Ctrl+N"), Action::NewWindow),
+    ("newPrivateWindow", "menu.newPrivateWindow", Some("Ctrl+Shift+N"), Action::NewPrivateWindow),
     ("bookmarksBar", "menu.bookmarksBarShow", Some("Ctrl+Shift+B"), Action::ToggleBookmarksBar),
     ("bookmarks", "menu.bookmarks", Some("Ctrl+Shift+O"), Action::OpenInternal("bookmarks")),
     ("history", "menu.history", Some("Ctrl+H"), Action::OpenInternal("history")),
@@ -148,6 +152,7 @@ pub fn menu_entries(lang: &str, bar: bool) -> Vec<Entry> {
     vec![
         one("newTab"),
         one("newWindow"),
+        one("newPrivateWindow"),
         Entry::Separator,
         one("bookmarksBar"),
         one("bookmarks"),

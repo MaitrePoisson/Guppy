@@ -23,6 +23,7 @@
   "menu.zoom": "Zoom",
   "menu.newTab": "Nouvel onglet",
   "menu.newWindow": "Nouvelle fenêtre",
+  "menu.newPrivateWindow": "Nouvelle fenêtre privée",
   "menu.closeTab": "Fermer l'onglet",
   "menu.reopen": "Rouvrir l'onglet fermé",
   "menu.devtools": "Outils de développement",

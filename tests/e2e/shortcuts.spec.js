@@ -239,12 +239,12 @@ test('three-dot menu: entries in the language, same actions as the shortcuts, co
     await ready(t);
     const labels = (entries) => entries.flatMap((e) => (e.type === 'item' ? [e.label] : e.type === 'submenu' ? [e.label, ...labels(e.items)] : []));
     const en = labels(await t.invoke('test_menu'));
-    for (const l of ['New Tab', 'History', 'Downloads', 'Settings', 'Zoom', 'Full Screen', 'Show Bookmarks Bar']) assert.ok(en.includes(l), `entry ${l} in ${en}`);
+    for (const l of ['New Tab', 'New Private Window', 'History', 'Downloads', 'Settings', 'Zoom', 'Full Screen', 'Show Bookmarks Bar']) assert.ok(en.includes(l), `entry ${l} in ${en}`);
 
     await t.invoke('settings_set', { patch: { language: 'fr' } });
     await until(async () => labels(await t.invoke('test_menu')).includes('Nouvel onglet'), 'menu rebuilt in French');
     const fr = labels(await t.invoke('test_menu'));
-    for (const l of ['Historique', 'T\u00e9l\u00e9chargements', 'Param\u00e8tres', 'Zoom', 'Plein \u00e9cran']) assert.ok(fr.includes(l), `entry ${l} in ${fr}`);
+    for (const l of ['Nouvelle fen\u00eatre priv\u00e9e', 'Historique', 'T\u00e9l\u00e9chargements', 'Param\u00e8tres', 'Zoom', 'Plein \u00e9cran']) assert.ok(fr.includes(l), `entry ${l} in ${fr}`);
     assert.ok(fr.every((l) => !/^(New Tab|History|Downloads|Settings|Full Screen)$/.test(l)), 'no English label');
 
     await t.invoke('settings_set', { patch: { language: 'en', bookmarksBar: true } });
@@ -274,5 +274,31 @@ test('three-dot menu: entries in the language, same actions as the shortcuts, co
   } finally {
     await g.close();
     srv.close();
+  }
+});
+
+test('private window: Ctrl+Shift+N and the menu entry open one, Ctrl+N keeps the nature of its window', { timeout: 180000 }, async () => {
+  const g = await launchApp({ language: 'en' });
+  const t = api(g);
+  try {
+    await ready(t);
+    const isPrivate = async (n) => (await t.invoke('test_state', { window: `win-${n}` })).private;
+    const opened = async (n) => until(async () => (await t.invoke('test_state')).windows.includes(`win-${n}`), `window ${n} opened`);
+    assert.equal(await isPrivate(1), false);
+    await t.press('ctrl+shift+n');
+    await opened(2);
+    assert.equal(await isPrivate(2), true, 'Ctrl+Shift+N opens a private window');
+    await t.invoke('test_menu_pick', { id: 'newPrivateWindow' });
+    await opened(3);
+    assert.equal(await isPrivate(3), true, 'the menu entry opens a private window');
+    assert.equal(await t.invoke('test_shortcut', { chord: 'ctrl+n', window: 2 }), true);
+    await opened(4);
+    assert.equal(await isPrivate(4), true, 'Ctrl+N from a private window opens a private one');
+    assert.equal(await t.invoke('test_shortcut', { chord: 'ctrl+n', window: 1 }), true);
+    await opened(5);
+    assert.equal(await isPrivate(5), false, 'Ctrl+N from a normal window opens a normal one');
+    assert.equal(await isPrivate(1), false);
+  } finally {
+    await g.close();
   }
 });

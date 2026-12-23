@@ -305,7 +305,7 @@ pub fn test_window(app: AppHandle, action: String, width: Option<f64>, height: O
 
 #[tauri::command]
 pub async fn test_private_window(app: AppHandle) -> Result<u64, String> {
-    crate::windows::create_private(&app)
+    crate::windows::create_private(&app, None)
 }
 
 #[tauri::command]
