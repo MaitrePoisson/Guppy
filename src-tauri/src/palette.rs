@@ -3,9 +3,20 @@
 
 #![allow(dead_code)]
 
-use crate::{bookmarks, history};
+use crate::state::AppState;
+use crate::tabs::{self, Area};
+use crate::{bookmarks, history, labels, shortcuts, theme, webview2};
 use serde::Serialize;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Mutex, MutexGuard};
+use tauri::webview::WebviewBuilder;
+use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, WebviewUrl};
+
+const PAGE: &str = "src/palette/palette.html";
+pub const WIDTH: f64 = 560.0;
+pub const HEIGHT: f64 = 360.0;
+const MARGIN: f64 = 16.0;
+const TOP_SHARE: f64 = 0.08;
 
 pub const LIMIT: usize = 6;
 
@@ -184,6 +195,114 @@ pub fn search(query: &str, sources: &Sources, limit: usize) -> Vec<Group> {
     ]
 }
 
+pub fn palette_area(window_width: f64, window_height: f64, chrome: f64) -> Area {
+    let chrome = chrome.clamp(0.0, window_height.max(0.0));
+    let width = WIDTH.min((window_width - 2.0 * MARGIN).max(0.0)).min(window_width.max(0.0));
+    let y = chrome + (window_height - chrome) * TOP_SHARE;
+    let height = HEIGHT.min((window_height - y - MARGIN).max(0.0));
+    Area { x: (window_width - width) / 2.0, y, width, height }
+}
+
+#[derive(Default)]
+struct Inner {
+    open: bool,
+    from_ui: bool,
+}
+
+#[derive(Default)]
+pub struct Palette(Mutex<HashMap<u64, Inner>>);
+
+impl Palette {
+    fn lock(&self) -> MutexGuard<'_, HashMap<u64, Inner>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn is_open(&self, window: u64) -> bool {
+        self.lock().get(&window).is_some_and(|i| i.open)
+    }
+
+    fn begin(&self, window: u64, from_ui: bool) -> bool {
+        let mut all = self.lock();
+        let inner = all.entry(window).or_default();
+        let fresh = !inner.open;
+        if fresh {
+            *inner = Inner { open: true, from_ui };
+        }
+        fresh
+    }
+
+    fn end(&self, window: u64) -> Option<bool> {
+        self.lock().get_mut(&window).filter(|i| i.open).map(|i| {
+            i.open = false;
+            i.from_ui
+        })
+    }
+}
+
+pub fn layout(app: &AppHandle, window: u64) {
+    let Some(webview) = app.get_webview(&labels::palette(window)) else { return };
+    let Some(frame) = app.get_window(&labels::win(window)) else { return };
+    let Some(size) = frame.inner_size().ok().zip(frame.scale_factor().ok()).map(|(size, scale)| size.to_logical::<f64>(scale)) else { return };
+    let chrome = tabs::chrome_height(app.state::<AppState>().settings.get().bookmarks_bar);
+    let area = palette_area(size.width, size.height, chrome);
+    let _ = webview.set_bounds(Rect { position: LogicalPosition::new(area.x, area.y).into(), size: LogicalSize::new(area.width, area.height).into() });
+}
+
+pub fn ready(app: &AppHandle, window: u64) {
+    let _ = app.emit_to(labels::palette(window), "palette:focus", ());
+}
+
+pub fn open(app: &AppHandle, window: u64) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let label = labels::palette(window);
+    let frame = app.get_window(&labels::win(window)).ok_or("no such window")?;
+    let from_ui = app.get_webview(&labels::ui(window)).and_then(|ui| webview2::has_focus(&ui)).unwrap_or(false);
+    if !state.palette.begin(window, from_ui) {
+        if let Some(webview) = app.get_webview(&label) {
+            let _ = webview.set_focus();
+        }
+        return app.emit_to(label, "palette:focus", ()).map_err(|e| e.to_string());
+    }
+    let builder = theme::style(app, WebviewBuilder::new(&label, WebviewUrl::App(PAGE.into())));
+    if let Err(error) = frame.add_child(builder, LogicalPosition::new(0.0, 0.0), LogicalSize::new(WIDTH, HEIGHT)) {
+        state.palette.end(window);
+        return Err(error.to_string());
+    }
+    layout(app, window);
+    if let Some(webview) = app.get_webview(&label) {
+        webview2::lock_down(&webview, None);
+        shortcuts::watch(app, &webview);
+        crate::context_menu::watch(app, &webview);
+        let _ = webview2::raise(&webview);
+        let _ = webview.set_focus();
+    }
+    Ok(())
+}
+
+pub fn close(app: &AppHandle, window: u64) {
+    let Some(from_ui) = app.state::<AppState>().palette.end(window) else { return };
+    if let Some(overlay) = app.get_webview(&labels::palette(window)) {
+        let _ = overlay.close();
+    }
+    let back = if from_ui { Some(labels::ui(window)) } else { app.state::<AppState>().windows().active(window).map(tabs::tab_label) };
+    if let Some(webview) = back.and_then(|label| app.get_webview(&label)) {
+        let _ = webview.set_focus();
+    }
+}
+
+pub fn toggle(app: &AppHandle, window: u64) -> Result<(), String> {
+    if app.state::<AppState>().palette.is_open(window) {
+        close(app, window);
+        return Ok(());
+    }
+    open(app, window)
+}
+
+pub fn window_closed(app: &AppHandle, window: u64) {
+    close(app, window);
+    app.state::<AppState>().palette.lock().remove(&window);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -336,5 +455,33 @@ mod tests {
         let ms = start.elapsed().as_millis();
         assert_eq!(ids(&g[2])[0], "h9999");
         assert!(ms < 250, "{ms} ms");
+    }
+
+    #[test]
+    fn the_card_is_centred_at_most_560_wide_and_never_leaves_the_window() {
+        let wide = palette_area(1400.0, 900.0, 80.0);
+        assert_eq!((wide.width, wide.x), (560.0, 420.0));
+        assert!((wide.y - (80.0 + 820.0 * 0.08)).abs() < 1e-9);
+        assert_eq!(wide.height, 360.0);
+        for (w, h, chrome) in [(600.0, 400.0, 112.0), (360.0, 300.0, 112.0), (200.0, 100.0, 112.0), (0.0, 0.0, 80.0), (800.0, 90.0, 112.0)] {
+            let a = palette_area(w, h, chrome);
+            assert!(a.x >= 0.0 && a.y >= 0.0 && a.width >= 0.0 && a.height >= 0.0, "{w}x{h}");
+            assert!(a.x + a.width <= w + 1e-9 && a.y + a.height <= h.max(chrome) + 1e-9, "{w}x{h}");
+        }
+        let small = palette_area(600.0, 400.0, 112.0);
+        assert_eq!((small.width, small.x), (560.0, 20.0));
+        assert!(small.height > 200.0, "room for the field and a few rows");
+    }
+
+    #[test]
+    fn one_overlay_per_window_and_the_origin_is_kept_until_it_closes() {
+        let palette = Palette::default();
+        assert!(!palette.is_open(1));
+        assert!(palette.begin(1, true));
+        assert!(!palette.begin(1, false), "a second opening reuses the overlay");
+        assert!(palette.begin(2, false));
+        assert_eq!((palette.is_open(1), palette.is_open(2)), (true, true));
+        assert_eq!((palette.end(1), palette.end(1), palette.end(2), palette.end(3)), (Some(true), None, Some(false), None));
+        assert!(palette.begin(1, false) && palette.end(1) == Some(false));
     }
 }

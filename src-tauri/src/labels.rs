@@ -26,6 +26,10 @@ pub fn find(window: u64) -> String {
     format!("find-{window}")
 }
 
+pub fn palette(window: u64) -> String {
+    format!("palette-{window}")
+}
+
 pub fn auth(id: u64) -> String {
     format!("auth-{id}")
 }
@@ -39,11 +43,11 @@ fn numbered(label: &str, prefixes: &[&str]) -> bool {
 }
 
 pub fn is_ui(label: &str) -> bool {
-    numbered(label, &["ui-", "find-"])
+    numbered(label, &["ui-", "find-", "palette-"])
 }
 
 pub fn window_of(label: &str) -> Option<u64> {
-    ["ui-", "find-"].iter().find_map(|prefix| label.strip_prefix(prefix)?.parse().ok())
+    ["ui-", "find-", "palette-"].iter().find_map(|prefix| label.strip_prefix(prefix)?.parse().ok())
 }
 
 pub fn dialog_of(label: &str) -> Option<u64> {
@@ -71,6 +75,7 @@ mod tests {
     fn labels_follow_the_window_id() {
         assert_eq!(ui(1), "ui-1");
         assert_eq!(find(3), "find-3");
+        assert_eq!(palette(2), "palette-2");
         assert_eq!(auth(7), "auth-7");
         assert_eq!(permission(8), "permission-8");
     }
@@ -104,7 +109,9 @@ mod tests {
 
     #[test]
     fn only_interface_labels_are_recognised() {
-        assert!(is_ui("ui-1") && is_ui("find-12"));
+        assert!(is_ui("ui-1") && is_ui("find-12") && is_ui("palette-3"));
+        assert!(!is_ui("palette") && !is_ui("palette-x") && !is_auth("palette-1") && window_number("palette-1").is_none());
+        assert_eq!((window_of(&palette(4)), dialog_of(&palette(4))), (Some(4), None));
         assert!(!is_ui("ui") && !is_ui("find") && !is_ui("ui-x") && !is_ui("tab-1") && !is_ui("ui-1-2") && !is_ui("xui-1"));
     }
 
@@ -117,7 +124,7 @@ mod tests {
                 continue;
             }
             let text = fs::read_to_string(&path).unwrap();
-            for literal in ["\"ui\"", "\"find\"", "\"ui-", "\"find-", "\"auth-", "\"permission-", "\"win-"] {
+            for literal in ["\"ui\"", "\"find\"", "\"ui-", "\"find-", "\"palette-", "\"auth-", "\"permission-", "\"win-"] {
                 assert!(!text.contains(literal), "{} spells {literal}", path.display());
             }
         }

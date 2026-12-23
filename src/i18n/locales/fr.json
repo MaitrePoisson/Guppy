@@ -48,6 +48,8 @@
   "find.matchCase": "Respecter la casse",
   "find.next": "Occurrence suivante",
   "find.close": "Fermer",
+  "palette.label": "Palette de commandes",
+  "palette.placeholder": "Rechercher onglets, favoris, historique et actions",
   "find.count": "{n} sur {total}",
   "ctx.openLink": "Ouvrir le lien dans un nouvel onglet",
   "ctx.copyLink": "Copier l'adresse du lien",

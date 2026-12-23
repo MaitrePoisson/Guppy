@@ -496,6 +496,18 @@ pub async fn find_ready(app: AppHandle, webview: Webview) -> Result<(), String> 
     Ok(())
 }
 
+#[tauri::command]
+pub async fn palette_ready(app: AppHandle, webview: Webview) -> Result<(), String> {
+    crate::palette::ready(&app, caller_window(&app.state::<AppState>(), &webview)?);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn palette_close(app: AppHandle, webview: Webview) -> Result<(), String> {
+    crate::palette::close(&app, caller_window(&app.state::<AppState>(), &webview)?);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::whole_pixel;

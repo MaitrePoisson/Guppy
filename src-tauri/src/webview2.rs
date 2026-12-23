@@ -26,10 +26,8 @@ use webview2_com::{
 };
 use windows::Win32::Foundation::{HWND, POINT};
 use std::cell::Cell;
-#[cfg(feature = "e2e")]
 use windows::Win32::UI::Input::KeyboardAndMouse::GetFocus;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, GetKeyboardLayout, MapVirtualKeyExW, ToUnicodeEx, HKL, MAPVK_VK_TO_VSC, VK_CONTROL, VK_MENU, VK_SHIFT};
-#[cfg(feature = "e2e")]
 use windows::Win32::UI::WindowsAndMessaging::IsChild;
 use windows::Win32::UI::WindowsAndMessaging::{SetWindowPos, HWND_TOP, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE};
 use windows::Win32::System::Com::IStream;
@@ -1074,7 +1072,6 @@ pub fn raise(webview: &Webview) -> Option<bool> {
     unsafe { SetWindowPos(parent, Some(HWND_TOP), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) }.ok().map(|_| true)
 }
 
-#[cfg(feature = "e2e")]
 pub fn has_focus(webview: &Webview) -> Option<bool> {
     let parent = container(webview)?;
     on_main(webview, move |_| unsafe {

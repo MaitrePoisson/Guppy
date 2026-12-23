@@ -48,6 +48,8 @@
   "find.matchCase": "Match case",
   "find.next": "Next match",
   "find.close": "Close",
+  "palette.label": "Command palette",
+  "palette.placeholder": "Search tabs, bookmarks, history and actions",
   "find.count": "{n} of {total}",
   "ctx.openLink": "Open Link in New Tab",
   "ctx.copyLink": "Copy Link Address",

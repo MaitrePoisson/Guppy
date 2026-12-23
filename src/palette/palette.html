@@ -1,0 +1,20 @@
+<!doctype html>
+<!-- Copyright (c) 2026 Maître Poisson. -->
+<!-- All rights reserved except under the conditions of the LICENSE file. -->
+<html lang="en" class="i18n-pending">
+<head>
+  <meta charset="utf-8">
+  <title>Command palette</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <link rel="stylesheet" href="../theme/tokens.css">
+  <link rel="stylesheet" href="../theme/components.css">
+  <link rel="stylesheet" href="palette.css">
+</head>
+<body>
+  <div class="card" role="dialog" aria-modal="true" data-i18n-aria-label="palette.label" aria-label="Command palette">
+    <input id="q" class="field" type="text" spellcheck="false" autocomplete="off" maxlength="200" data-i18n-placeholder="palette.placeholder" data-i18n-aria-label="palette.placeholder" placeholder="Search tabs, bookmarks, history and actions" aria-label="Search tabs, bookmarks, history and actions">
+  </div>
+  <script src="../internal/i18n.js"></script>
+  <script src="palette.js"></script>
+</body>
+</html>

@@ -4,7 +4,8 @@
   "description": "Commands of the interface webviews of the main window",
   "webviews": [
     "ui-*",
-    "find-*"
+    "find-*",
+    "palette-*"
   ],
   "permissions": [
     "core:default",
@@ -70,6 +71,8 @@
     "allow-find-match-case",
     "allow-find-next",
     "allow-find-close",
-    "allow-find-ready"
+    "allow-find-ready",
+    "allow-palette-ready",
+    "allow-palette-close"
   ]
 }

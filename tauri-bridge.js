@@ -117,6 +117,16 @@
         },
       },
     },
+    palette: {
+      guppyInternal: {
+        calls: { 'i18n.get': ['i18n_get'] },
+        events: { 'i18n.onChange': ['i18n:changed', true] },
+      },
+      guppyPalette: {
+        calls: { close: ['palette_close'] },
+        events: { onFocus: ['palette:focus', false] },
+      },
+    },
     permission: {
       guppyPermission: {
         calls: {
@@ -186,6 +196,7 @@
   const pick = (loc) => {
     const file = loc.pathname.split('/').pop();
     if (file === 'find.html') return 'find';
+    if (file === 'palette.html') return 'palette';
     if (file === 'auth.html') return 'auth';
     if (file === 'permission.html') return 'permission';
     return loc.protocol === 'guppy:' || /(^|\.)guppy\.localhost$/.test(loc.hostname) ? 'internal' : 'ui';

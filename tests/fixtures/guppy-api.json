@@ -776,6 +776,44 @@
       }
     ]
   },
+  "palette": {
+    "guppyInternal": [
+      {
+        "path": "i18n.get",
+        "params": [],
+        "channel": "palette:i18n",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "i18n.onChange",
+        "params": [
+          "cb"
+        ],
+        "channel": "i18n:changed",
+        "kind": "on",
+        "nullable": []
+      }
+    ],
+    "guppyPalette": [
+      {
+        "path": "close",
+        "params": [],
+        "channel": "palette:close",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "onFocus",
+        "params": [
+          "cb"
+        ],
+        "channel": "palette:focus",
+        "kind": "on",
+        "nullable": []
+      }
+    ]
+  },
   "auth": {
     "guppyInternal": [
       {

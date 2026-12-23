@@ -5,6 +5,7 @@ use crate::auth::Auth;
 use crate::bookmarks::Bookmarks;
 use crate::downloads::Downloads;
 use crate::find::Find;
+use crate::palette::Palette;
 use crate::history::History;
 use crate::permissions::{self, Decision, Permissions, Prompts, Site};
 use crate::zoom::Zoom;
@@ -31,6 +32,7 @@ pub struct AppState {
     pub downloads: Downloads,
     pub auth: Auth,
     pub find: Find,
+    pub palette: Palette,
     pub adblock: Adblock,
     pub permissions: Permissions,
     pub zoom: Zoom,
@@ -73,6 +75,7 @@ impl AppState {
             downloads: Downloads::new(JsonStore::new(dir.join("downloads.json"), json!([])), dir.to_path_buf()),
             auth: Auth::default(),
             find: Find::default(),
+            palette: Palette::default(),
             adblock,
             permissions: Permissions::new(JsonStore::new(dir.join("permissions.json"), json!({}))),
             zoom: Zoom::new(JsonStore::new(dir.join("zoom.json"), json!({}))),
