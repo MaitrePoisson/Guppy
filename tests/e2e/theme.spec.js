@@ -141,10 +141,20 @@ function installProbes() {
       return out;
     },
     style(selector) {
-      const el = [...document.querySelectorAll(selector)].find((e) => visible(e) && !e.matches('.btn-sm'));
+      let probe = null;
+      let el = [...document.querySelectorAll(selector)].find((e) => visible(e) && !e.matches('.btn-sm'));
+      if (el && selector === '.card') {
+        probe = document.createElement('div');
+        probe.className = 'card';
+        probe.innerHTML = '<p class="card-title">Probe</p>';
+        el.parentElement.appendChild(probe);
+        el = probe;
+      }
       if (!el) return null;
       const cs = getComputedStyle(el);
-      return { fontFamily: cs.fontFamily, fontSize: cs.fontSize, fontWeight: cs.fontWeight, height: Math.round(el.getBoundingClientRect().height), padding: cs.padding, borderRadius: cs.borderRadius, background: cs.backgroundColor + ' ' + cs.backgroundImage, border: cs.borderTopWidth + ' ' + cs.borderTopStyle + ' ' + cs.borderTopColor };
+      const result = { fontFamily: cs.fontFamily, fontSize: cs.fontSize, fontWeight: cs.fontWeight, height: Math.round(el.getBoundingClientRect().height), padding: cs.padding, borderRadius: cs.borderRadius, background: cs.backgroundColor + ' ' + cs.backgroundImage, border: cs.borderTopWidth + ' ' + cs.borderTopStyle + ' ' + cs.borderTopColor };
+      if (probe) probe.remove();
+      return result;
     },
     targets() {
       const all = [...document.querySelectorAll('button, a[href], select, .list-row, .card, .check-row, input.field')].filter(visible);
@@ -178,7 +188,6 @@ async function audit(name, p, { problems, arm }) {
   for (const selector of COMPONENTS) {
     const style = await p.evaluate(`window.__gp.style(${JSON.stringify(selector)})`);
     if (!style) continue;
-    if (selector === '.card') delete style.height;
     const seen = reference[selector];
     if (!seen) reference[selector] = { name, style };
     else assert.deepEqual(style, seen.style, `${selector} differs between ${seen.name} and ${name}`);
