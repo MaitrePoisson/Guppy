@@ -32,12 +32,13 @@ Guppy is a small desktop web browser for Windows: tabs, a smart address bar (URL
 - **Ad and tracker blocking** — requests to advertising and tracking hosts are cancelled before they leave the browser; a counter in the address bar shows how many were blocked on the page (see [Ad and tracker blocking](#ad-and-tracker-blocking)).
 - **Site permissions** — camera, microphone, location and notifications are allowed, blocked or asked for each site, from a lock in the address bar and from the settings (see [Site permissions](#site-permissions)).
 - **History** — pages grouped by day, with a filter, per-entry deletion and "clear all".
-- **Settings** — language, search engine, home page, tab restoration and automatic updates (`guppy://settings`).
+- **Settings** — language, theme, search engine, home page, tab restoration and automatic updates (`guppy://settings`).
+- **Command palette** — `Ctrl+K` opens a search over the open tabs, bookmarks and history, with four quick actions (new private window, sleep tabs, switch theme, clear cache), all from the keyboard (see [docs/PALETTE.md](docs/PALETTE.md)).
 - **Find in page** — `Ctrl+F` opens a floating bar: every match is highlighted, `n of N` counter, `Enter` / `Shift+Enter` for next / previous, `Esc` to close.
 - **Languages** — English and French, chosen at first launch and changeable at any time (see [Language](#language)).
 - **Zoom per site** — each site keeps its own zoom level (30 to 500 %), set with `Ctrl+=`, `Ctrl+-`, `Ctrl+0` or `Ctrl` + mouse wheel, and applied again on the next visit, even after a restart (see [Zoom per site](#zoom-per-site)).
 - **Session restore** — open tabs come back at the next launch (can be turned off).
-- **Dark theme** — the interface and the internal pages are dark.
+- **Dark and light themes** — dark by default; the light theme is chosen in the settings or from the command palette and applies at once to every window (see [docs/THEME.md](docs/THEME.md)).
 - **Error page** — an unreachable address (DNS, refused connection, certificate) shows `guppy://error` with a retry button.
 - **Context menu** — links, images, copy/paste, back/reload, inspect.
 - **Security** — web pages cannot call the back end, filtered popups, navigations and permissions (see [Project structure](#project-structure)).
@@ -148,6 +149,7 @@ The notes come from the matching `## [X.Y.Z]` section of `CHANGELOG.md`. Pushing
 | Add or remove a bookmark | `Ctrl+D` |
 | Show or hide the bookmarks bar | `Ctrl+Shift+B` |
 | History / bookmarks | `Ctrl+H` / `Ctrl+Shift+O` |
+| Command palette (tabs, bookmarks, history, actions) | `Ctrl+K` (`Esc` closes, `Ctrl+Enter` opens in a new tab) |
 | Find in page | `Ctrl+F` (`Enter` / `Shift+Enter` next / previous, `Esc` closes) |
 | Downloads | `Ctrl+J` |
 | Developer tools | `F12` or `Ctrl+Shift+I` |
@@ -285,14 +287,14 @@ Without flattering: the weight is the clear win, but Guppy does not embed a brow
 src-tauri/     Rust back end (Tauri 2, WebView2)
   src/         tabs.rs (tabs, one webview each) · windows.rs (window registry) · commands.rs (commands called by the pages) · nav.rs · url.rs (omnibox)
                bookmarks.rs · bookmarks_io.rs (Netscape HTML) · history.rs · settings.rs · storage.rs (atomic JSON, migration) · state.rs
-               downloads.rs · auth.rs (HTTP login) · find.rs · updater.rs · discard.rs (sleeping tabs) · protocol.rs (guppy://)
+               downloads.rs · auth.rs (HTTP login) · find.rs · palette.rs · updater.rs · discard.rs (sleeping tabs) · protocol.rs (guppy://)
                security.rs · adblock.rs (ad and tracker filter) · context_menu.rs · shortcuts.rs · webview2.rs (WebView2 calls) · i18n.rs · e2e.rs (test build only)
   filters/     the built-in filter lists (guppy-filters.txt, hosts.txt)
   capabilities/  what each webview may call · commands.txt (the list of commands, checked by cargo test)
   nsis/        installer hooks (replacing an Electron install)
 index.html  renderer.js  styles.css  tauri-bridge.js   # the interface (tab bar, toolbar) and its bridge to the Rust commands
 src/internal/  guppy:// pages (home, bookmarks, history, downloads, settings, error, welcome)
-src/find/      find bar overlay · src/auth/ HTTP sign-in dialog
+src/find/      find bar overlay · src/palette/ command palette overlay · src/auth/ HTTP sign-in dialog
 src/theme/     tokens.css (colors, type, space, motion) · components.css (buttons, fields, cards...): see docs/THEME.md
 src/i18n/      i18n.js (languages, translator) · locales/en.json, fr.json (all texts)
 tools/         build-ui.js, build-tauri-installer.js, make-deliverable.js, make-icons.js, measure.js, check-*.js (repository checks)

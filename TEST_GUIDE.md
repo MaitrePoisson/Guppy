@@ -23,6 +23,7 @@
 | Zoom in / out / actual size (per site) | `Ctrl+=` / `Ctrl+-` / `Ctrl+0`, or `Ctrl` + wheel up / down |
 | Bookmark / bookmarks / history | `Ctrl+D` / `Ctrl+Shift+O` / `Ctrl+H` |
 | Bookmarks bar | `Ctrl+Shift+B` |
+| Command palette | `Ctrl+K` |
 | Find in page | `Ctrl+F` |
 | Downloads | `Ctrl+J` |
 | Developer tools | `F12` |
@@ -113,3 +114,13 @@
 65. Tabs: drag a private tab onto a normal window (and the reverse): refused. Right-click it → *Move to new window* opens a new private window with the page reloaded; no destination window is listed.
 66. Closing: close the last normal window while a private window is open, then relaunch: only the normal tabs come back. Close every private window and quit: no `WV2Profile_*` folder is left in `%APPDATA%\org.guppy.browser`. Kill the process with a private window open and relaunch: the leftover profile is swept at start.
 67. Limits (expected): the sites visited, the network and DNS still see the visits; the browser state file may keep the name of the last private profile until the next start. Automated: `bash .athanor/check.sh quick private` (specs `private`, `private-disk`, `private-review`) and `cargo test --manifest-path src-tauri/Cargo.toml private`. Details in `docs/PRIVATE.md`.
+
+## Command palette checks
+68. Open: `Ctrl+K` from the interface (also with the cursor in the address bar) and from a web page, a `guppy://` page and a full-screen page: a card appears in the middle with the field focused and the groups Tabs, Actions, Bookmarks, History. `Esc`, `Ctrl+K` again and a click outside each close it and give the focus back where it was (type in the page afterwards).
+69. Search: with 3 tabs open, type part of a title, then the same without accents or in capitals: the tab is listed first and selected; `↓` / `↑` move (wrapping), `Enter` switches to the tab. A gibberish query shows "No results".
+70. Bookmarks and history: type the name of a bookmark and of a visited page; `Enter` opens it in the current tab, `Ctrl+Enter` (or `Ctrl` + click) in a new one. No group shows more than 6 results.
+71. Actions: *New private window* opens a private window; *Put background tabs to sleep* says how many tabs slept (and "No inactive tabs to sleep" with none); *Switch to light theme* changes every window and the settings page at once, then offers the dark theme.
+72. Clear the cache: `Enter` on the action does not clear anything, it asks "Press Enter again…"; `Esc` cancels with no effect; a second `Enter` clears and says "Cache cleared". Cookies and history stay.
+73. Private window: `Ctrl+K` lists only its own tabs and the bookmarks, never history; two normal windows each list only their own tabs.
+74. Limits (expected): `Ctrl+K` no longer reaches a site that uses it; the page behind is not dimmed; opening the find bar (`Ctrl+F`) closes the palette.
+75. Look and language: in French the labels and groups are French; at 600×400 the card fits and stays readable; light theme and the Windows high-contrast mode keep the selected line visible. Automated: `npm run test:e2e` (`palette` spec) and `cargo test palette`.
