@@ -59,6 +59,7 @@ test('every button variant defines normal, hover, focus, active and disabled', (
   }
   assert.ok(rules.some((rule) => /^:focus-visible$/.test(rule.selector) && /--gp-accent/.test(rule.body) && /--gp-focus-width/.test(rule.body)), 'unique focus ring');
   assert.ok(rules.some((rule) => /^:disabled/.test(rule.selector) && /--gp-disabled-opacity/.test(rule.body)), 'disabled');
+  for (const name of ['btn', 'btn-primary', 'btn-secondary', 'btn-danger', 'btn-ghost', 'btn-icon']) assert.ok(rules.some((rule) => rule.selector.includes(`.${name}:disabled`) && /cursor: default/.test(rule.body)), `${name} disabled cursor`);
 });
 
 test('the shared components use only tokens and cover motion and forced colors', () => {

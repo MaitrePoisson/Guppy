@@ -6,7 +6,7 @@ form.dialog { overflow-y: auto; display: flex; flex-direction: column; gap: var(
 .dialog-title { margin: 0 0 var(--gp-space-1); font-size: var(--gp-text-lg); overflow-wrap: anywhere; }
 .dialog > * { flex-shrink: 0; }
 .prompt { margin: 0; overflow-wrap: anywhere; }
-.realm { margin: 0 0 var(--gp-space-1); color: var(--gp-text-2); overflow-wrap: anywhere; max-height: 3.6em; overflow: hidden; }
+.realm { margin: 0 0 var(--gp-space-1); color: var(--gp-text-2); overflow-wrap: anywhere; max-height: 4.2em; overflow: hidden; }
 label { margin-top: var(--gp-space-2); color: var(--gp-text-2); font-size: var(--gp-text-xs); }
 .dialog-actions { margin-top: auto; padding-top: var(--gp-space-2); }
 .check-row { margin-top: var(--gp-space-2); padding: 0; color: var(--gp-text); font-size: var(--gp-text-sm); }

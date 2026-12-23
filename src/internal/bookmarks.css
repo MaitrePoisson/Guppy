@@ -5,7 +5,8 @@
 .hist-bar .btn-secondary, .hist-bar .btn-danger { flex: none; }
 #error { min-height: 0; margin: 0; }
 #error:not(:empty) { margin: 0 0 var(--gp-space-3); }
-.day { margin: var(--gp-space-5) 0 var(--gp-space-2); color: var(--gp-text-2); font-size: var(--gp-text-sm); font-weight: var(--gp-weight-strong); text-transform: capitalize; }
+.day { margin: var(--gp-space-5) 0 var(--gp-space-2); color: var(--gp-text-2); font-size: var(--gp-text-sm); font-weight: var(--gp-weight-strong); }
+.day::first-letter { text-transform: uppercase; }
 .bm-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--gp-space-2); }
 .bm-list[hidden] { display: none; }
 .tree .bm-list { margin-top: var(--gp-space-2); }

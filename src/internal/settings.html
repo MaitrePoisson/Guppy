@@ -59,7 +59,7 @@
     <section class="card" id="permissions">
       <h2 class="card-title" data-i18n="settings.permissions.title">Site permissions</h2>
       <p class="muted" data-i18n="settings.permissions.hint">Sites for which you chose Allow or Block. Every other site asks first.</p>
-      <table class="perm-table table" id="perm-table">
+      <div class="perm-scroll"><table class="perm-table table" id="perm-table">
         <thead><tr>
           <th scope="col" data-i18n="settings.permissions.site">Site</th>
           <th scope="col" data-i18n="lock.kind.camera">Camera</th>
@@ -69,7 +69,7 @@
           <th scope="col"></th>
         </tr></thead>
         <tbody id="perm-body"></tbody>
-      </table>
+      </table></div>
       <p class="muted" id="perm-empty" data-i18n="settings.permissions.empty">No site has stored permissions.</p>
       <button type="button" id="perm-clear" class="btn-danger" data-i18n="settings.permissions.clear">Clear all</button>
     </section>

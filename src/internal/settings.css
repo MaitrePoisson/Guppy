@@ -12,8 +12,8 @@ main > .card { margin-bottom: var(--gp-space-4); }
 .allow-list li { justify-content: space-between; gap: var(--gp-space-3); background: var(--gp-bg); font-size: var(--gp-text-md); }
 .allow-list li:hover { background: var(--gp-raised); }
 .allow-list span { overflow-wrap: anywhere; }
-.perm-table { margin: 0 0 var(--gp-space-3); }
-.perm-table tbody th { font-weight: var(--gp-weight-normal); overflow-wrap: anywhere; }
+.perm-scroll { overflow-x: auto; margin: 0 0 var(--gp-space-3); }
+.perm-table tbody th { min-width: 20ch; font-weight: var(--gp-weight-normal); overflow-wrap: anywhere; }
 .perm-table td[data-state=allow] { color: var(--gp-accent); font-weight: var(--gp-weight-strong); }
 .perm-table td[data-state=block] { color: var(--gp-danger); font-weight: var(--gp-weight-strong); }
 .perm-table td[data-state=ask] { color: var(--gp-text-2); }

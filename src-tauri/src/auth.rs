@@ -16,7 +16,7 @@ const DIALOG_PAGE: &str = "src/auth/auth.html";
 const MAX_REALM: usize = 100;
 const MAX_FIELD: usize = 1000;
 const WIDTH: f64 = 440.0;
-const HEIGHT: f64 = 340.0;
+const HEIGHT: f64 = 360.0;
 const RETRY: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, PartialEq)]
