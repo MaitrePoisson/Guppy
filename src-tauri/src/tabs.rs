@@ -4,6 +4,7 @@ use crate::i18n::translate;
 use crate::labels;
 use crate::protocol::{from_webview_url, to_webview_url};
 use crate::security;
+use crate::split::Split;
 use crate::state::AppState;
 use crate::url::resolve_input;
 use crate::webview2;
@@ -72,6 +73,7 @@ pub struct TabList {
     last_id: u64,
     tabs: Vec<Tab>,
     active: Option<u64>,
+    split: Option<Split>,
     closed: Vec<String>,
 }
 
@@ -90,7 +92,7 @@ impl TabList {
         self.leave_active();
         self.last_id = self.last_id.max(id);
         self.tabs.push(Tab::new(id, url));
-        self.active = Some(id);
+        self.route(id);
         id
     }
 
@@ -107,6 +109,7 @@ impl TabList {
         self.leave_active();
         tab.inactive_since = None;
         self.active = Some(tab.id);
+        self.split = None;
         let at = index.map_or(self.tabs.len(), |i| i.min(self.tabs.len()));
         self.tabs.insert(at, tab);
         Ok(())
@@ -132,8 +135,13 @@ impl TabList {
                 self.closed.remove(0);
             }
         }
+        let other = self.split.and_then(|s| s.without(id));
+        if other.is_some() {
+            self.split = None;
+        }
         if self.active == Some(id) {
-            self.active = self.tabs.get(index).or_else(|| self.tabs.get(index.wrapping_sub(1))).map(|t| t.id);
+            let neighbour = self.tabs.get(index).or_else(|| self.tabs.get(index.wrapping_sub(1))).map(|t| t.id);
+            self.active = other.or(neighbour);
             self.enter_active();
         }
         Ok(Removal { next_active: self.active })
@@ -143,10 +151,39 @@ impl TabList {
         self.index_of(id)?;
         if self.active != Some(id) {
             self.leave_active();
-            self.active = Some(id);
+            self.route(id);
             self.enter_active();
         }
         Ok(())
+    }
+
+    fn route(&mut self, id: u64) {
+        if let (Some(split), Some(active)) = (self.split, self.active) {
+            self.split = Some(split.activate(active, id).0);
+        }
+        self.active = Some(id);
+    }
+
+    #[allow(dead_code)]
+    pub fn split(&self) -> Option<Split> {
+        self.split
+    }
+
+    #[allow(dead_code)]
+    pub fn open_split(&mut self, other: u64) -> Result<(), String> {
+        self.index_of(other)?;
+        match self.active {
+            Some(active) if active != other => {
+                self.split = Some(Split::new(active, other));
+                Ok(())
+            }
+            _ => Err(format!("Cannot split tab {other} with itself")),
+        }
+    }
+
+    #[allow(dead_code)]
+    pub fn close_split(&mut self) {
+        self.split = None;
     }
 
     fn leave_active(&mut self) {
@@ -163,7 +200,8 @@ impl TabList {
         let idle = |since: Instant| now.checked_duration_since(since).is_some_and(|d| d > delay);
         self.tabs
             .iter()
-            .filter(|t| self.active != Some(t.id) && !t.discarded && !t.loading && !t.downloading)
+            .filter(|t| self.active != Some(t.id) && !self.split.is_some_and(|s| s.has(t.id)))
+            .filter(|t| !t.discarded && !t.loading && !t.downloading)
             .filter(|t| t.inactive_since.is_some_and(idle))
             .map(|t| t.id)
             .collect()
@@ -1314,6 +1352,106 @@ mod tests {
         assert_eq!(saved_session(&json!({})), (Vec::new(), None));
         let many: Vec<String> = (0..80).map(|i| format!("https://a.example/{i}")).collect();
         assert_eq!(saved_session(&json!({ "urls": many })).0.len(), 50);
+    }
+
+    fn split_list() -> TabList {
+        let mut list = list(4);
+        list.activate(2).unwrap();
+        list.open_split(3).unwrap();
+        list
+    }
+
+    #[test]
+    fn a_view_needs_two_distinct_tabs_of_the_list() {
+        let mut list = list(3);
+        assert_eq!(list.split(), None);
+        assert!(list.open_split(3).is_err());
+        assert!(list.open_split(9).is_err());
+        assert_eq!(list.split(), None);
+        list.open_split(1).unwrap();
+        assert_eq!(list.split(), Some(Split::new(3, 1)));
+        list.close_split();
+        assert_eq!(list.split(), None);
+        assert_eq!(list.active(), Some(3));
+    }
+
+    #[test]
+    fn choosing_a_tab_of_the_pair_only_switches_the_active_pane() {
+        let mut list = split_list();
+        assert_eq!((list.active(), list.split()), (Some(2), Some(Split::new(2, 3))));
+        list.activate(3).unwrap();
+        assert_eq!((list.active(), list.split()), (Some(3), Some(Split::new(2, 3))));
+        list.activate(2).unwrap();
+        assert_eq!((list.active(), list.split()), (Some(2), Some(Split::new(2, 3))));
+    }
+
+    #[test]
+    fn choosing_another_tab_replaces_the_active_pane() {
+        let mut list = split_list();
+        list.activate(4).unwrap();
+        assert_eq!((list.active(), list.split()), (Some(4), Some(Split::new(4, 3))));
+        list.activate(3).unwrap();
+        list.activate(1).unwrap();
+        assert_eq!((list.active(), list.split()), (Some(1), Some(Split::new(4, 1))));
+        let fresh = list.add("https://new.example/");
+        assert_eq!((list.active(), list.split()), (Some(fresh), Some(Split::new(4, fresh))));
+    }
+
+    #[test]
+    fn closing_either_tab_of_the_pair_ends_the_view_and_the_other_is_active() {
+        for (closed, kept) in [(2, 3), (3, 2)] {
+            let mut list = split_list();
+            let removal = list.remove(closed).unwrap();
+            assert_eq!((removal.next_active, list.active(), list.split()), (Some(kept), Some(kept), None));
+        }
+        let mut list = split_list();
+        list.activate(3).unwrap();
+        assert_eq!(list.remove(3).unwrap().next_active, Some(2));
+        let mut list = split_list();
+        assert_eq!(list.remove(4).unwrap().next_active, Some(2));
+        assert_eq!(list.split(), Some(Split::new(2, 3)));
+    }
+
+    #[test]
+    fn detaching_or_adopting_ends_the_view() {
+        let mut list = split_list();
+        let (tab, removal) = list.detach(3).unwrap();
+        assert_eq!((removal.next_active, list.split()), (Some(2), None));
+        let mut list = split_list();
+        list.adopt(Tab { id: 9, ..tab }, None).unwrap();
+        assert_eq!((list.active(), list.split()), (Some(9), None));
+    }
+
+    #[test]
+    fn the_tabs_of_the_view_never_sleep() {
+        let mut list = split_list();
+        let later = Instant::now() + Duration::from_secs(120);
+        let minute = Duration::from_secs(60);
+        assert_eq!(list.sleepers(later, minute), vec![1, 4]);
+        list.activate(4).unwrap();
+        assert_eq!(list.sleepers(later, minute), vec![1, 2]);
+        list.close_split();
+        assert_eq!(list.sleepers(later, minute), vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn the_snapshot_ignores_the_view() {
+        let mut plain = TabList::default();
+        for n in 0..4 {
+            plain.add(&format!("https://{n}.example/"));
+        }
+        plain.activate(2).unwrap();
+        let mut split = TabList::default();
+        split.add_with_id(1, "https://0.example/");
+        for n in 1..4 {
+            split.add(&format!("https://{n}.example/"));
+        }
+        split.activate(2).unwrap();
+        split.open_split(3).unwrap();
+        assert_eq!(split.snapshot(), plain.snapshot());
+        split.activate(3).unwrap();
+        assert_eq!(split.snapshot()["active"], 2);
+        assert_eq!(split.snapshot()["urls"], plain.snapshot()["urls"]);
     }
 
     #[test]

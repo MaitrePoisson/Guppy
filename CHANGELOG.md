@@ -4,6 +4,11 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-23
+
+### Changed
+- Split view groundwork (`src-tauri/src/split.rs`, `TabList.split`): pure model of two tabs shown side by side (geometry with a 6 px bar and a 200 px minimum per pane, active pane rules) and its state in the tab list. Closing, detaching or adopting one of the two tabs ends the view, the tabs of a view are never put to sleep and the saved session ignores it. Nothing is visible yet: the view opens in the next release.
+
 ## [1.6.0] - 2026-12-23
 
 ### Added

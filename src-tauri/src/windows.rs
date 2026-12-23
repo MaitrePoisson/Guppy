@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
 use crate::labels;
+use crate::split::Split;
 use crate::state::AppState;
 use crate::tabs::{self, id_of_label, Area, Tab, TabList};
 use crate::{auth, downloads, find, private, shortcuts, webview2};
@@ -112,6 +113,11 @@ impl Windows {
 
     pub fn active(&self, window: u64) -> Option<u64> {
         self.get(window)?.tabs.active()
+    }
+
+    #[allow(dead_code)]
+    pub fn split(&self, window: u64) -> Option<Split> {
+        self.get(window)?.tabs.split()
     }
 
     pub fn all_tab_ids(&self) -> Vec<u64> {
@@ -524,6 +530,29 @@ mod tests {
         assert_eq!(windows.focused(None), Some(b));
         windows.remove(b);
         assert_eq!(windows.focused(None), None);
+    }
+
+    #[test]
+    fn the_view_belongs_to_one_window_and_ends_when_a_tab_leaves_or_arrives() {
+        let (mut windows, a, b) = two();
+        for _ in 0..3 {
+            windows.add_tab(a, "https://x.example/").unwrap();
+        }
+        let other = windows.add_tab(b, "https://y.example/").unwrap();
+        assert_eq!(windows.split(a), None);
+        windows.get_mut(a).unwrap().tabs.open_split(1).unwrap();
+        assert_eq!(windows.split(a), Some(Split::new(3, 1)));
+        assert_eq!((windows.split(b), windows.split(9)), (None, None));
+        let tab = windows.detach(a, 2).unwrap().tab;
+        assert_eq!(windows.split(a), Some(Split::new(3, 1)));
+        windows.adopt(b, tab, None).unwrap();
+        assert_eq!(windows.split(b), None);
+        let moved = windows.detach(a, 1).unwrap();
+        assert_eq!((moved.next_active, windows.split(a)), (Some(3), None));
+        windows.get_mut(b).unwrap().tabs.open_split(other).unwrap();
+        let back = windows.detach(a, 3).unwrap().tab;
+        windows.adopt(b, back, None).unwrap();
+        assert_eq!(windows.split(b), None);
     }
 
     #[test]

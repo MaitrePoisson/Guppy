@@ -24,6 +24,7 @@ mod protocol;
 mod security;
 mod settings;
 mod shortcuts;
+mod split;
 mod state;
 mod storage;
 mod theme;
