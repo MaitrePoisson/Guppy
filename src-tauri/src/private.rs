@@ -1,11 +1,20 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 use tauri::webview::WebviewBuilder;
-use tauri::Wry;
+use tauri::{AppHandle, Manager, Wry};
 
 pub const PRIVATE_MARK: [u8; 4] = *b"gpPv";
+const PROFILE_PREFIX: &str = "wv2profile_";
+const CLOSE_ATTEMPTS: u32 = 10;
+const CLOSE_WAIT: Duration = Duration::from_millis(200);
+const EXIT_WAIT: Duration = Duration::from_secs(3);
+const HELPER_SECONDS: u32 = 60;
+
+static CREATED: AtomicBool = AtomicBool::new(false);
 
 fn nonce() -> [u8; 4] {
     static NONCE: OnceLock<[u8; 4]> = OnceLock::new();
@@ -34,15 +43,117 @@ pub fn configure(builder: WebviewBuilder<Wry>, window: u64, private: bool) -> We
         None => builder,
     };
     if private {
+        CREATED.store(true, Ordering::SeqCst);
         builder.incognito(true).profile_identifier(profile_id(window))
     } else {
         builder
     }
 }
 
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn root(app: &AppHandle) -> Option<PathBuf> {
+    data_dir().or_else(|| app.path().app_local_data_dir().ok()).map(|dir| dir.join("EBWebView"))
+}
+
+pub fn leftover(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    name.starts_with("removed") || name.starts_with("tauriremovedprofile_") || name.starts_with(&format!("{PROFILE_PREFIX}{}", hex(&PRIVATE_MARK)))
+}
+
+fn leftovers(root: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(root) else { return Vec::new() };
+    entries.flatten().filter(|e| leftover(&e.file_name().to_string_lossy())).map(|e| e.path()).collect()
+}
+
+fn remove_all(root: &Path) -> Vec<PathBuf> {
+    leftovers(root).into_iter().filter(|dir| std::fs::remove_dir_all(dir).is_err() && dir.exists()).collect()
+}
+
+pub fn sweep(app: &AppHandle) {
+    if let Some(root) = root(app) {
+        remove_all(&root);
+    }
+}
+
+pub fn discard(app: &AppHandle, window: u64) {
+    let (app, id) = (app.clone(), profile_id(window));
+    std::thread::spawn(move || {
+        for _ in 0..CLOSE_ATTEMPTS {
+            std::thread::sleep(CLOSE_WAIT);
+            if tauri::async_runtime::block_on(app.remove_profile(id)).is_ok() {
+                return;
+            }
+        }
+    });
+}
+
+pub fn helper_script(dirs: &[PathBuf]) -> String {
+    let all = dirs.iter().map(|d| format!("\"{}\"", d.display())).collect::<Vec<_>>();
+    let removal = all.iter().map(|d| format!("rmdir /s /q {d} 2>nul")).collect::<Vec<_>>().join(" & ");
+    let gone = all.iter().map(|d| format!("if not exist {d}")).collect::<Vec<_>>().join(" ");
+    format!("for /l %i in (1,1,{HELPER_SECONDS}) do @(ping -n 2 127.0.0.1 >nul & {removal} & {gone} exit)")
+}
+
+pub fn cleanup_blocking(app: &AppHandle) {
+    if !CREATED.load(Ordering::SeqCst) {
+        return;
+    }
+    let Some(root) = root(app) else { return };
+    let end = Instant::now() + EXIT_WAIT;
+    let mut left = remove_all(&root);
+    while !left.is_empty() && Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(100));
+        left = remove_all(&root);
+    }
+    if !left.is_empty() {
+        use std::os::windows::process::CommandExt;
+        const NO_WINDOW_DETACHED: u32 = 0x0800_0000 | 0x0000_0008;
+        let _ = std::process::Command::new("cmd").raw_arg(format!("/c {}", helper_script(&left))).creation_flags(NO_WINDOW_DETACHED).spawn();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_private_profiles_and_removed_folders_are_leftovers() {
+        let names = ["EBWebView", "Default", "WV2Profile_67705076deadbeef0011223344556677", "wv2profile_67705076AB", "Removed123", "TauriRemovedProfile_9", "WV2Profile_0a0b0c0d6f9497bfc20b7c58a8019bac", "WV2Profile_6770507", "Local State", "Crashpad"];
+        let found: Vec<_> = names.iter().filter(|n| leftover(n)).collect();
+        assert_eq!(found, [&"WV2Profile_67705076deadbeef0011223344556677", &"wv2profile_67705076AB", &"Removed123", &"TauriRemovedProfile_9"]);
+    }
+
+    #[test]
+    fn the_profile_of_a_window_is_a_leftover_by_its_folder_name() {
+        assert!(leftover(&format!("WV2Profile_{}", hex(&profile_id(3)))));
+        assert!(!leftover(&format!("WV2Profile_{}", hex(&[0u8; 16]))));
+    }
+
+    #[test]
+    fn leftovers_are_found_on_disk_and_removed_and_a_normal_profile_stays() {
+        let root = std::env::temp_dir().join(format!("guppy-private-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let private = root.join(format!("WV2Profile_{}", hex(&profile_id(1))));
+        for dir in [&private, &root.join("Removed9"), &root.join("WV2Profile_00112233445566778899aabbccddeeff"), &root.join("Default")] {
+            std::fs::create_dir_all(dir.join("sub")).unwrap();
+        }
+        assert_eq!(leftovers(&root).len(), 2);
+        assert!(remove_all(&root).is_empty());
+        assert!(!private.exists() && !root.join("Removed9").exists());
+        assert!(root.join("Default").exists() && root.join("WV2Profile_00112233445566778899aabbccddeeff").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_exit_helper_loops_until_every_folder_is_gone() {
+        let script = helper_script(&[PathBuf::from("C:/d/a"), PathBuf::from("C:/d/b")]);
+        assert!(script.starts_with("for /l %i in (1,1,60) do @("));
+        assert!(script.contains("rmdir /s /q \"C:/d/a\" 2>nul & rmdir /s /q \"C:/d/b\" 2>nul"));
+        assert!(script.ends_with("if not exist \"C:/d/a\" if not exist \"C:/d/b\" exit)"));
+    }
 
     #[test]
     fn a_private_profile_carries_the_mark_and_its_window() {

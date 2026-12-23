@@ -2,6 +2,9 @@
 // All rights reserved except under the conditions of the LICENSE file.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const http = require('http');
 const { launchApp } = require('../helpers/launch');
 
@@ -63,4 +66,42 @@ test('a private window has its own interface and tabs in a profile apart from th
     await g.close();
     srv.close();
   }
+});
+
+const profilesRoot = (dir) => path.join(dir, 'webview2', 'EBWebView');
+const names = (dir) => { try { return fs.readdirSync(profilesRoot(dir)); } catch { return []; } };
+const leftovers = (dir) => names(dir).filter((n) => /^(WV2Profile_67705076|Removed|TauriRemovedProfile_)/i.test(n));
+
+test('private profiles left by a crash are swept at start and none stays after closing and quitting', { timeout: 180000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-private-'));
+  const root = profilesRoot(dir);
+  const normal = 'WV2Profile_00112233445566778899aabbccddeeff';
+  for (const name of ['WV2Profile_67705076deadbeef0011223344556677', 'Removed4242', normal]) {
+    fs.mkdirSync(path.join(root, name), { recursive: true });
+    fs.writeFileSync(path.join(root, name, 'Cookies'), 'x');
+  }
+  const srv = await serve();
+  const g = await launchApp({ language: 'en', userDataDir: dir });
+  try {
+    assert.deepEqual(leftovers(dir), [], 'the leftovers of a crash are gone before the first window');
+    assert.ok(fs.existsSync(path.join(root, normal, 'Cookies')), 'a normal profile is never swept');
+    assert.equal(await invokeIn(g.ui, 'test_private_window'), 2);
+    const ui = await until(async () => {
+      for (const page of g.pages().filter((p) => p.url().includes('tauri.localhost'))) {
+        if ((await invokeIn(page, 'window_id').catch(() => null)) === 2) return page;
+      }
+      return null;
+    }, 'private window interface');
+    const first = await until(async () => (await ui.evaluate(() => window.guppy.tabs.list()).catch(() => []))[0], 'private tab');
+    await invokeIn(ui, 'nav_go', { id: first.id, input: `${srv.url}/secret-page` });
+    await until(() => g.pages().find((p) => p.url() === `${srv.url}/secret-page`), 'private page');
+    assert.ok(leftovers(dir).length >= 1, 'an open private window has a profile');
+    await invokeIn(g.ui, 'test_window', { action: 'close', window: 'win-2' });
+    await until(async () => (await invokeIn(g.ui, 'test_state')).webviews.every((w) => !w.label.endsWith('-2')) , 'private window closed');
+  } finally {
+    await g.close();
+    srv.close();
+  }
+  await until(() => leftovers(dir).length === 0, 'no private profile left after the application quit', 15000);
+  fs.rmSync(dir, { recursive: true, force: true });
 });

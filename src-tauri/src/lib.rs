@@ -86,6 +86,7 @@ pub fn run() {
             let _ = changed.emit("bookmarks:changed", ());
             tabs::emit_update_all(&changed);
         });
+        private::sweep(app.handle());
         let first = app.state::<state::AppState>().windows().all()[0].id;
         windows::open(app.handle(), first, None)?;
         #[cfg(feature = "e2e")]
@@ -284,6 +285,9 @@ pub fn run() {
         .run(|app, event| {
             if matches!(event, RunEvent::ExitRequested { code: Some(_), .. } | RunEvent::Exit) {
                 windows::quit(app);
+            }
+            if matches!(event, RunEvent::Exit) {
+                private::cleanup_blocking(app);
             }
         });
 }

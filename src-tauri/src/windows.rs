@@ -327,6 +327,7 @@ pub fn closing(app: &AppHandle, id: u64) {
 pub fn closed(app: &AppHandle, id: u64) {
     let state = app.state::<AppState>();
     let ids = state.windows().ids(id);
+    let private = state.windows().is_private(id);
     find::window_closed(app, id);
     for tab in &ids {
         auth::closed(app, *tab);
@@ -336,6 +337,9 @@ pub fn closed(app: &AppHandle, id: u64) {
     tabs::window_closed(app, id, &ids);
     downloads::window_closed(app, &ids);
     state.windows().remove(id);
+    if private && !QUITTING.load(Ordering::SeqCst) {
+        private::discard(app, id);
+    }
 }
 
 pub fn quit(app: &AppHandle) {
