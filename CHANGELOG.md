@@ -4,6 +4,9 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Fixed
+- Split view edge cases: closing, moving or detaching one of the two tabs ends the view and keeps the other one shown; a page going fullscreen from a pane covers the window with that pane alone and gives the view back on exit; a window narrower than 406 px shows the active pane only and the view returns with the same ratio; the two tabs of the view are never put to sleep; the find bar and the palette now sit on the whole page area, below the 3 px strip of the view; a private window, closing a window with a view open and the saved session are covered by tests (nothing of the view is written).
+
 ## [1.9.0] - 2026-12-23
 
 ### Added

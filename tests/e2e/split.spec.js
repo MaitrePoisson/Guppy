@@ -20,15 +20,15 @@ async function until(fn, label, ms = 20000) {
   throw new Error('timed out: ' + label);
 }
 
-const body = (name) => `<!doctype html><title>${name}</title><body style="margin:0;background:#cde"><h1>${name}</h1><input id=t style="width:80%"><div style="height:3000px"></div><a id=l href="/c">to c</a></body>`;
+const body = (name) => `<!doctype html><title>${name}</title><body style="margin:0;background:#cde"><h1>${name}</h1><input id=t style="width:80%"><div style="height:3000px"></div><a id=l href="/c">to c</a><button id=go onclick="document.documentElement.requestFullscreen()">full</button></body>`;
 const PAGES = { '/a': body('Pane A'), '/b': body('Pane B'), '/c': '<!doctype html><title>Pane C</title>c', '/c2': body('Pane D') };
 
-async function start() {
+async function start(env) {
   const server = http.createServer((request, response) => { response.setHeader('content-type', 'text/html; charset=utf-8'); response.end(PAGES[request.url.split(/[#?]/)[0]] ?? PAGES['/a']); });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const origin = `http://127.0.0.1:${server.address().port}`;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-split-'));
-  const g = await launchApp({ language: 'en', userDataDir: dir });
+  const g = await launchApp({ language: 'en', userDataDir: dir, env });
   const invoke = (command, args = {}) => g.ui.evaluate(({ c, a }) => window.__TAURI__.core.invoke(c, a), { c: command, a: args });
   const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
   const byTitle = async (title) => (await tabs()).find((t) => t.title === title && !t.loading);
@@ -41,7 +41,7 @@ async function start() {
   await invoke('tabs_activate', { id: a.id });
   const page = (title) => until(async () => g.pages().find((p) => p.url().startsWith(origin)) && (await Promise.all(g.pages().filter((p) => p.url().startsWith(origin)).map(async (p) => [p, await p.title().catch(() => '')]))).find(([, t]) => t === title)?.[0], `page ${title}`);
   const stop = async () => { await g.close().catch(() => {}); server.closeAllConnections(); server.close(); fs.rmSync(dir, { recursive: true, force: true }); };
-  return { g, a, b, origin, invoke, tabs, page, stop, state: () => invoke('test_state') };
+  return { g, a, b, origin, dir, invoke, tabs, page, stop, state: () => invoke('test_state') };
 }
 
 const shown = (state, id) => state.webviews.find((w) => w.label === `tab-${id}`)?.visible;
@@ -303,6 +303,176 @@ test('the view marks its two tabs, the 3 px strip follows the panes, the tab men
     await t.invoke('test_context_pick', { id: 'tab.split' });
     const again = await until(async () => { const v = await t.invoke('split_state'); return v?.shown ? v : null; }, 'another tab opens in the second pane');
     assert.deepEqual([again.left, again.right], [third, t.b.id]);
+  } finally {
+    await t.stop();
+  }
+});
+
+const viewShown = (t) => until(async () => { const v = await t.invoke('split_state'); return v?.shown ? v : null; }, 'view shown');
+const viewEnded = (t) => until(async () => (await t.invoke('split_state')) === null, 'view ended');
+const addTab = async (t, path) => {
+  const id = await t.g.ui.evaluate((u) => window.guppy.tabs.create(u), `${t.origin}${path}`);
+  await until(async () => (await t.tabs()).find((x) => x.id === id && !x.loading), `tab ${path}`);
+  return id;
+};
+const pick = async (t, id, entry) => {
+  await t.g.ui.evaluate((i) => window.guppy.tabs.menu(i, 40, 20), id);
+  await until(async () => (await t.invoke('test_context_menu'))?.entries, 'a tab menu');
+  await t.invoke('test_context_pick', { id: entry });
+};
+
+test('closing (button, Ctrl+W, menu) or moving one of the two tabs ends the view and the other stays shown', { timeout: 300000 }, async () => {
+  const t = await start();
+  try {
+    await t.invoke('split_open', { tab: t.b.id });
+    await viewShown(t);
+    await t.invoke('tabs_close', { id: t.b.id });
+    await viewEnded(t);
+    let state = await t.state();
+    assert.ok(shown(state, t.a.id), 'the left tab stays shown after the right one closes');
+    assert.equal(state.webviews.find((w) => w.label === 'split-1')?.visible ?? false, false, 'the divider is gone');
+
+    const two = await addTab(t, '/b');
+    await t.invoke('tabs_activate', { id: t.a.id });
+    await t.invoke('split_open', { tab: two });
+    await viewShown(t);
+    assert.equal(await t.invoke('test_shortcut', { chord: 'ctrl+w' }), true);
+    await viewEnded(t);
+    assert.equal((await t.tabs()).find((x) => x.active).id, two);
+    assert.ok(shown(await t.state(), two));
+
+    const three = await addTab(t, '/c2');
+    await t.invoke('tabs_activate', { id: two });
+    await t.invoke('split_open', { tab: three });
+    await viewShown(t);
+    await pick(t, three, 'tab.close');
+    await viewEnded(t);
+    assert.deepEqual((await t.tabs()).map((x) => x.id), [two]);
+
+    const four = await addTab(t, '/c2');
+    await t.invoke('tabs_activate', { id: two });
+    await t.invoke('split_open', { tab: four });
+    await viewShown(t);
+    await pick(t, four, 'tab.moveToNewWindow');
+    await until(async () => (await t.state()).windows.includes('win-2'), 'the tab opened its own window');
+    await viewEnded(t);
+    state = await t.state();
+    assert.ok(shown(state, two), 'the other tab stays shown');
+    assert.deepEqual((await t.tabs()).map((x) => x.id), [two]);
+    assert.equal(state.webviews.find((w) => w.label === 'split-1')?.visible ?? false, false);
+  } finally {
+    await t.stop();
+  }
+});
+
+test('narrow window shows the active pane only and the view comes back with the same ratio, page fullscreen shows one pane, tabs of the view never sleep', { timeout: 300000 }, async () => {
+  const t = await start({ GUPPY_DISCARD_MS: '1500' });
+  try {
+    await t.invoke('test_window', { action: 'size', width: 1000, height: 700 });
+    const extra = await addTab(t, '/c2');
+    await t.invoke('tabs_activate', { id: t.a.id });
+    await t.invoke('split_open', { tab: t.b.id });
+    await viewShown(t);
+    const ui = async () => { const s = await t.state(); return Math.round(s.webviews.find((w) => w.label === 'ui-1').height / s.scale); };
+    const wide = await ui();
+    const ratio = (await t.invoke('split_state')).ratio;
+
+    await t.invoke('test_window', { action: 'size', width: 380, height: 700 });
+    await until(async () => { const s = await t.state(); return s.mainSize.width / s.scale < 406 && shown(s, t.a.id) && !shown(s, t.b.id); }, 'only the active pane in a narrow window');
+    let view = await t.invoke('split_state');
+    assert.equal(view.shown, false);
+    assert.equal(view.left, t.a.id, 'the view is kept');
+    assert.equal((await t.state()).webviews.find((w) => w.label === 'split-1').visible, false, 'no divider while narrow');
+    assert.equal(await ui(), wide - 3, 'no strip while narrow');
+    await t.g.screenshot('split-narrow-pane');
+
+    await t.invoke('test_window', { action: 'size', width: 1000, height: 700 });
+    view = await viewShown(t);
+    assert.equal(view.ratio, ratio, 'same ratio on widening');
+    const back = await t.state();
+    assert.ok(shown(back, t.a.id) && shown(back, t.b.id));
+
+    await t.invoke('test_focus', { label: `tab-${t.b.id}` });
+    await until(async () => (await t.invoke('split_state')).active === t.b.id, 'right pane active');
+    const left = await t.page('Pane A');
+    const right = await t.page('Pane B');
+    await t.invoke('test_focus', { label: `tab-${t.a.id}` });
+    await left.click('#go');
+    await until(async () => (await t.state()).fullscreen, 'the fullscreen request reaches the window').catch(async (e) => { throw new Error(`${e.message} ${JSON.stringify(await t.invoke('split_state'))}`); });
+    assert.equal((await t.invoke('split_state')).active, t.a.id, 'the fullscreen request makes its pane the active one');
+    const full = await until(async () => { const s = await t.state(); const w = s.webviews.find((x) => x.label === `tab-${t.a.id}`); return w.y === 0 && w.width === s.mainSize.width && !shown(s, t.b.id) && s; }, 'the pane alone covers the window');
+    assert.equal(full.webviews.find((w) => w.label === 'ui-1').visible, false);
+    await left.evaluate(() => document.exitFullscreen());
+    await until(async () => { const s = await t.state(); return !s.fullscreen && shown(s, t.a.id) && shown(s, t.b.id); }, 'both panes are back on leaving fullscreen');
+    assert.ok(right);
+
+    await until(async () => (await t.tabs()).find((x) => x.id === extra)?.discarded, 'the tab outside the view sleeps');
+    await sleep(2500);
+    const list = await t.tabs();
+    assert.deepEqual(list.filter((x) => x.inSplit).map((x) => x.discarded), [false, false], 'the two tabs of the view stay awake');
+    assert.equal(await t.invoke('test_menu_pick', { id: 'splitView' }), true);
+    await viewEnded(t);
+    await until(async () => (await t.tabs()).find((x) => x.id === t.b.id)?.discarded, 'once the view ends the inactive tab can sleep');
+  } finally {
+    await t.stop();
+  }
+});
+
+test('find and palette cover the whole page area and follow the active pane, private window and closing a window with a view', { timeout: 420000 }, async () => {
+  const t = await start({ GUPPY_SESSION_MS: '500' });
+  try {
+    await t.g.ui.evaluate(() => window.guppy.settings.set({ restoreTabs: true }));
+    await t.invoke('split_open', { tab: t.b.id });
+    await viewShown(t);
+    await t.invoke('test_focus', { label: `tab-${t.b.id}` });
+    await until(async () => (await t.invoke('split_state')).active === t.b.id, 'right pane active');
+    assert.equal(await t.invoke('test_shortcut', { chord: 'ctrl+f' }), true);
+    const find = await until(async () => (await t.state()).webviews.find((w) => w.label === 'find-1' && w.visible), 'find bar');
+    const s = await t.state();
+    const tab = s.webviews.find((w) => w.label === `tab-${t.b.id}`);
+    assert.ok(find.y >= tab.y && find.y - tab.y <= 12 * s.scale, `the find bar sits on the top of the page area (${find.y} vs ${tab.y})`);
+    assert.ok(Math.abs(find.x + find.width - (s.mainSize.width - 24 * s.scale)) <= 2, 'at the right edge of the whole window, not of the right pane');
+    assert.equal(await t.invoke('test_shortcut', { chord: 'ctrl+f' }), true);
+    await until(async () => !(await t.state()).webviews.some((w) => w.label === 'find-1' && w.visible), 'find closed').catch(() => {});
+
+    assert.equal(await t.invoke('test_shortcut', { chord: 'ctrl+k' }), true);
+    const palette = await until(async () => (await t.state()).webviews.find((w) => w.label === 'palette-1' && w.visible), 'palette');
+    assert.ok(palette.y > tab.y && Math.abs(palette.x * 2 + palette.width - s.mainSize.width) <= 2, 'the palette is centred on the whole page area');
+    await t.invoke('test_shortcut', { chord: 'ctrl+k' });
+
+    await t.invoke('test_shortcut', { chord: 'ctrl+n' });
+    await until(async () => (await t.state()).windows.includes('win-2'), 'second window');
+    await t.invoke('test_window', { action: 'close', window: 'win-2' });
+    await until(async () => !(await t.state()).windows.includes('win-2'), 'second window closed');
+
+    const privateId = await t.invoke('test_private_window');
+    await until(async () => (await t.state()).webviews.some((w) => w.label === `ui-${privateId}`), 'private window views');
+    const ui = await until(async () => {
+      for (const page of t.g.pages().filter((p) => p.url().includes('tauri.localhost') && !p.url().includes('.html#'))) {
+        if ((await page.evaluate(() => window.__TAURI__.core.invoke('window_id')).catch(() => null)) === privateId) return page;
+      }
+      return null;
+    }, 'private interface');
+    const inPrivate = (command, args = {}) => ui.evaluate(({ c, a }) => window.__TAURI__.core.invoke(c, a), { c: command, a: args });
+    await sleep(1500);
+    const before = fs.readdirSync(t.dir).filter((f) => fs.statSync(path.join(t.dir, f)).isFile()).map((f) => [f, fs.readFileSync(path.join(t.dir, f)).toString('hex')]);
+    await ui.evaluate((u) => window.guppy.tabs.create(u), `${t.origin}/b`);
+    await until(async () => (await ui.evaluate(() => window.guppy.tabs.list())).length === 2, 'two private tabs');
+    await inPrivate('split_open');
+    await until(async () => (await inPrivate('split_state'))?.shown, 'the view works in a private window');
+    assert.equal((await t.invoke('test_state', { window: `win-${privateId}` })).private, true);
+    await t.g.screenshot('split-private');
+    await sleep(1500);
+    const after = fs.readdirSync(t.dir).filter((f) => fs.statSync(path.join(t.dir, f)).isFile()).map((f) => [f, fs.readFileSync(path.join(t.dir, f)).toString('hex')]);
+    assert.deepEqual(after, before, 'the private view writes nothing');
+    await t.invoke('test_window', { action: 'close', window: `win-${privateId}` });
+    await until(async () => !(await t.state()).windows.includes(`win-${privateId}`), 'private window closed');
+    const left = await t.state();
+    assert.deepEqual(left.webviews.map((w) => w.label).filter((l) => /^(tab|split|find|palette)-/.test(l) && !/-1$/.test(l) && !l.startsWith(`tab-${t.a.id}`) && !l.startsWith(`tab-${t.b.id}`)), [], 'no orphan webview after closing windows with a view');
+
+    await sleep(1500);
+    const session = JSON.stringify(JSON.parse(fs.readFileSync(path.join(t.dir, 'session.json'), 'utf8')));
+    assert.ok(!/split|ratio|pane/i.test(session), `the session holds no trace of the view (${session})`);
   } finally {
     await t.stop();
   }

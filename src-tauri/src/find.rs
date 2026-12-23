@@ -105,8 +105,8 @@ pub fn layout(app: &AppHandle, window: u64) {
     let Some(webview) = app.get_webview(&labels::find(window)) else { return };
     let Some(frame) = app.get_window(&labels::win(window)) else { return };
     let Some(size) = frame.inner_size().ok().zip(frame.scale_factor().ok()).map(|(size, scale)| size.to_logical::<f64>(scale)) else { return };
-    let chrome = tabs::chrome_height(app.state::<AppState>().settings.get().bookmarks_bar);
-    let area = bar_area(size.width, chrome);
+    let Some((_, page)) = tabs::areas(app, window) else { return };
+    let area = bar_area(size.width, page.y);
     let _ = webview.set_bounds(Rect { position: LogicalPosition::new(area.x, area.y).into(), size: LogicalSize::new(area.width, area.height).into() });
 }
 

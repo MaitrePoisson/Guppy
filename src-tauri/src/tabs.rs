@@ -618,6 +618,7 @@ pub fn set_html_fullscreen(app: &AppHandle, tab: u64, on: bool) {
     let Some(window) = app.get_window(&labels::win(owner)) else { return };
     let current = HTML_FULLSCREEN.load(Ordering::SeqCst);
     if on {
+        pane_focused(app, tab);
         if current == 0 {
             WINDOW_WAS_FULLSCREEN.store(window.is_fullscreen().unwrap_or(false), Ordering::SeqCst);
         }
@@ -668,7 +669,7 @@ fn rect(area: Area) -> Rect {
     }
 }
 
-fn areas(app: &AppHandle, id: u64) -> Option<(Area, Area)> {
+pub fn areas(app: &AppHandle, id: u64) -> Option<(Area, Area)> {
     let window = app.get_window(&labels::win(id))?;
     let size = window.inner_size().ok()?.to_logical::<f64>(window.scale_factor().ok()?);
     let chrome = if page_covers_window(app, id) {
