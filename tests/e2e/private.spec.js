@@ -407,3 +407,197 @@ test('Ctrl+Shift+N opens private windows whose cookies and storage never meet th
     hosts.close();
   }
 });
+
+test('browsing and downloading in a private window leaves the history and the downloads, in memory and on disk, exactly as they were', { timeout: 240000 }, async () => {
+  const srv = await startSlowServer({ size: 64 * 1024, chunks: 2, interval: 50 });
+  const site = await serve();
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-private-same-'));
+  const g = await launchRaw({ language: 'en', env: { GUPPY_DOWNLOADS_DIR: folder } });
+  const onDisk = (name) => { try { return fs.readFileSync(path.join(g.dir, name), 'utf8'); } catch { return null; } };
+  const snapshot = async () => JSON.stringify([await g.invoke('history_list', {}), await g.invoke('test_downloads'), onDisk('history.json'), onDisk('downloads.json')]);
+  try {
+    assert.ok(!path.resolve(folder).startsWith(path.resolve(g.dir)), 'the downloads folder is outside the data folder');
+    await goIn(g, `${site.url}/seen`);
+    await until(async () => (await g.invoke('history_list', {})).some((e) => e.url === `${site.url}/seen` && e.title), 'positive control: the normal visit is in the history');
+    await goIn(g, `${srv.url}/fast.txt`);
+    await until(async () => (await g.invoke('test_downloads')).some((e) => e.name === 'fast.txt' && e.state === 'completed'), 'positive control: the normal download is listed');
+    await sleep(1500);
+    const before = await snapshot();
+
+    const ui = await privateWindow(g);
+    const tab = async () => (await ui.evaluate('window.guppy.tabs.list()')).find((t) => t.active);
+    for (const page of ['a', 'b']) {
+      await goIn(ui, `${site.url}/${page}`);
+      await until(async () => { const t = await tab(); return t && t.url === `${site.url}/${page}` && !t.loading; }, `private page ${page}`);
+    }
+    await goIn(ui, `${srv.url}/other.bin`);
+    const file = path.join(folder, 'other.bin');
+    await until(() => fs.existsSync(file) && fs.statSync(file).size === srv.size, 'the private file is on disk');
+    assert.equal(sha(file), srv.hash);
+    await goIn(ui, 'guppy://history');
+    await goIn(ui, 'guppy://downloads');
+    await sleep(1500);
+    assert.equal(await snapshot(), before, 'history and downloads are as before, in memory and on disk');
+    await g.invoke('test_window', { action: 'close', window: 'win-2' });
+    await sleep(1000);
+    assert.equal(await snapshot(), before, 'and after the private window is closed');
+    assert.ok(fs.existsSync(file), 'a finished private download stays on disk');
+  } finally {
+    await g.close();
+    srv.close();
+    site.close();
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test('an HTTP login made in a private window is served only inside it, and never reaches the disk', { timeout: 240000 }, async () => {
+  const { startAuthServer } = require('../helpers/auth-server');
+  const server = await startAuthServer();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-private-auth-'));
+  const g = await launchApp({ language: 'en', userDataDir: dir });
+  try {
+    const dialogs = () => g.pages().filter((p) => p.url().includes('auth.html'));
+    const dialog = () => until(async () => {
+      const [only, ...extra] = dialogs();
+      return only && !extra.length && (await only.evaluate(() => document.activeElement.id === 'user' && document.getElementById('prompt').textContent !== '')) ? only : null;
+    }, 'one dialog ready');
+    const noDialog = () => until(async () => dialogs().length === 0, 'no dialog');
+    const uiOf = (id) => until(async () => {
+      for (const page of g.pages().filter((p) => p.url().includes('tauri.localhost'))) {
+        if ((await invokeIn(page, 'window_id').catch(() => null)) === id) return page;
+      }
+      return null;
+    }, `window ${id} interface`);
+    const active = (page) => page.evaluate(() => window.guppy.tabs.list()).then((l) => l.find((t) => t.active));
+    const title = (page, expected) => until(async () => (await active(page).catch(() => null))?.title === expected, `title ${expected}`);
+    const go = async (page, url) => { const t = await until(async () => { const x = await active(page).catch(() => null); return x && !x.loading && x; }, 'tab ready'); await invokeIn(page, 'nav_go', { id: t.id, input: url }); };
+    const signIn = async (remember) => {
+      const d = await dialog();
+      await d.evaluate(([u, p, r]) => { document.getElementById('user').value = u; document.getElementById('pass').value = p; document.getElementById('remember').checked = r; document.getElementById('signin').click(); }, [server.user, server.pass, remember]);
+    };
+    await title(g.ui, 'Home');
+
+    await go(g.ui, `${server.url}/`);
+    await signIn(true);
+    await title(g.ui, 'Secret');
+    assert.ok(server.log.authorized >= 1);
+
+    assert.equal(await invokeIn(g.ui, 'test_private_window'), 2);
+    const first = await uiOf(2);
+    await go(first, `${server.url}/`);
+    await signIn(true);
+    await title(first, 'Secret');
+    const served = server.log.authorized;
+    await go(first, `${server.url}/`);
+    await until(() => server.log.authorized > served, 'served again inside the private window');
+    await noDialog();
+
+    assert.equal(await invokeIn(g.ui, 'test_private_window'), 3);
+    const second = await uiOf(3);
+    await go(second, `${server.url}/`);
+    const asked = await dialog();
+    assert.ok(await asked.evaluate(() => document.getElementById('prompt').textContent.includes('127.0.0.1')), 'another private window is asked again');
+    await asked.evaluate(() => document.getElementById('cancel').click());
+    await noDialog();
+    assert.notEqual((await active(second)).title, 'Secret');
+
+    const count = server.log.authorized;
+    await go(g.ui, `${server.url}/`);
+    await until(() => server.log.authorized > count, 'the normal window keeps its own login');
+    await noDialog();
+
+    await invokeIn(g.ui, 'test_window', { action: 'close', window: 'win-2' });
+    await until(async () => (await invokeIn(g.ui, 'test_state')).webviews.every((w) => !w.label.endsWith('-2')), 'private window closed');
+    await g.close();
+    const needles = [server.pass, Buffer.from(`${server.user}:${server.pass}`).toString('base64'), Buffer.from(server.pass).toString('base64')].map((s) => Buffer.from(s));
+    const hits = [];
+    const walk = (d) => {
+      for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+        const p = path.join(d, e.name);
+        if (e.isDirectory()) walk(p);
+        else { let b; try { b = fs.readFileSync(p); } catch { continue; } if (needles.some((n) => b.includes(n))) hits.push(p); }
+      }
+    };
+    walk(dir);
+    assert.deepEqual(hits, [], 'no credential on disk');
+  } finally {
+    await g.close().catch(() => {});
+    await server.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('closing the last normal window with a private one open saves a session without any private tab', { timeout: 180000 }, async () => {
+  const srv = await serve();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-private-session-'));
+  const saved = () => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'session.json'), 'utf8')).urls || []; } catch { return []; } };
+  const g = await launchApp({ language: 'en', userDataDir: dir, env: { GUPPY_SESSION_MS: '300' } });
+  try {
+    const active = async (page) => (await page.evaluate(() => window.guppy.tabs.list()).catch(() => [])).find((t) => t.active);
+    const go = async (page, url) => {
+      const tab = await until(async () => { const t = await active(page); return t && !t.loading && t; }, 'tab ready');
+      await invokeIn(page, 'nav_go', { id: tab.id, input: url });
+      await until(async () => { const t = await active(page); return t && t.url === url && !t.loading; }, `${url} loaded`);
+    };
+    await go(g.ui, `${srv.url}/normal-visit`);
+    assert.equal(await invokeIn(g.ui, 'test_private_window'), 2);
+    const ui = await until(async () => {
+      for (const page of g.pages().filter((p) => p.url().includes('tauri.localhost'))) {
+        if ((await invokeIn(page, 'window_id').catch(() => null)) === 2) return page;
+      }
+      return null;
+    }, 'private window interface');
+    await go(ui, `${srv.url}/private-visit`);
+    await invokeIn(ui, 'tabs_create', { url: `${srv.url}/private-second` });
+    await until(async () => (await ui.evaluate(() => window.guppy.tabs.list())).length === 2, 'second private tab');
+    await invokeIn(ui, 'test_window', { action: 'close', window: 'main' });
+    await sleep(1500);
+    await sleep(1000);
+    assert.deepEqual(saved(), [`${srv.url}/normal-visit`], 'the session is the normal window, whole and alone');
+    assert.ok(!fs.readFileSync(path.join(dir, 'session.json'), 'utf8').includes('private'), 'no private address on disk');
+  } finally {
+    await g.close();
+    srv.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a zoom level and a permission decided in a private window stay in memory and never reach zoom.json or permissions.json', { timeout: 240000 }, async () => {
+  const site = await serve();
+  const host = '127.0.0.1';
+  const g = await launchRaw({ language: 'en' });
+  const onDisk = (name) => { try { return JSON.parse(fs.readFileSync(path.join(g.dir, name), 'utf8')); } catch { return null; } };
+  try {
+    const ui = await privateWindow(g);
+    const tab = async () => (await ui.evaluate('window.guppy.tabs.list()')).find((t) => t.active);
+    await goIn(ui, `${site.url}/z`);
+    await until(async () => { const t = await tab(); return t && t.url === `${site.url}/z` && !t.loading; }, 'private page');
+    const page = await g.page(`${site.url}/z`);
+
+    assert.equal(await rawInvoke(ui, 'nav_zoom', { dir: 1 }), 1.1, 'the private zoom works');
+    const prompt = page.evaluate('Notification.requestPermission()');
+    const asked = await until(async () => (await g.invoke('test_permission_list')).find((p) => p.kind === 'notifications'), 'private permission prompt');
+    assert.equal(asked.window, 2);
+    await g.invoke('test_permission_answer', { id: asked.id, answer: 'allow' });
+    assert.equal(await prompt, 'granted');
+    await rawInvoke(ui, 'permissions_set', { host: 'private.test', kind: 'camera', setting: 'block' });
+    assert.deepEqual((await rawInvoke(ui, 'permissions_list')).map((e) => [e.host, e.notifications, e.camera]).sort(), [[host, 'allow', 'ask'], ['private.test', 'ask', 'block']], 'decided and read back in the private window');
+    assert.deepEqual(await g.invoke('permissions_list'), [], 'the normal window knows nothing of them');
+    await sleep(1500);
+    assert.equal(onDisk('zoom.json')?.[host], undefined, 'zoom.json has no private level');
+    assert.equal(onDisk('permissions.json'), null, 'permissions.json is not even written');
+
+    await goIn(g, `${site.url}/n`);
+    const normal = async () => (await g.evaluate('window.guppy.tabs.list()')).find((t) => t.active);
+    await until(async () => { const t = await normal(); return t && t.url === `${site.url}/n` && !t.loading; }, 'normal page');
+    assert.equal(await g.invoke('nav_zoom', { dir: 1 }), 1.1, 'the normal zoom starts at 100% for the same host');
+    await g.invoke('permissions_set', { host: 'normal.test', kind: 'microphone', setting: 'allow' });
+    await until(() => onDisk('zoom.json')?.[host] === 110, 'positive control: a normal zoom is written');
+    await until(() => onDisk('permissions.json'), 'positive control: a normal permission is written');
+    assert.deepEqual(Object.keys(onDisk('permissions.json')), ['normal.test'], 'only the normal decision is on disk');
+    assert.ok(!JSON.stringify(onDisk('zoom.json')).includes('private'), 'nothing private in zoom.json');
+  } finally {
+    await g.close();
+    site.close();
+  }
+});
