@@ -381,7 +381,7 @@ test('I18n: the permission prompt shows no text of the other language, for every
             return found && (await found.evaluate(() => document.getElementById('question').textContent !== '').catch(() => false)) ? found : null;
           }, `${kind} prompt`);
           for (const text of await dialog.evaluate(collect)) texts.push({ where: `prompt ${kind}`, text });
-          await dialog.keyboard.press('Escape');
+          await dialog.keyboard.press('Escape').catch(() => {});
           await until(() => !g.pages().some((p) => p.url().includes('permission.html')), `${kind} prompt closed`);
         }
         assert.deepStrictEqual(leaks(texts, lang), [], `${lang}: leaks`);
