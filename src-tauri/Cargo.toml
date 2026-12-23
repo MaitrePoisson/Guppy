@@ -2,7 +2,7 @@
 # All rights reserved except under the conditions of the LICENSE file.
 [package]
 name = "guppy"
-version = "1.7.0"
+version = "1.8.0"
 description = "Guppy, a small minimalist web browser"
 authors = ["Maître Poisson"]
 license-file = "../LICENSE"
