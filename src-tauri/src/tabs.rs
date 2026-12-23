@@ -126,7 +126,7 @@ impl TabList {
         let index = self.index_of(id)?;
         let gone = self.tabs.remove(index);
         let url = tidy_url(&shown_url(&gone.url));
-        if remember && !url.is_empty() && url != WELCOME {
+        if remember && !url.is_empty() && url != WELCOME && url != PRIVATE {
             self.closed.push(url);
             if self.closed.len() > MAX_CLOSED {
                 self.closed.remove(0);
@@ -265,7 +265,7 @@ pub fn window_title(state: &AppState, window: u64) -> String {
         None => "Guppy".into(),
     };
     if windows.is_private(window) {
-        format!("{title} \u{2014} Private browsing")
+        format!("{title} \u{2014} {}", translate(language, "private.title", &[]))
     } else {
         title
     }
@@ -1269,6 +1269,14 @@ mod tests {
         }
         assert_eq!(list.reopen().as_deref(), Some("http://a.org/"));
         assert_eq!(list.reopen().as_deref(), Some("guppy://home"));
+        assert_eq!(list.reopen(), None);
+    }
+
+    #[test]
+    fn the_private_notice_page_is_never_reopened() {
+        let mut list = TabList::default();
+        let notice = list.add(PRIVATE);
+        list.remove(notice).unwrap();
         assert_eq!(list.reopen(), None);
     }
 

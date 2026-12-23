@@ -29,6 +29,7 @@ pub fn profile_id(window: u64) -> [u8; 16] {
     id
 }
 
+#[cfg(test)]
 pub fn is_private_profile(id: &[u8; 16]) -> bool {
     id[..4] == PRIVATE_MARK
 }
@@ -72,9 +73,45 @@ fn remove_all(root: &Path) -> Vec<PathBuf> {
     leftovers(root).into_iter().filter(|dir| std::fs::remove_dir_all(dir).is_err() && dir.exists()).collect()
 }
 
+fn forget_keys(map: &mut serde_json::Map<String, serde_json::Value>) -> bool {
+    let before = map.len();
+    map.retain(|name, _| !leftover(name.rsplit(['\\', '/']).next().unwrap_or(name)));
+    map.len() != before
+}
+
+fn forget(state: &mut serde_json::Value) -> bool {
+    let mut changed = state.get_mut("variations_google_groups").and_then(|m| m.as_object_mut()).is_some_and(forget_keys);
+    let Some(profile) = state.get_mut("profile").and_then(|p| p.as_object_mut()) else { return changed };
+    for key in ["info_cache", "edge_preference_files_seen"] {
+        changed |= profile.get_mut(key).and_then(|m| m.as_object_mut()).is_some_and(forget_keys);
+    }
+    for key in ["profiles_order", "last_active_profiles"] {
+        if let Some(list) = profile.get_mut(key).and_then(|l| l.as_array_mut()) {
+            let before = list.len();
+            list.retain(|name| !name.as_str().is_some_and(leftover));
+            changed |= list.len() != before;
+        }
+    }
+    if profile.get("last_used").and_then(|v| v.as_str()).is_some_and(leftover) {
+        profile.insert("last_used".into(), "Default".into());
+        changed = true;
+    }
+    changed
+}
+
+fn forget_in(root: &Path) {
+    let file = root.join("Local State");
+    let Ok(text) = std::fs::read_to_string(&file) else { return };
+    let Ok(mut state) = serde_json::from_str::<serde_json::Value>(&text) else { return };
+    if forget(&mut state) {
+        let _ = std::fs::write(&file, state.to_string());
+    }
+}
+
 pub fn sweep(app: &AppHandle) {
     if let Some(root) = root(app) {
         remove_all(&root);
+        forget_in(&root);
     }
 }
 
@@ -145,6 +182,26 @@ mod tests {
         assert!(!private.exists() && !root.join("Removed9").exists());
         assert!(root.join("Default").exists() && root.join("WV2Profile_00112233445566778899aabbccddeeff").exists());
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_browser_state_forgets_private_profiles_only() {
+        let private = format!("WV2Profile_{}", hex(&profile_id(2)));
+        let mut state = serde_json::json!({"profile": {
+            "info_cache": {"Default": {"name": "x"}, private.clone(): {"active_time": 1}},
+            "edge_preference_files_seen": {format!("C:\\d\\EBWebView\\{private}"): {}, "C:\\d\\EBWebView\\Default": {}},
+            "profiles_order": ["Default", private.clone()],
+            "last_active_profiles": [private.clone()],
+            "last_used": private
+        }, "variations_google_groups": {private.clone(): [], "Default": []}, "other": 1});
+        assert!(forget(&mut state));
+        assert_eq!(state["profile"]["info_cache"].as_object().unwrap().len(), 1);
+        assert_eq!(state["profile"]["edge_preference_files_seen"].as_object().unwrap().len(), 1);
+        assert_eq!(state["profile"]["profiles_order"], serde_json::json!(["Default"]));
+        assert_eq!(state["profile"]["last_active_profiles"], serde_json::json!([]));
+        assert_eq!(state["profile"]["last_used"], "Default");
+        assert_eq!(state["variations_google_groups"].as_object().unwrap().len(), 1);
+        assert!(!forget(&mut state));
     }
 
     #[test]
