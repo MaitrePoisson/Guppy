@@ -854,3 +854,66 @@ scenario('PAL scenario 24: the key combination typed in a web page (not the shor
     await t.stop();
   }
 });
+
+const mark = (id, title, n) => ({ id, type: 'bookmark', title, url: `http://127.0.0.1:9/p${n}`, parentId: null, addedAt: n });
+const selected = async (p) => (await rowsOf(p)).find((r) => r.selected);
+
+scenario('PAL scenario 25 (critic): the row selected first is the best match of all groups, not the first group with scattered letters', { ...known('PAL-C1', 'groups are ranked by fixed order, a scattered-letters bookmark beats a prefix action'), timeout: 180000 }, async () => {
+  const t = await start({ bookmarks: [mark('b1', 'Total hello team metrics', 1)], history: [{ id: 'h1', title: 'Themes dark - Forum', url: 'http://127.0.0.1:9/forum', visitedAt: 1700000000000 }] });
+  try {
+    await t.ready();
+    const p = await t.open();
+    await typed(p, 'theme');
+    await until(async () => (await view(p)).q === 'theme', 'typed');
+    await sleep(300);
+    const first = await selected(p);
+    assert.match(first.title, /theme/i, `the selected row contains the query, got ${first.title}`);
+  } finally {
+    await t.stop();
+  }
+});
+
+scenario('PAL scenario 26 (critic): the action names of the request are found by their own words', { ...known('PAL-C2', 'put inactive tabs to sleep finds nothing, the label and keywords differ from the request'), timeout: 180000 }, async () => {
+  const t = await start();
+  try {
+    await t.ready();
+    const p = await t.open();
+    for (const [query, id] of [['put inactive tabs to sleep', 'sleep-tabs'], ['change theme', 'toggle-theme'], ['new private window', 'private-window'], ['clear cache', 'clear-cache']]) {
+      await clearField(p);
+      await typed(p, query);
+      await until(async () => (await view(p)).q === query, 'typed');
+      await sleep(250);
+      assert.ok((await rowsOf(p)).some((r) => r.group === 'action' && r.id.includes(id)), `"${query}" finds the ${id} action`);
+    }
+  } finally {
+    await t.stop();
+  }
+});
+
+scenario('PAL scenario 27 (critic): Tab never takes the focus out of the search field', { ...known('PAL-C4', 'Tab moves the focus to the body, the next characters are lost'), timeout: 180000 }, async () => {
+  const t = await start();
+  try {
+    await t.ready();
+    const p = await t.open();
+    await typed(p, 'cl');
+    await press(p, 'Tab');
+    await typed(p, 'ear');
+    await until(async () => (await view(p)).q === 'clear', 'the field kept the focus and holds "clear"', 3000);
+  } finally {
+    await t.stop();
+  }
+});
+
+scenario('PAL scenario 28 (critic): Ctrl+Enter on "Clear cache" gives a visible answer (the confirmation)', { ...known('PAL-C7', 'the back end refuses silently, nothing changes on screen'), timeout: 180000 }, async () => {
+  const t = await start();
+  try {
+    await t.ready();
+    const p = await t.open();
+    await typed(p, 'clear cache');
+    await until(async () => (await selected(p))?.group === 'action', 'clear cache selected');
+    await press(p, 'Control+Enter');
+    await until(async () => (await view(p)).confirm, 'the confirmation is shown', 3000);
+  } finally {
+    await t.stop();
+  }
+});
