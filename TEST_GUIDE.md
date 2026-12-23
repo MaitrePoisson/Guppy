@@ -103,3 +103,13 @@
 57. Narrow: shrink the window to 600×400 and back to about 360 px wide on the settings, downloads and permissions pages: no horizontal scroll, buttons stay at least 32 px high, long titles wrap or are cut with an ellipsis.
 58. Accessibility: turn on Windows contrast themes (Alt+Left Shift+Print Screen) and "Show animations" off: text stays readable, controls keep a border, focus stays visible, nothing animates.
 59. French: switch to French in the settings and repeat 55: no overlap or cut label.
+
+## Private browsing
+60. Open: `Ctrl+Shift+N` opens a private window (a *Private* label at the right of the tab bar, a tinted tab bar, a title ending with "— Private browsing", `guppy://private` in its first tab that says what is and is not saved). `Ctrl+N` from it opens another private window; from a normal window it opens a normal one.
+61. Isolation: on a page that sets a cookie, sign in or store something in a normal window, open the same address in a private window: nothing is there. Do the reverse. Two private windows do not see each other either. Nothing from a private window shows in `guppy://history` (`Ctrl+H`) or `guppy://downloads` (`Ctrl+J`), which stay empty inside a private window.
+62. Downloads: download a file in a private window: it is saved where you chose, the downloads list stays empty. Close the window during a download: the partial file is removed.
+63. Authentication, zoom, permissions: sign in to an HTTP-protected page in a private window, change a zoom level and answer a permission question, then close the window and open the page in a normal one: asked again, 100 %, asked again.
+64. Bookmarks: press `Ctrl+D` in a private window: the bookmark is saved and shows in the normal windows (it is the one thing kept on purpose, and `guppy://private` says so).
+65. Tabs: drag a private tab onto a normal window (and the reverse): refused. Right-click it → *Move to new window* opens a new private window with the page reloaded; no destination window is listed.
+66. Closing: close the last normal window while a private window is open, then relaunch: only the normal tabs come back. Close every private window and quit: no `WV2Profile_*` folder is left in `%APPDATA%\org.guppy.browser`. Kill the process with a private window open and relaunch: the leftover profile is swept at start.
+67. Limits (expected): the sites visited, the network and DNS still see the visits; the browser state file may keep the name of the last private profile until the next start. Automated: `bash .athanor/check.sh quick private` (specs `private`, `private-disk`, `private-review`) and `cargo test --manifest-path src-tauri/Cargo.toml private`. Details in `docs/PRIVATE.md`.

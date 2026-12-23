@@ -62,6 +62,8 @@ Every text of the bookmarks bar and manager, the downloads page, the HTTP sign-i
 
 Release documentation lives in `docs/SIGNING.md` and `docs/UPDATES.md`; update them with any change to the build variables (`CSC_LINK`, `CSC_KEY_PASSWORD`, `TAURI_SIGNING_PRIVATE_KEY`, `GUPPY_UPDATE_URL`). Never commit a certificate, a password, a token or the minisign private key: the pull request must not contain any `.pfx` / `.p12` / `.pem` / `.key` file.
 
+Private browsing (`src-tauri/src/private.rs`, the window kinds in `src-tauri/src/windows.rs`) must never write anything about a private window to disk: read `docs/PRIVATE.md` before touching history, downloads, permissions, zoom, authentication or session code, and keep the `private`, `private-disk` and `private-review` e2e specs green.
+
 ## Pull requests
 
 1. Fork the repository and create a branch from `main`.

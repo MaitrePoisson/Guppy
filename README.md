@@ -21,6 +21,7 @@ Guppy is a small desktop web browser for Windows: tabs, a smart address bar (URL
 ## Features
 
 - **Tabs** — open, close and switch with the mouse or the keyboard, reopen the last closed tab. Reorder by dragging, or with `Ctrl+Shift+PageUp` / `Ctrl+Shift+PageDown` (see [Tabs and windows](#tabs-and-windows)).
+- **Private browsing** — `Ctrl+Shift+N` opens a private window that keeps no history, cookies, site data or download list, and erases them when it closes (see [Private browsing](#private-browsing)).
 - **Windows** — `Ctrl+N` opens another window; move a tab between windows by dragging it or from its context menu, with the page kept as it is.
 - **Omnibox** — one field for addresses and searches: `example.com` opens `https://example.com`, `localhost:3000` opens over `http`, anything else is a web search (DuckDuckGo by default, Google optional).
 - **Bookmarks** — star a page or press `Ctrl+D`; folders, renaming and reordering on `guppy://bookmarks`; a bar under the address bar with `Ctrl+Shift+B`; import and export (see [Bookmarks](#bookmarks)).
@@ -125,7 +126,7 @@ The end-to-end tests build the application with the `e2e` feature (test commands
 | Action | Shortcut |
 |---|---|
 | New tab / close tab | `Ctrl+T` / `Ctrl+W` |
-| New window | `Ctrl+N` |
+| New window / new private window | `Ctrl+N` / `Ctrl+Shift+N` |
 | Next / previous tab | `Ctrl+Tab` / `Ctrl+Shift+Tab` |
 | Move the active tab | `Ctrl+Shift+PageUp` / `Ctrl+Shift+PageDown` |
 | Reopen the closed tab | `Ctrl+Shift+T` |
@@ -181,6 +182,14 @@ When a site (Basic or Digest) or a proxy asks for a login, Guppy shows a modal d
 - **New window**: `Ctrl+N`. Each window has its own tabs, find bar and bookmarks bar; settings, language, bookmarks and downloads are shared and update everywhere at once.
 - **Move a tab to another window**: drag it out of the tab bar into empty space (a new window opens under the pointer) or onto another window's tab bar (an insertion bar shows the spot), or right-click it → *Move to new window* / *Move to window ›* (also with the `Menu` key or `Shift+F10`). The page is not reloaded: a video keeps playing and a form keeps its text.
 - **Limits**: the saved session is the one of the **last window closed** (other windows' tabs are not restored); a window with a single tab dropped in empty space stays where it is; pressing `Esc` to cancel a drag while the pointer is away from the tab bar may still open a window (the page does not receive keys during a system drag).
+
+### Private browsing
+
+- **Open**: `Ctrl+Shift+N`, or *New Private Window* in the window menu. The window is marked: a *Private* label at the right of the tab bar, a tinted tab bar and a title ending with "— Private browsing". `Ctrl+N` from a private window opens another private window.
+- **Not saved**: history, cookies, site storage and cache, the downloads list, HTTP sign-in logins, zoom levels and site permissions decided there. Each private window has its own profile, which is erased with the window; the saved session never holds a private tab.
+- **Still saved**: the files you download stay where you chose, and bookmarks are shared with the normal windows (a bookmark added in a private window shows in the others).
+- **Tabs**: a tab never moves between a private and a normal window. *Move to new window* on a private tab opens a new private window and reloads the page there.
+- **Limits**: the sites you visit, your network, DNS and your employer or school still see the visits. Details in [docs/PRIVATE.md](docs/PRIVATE.md).
 
 ### Updates and signing
 

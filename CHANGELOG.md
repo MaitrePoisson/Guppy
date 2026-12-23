@@ -4,6 +4,11 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+- Private browsing (`src-tauri/src/private.rs`, `windows.rs`): `Ctrl+Shift+N` (or *New Private Window*) opens a window with its own WebView2 profile, erased when it closes. History, cookies, site storage and cache, the downloads list, HTTP sign-in logins, zoom levels and site permissions decided there are never written to disk; the saved session never holds a private tab. Downloaded files and bookmarks are kept on purpose. A private tab never moves to a normal window or back, and `Ctrl+N` from a private window opens another private one.
+- A private window is marked by a *Private* label, a tinted tab bar (`--gp-private-*` tokens) and a title ending with "— Private browsing"; its first tab is `guppy://private`, which says what is and is not saved. Profiles left by a crash are swept at the next start, including their entry in the browser state file.
+- Checks: the end-to-end `private`, `private-disk` and `private-review` specs (disk scans for traces, crash and restart, bookmarks, tabs, French) and Rust tests for the stores, the sweep and the window kinds. Limits and details in `docs/PRIVATE.md`.
+
 ## [1.4.0] - 2026-12-23
 
 ### Added
