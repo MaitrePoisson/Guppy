@@ -56,7 +56,7 @@ test('tab state: title, favicon, loading, history flags, localized names', { tim
   try {
     await until(async () => (await t.list()).length === 1, 'initial tab');
     const home = await until(async () => { const tab = (await t.list())[0]; return tab.loading ? null : tab; }, 'home loaded');
-    assert.deepEqual(Object.keys(home).sort(), ['active', 'blocked', 'bookmarked', 'canGoBack', 'canGoForward', 'discarded', 'favicon', 'id', 'loading', 'title', 'url'].sort());
+    assert.deepEqual(Object.keys(home).sort(), ['active', 'blocked', 'bookmarked', 'canGoBack', 'canGoForward', 'discarded', 'favicon', 'id', 'inSplit', 'loading', 'title', 'url'].sort());
     assert.equal(home.url, 'guppy://home');
     assert.equal(home.discarded, false);
     assert.equal(home.favicon, null);

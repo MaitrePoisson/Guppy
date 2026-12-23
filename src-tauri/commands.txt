@@ -63,6 +63,8 @@ find_ready ui
 split_state ui
 split_open ui
 split_close ui
+split_drag ui
+split_reset ui
 palette_ready ui
 palette_query ui
 palette_run ui
@@ -77,6 +79,7 @@ test_foreground e2e
 test_focus e2e
 test_hit e2e
 test_click e2e
+test_drag e2e
 test_has_focus e2e
 test_spike_webview e2e
 test_raise e2e

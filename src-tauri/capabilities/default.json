@@ -5,7 +5,8 @@
   "webviews": [
     "ui-*",
     "find-*",
-    "palette-*"
+    "palette-*",
+    "split-*"
   ],
   "permissions": [
     "core:default",
@@ -75,6 +76,8 @@
     "allow-split-state",
     "allow-split-open",
     "allow-split-close",
+    "allow-split-drag",
+    "allow-split-reset",
     "allow-palette-ready",
     "allow-palette-query",
     "allow-palette-run",

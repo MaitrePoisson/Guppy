@@ -74,6 +74,10 @@ Space, shape, depth and motion:
 | `--gp-control-sm` | Compact control height (32 px) |
 | `--gp-control-md` | Standard control height (38 px) |
 | `--gp-page-width` | Width of the content column of a page |
+| `--gp-split-bar` | Line of the divider between the two panes of the split view |
+| `--gp-split-bar-hover` | The same line when hovered or dragged |
+| `--gp-split-active` | Strip segment of the active pane (split view) |
+| `--gp-split-idle` | Strip segment of the other pane (split view) |
 
 ## Components
 

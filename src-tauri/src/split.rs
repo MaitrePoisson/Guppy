@@ -2,6 +2,11 @@
 // All rights reserved except under the conditions of the LICENSE file.
 #![allow(dead_code)]
 use crate::tabs::Area;
+use crate::{labels, shortcuts, webview2};
+use tauri::webview::WebviewBuilder;
+use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, Rect, WebviewUrl};
+
+const PAGE: &str = "src/split/split.html";
 
 pub const BAR: f64 = 6.0;
 pub const MIN_PANE: f64 = 200.0;
@@ -57,6 +62,41 @@ pub fn panes(page: Area, ratio: f64) -> Panes {
         bar: Area { x: bar_x, width: BAR, ..page },
         right,
     }
+}
+
+pub fn place_bar(app: &AppHandle, window: u64, area: Option<Area>, open: bool) {
+    let label = labels::split(window);
+    let mut bar = app.get_webview(&label);
+    let Some(area) = area else {
+        if let Some(bar) = bar {
+            let _ = if open { bar.hide() } else { bar.close() };
+        }
+        return;
+    };
+    if bar.is_none() {
+        bar = create_bar(app, window, &label);
+    }
+    if let Some(bar) = bar {
+        let _ = bar.set_bounds(Rect { position: LogicalPosition::new(area.x, area.y).into(), size: LogicalSize::new(area.width, area.height).into() });
+        let _ = bar.show();
+    }
+}
+
+fn create_bar(app: &AppHandle, window: u64, label: &str) -> Option<tauri::Webview> {
+    let frame = app.get_window(&labels::win(window))?;
+    let builder = crate::theme::style(app, WebviewBuilder::new(label, WebviewUrl::App(PAGE.into())));
+    frame.add_child(builder, LogicalPosition::new(0.0, 0.0), LogicalSize::new(BAR, MIN_PANE)).ok()?;
+    let webview = app.get_webview(label)?;
+    webview2::lock_down(&webview, None);
+    shortcuts::watch(app, &webview);
+    let _ = webview2::raise(&webview);
+    Some(webview)
+}
+
+pub fn dragged_ratio(app: &AppHandle, window: u64, page: Area, screen_x: f64) -> Option<f64> {
+    let frame = app.get_window(&labels::win(window))?;
+    let origin = frame.inner_position().ok()?.to_logical::<f64>(frame.scale_factor().ok()?).x;
+    Some(ratio_at(page.width, screen_x - origin - page.x))
 }
 
 impl Split {

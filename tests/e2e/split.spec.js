@@ -131,3 +131,99 @@ test('the menu entry opens the view, split_open / split_close commands and a lon
     await t.stop();
   }
 });
+
+test('the divider bar: cursor and highlight, real drag in real time, 200 px minimum, double-click 50 / 50, ratio kept on resize, one layout pass per frame', { timeout: 300000 }, async () => {
+  const t = await start();
+  try {
+    assert.equal(await t.invoke('test_shortcut', { chord: 'ctrl+shift+s' }), true);
+    await until(async () => (await t.invoke('split_state'))?.shown, 'view open');
+    const left = await t.page('Pane A');
+    const right = await t.page('Pane B');
+    const bar = await until(async () => t.g.pages().find((p) => p.url().includes('split.html')), 'divider page');
+    const widths = async () => [await left.evaluate(() => window.innerWidth), await right.evaluate(() => window.innerWidth)];
+    const geometry = async () => {
+      const state = await t.state();
+      const b = state.webviews.find((w) => w.label === 'split-1');
+      const s = state.scale;
+      return { state, scale: s, x: b.x / s, y: b.y / s, w: b.width / s, h: b.height / s, page: Math.round(state.mainSize.width / s), visible: b.visible };
+    };
+    let geo = await geometry();
+    assert.equal(geo.visible, true);
+    assert.ok(Math.abs(geo.w - 6) <= 1, `the bar is 6 px wide (${geo.w})`);
+    const [a0, b0] = await widths();
+    assert.ok(Math.abs(geo.x - a0) <= 2 && Math.abs(geo.x + geo.w - (geo.page - b0)) <= 2, 'the bar sits between the two panes');
+    const above = await t.invoke('test_hit', { x: geo.x + 3, y: geo.y + 200 });
+    assert.equal(above, 'split-1', 'the bar is what a click at its place reaches');
+
+    const look = () => bar.evaluate(() => {
+      const probe = Object.assign(document.createElement('i'), {});
+      probe.style.background = 'var(--gp-split-bar-hover)';
+      document.body.append(probe);
+      const hover = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      const el = document.getElementById('bar');
+      return { cursor: getComputedStyle(el).cursor, line: getComputedStyle(el, '::before').backgroundColor, hover, role: el.getAttribute('role'), label: el.getAttribute('aria-label') };
+    });
+    const idle = await look();
+    assert.equal(idle.cursor, 'col-resize');
+    assert.notEqual(idle.line, idle.hover, 'idle line is not highlighted');
+    assert.deepEqual([idle.role, idle.label], ['separator', 'Resize the panes']);
+    await bar.mouse.move(3, 100);
+    await until(async () => (await look()).line === idle.hover, 'highlight on hover');
+    await bar.mouse.move(3, 100);
+
+    const osDrag = await t.invoke('test_drag', { from: [geo.x + 3, geo.y + 200], to: [geo.x + 3, geo.y + 200], steps: 1 }).then(() => true, () => false);
+    const drag = async (dx, steps = 12) => {
+      if (osDrag) return t.invoke('test_drag', { from: [geo.x + 3, geo.y + 200], to: [geo.x + 3 + dx, geo.y + 200], steps });
+      const start = geo.x + 3;
+      await bar.mouse.move(3, 100);
+      await bar.mouse.down();
+      for (let i = 1; i <= steps; i += 1) {
+        const left = (await geometry()).x;
+        await bar.mouse.move(start + (dx * i) / steps - left, 100);
+        await sleep(20);
+      }
+      await bar.mouse.up();
+    };
+    const before = (await t.state()).syncs;
+    const samples = new Set();
+    const running = drag(160, 16);
+    let done = false;
+    running.then(() => { done = true; }, () => { done = true; });
+    while (!done) { samples.add((await widths())[0]); await sleep(15); }
+    await running;
+    const moved = await until(async () => { const [l, r] = await widths(); return Math.abs(l - (a0 + 160)) <= 3 && Math.abs(r - (b0 - 160)) <= 3 ? [l, r] : null; }, 'the panes follow a real drag of 160 px');
+    assert.ok(samples.size >= 3, `the widths changed while dragging (${[...samples]})`);
+    assert.ok(moved[0] + moved[1] + 6 === geo.page || Math.abs(moved[0] + moved[1] + 6 - geo.page) <= 2);
+    const passes = (await t.state()).syncs - before;
+    assert.ok(passes <= 16 + 2, `at most one layout pass per drag step (${passes} for 16 steps)`);
+    assert.ok((await t.invoke('split_state')).ratio > 0.5);
+    await t.g.screenshot('split-bar-dragged');
+
+    geo = await geometry();
+    await drag(-3000, 8);
+    const low = await until(async () => { const [l] = await widths(); return l <= 202 ? l : null; }, 'left minimum');
+    assert.ok(low >= 199, `left pane stops at 200 px (${low})`);
+    geo = await geometry();
+    await drag(+3000, 8);
+    const high = await until(async () => { const [, r] = await widths(); return r <= 202 ? r : null; }, 'right minimum');
+    assert.ok(high >= 199, `right pane stops at 200 px (${high})`);
+    geo = await geometry();
+    await drag(0.3 * (geo.page - 6) - (await widths())[0], 8);
+    await until(async () => (await widths())[0] < 0.4 * geo.page, 'dragged back to the left');
+    const ratio = (await t.invoke('split_state')).ratio;
+    assert.ok(ratio > 0.2 && ratio < 0.4, `a ratio of about 0.3 (${ratio})`);
+
+    await t.invoke('test_window', { action: 'size', width: 1000, height: 700 });
+    const resized = await until(async () => { const g2 = await geometry(); const [l, r] = await widths(); return g2.page <= 1010 && Math.abs(l + r + 6 - g2.page) <= 2 ? [l, r, g2.page] : null; }, 'panes follow the window');
+    assert.ok(Math.abs(resized[0] / (resized[2] - 6) - ratio) < 0.02, `the ratio is kept on resize (${resized[0] / (resized[2] - 6)} vs ${ratio})`);
+
+    geo = await geometry();
+    await bar.mouse.dblclick(3, 100);
+    const half = await until(async () => { const [l, r] = await widths(); return Math.abs(l - r) <= 2 ? [l, r] : null; }, 'double-click: 50 / 50');
+    assert.equal((await t.invoke('split_state')).ratio, 0.5);
+    assert.ok(half[0] > 300);
+  } finally {
+    await t.stop();
+  }
+});

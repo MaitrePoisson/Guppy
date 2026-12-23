@@ -296,7 +296,7 @@ src-tauri/     Rust back end (Tauri 2, WebView2)
   nsis/        installer hooks (replacing an Electron install)
 index.html  renderer.js  styles.css  tauri-bridge.js   # the interface (tab bar, toolbar) and its bridge to the Rust commands
 src/internal/  guppy:// pages (home, bookmarks, history, downloads, settings, error, welcome)
-src/find/      find bar overlay · src/palette/ command palette overlay · src/auth/ HTTP sign-in dialog
+src/find/      find bar overlay · src/split/ split view divider · src/palette/ command palette overlay · src/auth/ HTTP sign-in dialog
 src/theme/     tokens.css (colors, type, space, motion) · components.css (buttons, fields, cards...): see docs/THEME.md
 src/i18n/      i18n.js (languages, translator) · locales/en.json, fr.json (all texts)
 tools/         build-ui.js, build-tauri-installer.js, make-deliverable.js, make-icons.js, measure.js, check-*.js (repository checks)

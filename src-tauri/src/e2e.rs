@@ -116,6 +116,24 @@ pub async fn test_click(app: AppHandle, x: f64, y: f64, window: Option<String>) 
 }
 
 #[tauri::command]
+pub async fn test_drag(app: AppHandle, from: (f64, f64), to: (f64, f64), steps: u32, window: Option<String>) -> Result<(), String> {
+    let window = frame(&app, window.as_deref())?;
+    let scale = window.scale_factor().map_err(|e| e.to_string())?;
+    let origin = window.inner_position().map_err(|e| e.to_string())?;
+    let at = |x: f64, y: f64| unsafe { SetCursorPos(origin.x + (x * scale) as i32, origin.y + (y * scale) as i32) }.map_err(|e| e.to_string());
+    let button = |flags: MOUSE_EVENT_FLAGS| INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx: 0, dy: 0, mouseData: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } } };
+    at(from.0, from.1)?;
+    std::thread::sleep(std::time::Duration::from_millis(60));
+    send(&[button(MOUSEEVENTF_LEFTDOWN)])?;
+    for step in 1..=steps.max(1) {
+        let k = f64::from(step) / f64::from(steps.max(1));
+        at(from.0 + (to.0 - from.0) * k, from.1 + (to.1 - from.1) * k)?;
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    send(&[button(MOUSEEVENTF_LEFTUP)])
+}
+
+#[tauri::command]
 pub async fn test_has_focus(app: AppHandle, label: String) -> Result<Option<bool>, String> {
     Ok(webview2::has_focus(&app.get_webview(&label).ok_or("no such webview")?))
 }
@@ -292,6 +310,7 @@ pub async fn test_state(app: AppHandle, window: Option<String>) -> Value {
         "title": main.as_ref().and_then(|w| w.title().ok()),
         "fullscreen": main.as_ref().and_then(|w| w.is_fullscreen().ok()),
         "scale": scale,
+        "syncs": crate::tabs::SYNC_PASSES.load(std::sync::atomic::Ordering::Relaxed),
         "private": main.as_ref().and_then(|w| crate::labels::window_number(w.label())).is_some_and(|id| app.state::<AppState>().windows().is_private(id)),
         "outer": main.as_ref().and_then(|w| Some(json!({ "x": w.outer_position().ok()?.x, "y": w.outer_position().ok()?.y, "width": w.outer_size().ok()?.width, "height": w.outer_size().ok()?.height }))),
         "work": main.as_ref().and_then(|w| w.current_monitor().ok()?).map(|m| json!({ "x": m.work_area().position.x, "y": m.work_area().position.y, "width": m.work_area().size.width, "height": m.work_area().size.height })),

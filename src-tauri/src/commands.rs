@@ -512,6 +512,16 @@ pub async fn split_close(app: AppHandle, webview: Webview) -> Result<(), String>
 }
 
 #[tauri::command]
+pub async fn split_drag(app: AppHandle, webview: Webview, screen_x: f64, done: Option<bool>) -> Result<(), String> {
+    tabs::split_drag(&app, caller_window(&app.state::<AppState>(), &webview)?, screen_x, done == Some(true))
+}
+
+#[tauri::command]
+pub async fn split_reset(app: AppHandle, webview: Webview) -> Result<(), String> {
+    tabs::split_reset(&app, caller_window(&app.state::<AppState>(), &webview)?)
+}
+
+#[tauri::command]
 pub async fn palette_ready(app: AppHandle, webview: Webview) -> Result<(), String> {
     crate::palette::ready(&app, caller_window(&app.state::<AppState>(), &webview)?);
     Ok(())

@@ -183,6 +183,16 @@ impl TabList {
         self.split = None;
     }
 
+    pub fn set_split_ratio(&mut self, ratio: f64) -> bool {
+        match self.split.as_mut() {
+            Some(split) if split.ratio != ratio => {
+                split.ratio = ratio;
+                true
+            }
+            _ => false,
+        }
+    }
+
     fn leave_active(&mut self) {
         let active = self.active;
         self.update(active.unwrap_or_default(), |tab| tab.inactive_since = Some(Instant::now()));
@@ -591,6 +601,7 @@ static RETIRED: Mutex<Vec<u64>> = Mutex::new(Vec::new());
 static BLOCK_UPDATES: Mutex<Option<std::collections::HashMap<u64, crate::adblock::Coalescer>>> = Mutex::new(None);
 static HTML_FULLSCREEN: AtomicU64 = AtomicU64::new(0);
 static WINDOW_WAS_FULLSCREEN: AtomicBool = AtomicBool::new(false);
+pub static SYNC_PASSES: AtomicU64 = AtomicU64::new(0);
 static UI_HIDDEN: Mutex<Vec<u64>> = Mutex::new(Vec::new());
 
 pub fn covers_window(fullscreen: u64, active: Option<u64>) -> bool {
@@ -673,6 +684,7 @@ pub fn sync_all(app: &AppHandle) {
 
 pub fn sync(app: &AppHandle, window: u64) {
     let Some((ui, page)) = areas(app, window) else { return };
+    SYNC_PASSES.fetch_add(1, Ordering::Relaxed);
     let (ids, active) = {
         let state = app.state::<AppState>();
         let windows = state.windows();
@@ -691,7 +703,8 @@ pub fn sync(app: &AppHandle, window: u64) {
             let _ = if hidden { webview.hide() } else { webview.show() };
         }
     }
-    let mut shown: Vec<(u64, Area)> = match shown_split(app, window, page) {
+    let view = shown_split(app, window, page);
+    let mut shown: Vec<(u64, Area)> = match view {
         Some((s, p)) => vec![(s.left, p.left), (s.right, p.right)],
         None => active.map(|id| (id, page)).into_iter().collect(),
     };
@@ -710,6 +723,8 @@ pub fn sync(app: &AppHandle, window: u64) {
         let _ = webview.set_bounds(rect(area));
         let _ = webview.show();
     }
+    let open = app.state::<AppState>().windows().split(window).is_some();
+    split::place_bar(app, window, view.map(|(_, p)| p.bar), open);
     crate::find::layout(app, window);
     crate::palette::layout(app, window);
 }
@@ -794,6 +809,31 @@ pub fn split_toggle(app: &AppHandle, window: u64) -> Result<(), String> {
     } else {
         split_open(app, window, None)
     }
+}
+
+pub fn split_drag(app: &AppHandle, window: u64, screen_x: f64, done: bool) -> Result<(), String> {
+    let (_, page) = areas(app, window).ok_or("no such window")?;
+    let ratio = split::dragged_ratio(app, window, page, screen_x).ok_or("no such window")?;
+    split_ratio(app, window, ratio)?;
+    if done {
+        let active = app.state::<AppState>().windows().active(window);
+        if let Some(webview) = active.and_then(|id| app.get_webview(&tab_label(id))) {
+            let _ = webview.set_focus();
+        }
+    }
+    Ok(())
+}
+
+pub fn split_reset(app: &AppHandle, window: u64) -> Result<(), String> {
+    split_ratio(app, window, split::HALF)
+}
+
+fn split_ratio(app: &AppHandle, window: u64, ratio: f64) -> Result<(), String> {
+    let changed = app.state::<AppState>().windows().list(window).ok_or("no such window")?.set_split_ratio(ratio);
+    if changed {
+        sync(app, window);
+    }
+    Ok(())
 }
 
 pub fn pane_focused(app: &AppHandle, tab: u64) {
@@ -1463,6 +1503,18 @@ mod tests {
         list.activate(2).unwrap();
         list.open_split(3).unwrap();
         list
+    }
+
+    #[test]
+    fn the_ratio_changes_only_inside_a_view_and_reports_whether_it_moved() {
+        let mut lone = list(2);
+        assert!(!lone.set_split_ratio(0.3));
+        let mut list = split_list();
+        assert!(list.set_split_ratio(0.3));
+        assert!(!list.set_split_ratio(0.3));
+        assert_eq!(list.split().map(|s| s.ratio), Some(0.3));
+        list.close_split();
+        assert!(!list.set_split_ratio(0.6));
     }
 
     #[test]

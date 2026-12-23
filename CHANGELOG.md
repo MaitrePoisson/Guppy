@@ -4,6 +4,9 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+- Split view divider (`src/split/`, `src-tauri/src/split.rs`): a 6 px bar between the two panes, highlighted on hover and while dragged, with the `col-resize` cursor. Dragging it resizes both pages as you move (at most one layout pass per frame, each pane keeps 200 px at least, also when the pointer leaves the bar), a double-click puts it back at 50 / 50 and resizing the window keeps the ratio.
+
 ## [1.7.0] - 2026-12-23
 
 ### Added
