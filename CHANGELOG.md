@@ -4,6 +4,11 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-23
+
+### Added
+- Split view interface: the two tabs of the view are marked in the tab bar (`.in-split`, underlined; the active pane's tab also keeps the accent line), and a 3 px strip under the toolbar shows two segments with the width of each pane, in the accent color for the active pane, following the divider while it is dragged. The strip exists only while the view is shown (the interface is 3 px taller then, nothing changes outside the view). The tab context menu offers **Open in split view** (the clicked tab goes to the second pane, or replaces the active pane when the view is already open) and **Close split view** (French texts included). Clicking a third tab replaces the content of the active pane only.
+
 ## [1.8.0] - 2026-12-23
 
 ### Added
