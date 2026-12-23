@@ -341,7 +341,7 @@ pub fn popup_tab(app: &AppHandle, window: Window, id: u64, x: f64, y: f64) -> Re
             let tab = w.tabs.active().and_then(|a| w.tabs.get(a));
             (w.id, tab.map_or_else(|| "Guppy".to_string(), |t| tabs::display_title(&t.url, &tabs::shown_url(&t.url), t.title.as_deref(), language)))
         };
-        (list.tabs().len(), list.can_reopen(), windows.all().iter().filter(|w| w.id != owner).map(named).collect::<Vec<_>>())
+        (list.tabs().len(), list.can_reopen(), windows.all().iter().filter(|w| windows.movable(owner, w.id)).map(named).collect::<Vec<_>>())
     };
     popup_at(app, window, x, y, tab_entries(language, count, can_reopen, &others), Some(id))
 }

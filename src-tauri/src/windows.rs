@@ -175,8 +175,12 @@ impl Windows {
         Ok(Detached { tab, next_active: removal.next_active, emptied: window.tabs.tabs().is_empty() })
     }
 
+    pub fn movable(&self, from: u64, to: u64) -> bool {
+        from != to && self.get(from).is_some_and(|w| !w.private) && self.get(to).is_some_and(|w| !w.private)
+    }
+
     pub fn adoptable(&self, to: u64, source: u64, tab: u64) -> bool {
-        source != to && self.owner_of_tab(tab) == Some(source)
+        self.movable(source, to) && self.owner_of_tab(tab) == Some(source)
     }
 
     pub fn adopt(&mut self, to: u64, tab: Tab, index: Option<usize>) -> Result<(), String> {
@@ -289,16 +293,17 @@ pub enum Target {
 pub fn move_tab(app: &AppHandle, tab: u64, target: Target) -> Result<u64, String> {
     let from = tabs::window_of_tab(app, tab)?;
     let state = app.state::<AppState>();
+    let private = state.windows().is_private(from);
     let (to, index, fresh) = match target {
         Target::Window(to, index) => {
-            if to == from || state.windows().get(to).is_none() {
+            if !state.windows().movable(from, to) {
                 return Err(format!("Unknown destination window: {to}"));
             }
             (to, index, false)
         }
         Target::Pointer(x, y) => {
             let wish = work_at(app, x, y).map(|work| Wish { x, y, work });
-            let id = state.windows().add();
+            let id = if private { state.windows().add_private() } else { state.windows().add() };
             if let Err(error) = open(app, id, wish) {
                 state.windows().remove(id);
                 return Err(error.to_string());
@@ -306,6 +311,9 @@ pub fn move_tab(app: &AppHandle, tab: u64, target: Target) -> Result<u64, String
             (id, None, true)
         }
     };
+    if private {
+        return rebuild(app, tab, from, to);
+    }
     match tabs::transfer(app, tab, to, index) {
         Ok(emptied) => {
             if emptied {
@@ -327,6 +335,31 @@ pub fn move_tab(app: &AppHandle, tab: u64, target: Target) -> Result<u64, String
             Err(error)
         }
     }
+}
+
+fn rebuild(app: &AppHandle, tab: u64, from: u64, to: u64) -> Result<u64, String> {
+    let state = app.state::<AppState>();
+    let (url, alone) = {
+        let windows = state.windows();
+        (windows.tab(tab).map(|t| tabs::shown_url(&t.url)), windows.ids(from).len() == 1)
+    };
+    let created = url.ok_or_else(|| format!("Unknown tab: {tab}")).and_then(|url| tabs::create(app, to, Some(url)));
+    if let Err(error) = created {
+        if let Some(window) = app.get_window(&labels::win(to)) {
+            let _ = window.destroy();
+        }
+        return Err(error);
+    }
+    match app.get_window(&labels::win(from)).filter(|_| alone) {
+        Some(window) => {
+            let _ = window.destroy();
+        }
+        None => tabs::close(app, tab)?,
+    }
+    if let Some(window) = app.get_window(&labels::win(to)) {
+        let _ = window.set_focus();
+    }
+    Ok(to)
 }
 
 pub fn closing(app: &AppHandle, id: u64) {
@@ -573,6 +606,19 @@ mod tests {
         assert!(!windows.adoptable(a, b, id));
         assert!(!windows.adoptable(b, a, id + 1));
         assert!(!windows.adoptable(b, 7, id));
+    }
+
+    #[test]
+    fn a_tab_never_crosses_between_private_and_normal_windows() {
+        let mut windows = Windows::default();
+        let (normal, other, secret, second) = (windows.add(), windows.add(), windows.add_private(), windows.add_private());
+        let (in_normal, in_secret) = (windows.add_tab(normal, "https://x.example/").unwrap(), windows.add_tab(secret, "https://y.example/").unwrap());
+        assert!(windows.adoptable(other, normal, in_normal));
+        assert!(!windows.adoptable(secret, normal, in_normal));
+        assert!(!windows.adoptable(normal, secret, in_secret));
+        assert!(!windows.adoptable(second, secret, in_secret));
+        assert!(windows.movable(normal, other) && !windows.movable(normal, secret) && !windows.movable(secret, normal) && !windows.movable(secret, second));
+        assert!(!windows.movable(normal, normal) && !windows.movable(normal, 99));
     }
 
     #[test]

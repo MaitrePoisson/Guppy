@@ -236,3 +236,44 @@ test('the history page of a private tab is empty and read only, and closing the 
     fs.rmSync(folder, { recursive: true, force: true });
   }
 });
+
+test('a tab never crosses between private and normal windows and moves to a new private window with a fresh profile', { timeout: 180000 }, async () => {
+  const srv = await serve();
+  const g = await launchApp({ language: 'en' });
+  try {
+    const tabsOf = (page) => page.evaluate(() => window.guppy.tabs.list());
+    const uiOf = (id) => until(async () => {
+      for (const page of g.pages().filter((p) => p.url().includes('tauri.localhost'))) {
+        if ((await invokeIn(page, 'window_id').catch(() => null)) === id) return page;
+      }
+      return null;
+    }, `window ${id} interface`);
+    const ready = (page) => until(async () => { const t = await tabsOf(page).catch(() => []); return t.length && t.every((x) => !x.loading) && t; }, 'tabs loaded');
+    const normalTab = (await ready(g.ui))[0];
+    assert.equal(await invokeIn(g.ui, 'test_private_window'), 2);
+    const secret = await uiOf(2);
+    const first = (await ready(secret))[0];
+    await invokeIn(secret, 'tabs_create', { url: `${srv.url}/moved` });
+    const moved = await until(async () => (await tabsOf(secret)).find((t) => t.url === `${srv.url}/moved` && !t.loading), 'second private tab');
+    const page = await until(() => g.pages().find((p) => p.url() === `${srv.url}/moved`), 'private page');
+    await page.evaluate(() => localStorage.setItem('mark', 'from-private'));
+
+    await assert.rejects(invokeIn(secret, 'tabs_adopt', { sourceWindowId: 1, id: normalTab.id }), /unknown source tab/);
+    await assert.rejects(invokeIn(g.ui, 'tabs_adopt', { sourceWindowId: 2, id: moved.id }), /unknown source tab/);
+    assert.equal((await tabsOf(g.ui)).length, 1);
+    assert.equal((await tabsOf(secret)).length, 2);
+
+    await invokeIn(secret, 'tabs_detach', { id: moved.id, x: 300, y: 200 });
+    const third = await uiOf(3);
+    assert.equal((await invokeIn(g.ui, 'test_state', { window: 'win-3' })).private, true);
+    const arrived = await until(async () => (await tabsOf(third)).find((t) => t.url === `${srv.url}/moved` && !t.loading), 'tab rebuilt in the new private window');
+    assert.ok(arrived);
+    assert.deepEqual((await tabsOf(secret)).map((t) => t.id), [first.id], 'the old private window keeps its other tab');
+    assert.equal((await tabsOf(g.ui)).length, 1);
+    const again = await until(() => g.pages().filter((p) => p.url() === `${srv.url}/moved`).pop(), 'reloaded page');
+    assert.equal(await again.evaluate(() => localStorage.getItem('mark')), null, 'the new private window starts with a fresh profile');
+  } finally {
+    await g.close();
+    srv.close();
+  }
+});
