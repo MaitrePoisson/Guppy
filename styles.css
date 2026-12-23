@@ -54,6 +54,7 @@ html[data-private="true"] #tabbar { background: var(--gp-private-bg); }
 .nav:hover:not(:disabled) { color: var(--gp-accent); }
 .nav:disabled { color: var(--gp-text-2); }
 #omnibox { flex: 1; min-width: 0; margin-left: var(--gp-space-1); padding: 0 14px; border-color: transparent; background: var(--gp-bg); font-size: var(--gp-text-sm); }
+:where(:root[data-theme="light"]) #omnibox { border-color: var(--gp-border-strong); }
 #omnibox:hover:not(:disabled) { border-color: var(--gp-border); }
 #omnibox:focus { border-color: var(--gp-accent); }
 #omnibox::placeholder { color: var(--gp-text-2); }

@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const http = require('http');
 const { launchApp } = require('../helpers/launch');
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -51,4 +52,188 @@ test('theme: settings_set changes data-theme live on the interface and on an ope
     await g.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+function auditInPage(widthLabel) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 1;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const rgba = (css) => {
+    ctx.clearRect(0, 0, 1, 1);
+    ctx.fillStyle = '#000';
+    ctx.fillStyle = css;
+    ctx.fillRect(0, 0, 1, 1);
+    const d = ctx.getImageData(0, 0, 1, 1).data;
+    return [d[0], d[1], d[2], d[3] / 255];
+  };
+  const over = (top, bottom) => {
+    const a = top[3] + bottom[3] * (1 - top[3]);
+    return a === 0 ? [0, 0, 0, 0] : [0, 1, 2].map((i) => (top[i] * top[3] + bottom[i] * bottom[3] * (1 - top[3])) / a).concat(a);
+  };
+  const lum = ([r, g, b]) => [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const backdrop = (el) => {
+    let color = [255, 255, 255, 1];
+    const chain = [];
+    for (let e = el; e; e = e.parentElement) chain.push(e);
+    for (const e of chain.reverse()) {
+      const s = getComputedStyle(e);
+      if (s.backgroundImage !== 'none') return null;
+      color = over(rgba(s.backgroundColor), color);
+    }
+    return color;
+  };
+  const opacity = (el) => { let o = 1; for (let e = el; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity); return o; };
+  const visible = (el) => { const s = getComputedStyle(el); const r = el.getBoundingClientRect(); return s.display !== 'none' && s.visibility === 'visible' && r.width > 0 && r.height > 0 && !el.closest('.sr-only,[hidden]'); };
+  const name = (el) => (el.id ? '#' + el.id : el.tagName.toLowerCase() + (typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/)[0] : ''));
+  const bad = [];
+  const test = (el, fg, bg, need, what) => {
+    if (!bg) return;
+    const o = opacity(el);
+    const color = over([fg[0], fg[1], fg[2], fg[3] * o], bg);
+    const r = ratio(color, bg);
+    if (r < need) bad.push(`${name(el)} ${what} ${r.toFixed(2)} < ${need} ("${(el.textContent || el.placeholder || '').trim().slice(0, 24)}")`);
+  };
+  for (const el of document.querySelectorAll('body *')) {
+    if (!visible(el) || el.closest(':disabled,[aria-disabled="true"]')) continue;
+    const s = getComputedStyle(el);
+    const big = parseFloat(s.fontSize) >= 24 || (parseFloat(s.fontSize) >= 18.66 && Number(s.fontWeight) >= 700);
+    const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+    const field = /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && !['checkbox', 'radio', 'hidden'].includes(el.type);
+    if (own || (field && (el.value || el.placeholder))) {
+      const bg = backdrop(el);
+      if (field && !el.value && el.placeholder) test(el, rgba(getComputedStyle(el, '::placeholder').color), bg, 4.5, 'placeholder');
+      else test(el, rgba(s.color), bg, big ? 3 : 4.5, 'text');
+    }
+    if (field || el.matches('.btn-secondary')) {
+      const parentBg = backdrop(el.parentElement);
+      const w = parseFloat(s.borderTopWidth);
+      if (!w) bad.push(`${name(el)} has no border`);
+      else test(el, rgba(s.borderTopColor), parentBg, 3, 'border');
+    }
+  }
+  const focusable = [...document.querySelectorAll('a[href],button,input:not([type=hidden]),select,textarea,[tabindex="0"]')].filter((e) => visible(e) && !e.disabled).slice(0, 4);
+  for (const el of focusable) {
+    el.focus({ focusVisible: true });
+    const s = getComputedStyle(el.matches('.check') ? el.closest('.check-row') || el : el);
+    if (s.outlineStyle === 'none' || !parseFloat(s.outlineWidth)) bad.push(`${name(el)} shows no focus ring`);
+    else test(el, rgba(s.outlineColor), backdrop(el.parentElement), 3, 'focus ring');
+    el.blur();
+  }
+  const root = document.documentElement;
+  const wide = root.scrollWidth > root.clientWidth || document.body.scrollWidth > root.clientWidth;
+  if (wide) bad.push(`horizontal overflow ${root.scrollWidth} > ${root.clientWidth}`);
+  for (const id of ['tabbar', 'toolbar', 'bookmarks-bar']) {
+    const bar = document.getElementById(id);
+    if (bar && bar.scrollWidth > bar.clientWidth) bad.push(`#${id} overflows ${bar.scrollWidth} > ${bar.clientWidth}`);
+  }
+  return { theme: root.dataset.theme, bad, width: widthLabel };
+}
+
+test('theme: every surface is readable and fits 360, 600 and 1100 px in the light theme', { timeout: 420000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-theme-all-'));
+  const now = Date.now();
+  fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ theme: 'light', bookmarksBar: true }));
+  fs.writeFileSync(path.join(dir, 'bookmarks.json'), JSON.stringify([
+    { id: 'b1', type: 'bookmark', title: 'Guppy docs', url: 'https://example.test/docs', parentId: null, addedAt: 1 },
+    { id: 'f1', type: 'folder', title: 'Reading', parentId: null, addedAt: 2 },
+    { id: 'b2', type: 'bookmark', title: 'Fish care', url: 'https://example.test/fish', parentId: 'f1', addedAt: 3 },
+  ]));
+  fs.writeFileSync(path.join(dir, 'history.json'), JSON.stringify([
+    { id: 'h1', title: 'Water chemistry', url: 'https://example.test/water', visitedAt: now },
+    { id: 'h2', title: 'Tank cycling', url: 'https://example.test/cycle', visitedAt: now - 86400000 },
+  ]));
+  fs.writeFileSync(path.join(dir, 'downloads.json'), JSON.stringify([
+    { id: 'd1', name: 'report.pdf', url: 'https://example.test/report.pdf', savePath: path.join(dir, 'report.pdf'), totalBytes: 2048, receivedBytes: 2048, state: 'completed', startedAt: now - 5000, endedAt: now - 4000 },
+    { id: 'd2', name: 'broken.zip', url: 'https://example.test/broken.zip', savePath: path.join(dir, 'broken.zip'), totalBytes: 4096, receivedBytes: 100, state: 'interrupted', startedAt: now - 3000, endedAt: now - 2000 },
+  ]));
+  const html = (body) => `<!doctype html><title>Probe</title><body>${body}</body>`;
+  const server = http.createServer((request, response) => {
+    if (request.url === '/auth') {
+      if (request.headers.authorization) { response.setHeader('content-type', 'text/html'); return response.end(html('signed in')); }
+      response.writeHead(401, { 'www-authenticate': 'Basic realm="Light Realm"' });
+      return response.end();
+    }
+    response.setHeader('content-type', 'text/html; charset=utf-8');
+    response.end(html('<p>probe</p>'));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const g = await launchApp({ userDataDir: dir, language: 'en' });
+  const failures = [];
+  const shot = (name, page) => g.screenshot('theme-light-' + name, page);
+  const audit = async (name, page, { shoot = true, widths = [360, 600, 1100] } = {}) => {
+    if (shoot) await shot(name, page).catch((e) => failures.push(`${name}: screenshot failed (${e.message.split('\n')[0]})`));
+    const cdp = await page.context().newCDPSession(page);
+    try {
+      for (const width of widths) {
+        await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 700, deviceScaleFactor: 1, mobile: false });
+        await sleep(300);
+        const result = await page.evaluate(auditInPage, width);
+        if (result.theme !== 'light') failures.push(`${name}@${width}: data-theme is ${result.theme}`);
+        for (const line of result.bad) failures.push(`${name}@${width}: ${line}`);
+      }
+    } finally {
+      await cdp.send('Emulation.clearDeviceMetricsOverride').catch(() => {});
+      await cdp.detach().catch(() => {});
+    }
+  };
+  const open = async (url, part) => {
+    await g.ui.evaluate((u) => window.guppy.tabs.create(u), url);
+    const page = await until(() => g.pages().filter((p) => p.url().includes(part)).at(-1), 'page ' + part);
+    await sleep(500);
+    return page;
+  };
+  try {
+    await audit('home', await g.page('guppy.localhost/home'));
+    for (const name of ['settings', 'history', 'downloads', 'bookmarks']) await audit(name, await open('guppy://' + name, `guppy.localhost/${name}`));
+
+    await g.ui.evaluate((u) => window.guppy.tabs.create(u), base + '/');
+    const probe = await until(() => g.pages().find((p) => p.url() === base + '/'), 'probe page');
+    await sleep(500);
+    assert.equal(await g.ui.evaluate(() => window.__TAURI__.core.invoke('test_shortcut', { chord: 'ctrl+f' })), true);
+    const find = await until(() => g.pages().find((p) => p.url().includes('find.html')), 'find bar');
+    await sleep(500);
+    await audit('find', find);
+    await find.keyboard.press('Escape');
+
+    const ask = probe.evaluate(`navigator.mediaDevices.getUserMedia({ video: true }).then(() => 'stream', (e) => e.name)`);
+    const prompt = await until(() => g.pages().find((p) => p.url().includes('permission.html')), 'permission prompt');
+    await sleep(500);
+    await audit('permission', prompt);
+    const [pending] = await g.ui.evaluate(() => window.__TAURI__.core.invoke('test_permission_list'));
+    await g.ui.evaluate((id) => window.__TAURI__.core.invoke('test_permission_answer', { id, answer: 'block' }), pending.id);
+    await ask;
+
+    await g.ui.evaluate((u) => window.guppy.tabs.create(u), base + '/auth');
+    const dialog = await until(() => g.pages().find((p) => p.url().includes('auth.html')), 'auth dialog');
+    await sleep(500);
+    await audit('auth', dialog);
+    await dialog.evaluate(() => document.getElementById('cancel')?.click());
+
+    await g.ui.evaluate((u) => window.guppy.tabs.create(u), 'http://127.0.0.1:1/');
+    await audit('error', await until(() => g.pages().find((p) => p.url().includes('guppy.localhost/error')), 'error page'));
+
+    await audit('interface', g.ui);
+    await g.ui.focus('#omnibox');
+    await g.ui.fill('#omnibox', 'water chemistry guide');
+    await audit('omnibox', g.ui, { shoot: false });
+    await g.ui.keyboard.press('Escape');
+
+    assert.equal(await g.ui.evaluate(() => window.__TAURI__.core.invoke('test_private_window')), 2);
+    const privateUi = await until(async () => {
+      for (const page of g.pages().filter((p) => p.url().includes('tauri.localhost'))) {
+        if ((await page.evaluate(() => window.__TAURI__.core.invoke('window_id')).catch(() => null)) === 2) return page;
+      }
+      return null;
+    }, 'private window interface');
+    await audit('private-interface', privateUi);
+    await audit('private', await until(() => g.pages().find((p) => p.url().includes('guppy.localhost/private')), 'private page'));
+  } finally {
+    await g.close();
+    server.closeAllConnections();
+    server.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  assert.deepEqual(failures, [], failures.join('\n'));
 });
