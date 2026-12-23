@@ -195,6 +195,7 @@ pub fn run() {
         e2e::test_foreground,
         e2e::test_focus,
         e2e::test_hit,
+        e2e::test_click,
         e2e::test_has_focus,
         e2e::test_spike_webview,
         e2e::test_raise,

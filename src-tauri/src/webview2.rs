@@ -20,7 +20,7 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_PERMISSION_STATE_ALLOW, COREWEBVIEW2_PERMISSION_STATE_DENY, COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED,
 };
 use webview2_com::{
-    AcceleratorKeyPressedEventHandler, ContextMenuRequestedEventHandler, FindActiveMatchIndexChangedEventHandler, FindMatchCountChangedEventHandler, FindStartCompletedHandler, CallDevToolsProtocolMethodCompletedHandler, BasicAuthenticationRequestedEventHandler, ContainsFullScreenElementChangedEventHandler, DevToolsProtocolEventReceivedEventHandler, DownloadStartingEventHandler,
+    AcceleratorKeyPressedEventHandler, ContextMenuRequestedEventHandler, FocusChangedEventHandler, FindActiveMatchIndexChangedEventHandler, FindMatchCountChangedEventHandler, FindStartCompletedHandler, CallDevToolsProtocolMethodCompletedHandler, BasicAuthenticationRequestedEventHandler, ContainsFullScreenElementChangedEventHandler, DevToolsProtocolEventReceivedEventHandler, DownloadStartingEventHandler,
     FaviconChangedEventHandler, HistoryChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler, PermissionRequestedEventHandler,
     ProcessFailedEventHandler, SourceChangedEventHandler, WebResourceRequestedEventHandler,
 };
@@ -1021,6 +1021,32 @@ pub fn chord_name_in(layout: HKL, key: u32, ctrl: bool, shift: bool, alt: bool) 
     };
     let held = [(ctrl, "ctrl"), (alt, "alt"), (shift, "shift")].iter().filter(|(on, _)| *on).map(|(_, n)| *n).collect::<Vec<_>>();
     Some(held.into_iter().chain([name.as_str()]).collect::<Vec<_>>().join("+"))
+}
+
+pub fn watch_lost_focus<F>(webview: &Webview, lost: F)
+where
+    F: Fn() + Send + Sync + 'static,
+{
+    let _ = webview.with_webview(move |platform| unsafe {
+        let had = Rc::new(Cell::new(false));
+        let seen = had.clone();
+        let _ = platform.controller().add_GotFocus(
+            &FocusChangedEventHandler::create(Box::new(move |_, _| {
+                seen.set(true);
+                Ok(())
+            })),
+            &mut Default::default(),
+        );
+        let _ = platform.controller().add_LostFocus(
+            &FocusChangedEventHandler::create(Box::new(move |_, _| {
+                if had.replace(false) {
+                    lost();
+                }
+                Ok(())
+            })),
+            &mut Default::default(),
+        );
+    });
 }
 
 pub fn watch_accelerators<F>(webview: &Webview, handle: F)

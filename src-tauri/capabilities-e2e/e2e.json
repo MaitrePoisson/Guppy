@@ -11,6 +11,7 @@
     "allow-test-foreground",
     "allow-test-focus",
     "allow-test-hit",
+    "allow-test-click",
     "allow-test-has-focus",
     "allow-test-spike-webview",
     "allow-test-raise",

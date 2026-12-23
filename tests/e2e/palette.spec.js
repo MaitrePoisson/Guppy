@@ -134,7 +134,7 @@ test('the card follows the window size and never leaves a 600 by 400 window', { 
   }
 });
 
-test('the palette opens in the light theme, from the interface, and each window has its own', { timeout: 240000 }, async () => {
+test('the palette opens in the light theme, each window has its own, and leaving a window closes its palette', { timeout: 240000 }, async () => {
   const t = await start({ settings: { theme: 'light' } });
   try {
     await t.invoke('test_shortcut', { chord: 'ctrl+k' });
@@ -150,16 +150,111 @@ test('the palette opens in the light theme, from the interface, and each window 
     await t.invoke('test_shortcut', { chord: 'ctrl+k', window: 1 });
     await t.ready(1);
     await t.invoke('test_shortcut', { chord: 'ctrl+k', window: 2 });
-    await t.ready(2);
-    assert.ok(await t.webview('palette-1') && await t.webview('palette-2'), 'one overlay in each window');
+    await t.gone('palette-1');
+    await t.ready(1);
+    assert.ok(await t.webview('palette-2'), 'the palette of the window that has the focus stays, the other one closed as the focus left it');
     await t.invoke('test_shortcut', { chord: 'ctrl+k', window: 2 });
     await t.gone('palette-2');
-    assert.ok(await t.webview('palette-1'), 'the other window keeps its palette');
     await t.invoke('test_shortcut', { chord: 'ctrl+k', window: 2 });
-    await t.ready(2);
+    await t.ready(1);
     await t.invoke('test_window', { action: 'close', window: 'win-2' });
     await t.gone('palette-2');
-    assert.ok(await t.webview('palette-1'), 'closing a window does not touch the other palette');
+  } finally {
+    await t.stop();
+  }
+});
+
+async function openPalette(t) {
+  await t.invoke('test_shortcut', { chord: 'ctrl+k' });
+  return t.ready();
+}
+
+async function clickOutside(t, where) {
+  const { scale } = await t.invoke('test_state');
+  const tab = await t.webview('tab-' + t.id);
+  const box = (selector) => t.g.ui.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, selector);
+  const [x, y] = where === 'page' ? [4, (tab.y + tab.height) / scale - 20] : await box(where === 'tab bar' ? '.tab' : '#omnibox');
+  const label = where === 'page' ? 'tab-' + t.id : 'ui-1';
+  const clicked = await t.invoke('test_click', { x, y }).then(() => true, () => false);
+  if (!clicked) await t.invoke('test_focus', { label });
+  return { label, clicked };
+}
+
+test('a click outside the card (page, tab bar, address bar) closes the palette, three times in a row, and the focus is not lost', { timeout: 300000 }, async () => {
+  const t = await start();
+  try {
+    for (const where of ['page', 'tab bar', 'address bar', 'page', 'address bar', 'tab bar']) {
+      await openPalette(t);
+      const { label, clicked } = await clickOutside(t, where);
+      await t.gone('palette-1');
+      await t.focused(label);
+      console.log(`click outside on the ${where}: ${clicked ? 'real mouse click' : 'focus moved by the host'}`);
+      assert.equal(t.overlays().length, 0, `closed by a click on the ${where}${clicked ? '' : ' (focus moved, SendInput blocked)'}`);
+    }
+    const page = await openPalette(t);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'q', 'it opens again normally after the clicks');
+    await t.g.screenshot('palette-after-click-outside', page);
+    await escape(page);
+    await t.gone('palette-1');
+  } finally {
+    await t.stop();
+  }
+});
+
+test('opening the find bar closes the palette and the palette closes the find bar', { timeout: 240000 }, async () => {
+  const t = await start();
+  try {
+    await openPalette(t);
+    await t.invoke('test_shortcut', { chord: 'ctrl+f' });
+    await t.gone('palette-1');
+    await until(() => t.webview('find-1'), 'find bar open');
+    assert.equal(t.overlays().length, 0);
+    await t.invoke('test_shortcut', { chord: 'ctrl+k' });
+    await t.ready();
+    await t.gone('find-1');
+    assert.ok(await t.webview('palette-1'), 'the palette stays');
+    await t.invoke('test_shortcut', { chord: 'ctrl+f' });
+    await until(() => t.webview('find-1'), 'find bar again');
+    await t.gone('palette-1');
+  } finally {
+    await t.stop();
+  }
+});
+
+test('switching or closing a tab closes the palette without a crash', { timeout: 240000 }, async () => {
+  const t = await start();
+  try {
+    await openPalette(t);
+    await t.g.ui.evaluate(() => window.guppy.tabs.create('guppy://settings'));
+    await t.gone('palette-1');
+    await openPalette(t);
+    await t.g.ui.evaluate((id) => window.guppy.tabs.activate(id), t.id);
+    await t.gone('palette-1');
+    await t.focused('tab-' + t.id);
+    await openPalette(t);
+    const other = (await t.g.ui.evaluate(() => window.guppy.tabs.list())).find((x) => x.id !== t.id);
+    await t.g.ui.evaluate((id) => window.guppy.tabs.close(id), other.id);
+    await t.gone('palette-1');
+    await openPalette(t);
+    await escape(await t.ready());
+    await t.gone('palette-1');
+  } finally {
+    await t.stop();
+  }
+});
+
+test('the palette closes when the page goes fullscreen, and the app keeps running', { timeout: 240000 }, async () => {
+  const t = await start();
+  try {
+    await openPalette(t);
+    await t.invoke('test_window', { action: 'page-fullscreen' });
+    await t.gone('palette-1');
+    await until(async () => (await t.invoke('test_state')).fullscreen, 'the page is fullscreen');
+    await t.invoke('test_window', { action: 'page-windowed' });
+    await until(async () => !(await t.invoke('test_state')).fullscreen, 'back to a window');
+    await openPalette(t);
+    await escape(await t.ready());
+    await t.gone('palette-1');
   } finally {
     await t.stop();
   }

@@ -8,7 +8,9 @@ use crate::tabs::{self, Area};
 use crate::{bookmarks, history, labels, shortcuts, theme, webview2};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
+use std::time::Duration;
 use tauri::webview::WebviewBuilder;
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, WebviewUrl};
 
@@ -203,10 +205,13 @@ pub fn palette_area(window_width: f64, window_height: f64, chrome: f64) -> Area 
     Area { x: (window_width - width) / 2.0, y, width, height }
 }
 
+static EPOCH: AtomicU64 = AtomicU64::new(0);
+
 #[derive(Default)]
 struct Inner {
     open: bool,
     from_ui: bool,
+    epoch: u64,
 }
 
 #[derive(Default)]
@@ -221,12 +226,16 @@ impl Palette {
         self.lock().get(&window).is_some_and(|i| i.open)
     }
 
+    fn epoch(&self, window: u64) -> u64 {
+        self.lock().get(&window).filter(|i| i.open).map_or(0, |i| i.epoch)
+    }
+
     fn begin(&self, window: u64, from_ui: bool) -> bool {
         let mut all = self.lock();
         let inner = all.entry(window).or_default();
         let fresh = !inner.open;
         if fresh {
-            *inner = Inner { open: true, from_ui };
+            *inner = Inner { open: true, from_ui, epoch: EPOCH.fetch_add(1, Ordering::SeqCst) + 1 };
         }
         fresh
     }
@@ -256,6 +265,7 @@ pub fn open(app: &AppHandle, window: u64) -> Result<(), String> {
     let state = app.state::<AppState>();
     let label = labels::palette(window);
     let frame = app.get_window(&labels::win(window)).ok_or("no such window")?;
+    crate::find::close(app, window);
     let from_ui = app.get_webview(&labels::ui(window)).and_then(|ui| webview2::has_focus(&ui)).unwrap_or(false);
     if !state.palette.begin(window, from_ui) {
         if let Some(webview) = app.get_webview(&label) {
@@ -273,21 +283,57 @@ pub fn open(app: &AppHandle, window: u64) -> Result<(), String> {
         webview2::lock_down(&webview, None);
         shortcuts::watch(app, &webview);
         crate::context_menu::watch(app, &webview);
+        let (sink, epoch) = (app.clone(), state.palette.epoch(window));
+        webview2::watch_lost_focus(&webview, move || lost_focus(&sink, window, epoch));
         let _ = webview2::raise(&webview);
         let _ = webview.set_focus();
     }
     Ok(())
 }
 
-pub fn close(app: &AppHandle, window: u64) {
-    let Some(from_ui) = app.state::<AppState>().palette.end(window) else { return };
+fn dismiss(app: &AppHandle, window: u64) -> Option<bool> {
+    let from_ui = app.state::<AppState>().palette.end(window)?;
     if let Some(overlay) = app.get_webview(&labels::palette(window)) {
         let _ = overlay.close();
     }
+    Some(from_ui)
+}
+
+fn origin(app: &AppHandle, window: u64, from_ui: bool) -> Option<tauri::Webview> {
     let back = if from_ui { Some(labels::ui(window)) } else { app.state::<AppState>().windows().active(window).map(tabs::tab_label) };
-    if let Some(webview) = back.and_then(|label| app.get_webview(&label)) {
+    back.and_then(|label| app.get_webview(&label))
+}
+
+pub fn close(app: &AppHandle, window: u64) {
+    let Some(from_ui) = dismiss(app, window) else { return };
+    if let Some(webview) = origin(app, window, from_ui) {
         let _ = webview.set_focus();
     }
+}
+
+fn lost_focus(app: &AppHandle, window: u64, epoch: u64) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(150));
+        let state = app.state::<AppState>();
+        let back = app.get_webview(&labels::palette(window)).and_then(|w| webview2::has_focus(&w)).unwrap_or(false);
+        if back || state.palette.epoch(window) != epoch {
+            return;
+        }
+        let Some(from_ui) = dismiss(&app, window) else { return };
+        let taken = [Some(labels::ui(window)), state.windows().active(window).map(tabs::tab_label)]
+            .into_iter()
+            .flatten()
+            .filter_map(|label| app.get_webview(&label))
+            .any(|webview| webview2::has_focus(&webview).unwrap_or(false));
+        if let Some(webview) = origin(&app, window, from_ui).filter(|_| !taken) {
+            let _ = webview.set_focus();
+        }
+    });
+}
+
+pub fn tab_changed(app: &AppHandle, window: u64) {
+    close(app, window);
 }
 
 pub fn toggle(app: &AppHandle, window: u64) -> Result<(), String> {
@@ -483,5 +529,18 @@ mod tests {
         assert_eq!((palette.is_open(1), palette.is_open(2)), (true, true));
         assert_eq!((palette.end(1), palette.end(1), palette.end(2), palette.end(3)), (Some(true), None, Some(false), None));
         assert!(palette.begin(1, false) && palette.end(1) == Some(false));
+    }
+
+    #[test]
+    fn every_opening_has_its_own_epoch_so_a_stale_focus_loss_is_ignored() {
+        let palette = Palette::default();
+        assert_eq!(palette.epoch(1), 0);
+        palette.begin(1, false);
+        let first = palette.epoch(1);
+        assert!(first > 0);
+        palette.end(1);
+        assert_eq!(palette.epoch(1), 0, "closed: nothing to dismiss");
+        palette.begin(1, false);
+        assert!(palette.epoch(1) > first, "reopened: the old overlay's event no longer matches");
     }
 }

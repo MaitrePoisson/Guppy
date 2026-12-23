@@ -574,6 +574,7 @@ pub fn set_html_fullscreen(app: &AppHandle, tab: u64, on: bool) {
             WINDOW_WAS_FULLSCREEN.store(window.is_fullscreen().unwrap_or(false), Ordering::SeqCst);
         }
         HTML_FULLSCREEN.store(tab, Ordering::SeqCst);
+        crate::palette::close(app, owner);
         let _ = window.set_fullscreen(true);
     } else if current == tab {
         HTML_FULLSCREEN.store(0, Ordering::SeqCst);
@@ -752,6 +753,7 @@ fn create_now(app: &AppHandle, window: u64, input: Option<String>) -> Result<u64
         return Err(error);
     }
     crate::find::tab_changed(app, window, id);
+    crate::palette::tab_changed(app, window);
     sync(app, window);
     emit_update(app, window);
     Ok(id)
@@ -953,6 +955,7 @@ fn leave(app: &AppHandle, id: u64, destroy: bool) -> Result<(), String> {
     crate::auth::closed(app, id);
     crate::prompt::closed(app, id);
     crate::find::tab_closed(app, id);
+    crate::palette::tab_changed(app, window);
     crate::webview2::forget_tab(id);
     app.state::<AppState>().adblock.forget(id);
     if let Some(m) = BLOCK_UPDATES.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
@@ -1004,11 +1007,13 @@ fn transfer_now(app: &AppHandle, id: u64, to: u64, index: Option<usize>) -> Resu
         if let Some(active) = active {
             revive(app, active)?;
             crate::find::tab_changed(app, from, active);
+            crate::palette::tab_changed(app, from);
         }
         sync(app, from);
         emit_update(app, from);
     }
     crate::find::tab_changed(app, to, id);
+    crate::palette::tab_changed(app, to);
     revive(app, id)?;
     sync(app, to);
     if let Some(webview) = webview.or_else(|| app.get_webview(&tab_label(id))) {
@@ -1030,6 +1035,7 @@ fn activate_now(app: &AppHandle, id: u64) -> Result<(), String> {
     let window = window_of_tab(app, id)?;
     app.state::<AppState>().windows().list(window).ok_or("no such window")?.activate(id)?;
     crate::find::tab_changed(app, window, id);
+    crate::palette::tab_changed(app, window);
     revive(app, id)?;
     sync(app, window);
     if let Some(webview) = app.get_webview(&tab_label(id)) {

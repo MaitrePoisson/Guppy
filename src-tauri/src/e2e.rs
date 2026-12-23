@@ -10,9 +10,9 @@ use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, WebviewUrl, Window
 const MAIN_WINDOW: &str = "main";
 use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CONTROL, VK_F5, VK_MENU, VK_SHIFT,
+    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEINPUT, MOUSE_EVENT_FLAGS, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CONTROL, VK_F5, VK_MENU, VK_SHIFT,
 };
-use windows::Win32::UI::WindowsAndMessaging::{ChildWindowFromPointEx, EndMenu, SetForegroundWindow, CWP_SKIPINVISIBLE};
+use windows::Win32::UI::WindowsAndMessaging::{ChildWindowFromPointEx, EndMenu, SetCursorPos, SetForegroundWindow, CWP_SKIPINVISIBLE};
 
 static LOG: Mutex<Vec<Value>> = Mutex::new(Vec::new());
 
@@ -103,6 +103,16 @@ pub async fn test_hit(app: AppHandle, x: f64, y: f64, window: Option<String>) ->
         }
     }
     Ok(None)
+}
+
+#[tauri::command]
+pub async fn test_click(app: AppHandle, x: f64, y: f64, window: Option<String>) -> Result<(), String> {
+    let window = frame(&app, window.as_deref())?;
+    let scale = window.scale_factor().map_err(|e| e.to_string())?;
+    let origin = window.inner_position().map_err(|e| e.to_string())?;
+    unsafe { SetCursorPos(origin.x + (x * scale) as i32, origin.y + (y * scale) as i32) }.map_err(|e| e.to_string())?;
+    let button = |flags: MOUSE_EVENT_FLAGS| INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dx: 0, dy: 0, mouseData: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } } };
+    send(&[button(MOUSEEVENTF_LEFTDOWN), button(MOUSEEVENTF_LEFTUP)])
 }
 
 #[tauri::command]
@@ -298,6 +308,12 @@ pub fn test_window(app: AppHandle, action: String, width: Option<f64>, height: O
         "unmaximize" => window.unmaximize(),
         "fullscreen" => window.set_fullscreen(true),
         "windowed" => window.set_fullscreen(false),
+        "page-fullscreen" | "page-windowed" => {
+            let owner = crate::labels::window_number(window.label()).ok_or("no window number")?;
+            let tab = app.state::<AppState>().windows().active(owner).ok_or("no active tab")?;
+            tabs::set_html_fullscreen(&app, tab, action == "page-fullscreen");
+            Ok(())
+        }
         other => return Err(format!("unknown action: {other}")),
     };
     done.map_err(|e| e.to_string())
