@@ -4,6 +4,8 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-23
+
 ### Added
 - Split view documentation (`docs/SPLIT.md`: gestures, behaviour, limits), README and manual test list, and end-to-end captures of the view in the dark and light themes, while dragging and in a narrow window (French included).
 
