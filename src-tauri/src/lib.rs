@@ -121,6 +121,7 @@ pub fn run() {
     #[cfg(feature = "e2e")]
     let builder = builder.invoke_handler(security::guard(tauri::generate_handler![
         commands::settings_get,
+        commands::theme_get,
         commands::settings_set,
         commands::adblock_state,
         commands::adblock_toggle_site,
@@ -217,6 +218,7 @@ pub fn run() {
     #[cfg(not(feature = "e2e"))]
     let builder = builder.invoke_handler(security::guard(tauri::generate_handler![
         commands::settings_get,
+        commands::theme_get,
         commands::settings_set,
         commands::adblock_state,
         commands::adblock_toggle_site,

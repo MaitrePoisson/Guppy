@@ -7,6 +7,7 @@
   ],
   "permissions": [
     "core:event:default",
+    "allow-theme-get",
     "allow-permission-info",
     "allow-permission-answer"
   ]

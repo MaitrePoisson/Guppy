@@ -6,6 +6,7 @@ use serde_json::{json, Map, Value};
 
 pub const ENGINES: [&str; 2] = ["duckduckgo", "google"];
 pub const LANGUAGES: [&str; 2] = ["en", "fr"];
+pub const THEMES: [&str; 2] = ["dark", "light"];
 pub const HOME: &str = "guppy://home";
 pub const MAX_DISCARD_MINUTES: i64 = 1440;
 pub const DEFAULT_DISCARD_MINUTES: i64 = 30;
@@ -20,6 +21,7 @@ pub struct Settings {
     pub bookmarks_bar: bool,
     pub auto_update: bool,
     pub language: Option<String>,
+    pub theme: String,
     pub discard_after_minutes: i64,
     pub adblock_enabled: bool,
     pub adblock_allowlist: Vec<String>,
@@ -34,6 +36,7 @@ impl Default for Settings {
             bookmarks_bar: false,
             auto_update: true,
             language: None,
+            theme: THEMES[0].into(),
             discard_after_minutes: DEFAULT_DISCARD_MINUTES,
             adblock_enabled: true,
             adblock_allowlist: Vec::new(),
@@ -74,6 +77,7 @@ fn valid(key: &str, v: &Value) -> Option<bool> {
         "homepage" => is_valid_homepage(v),
         "restoreTabs" | "bookmarksBar" | "autoUpdate" => v.is_boolean(),
         "language" => v.is_null() || v.as_str().is_some_and(|s| LANGUAGES.contains(&s)),
+        "theme" => v.as_str().is_some_and(|s| THEMES.contains(&s)),
         "discardAfterMinutes" => whole_minutes(v).is_some(),
         "adblockEnabled" => v.is_boolean(),
         "adblockAllowlist" => normalize_hosts(v).is_some(),
@@ -89,6 +93,7 @@ fn apply(settings: &mut Settings, key: &str, v: &Value) {
         "bookmarksBar" => settings.bookmarks_bar = v.as_bool().unwrap_or_default(),
         "autoUpdate" => settings.auto_update = v.as_bool().unwrap_or_default(),
         "language" => settings.language = v.as_str().map(String::from),
+        "theme" => settings.theme = v.as_str().unwrap_or_default().into(),
         "discardAfterMinutes" => settings.discard_after_minutes = whole_minutes(v).unwrap_or_default(),
         "adblockEnabled" => settings.adblock_enabled = v.as_bool().unwrap_or_default(),
         "adblockAllowlist" => settings.adblock_allowlist = normalize_hosts(v).unwrap_or_default(),
@@ -96,13 +101,14 @@ fn apply(settings: &mut Settings, key: &str, v: &Value) {
     }
 }
 
-const KEYS: [&str; 9] = [
+const KEYS: [&str; 10] = [
     "searchEngine",
     "homepage",
     "restoreTabs",
     "bookmarksBar",
     "autoUpdate",
     "language",
+    "theme",
     "discardAfterMinutes",
     "adblockEnabled",
     "adblockAllowlist",
@@ -247,6 +253,29 @@ mod tests {
     }
 
     #[test]
+    fn theme_is_dark_by_default_valid_values_accepted_invalid_refused_and_persisted() {
+        let (s, file) = make(None);
+        assert_eq!(s.get().theme, "dark");
+        assert_eq!(s.set(&json!({"theme": "light"})).unwrap().theme, "light");
+        for bad in [json!("xx"), json!(""), json!(null), json!(5)] {
+            assert_eq!(s.set(&json!({"theme": bad})).unwrap_err(), "invalid value for theme");
+        }
+        assert_eq!(s.get().theme, "light");
+        assert_eq!(SettingsStore::new(JsonStore::new(&file, json!({}))).get().theme, "light");
+    }
+
+    #[test]
+    fn an_invalid_or_corrupt_stored_theme_gives_dark_and_keeps_other_settings() {
+        let (s, _) = make(Some(json!({"theme": "neon", "searchEngine": "google"})));
+        assert_eq!((s.get().theme.as_str(), s.get().search_engine.as_str()), ("dark", "google"));
+        let (s, _) = make(Some(json!({"theme": "light"})));
+        assert_eq!(s.get().theme, "light");
+        let file = tmp().join("s.json");
+        fs::write(&file, "{\"theme\": \"lig").unwrap();
+        assert_eq!(SettingsStore::new(JsonStore::new(&file, json!({}))).get().theme, "dark");
+    }
+
+    #[test]
     fn an_invalid_stored_language_is_ignored_and_other_settings_kept() {
         let (s, _) = make(Some(json!({"language": "klingon", "searchEngine": "google"})));
         assert_eq!(s.get().language, None);
@@ -293,7 +322,7 @@ mod tests {
         let v = serde_json::to_value(base()).unwrap();
         assert_eq!(
             v,
-            json!({"searchEngine": "duckduckgo", "homepage": "guppy://home", "restoreTabs": true, "bookmarksBar": false, "autoUpdate": true, "language": null, "discardAfterMinutes": 30, "adblockEnabled": true, "adblockAllowlist": []})
+            json!({"searchEngine": "duckduckgo", "homepage": "guppy://home", "restoreTabs": true, "bookmarksBar": false, "autoUpdate": true, "language": null, "theme": "dark", "discardAfterMinutes": 30, "adblockEnabled": true, "adblockAllowlist": []})
         );
     }
 

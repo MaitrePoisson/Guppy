@@ -1,4 +1,5 @@
 settings_get page
+theme_get any
 settings_set page
 adblock_state page
 adblock_toggle_site page

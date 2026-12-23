@@ -95,7 +95,7 @@ test('settings: engine, home page, language, restore, auto update, settings:chan
     await g.close();
 
     g = await launchApp({ userDataDir: dir });
-    assert.deepEqual(await g.ui.evaluate(() => window.guppy.settings.get()), { searchEngine: 'google', homepage: site, restoreTabs: false, bookmarksBar: true, autoUpdate: false, language: 'fr', discardAfterMinutes: 30, adblockEnabled: true, adblockAllowlist: [] });
+    assert.deepEqual(await g.ui.evaluate(() => window.guppy.settings.get()), { searchEngine: 'google', homepage: site, restoreTabs: false, bookmarksBar: true, autoUpdate: false, language: 'fr', theme: 'dark', discardAfterMinutes: 30, adblockEnabled: true, adblockAllowlist: [] });
     await until(async () => (await act())?.title === 'My home', 'persistent home at startup');
   } finally {
     await g.close();

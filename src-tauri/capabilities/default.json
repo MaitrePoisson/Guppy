@@ -10,6 +10,7 @@
     "core:default",
     "dialog:allow-message",
     "allow-settings-get",
+    "allow-theme-get",
     "allow-settings-set",
     "allow-adblock-state",
     "allow-adblock-toggle-site",

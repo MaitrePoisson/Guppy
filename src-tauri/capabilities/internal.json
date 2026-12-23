@@ -13,6 +13,7 @@
   "permissions": [
     "core:event:default",
     "allow-settings-get",
+    "allow-theme-get",
     "allow-settings-set",
     "allow-adblock-state",
     "allow-adblock-toggle-site",

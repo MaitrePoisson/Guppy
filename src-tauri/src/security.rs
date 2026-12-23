@@ -87,6 +87,7 @@ pub enum Access {
     Ui,
     Auth,
     Permission,
+    Any,
 }
 
 pub fn access_of(command: &str) -> Option<Access> {
@@ -94,6 +95,7 @@ pub fn access_of(command: &str) -> Option<Access> {
         "page" => Access::Page,
         "auth" => Access::Auth,
         "permission" => Access::Permission,
+        "any" => Access::Any,
         _ => Access::Ui,
     })
 }
@@ -112,17 +114,17 @@ fn is_permission_page(url: &str) -> bool {
 
 pub fn is_authorized(command: &str, window: &str, label: &str, url: &str) -> bool {
     if labels::is_auth(window) {
-        return window == label && access_of(command) == Some(Access::Auth) && is_auth_page(url);
+        return window == label && matches!(access_of(command), Some(Access::Auth | Access::Any)) && is_auth_page(url);
     }
     if labels::is_permission(window) {
-        return window == label && access_of(command) == Some(Access::Permission) && is_permission_page(url);
+        return window == label && matches!(access_of(command), Some(Access::Permission | Access::Any)) && is_permission_page(url);
     }
     let Some(number) = labels::window_number(window) else { return false };
     match access_of(command) {
         None => false,
         Some(access) => {
             let ui = !matches!(access, Access::Auth | Access::Permission) && labels::is_ui(label) && labels::window_of(label) == Some(number) && host_is(url, UI_HOST);
-            let page = access == Access::Page && label.strip_prefix("tab-").is_some_and(|id| id.parse::<u64>().is_ok()) && host_is(url, PAGE_HOST);
+            let page = matches!(access, Access::Page | Access::Any) && label.strip_prefix("tab-").is_some_and(|id| id.parse::<u64>().is_ok()) && host_is(url, PAGE_HOST);
             ui || page
         }
     }
@@ -282,9 +284,9 @@ mod tests {
             let (name, kind) = line.split_once(' ').unwrap();
             let permission = format!("\"allow-{}\"", name.replace('_', "-"));
             assert_eq!(default.contains(&permission), !["e2e", "auth", "permission"].contains(&kind), "default {name}");
-            assert_eq!(dialog.contains(&permission), kind == "auth", "auth {name}");
-            assert_eq!(prompt.contains(&permission), kind == "permission", "permission {name}");
-            assert_eq!(internal.contains(&permission), kind == "page", "internal {name}");
+            assert_eq!(dialog.contains(&permission), ["auth", "any"].contains(&kind), "auth {name}");
+            assert_eq!(prompt.contains(&permission), ["permission", "any"].contains(&kind), "permission {name}");
+            assert_eq!(internal.contains(&permission), ["page", "any"].contains(&kind), "internal {name}");
             assert_eq!(e2e.contains(&permission), kind == "e2e", "e2e {name}");
         }
     }
@@ -304,6 +306,8 @@ mod tests {
         for command in ["settings_get", "tabs_list", "downloads_list", "nav_go", "test_quit", "unknown_command"] {
             assert!(!is_authorized(command, &own, &own, dialog), "{command} from the dialog");
         }
+        assert!(is_authorized("theme_get", &own, &own, dialog), "theme_get from the dialog");
+        assert!(!is_authorized("theme_get", &own, &other, dialog), "theme_get from another label");
     }
 
     #[test]
@@ -323,6 +327,7 @@ mod tests {
             assert!(!is_authorized(command, &own, &own, page), "{command} from the prompt");
         }
         assert!(!is_authorized("auth_answer", &labels::auth(4), &labels::auth(4), page), "the login dialog keeps to its own page");
+        assert!(is_authorized("theme_get", &own, &own, page), "theme_get from the prompt");
     }
 
     #[test]
@@ -342,6 +347,11 @@ mod tests {
         assert!(!is_authorized("settings_get", "main", "tab-x", page));
         assert!(is_authorized("settings_get", "main", &labels::find(labels::MAIN_ID), ui));
         assert!(!is_authorized("settings_get", "main", &labels::ui(labels::MAIN_ID), "https://example.org/"));
+        assert!(is_authorized("theme_get", "main", &labels::ui(labels::MAIN_ID), ui));
+        assert!(is_authorized("theme_get", "main", &labels::find(labels::MAIN_ID), ui));
+        assert!(is_authorized("theme_get", "main", "tab-3", page));
+        assert!(!is_authorized("theme_get", "main", "tab-3", "https://example.org/"));
+        assert!(!is_authorized("theme_get", "main", "other", ui));
         assert!(!is_authorized("settings_get", "main", "other", ui));
         assert!(!is_authorized("settings_get", "second", &labels::ui(labels::MAIN_ID), ui));
     }

@@ -25,6 +25,13 @@ test('settings and history commands answer the interface and persist in the prof
     assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')).discardAfterMinutes, 45);
     assert.match((await invoke(g.ui, 'settings_set', { patch: { searchEngine: 'bing' } })).err, /invalid value for searchEngine/);
     assert.match((await invoke(g.ui, 'settings_set', { patch: { nope: 1 } })).err, /unknown setting: nope/);
+    assert.equal((await invoke(g.ui, 'theme_get')).ok, 'dark');
+    await g.ui.evaluate(() => { window.__themes = []; window.__TAURI__.event.listen('theme:changed', (e) => window.__themes.push(e.payload)); });
+    assert.equal((await invoke(g.ui, 'settings_set', { patch: { theme: 'light' } })).ok.theme, 'light');
+    assert.match((await invoke(g.ui, 'settings_set', { patch: { theme: 'neon' } })).err, /invalid value for theme/);
+    assert.equal((await invoke(g.ui, 'theme_get')).ok, 'light');
+    await invoke(g.ui, 'settings_set', { patch: { theme: 'light', searchEngine: 'google' } });
+    assert.deepEqual(await g.ui.evaluate(() => window.__themes), ['light']);
     assert.deepEqual((await invoke(g.ui, 'history_list', {})).ok.map((h) => h.id), ['h2', 'h1']);
     assert.deepEqual((await invoke(g.ui, 'history_list', { q: 'docs' })).ok.map((h) => h.title), ['Docs']);
     assert.equal((await invoke(g.ui, 'history_remove', { id: 'h2' })).ok, true);

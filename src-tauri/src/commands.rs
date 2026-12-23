@@ -29,16 +29,25 @@ pub fn settings_get(state: State<AppState>) -> Settings {
 }
 
 #[tauri::command]
+pub fn theme_get(state: State<AppState>) -> String {
+    state.settings.get().theme
+}
+
+#[tauri::command]
 pub fn settings_set(app: AppHandle, patch: Value) -> Result<Settings, String> {
     apply_settings(&app, &patch)
 }
 
 pub fn apply_settings(app: &AppHandle, patch: &Value) -> Result<Settings, String> {
+    let theme_before = app.state::<AppState>().settings.get().theme;
     let (settings, changed) = app.state::<AppState>().set_settings(patch)?;
     tabs::sync_all(app);
     app.state::<AppState>().updater().refresh(settings.auto_update);
     let _ = app.emit("settings:changed", &settings);
     let _ = app.emit("ui:bookmarksBar", settings.bookmarks_bar);
+    if settings.theme != theme_before {
+        let _ = app.emit("theme:changed", &settings.theme);
+    }
     if let Some(data) = changed {
         app.emit("i18n:changed", data).map_err(|e| e.to_string())?;
         find::relabel(app);
