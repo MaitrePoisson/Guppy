@@ -21,7 +21,7 @@ async function until(fn, label, ms = 20000) {
   throw new Error('timed out: ' + label);
 }
 
-async function start({ settings = {}, history, bookmarks } = {}) {
+async function start({ settings = {}, history, bookmarks, env } = {}) {
   const server = http.createServer((request, response) => {
     response.setHeader('content-type', 'text/html; charset=utf-8');
     const title = request.url.startsWith('/zebra-') ? `Zebra ${request.url.slice(7)}` : 'Palette';
@@ -31,9 +31,9 @@ async function start({ settings = {}, history, bookmarks } = {}) {
   const url = `http://127.0.0.1:${server.address().port}/`;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-palette-'));
   fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ language: 'en', ...settings }));
-  if (history) fs.writeFileSync(path.join(dir, 'history.json'), JSON.stringify(history));
-  if (bookmarks) fs.writeFileSync(path.join(dir, 'bookmarks.json'), JSON.stringify(bookmarks));
-  const g = await launchApp({ language: null, userDataDir: dir });
+  if (history) fs.writeFileSync(path.join(dir, 'history.json'), JSON.stringify(typeof history === 'function' ? history(url) : history));
+  if (bookmarks) fs.writeFileSync(path.join(dir, 'bookmarks.json'), JSON.stringify(typeof bookmarks === 'function' ? bookmarks(url) : bookmarks));
+  const g = await launchApp({ language: null, userDataDir: dir, env });
   const invoke = (command, args = {}) => g.ui.evaluate(({ c, a }) => window.__TAURI__.core.invoke(c, a), { c: command, a: args });
   const act = async () => (await g.ui.evaluate(() => window.guppy.tabs.list())).find((t) => t.active);
   await until(async () => ['Home', 'Accueil'].includes((await act())?.title), 'home');
@@ -347,8 +347,6 @@ test('the palette lists tabs, bookmarks, history and actions in groups, filters 
 
     await page.locator('[role=option]').nth(3).hover();
     await showing(page, (v) => v.selected === 3, 'hover selects the row');
-    await page.locator('[role=option]').nth(4).click();
-    await showing(page, (v) => v.selected === 4, 'a click selects the row');
 
     await type(page, 'img');
     const hostile = await showing(page, (v) => titles(v, 'History').length === 1, 'the hostile title is listed');
@@ -456,6 +454,103 @@ test('the palette only reads the tabs of its own window, nothing of a private wi
     const after = filesOf(t.dir);
     assert.deepEqual(after, before, 'no file of the profile changed while the palette ran in a private window');
     for (const name of Object.keys(after)) assert.equal(fs.readFileSync(path.join(t.dir, name)).includes(secret), false, `${name} does not remember the query`);
+  } finally {
+    await t.stop();
+  }
+});
+
+const pressWith = (page, key, init) => page.evaluate(([k, i]) => document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...i })), [key, init]);
+const clickRow = (page, prefix, init) => page.evaluate(([p, i]) => document.querySelector(`[role=option][id^="${p}"]`).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...i })), [prefix, init]);
+
+test('Enter on a result activates the tab or opens the address in the active tab, Ctrl+Enter and Ctrl+click open a new tab, and refused or foreign results do nothing', { timeout: 420000 }, async () => {
+  const t = await start({
+    env: { GUPPY_DISCARD_MS: '1500' },
+    history: (url) => [
+      { id: 'h1', title: 'Zebra hist', url: `${url}zebra-hist`, visitedAt: 60 },
+    ],
+    bookmarks: (url) => [
+      { id: 'b1', title: 'Zebra fav', url: `${url}zebra-fav`, addedAt: 2 },
+    ],
+  });
+  try {
+    const tabs = () => t.g.ui.evaluate(() => window.guppy.tabs.list());
+    const active = async () => (await tabs()).find((x) => x.active);
+    const ask = async (text, group) => {
+      const page = await openPalette(t);
+      await type(page, text);
+      await showing(page, (v) => !titles(v, 'Actions').length && titles(v, group).length > 0 && titles(v, group).every((x) => x.toLowerCase().includes(text.split(' ').pop())), `${group} for ${text}`);
+      return page;
+    };
+    const closed = () => until(async () => t.overlays().length === 0, 'palette closed');
+    await t.g.ui.evaluate((u) => window.guppy.tabs.create(u), `${t.url}zebra-two`);
+    await until(async () => (await tabs()).some((x) => x.title === 'Zebra two' && !x.loading), 'tab two');
+    await t.g.ui.evaluate((u) => window.guppy.tabs.create(u), `${t.url}zebra-three`);
+    await until(async () => (await active())?.title === 'Zebra three', 'tab three');
+    const two = (await tabs()).find((x) => x.title === 'Zebra two').id;
+    const three = (await active()).id;
+    await until(async () => (await tabs()).find((x) => x.id === two)?.discarded, 'tab two asleep');
+    const count = (await tabs()).length;
+
+    let page = await ask('zebra two', 'Tabs');
+    await pressWith(page, 'Enter', {});
+    await closed();
+    await until(async () => { const a = await active(); return a.id === two && !a.discarded && a.title === 'Zebra two'; }, 'the sleeping tab woke up and is active');
+    await t.focused(`tab-${two}`);
+    assert.equal((await tabs()).length, count);
+
+    page = await ask('zebra three', 'Tabs');
+    await pressWith(page, 'Enter', { ctrlKey: true });
+    await sleep(700);
+    assert.equal(t.overlays().length, 1, 'Ctrl+Enter on a tab does nothing');
+    assert.equal((await active()).id, two);
+    await pressWith(page, 'Enter', {});
+    await closed();
+    await until(async () => (await active())?.id === three, 'tab three active');
+    assert.equal((await tabs()).length, count);
+
+    page = await ask('zebra fav', 'Bookmarks');
+    await pressWith(page, 'Enter', {});
+    await closed();
+    await until(async () => { const a = await active(); return a.id === three && a.url === `${t.url}zebra-fav` && a.title === 'Zebra fav'; }, 'bookmark opened in the active tab');
+    await t.focused(`tab-${three}`);
+    assert.equal((await tabs()).length, count);
+
+    page = await ask('zebra hist', 'History');
+    await pressWith(page, 'Enter', { ctrlKey: true });
+    await closed();
+    await until(async () => { const a = await active(); return a.id !== three && a.url === `${t.url}zebra-hist`; }, 'history entry opened in a new tab');
+    assert.equal((await tabs()).length, count + 1);
+    assert.equal((await tabs()).find((x) => x.id === three).url, `${t.url}zebra-fav`, 'the previous tab keeps its page');
+
+    page = await ask('zebra fav', 'Bookmarks');
+    await clickRow(page, 'o-bookmark-', { ctrlKey: true });
+    await closed();
+    await until(async () => (await tabs()).length === count + 2 && (await active()).url === `${t.url}zebra-fav`, 'Ctrl+click opened a new tab');
+
+    page = await ask('zebra hist', 'History');
+    await clickRow(page, 'o-history-', {});
+    await closed();
+    await until(async () => (await active()).url === `${t.url}zebra-hist`, 'a plain click navigates the active tab');
+    assert.equal((await tabs()).length, count + 2);
+
+    await t.invoke('test_shortcut', { chord: 'ctrl+n' });
+    await until(async () => (await t.invoke('test_state')).windows.includes('win-2'), 'second window');
+    const ui2 = await windowUi(t, 2);
+    const foreign = await until(async () => (await ui2.evaluate(() => window.guppy.tabs.list()))[0]?.id, 'tab of window 2');
+    await t.invoke('test_shortcut', { chord: 'ctrl+k', window: 1 });
+    page = await t.ready();
+    await type(page, 'zebra');
+    await showing(page, (v) => titles(v, 'Tabs').length > 0 && !titles(v, 'Actions').length, 'tabs of window 1');
+    const run = (kind, id) => page.evaluate(([k, i]) => window.guppyPalette.run(k, i, false).then(() => 'ok', (e) => String(e)), [kind, id]);
+    assert.notEqual(await run('tab', String(foreign)), 'ok', 'a tab of another window is refused');
+    assert.notEqual(await run('tab', '99999'), 'ok', 'a vanished tab is refused');
+    assert.notEqual(await run('history', 'gone'), 'ok');
+    assert.notEqual(await run('bookmark', 'gone'), 'ok');
+    assert.notEqual(await run('action', 'format-disk'), 'ok');
+    assert.equal(t.overlays().length, 1);
+    assert.equal((await active()).url, `${t.url}zebra-hist`);
+    assert.equal((await tabs()).length, count + 2);
+    await t.g.screenshot('palette-validated', page);
   } finally {
     await t.stop();
   }

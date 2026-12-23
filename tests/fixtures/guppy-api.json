@@ -807,6 +807,17 @@
         "nullable": []
       },
       {
+        "path": "run",
+        "params": [
+          "kind",
+          "id",
+          "newTab"
+        ],
+        "channel": "palette:run",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
         "path": "close",
         "params": [],
         "channel": "palette:close",

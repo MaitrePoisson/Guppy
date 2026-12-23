@@ -6,6 +6,8 @@ const empty = document.getElementById('empty');
 const palette = window.guppyPalette;
 let sent = 0;
 let rows = [];
+let picks = [];
+let pending = Promise.resolve();
 let current = -1;
 
 const el = (tag, className, text) => {
@@ -26,6 +28,7 @@ const choose = (index) => {
 const render = ({ groups }) => {
   list.replaceChildren();
   rows = [];
+  picks = [];
   for (const group of groups) {
     if (!group.items.length) continue;
     const box = el('div', 'group');
@@ -41,8 +44,9 @@ const render = ({ groups }) => {
       row.dataset.active = String(item.active);
       row.append(el('span', 'title', item.title), el('span', 'sub', item.subtitle));
       row.addEventListener('mousemove', () => choose(rows.indexOf(row)));
-      row.addEventListener('click', () => choose(rows.indexOf(row)));
+      row.addEventListener('click', (e) => { choose(rows.indexOf(row)); validate(e.ctrlKey || e.metaKey); });
       rows.push(row);
+      picks.push({ kind: group.kind, id: item.id });
       box.append(row);
     }
     list.append(box);
@@ -54,12 +58,25 @@ const render = ({ groups }) => {
   choose(0);
 };
 
-const run = async () => {
+const validate = async (newTab) => {
+  await pending;
+  const pick = picks[current];
+  if (!pick) return;
+  try {
+    await palette.run(pick.kind, pick.id, newTab);
+  } catch {
+    run();
+  }
+};
+
+const query = async () => {
   const seq = ++sent;
   await window.i18nReady;
   const answer = await palette.query(q.value, seq);
   if (answer.seq === sent) render(answer);
 };
+
+const run = () => { pending = query(); return pending; };
 
 const select = () => { q.focus(); q.select(); run(); };
 
@@ -67,6 +84,7 @@ q.addEventListener('input', run);
 window.onLanguage(run);
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { e.preventDefault(); palette.close(); }
+  else if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); validate(e.ctrlKey || e.metaKey); }
   else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); choose(current + (e.key === 'ArrowDown' ? 1 : -1)); }
 });
 const listeners = [palette.onFocus(select)];

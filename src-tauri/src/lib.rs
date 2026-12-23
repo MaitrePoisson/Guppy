@@ -190,6 +190,7 @@ pub fn run() {
         commands::find_ready,
         commands::palette_ready,
         commands::palette_query,
+        commands::palette_run,
         commands::palette_close,
         e2e::test_nav,
         e2e::test_keys,
@@ -291,6 +292,7 @@ pub fn run() {
         commands::find_ready,
         commands::palette_ready,
         commands::palette_query,
+        commands::palette_run,
         commands::palette_close
     ]));
     builder

@@ -74,6 +74,7 @@
     "allow-find-ready",
     "allow-palette-ready",
     "allow-palette-query",
+    "allow-palette-run",
     "allow-palette-close"
   ]
 }

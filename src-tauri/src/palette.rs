@@ -5,8 +5,8 @@
 
 use crate::state::AppState;
 use crate::tabs::{self, Area};
-use crate::{bookmarks, history, i18n, labels, shortcuts, theme, webview2};
-use serde::Serialize;
+use crate::{bookmarks, history, i18n, labels, nav, security, shortcuts, theme, webview2};
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -30,7 +30,7 @@ pub const ACTIONS: &[(&str, &str, &[&str])] = &[
     ("clear-cache", "palette.action.clear-cache", &["palette.keywords.clear-cache"]),
 ];
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
     Tab,
@@ -235,6 +235,59 @@ pub fn query(app: &AppHandle, window: u64, text: &str, seq: u64) -> Value {
     let text: String = text.chars().take(MAX_QUERY).collect();
     let groups = search(&text, &Sources { tabs: &tabs, bookmarks: &bookmarks, history: &history, actions: &actions }, LIMIT);
     json!({ "seq": seq, "language": language, "groups": groups })
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Target {
+    Tab(u64),
+    Url { url: String, new_tab: bool },
+    Action(String),
+    Ignored,
+}
+
+pub fn resolve(kind: Kind, id: &str, new_tab: bool, window_tabs: &[u64], stored_url: Option<&str>) -> Result<Target, String> {
+    if new_tab && matches!(kind, Kind::Tab | Kind::Action) {
+        return Ok(Target::Ignored);
+    }
+    match kind {
+        Kind::Tab => {
+            let tab = id.parse::<u64>().ok().filter(|t| window_tabs.contains(t)).ok_or("unknown tab")?;
+            Ok(Target::Tab(tab))
+        }
+        Kind::Bookmark | Kind::History => {
+            let url = stored_url.ok_or("unknown entry")?;
+            if security::page_navigation(url, "guppy:") != security::Verdict::Allow {
+                return Err(format!("navigation refused: {url}"));
+            }
+            Ok(Target::Url { url: url.into(), new_tab })
+        }
+        Kind::Action => ACTIONS.iter().find(|(known, _, _)| *known == id).map(|(known, _, _)| Target::Action((*known).into())).ok_or_else(|| "unknown action".into()),
+    }
+}
+
+pub fn run(app: &AppHandle, window: u64, kind: Kind, id: &str, new_tab: bool) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let (tab_ids, private, active) = {
+        let windows = state.windows();
+        let found = windows.get(window).ok_or("no such window")?;
+        (found.tabs.tabs().iter().map(|t| t.id).collect::<Vec<_>>(), found.private, found.tabs.active())
+    };
+    let stored = match kind {
+        Kind::Bookmark => state.bookmarks.list().into_iter().find(|i| i.id == id).and_then(|i| i.url),
+        Kind::History if !private => state.history.get(id).map(|e| e.url),
+        _ => None,
+    };
+    match resolve(kind, id, new_tab, &tab_ids, stored.as_deref())? {
+        Target::Tab(tab) => tabs::activate(app, tab),
+        Target::Url { url, new_tab } => {
+            close(app, window);
+            match active {
+                Some(tab) if !new_tab => nav::go(app, tab, &url),
+                _ => tabs::create(app, window, Some(url)).map(|_| ()),
+            }
+        }
+        Target::Action(_) | Target::Ignored => Ok(()),
+    }
 }
 
 pub fn palette_area(window_width: f64, window_height: f64, chrome: f64) -> Area {
@@ -597,5 +650,40 @@ mod tests {
         assert!(fr.iter().zip(&en).all(|(f, e)| f.id == e.id && f.title != e.title && f.title != f.id && !f.keywords.is_empty() && !f.keywords.contains("palette.")));
         let s = Sources { actions: &fr, ..Sources::default() };
         assert_eq!(search("fenetre privee", &s, LIMIT)[3].items[0].id, "new-private-window");
+    }
+
+    #[test]
+    fn a_result_resolves_to_its_target_and_foreign_ids_are_refused() {
+        let mine = [1, 2, 3];
+        assert_eq!(resolve(Kind::Tab, "2", false, &mine, None), Ok(Target::Tab(2)));
+        assert_eq!(resolve(Kind::Tab, "2", true, &mine, None), Ok(Target::Ignored));
+        assert!(resolve(Kind::Tab, "9", false, &mine, None).is_err());
+        assert!(resolve(Kind::Tab, "x", false, &mine, None).is_err());
+        assert!(resolve(Kind::Tab, "-1", false, &mine, None).is_err());
+        assert_eq!(resolve(Kind::Bookmark, "b", false, &mine, Some("https://a.org/")), Ok(Target::Url { url: "https://a.org/".into(), new_tab: false }));
+        assert_eq!(resolve(Kind::History, "h", true, &mine, Some("https://a.org/")), Ok(Target::Url { url: "https://a.org/".into(), new_tab: true }));
+        assert!(resolve(Kind::Bookmark, "gone", false, &mine, None).is_err());
+        assert!(resolve(Kind::History, "gone", false, &mine, None).is_err());
+    }
+
+    #[test]
+    fn only_web_and_guppy_addresses_are_opened() {
+        for bad in ["javascript:alert(1)", "file:///c:/x", "data:text/html,x", "mailto:a@b.c", "view-source:https://a.org", "about:blank", ""] {
+            assert!(resolve(Kind::Bookmark, "b", false, &[], Some(bad)).is_err(), "{bad}");
+        }
+        assert!(resolve(Kind::History, "h", false, &[], Some("guppy://settings")).is_ok());
+    }
+
+    #[test]
+    fn actions_are_known_ones_only() {
+        assert_eq!(resolve(Kind::Action, "sleep-tabs", false, &[], None), Ok(Target::Action("sleep-tabs".into())));
+        assert_eq!(resolve(Kind::Action, "sleep-tabs", true, &[], None), Ok(Target::Ignored));
+        assert!(resolve(Kind::Action, "format-disk", false, &[], None).is_err());
+    }
+
+    #[test]
+    fn the_kind_comes_from_json_in_lowercase() {
+        assert_eq!(serde_json::from_value::<Kind>(json!("bookmark")).unwrap(), Kind::Bookmark);
+        assert!(serde_json::from_value::<Kind>(json!("Bookmark")).is_err());
     }
 }

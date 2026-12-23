@@ -123,7 +123,7 @@
         events: { 'i18n.onChange': ['i18n:changed', true] },
       },
       guppyPalette: {
-        calls: { query: ['palette_query', 'text', 'seq'], close: ['palette_close'] },
+        calls: { query: ['palette_query', 'text', 'seq'], run: ['palette_run', 'kind', 'id', 'newTab'], close: ['palette_close'] },
         events: { onFocus: ['palette:focus', false] },
       },
     },
