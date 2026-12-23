@@ -473,6 +473,15 @@
         "nullable": []
       },
       {
+        "path": "settings.onChange",
+        "params": [
+          "cb"
+        ],
+        "channel": "settings:changed",
+        "kind": "on",
+        "nullable": []
+      },
+      {
         "path": "bookmarks.list",
         "params": [],
         "channel": "internal:bookmarks:list",
@@ -811,7 +820,8 @@
         "params": [
           "kind",
           "id",
-          "newTab"
+          "newTab",
+          "confirmed"
         ],
         "channel": "palette:run",
         "kind": "invoke",

@@ -10,6 +10,8 @@ let picks = [];
 let pending = Promise.resolve();
 let current = -1;
 let done = false;
+let confirming = false;
+const confirm = document.getElementById('confirm');
 
 const el = (tag, className, text) => {
   const node = document.createElement(tag);
@@ -26,7 +28,15 @@ const choose = (index) => {
   rows[current].scrollIntoView({ block: 'nearest' });
 };
 
+const unconfirm = () => {
+  confirming = false;
+  confirm.hidden = true;
+  list.hidden = false;
+  document.getElementById('confirm-text').textContent = '';
+};
+
 const render = ({ groups }) => {
+  unconfirm();
   list.replaceChildren();
   rows = [];
   picks = [];
@@ -59,6 +69,33 @@ const render = ({ groups }) => {
   choose(0);
 };
 
+const askClear = () => {
+  confirming = true;
+  rows = [];
+  picks = [];
+  current = -1;
+  list.replaceChildren();
+  list.hidden = true;
+  q.setAttribute('aria-expanded', 'false');
+  empty.textContent = '';
+  document.getElementById('confirm-button').textContent = window.t('palette.cache.button');
+  document.getElementById('confirm-text').textContent = window.t('palette.cache.confirm');
+  confirm.hidden = false;
+};
+
+const clearCache = async () => {
+  if (!confirming) return;
+  unconfirm();
+  try {
+    await palette.run('action', 'clear-cache', false, true);
+    finish(window.t('palette.cache.done'));
+  } catch {
+    finish(window.t('palette.cache.failed'));
+  }
+};
+
+const cancelClear = () => { unconfirm(); q.focus(); run(); };
+
 const finish = (message) => {
   done = true;
   list.replaceChildren();
@@ -73,6 +110,7 @@ const validate = async (newTab) => {
   await pending;
   const pick = picks[current];
   if (!pick) return;
+  if (pick.kind === 'action' && pick.id === 'clear-cache' && !newTab) { askClear(); return; }
   try {
     const out = await palette.run(pick.kind, pick.id, newTab);
     if (typeof out === 'number') finish(window.t(out === 0 ? 'palette.slept.none' : out === 1 ? 'palette.slept.one' : 'palette.slept.other', { n: out }));
@@ -93,11 +131,13 @@ const run = () => { pending = query(); return pending; };
 
 const select = () => { q.focus(); q.select(); run(); };
 
-q.addEventListener('input', () => { if (!done) run(); });
+q.addEventListener('input', () => { if (confirming) unconfirm(); if (!done) run(); });
+document.getElementById('confirm-button').addEventListener('click', clearCache);
 window.onLanguage(run);
 document.addEventListener('keydown', (e) => {
   if (done) { e.preventDefault(); palette.close(); }
-  else if (e.key === 'Escape') { e.preventDefault(); palette.close(); }
+  else if (e.key === 'Escape') { e.preventDefault(); if (confirming) cancelClear(); else palette.close(); }
+  else if (confirming) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); clearCache(); } else if (e.key.startsWith('Arrow')) e.preventDefault(); }
   else if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); validate(e.ctrlKey || e.metaKey); }
   else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); choose(current + (e.key === 'ArrowDown' ? 1 : -1)); }
 });

@@ -269,7 +269,11 @@ pub fn resolve(kind: Kind, id: &str, new_tab: bool, window_tabs: &[u64], stored_
     }
 }
 
-pub fn run(app: &AppHandle, window: u64, kind: Kind, id: &str, new_tab: bool) -> Result<Option<Value>, String> {
+pub fn confirmed(action: &str, confirmed: bool) -> Result<(), String> {
+    if action == "clear-cache" && !confirmed { Err("confirmation required".into()) } else { Ok(()) }
+}
+
+pub async fn run(app: &AppHandle, window: u64, kind: Kind, id: &str, new_tab: bool, confirm: bool) -> Result<Option<Value>, String> {
     let state = app.state::<AppState>();
     let (tab_ids, private, active) = {
         let windows = state.windows();
@@ -291,18 +295,25 @@ pub fn run(app: &AppHandle, window: u64, kind: Kind, id: &str, new_tab: bool) ->
             }
             .map(|_| None)
         }
-        Target::Action(action) => match action.as_str() {
-            "new-private-window" => {
-                close(app, window);
-                windows::create_private(app, Some(window)).map(|_| None)
+        Target::Action(action) => {
+            confirmed(&action, confirm)?;
+            match action.as_str() {
+                "new-private-window" => {
+                    close(app, window);
+                    windows::create_private(app, Some(window)).map(|_| None)
+                }
+                "sleep-tabs" => Ok(Some(json!(discard::sweep_window(app, window)))),
+                "toggle-theme" => {
+                    let target = other_theme(&state.settings.get().theme);
+                    crate::commands::apply_settings(app, &json!({ "theme": target })).map(|_| Some(json!(target)))
+                }
+                "clear-cache" => {
+                    let webview = active.into_iter().chain(tab_ids).find_map(|tab| app.get_webview(&tabs::tab_label(tab))).ok_or("no tab to reach the profile")?;
+                    webview2::clear_cache(&webview).await.map(|_| Some(json!("cache-cleared")))
+                }
+                _ => Ok(None),
             }
-            "sleep-tabs" => Ok(Some(json!(discard::sweep_window(app, window)))),
-            "toggle-theme" => {
-                let target = other_theme(&state.settings.get().theme);
-                crate::commands::apply_settings(app, &json!({ "theme": target })).map(|_| Some(json!(target)))
-            }
-            _ => Ok(None),
-        },
+        }
         Target::Ignored => Ok(None),
     }
 }
@@ -704,6 +715,13 @@ mod tests {
         assert_eq!(resolve(Kind::Action, "sleep-tabs", false, &[], None), Ok(Target::Action("sleep-tabs".into())));
         assert_eq!(resolve(Kind::Action, "sleep-tabs", true, &[], None), Ok(Target::Ignored));
         assert!(resolve(Kind::Action, "format-disk", false, &[], None).is_err());
+    }
+
+    #[test]
+    fn clearing_the_cache_is_refused_without_a_confirmation() {
+        assert!(confirmed("clear-cache", false).is_err());
+        assert!(confirmed("clear-cache", true).is_ok());
+        assert!(confirmed("sleep-tabs", false).is_ok());
     }
 
     #[test]

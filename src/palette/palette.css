@@ -12,6 +12,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--gp-bg)
 .row .title { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row .sub { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gp-text-2); font-size: var(--gp-text-xs); }
 .row[data-active="true"] .title { font-weight: var(--gp-weight-strong); }
+.confirm { display: flex; align-items: center; gap: var(--gp-space-3); padding: var(--gp-space-2); }
+.confirm[hidden] { display: none; }
+.confirm span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .empty { margin: 0; padding: var(--gp-space-3) var(--gp-space-2); color: var(--gp-text-2); }
 .empty:empty { display: none; }
 .list:empty { flex: none; }

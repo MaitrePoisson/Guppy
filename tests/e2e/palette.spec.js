@@ -22,8 +22,15 @@ async function until(fn, label, ms = 20000) {
 }
 
 async function start({ settings = {}, history, bookmarks, env } = {}) {
+  const hits = [];
   const server = http.createServer((request, response) => {
     response.setHeader('content-type', 'text/html; charset=utf-8');
+    if (request.url.startsWith('/asset-')) {
+      hits.push(request.url);
+      response.setHeader('content-type', 'text/plain');
+      response.setHeader('cache-control', 'max-age=3600');
+      return response.end('asset');
+    }
     const title = request.url.startsWith('/zebra-') ? `Zebra ${request.url.slice(7)}` : 'Palette';
     response.end(`<!doctype html><title>${title}</title><body style="margin:0"><p>page</p><input id=f>`);
   });
@@ -51,7 +58,7 @@ async function start({ settings = {}, history, bookmarks, env } = {}) {
   const gone = (label) => until(async () => !(await webview(label)), `${label} closed`);
   const focused = (label) => until(() => invoke('test_has_focus', { label }), `${label} focused`);
   const stop = async () => { await g.close().catch(() => {}); server.closeAllConnections(); server.close(); fs.rmSync(dir, { recursive: true, force: true }); };
-  return { g, id, url, dir, invoke, act, overlays, ready, webview, gone, focused, stop, tab: () => g.pages().find((p) => p.url().startsWith(url)) };
+  return { g, id, url, dir, hits, invoke, act, overlays, ready, webview, gone, focused, stop, tab: () => g.pages().find((p) => p.url().startsWith(url)) };
 }
 
 test('Ctrl+K opens a centred card with the field focused, Escape and Ctrl+K close it and give the focus back to the page', { timeout: 240000 }, async () => {
@@ -286,6 +293,8 @@ const view = (page) => page.evaluate(() => {
     active: q.getAttribute('aria-activedescendant'),
     listRole: document.getElementById('list').getAttribute('role'),
     emptyRole: document.getElementById('empty').getAttribute('role'),
+    confirm: { shown: !document.getElementById('confirm').hidden, role: document.getElementById('confirm').getAttribute('role'), text: document.getElementById('confirm-text').textContent, button: document.getElementById('confirm-button').textContent },
+    listShown: !document.getElementById('list').hidden,
     empty: document.getElementById('empty').textContent,
     selected: options.findIndex((o) => o.getAttribute('aria-selected') === 'true'),
     selectedCount: options.filter((o) => o.getAttribute('aria-selected') === 'true').length,
@@ -659,6 +668,92 @@ test('the theme action switches dark and light everywhere at once, names the the
     await until(async () => (await themeOf(again.ui)) === 'light', 'the choice survives a restart');
   } finally {
     await again?.close().catch(() => {});
+    await t.stop();
+  }
+});
+
+test('clearing the cache asks to confirm, Escape cancels without closing, and only the cache of the window\'s own profile goes: cookies and local storage stay', { timeout: 480000 }, async () => {
+  const t = await start();
+  try {
+    await t.invoke('test_shortcut', { chord: 'ctrl+n' });
+    await until(async () => (await t.invoke('test_state')).windows.includes('win-2'), 'second window');
+    await until(async () => (await t.webview('ui-2')) && (await t.webview('tab-2')), 'second window views');
+    assert.equal(await t.invoke('test_private_window'), 3);
+    await until(async () => (await t.webview('ui-3')) && (await t.webview('tab-3')), 'private window views');
+    const uis = { 1: t.g.ui, 2: await windowUi(t, 2), 3: await windowUi(t, 3) };
+    const pages = {};
+    for (const n of [1, 2, 3]) {
+      await visit(t, uis[n], `${t.url}w${n}`, 'Palette');
+      pages[n] = await until(async () => t.g.pages().find((p) => p.url() === `${t.url}w${n}`), `page of window ${n}`);
+    }
+    const seed = (n) => pages[n].evaluate(async (n) => {
+      await fetch(`/asset-${n}`);
+      await (await caches.open('guppy-test')).put(`/stored-${n}`, new Response('stored'));
+      document.cookie = 'keep=yes; max-age=3600; path=/';
+      localStorage.setItem('keep', 'yes');
+    }, n);
+    const probe = (n) => pages[n].evaluate(async () => {
+      const cached = (u) => fetch(u, { cache: 'only-if-cached', mode: 'same-origin' }).then((r) => r.ok, () => false);
+      const stored = (await caches.has('guppy-test')) ? (await (await caches.open('guppy-test')).keys()).map((k) => new URL(k.url).pathname) : [];
+      return { http: [await cached('/asset-1'), await cached('/asset-3')], stored, cookie: document.cookie, local: localStorage.getItem('keep') };
+    });
+    const present = (n, asset) => ({ http: [asset === 1, asset === 3], stored: [`/stored-${asset}`], cookie: 'keep=yes', local: 'yes' });
+    const wiped = (n) => ({ http: [false, false], stored: [], cookie: 'keep=yes', local: 'yes' });
+
+    await seed(1);
+    await seed(3);
+    assert.deepEqual(await probe(1), present(1, 1), 'the seeded cache is there before');
+    assert.deepEqual(await probe(2), present(2, 1), 'normal windows share one profile');
+    assert.deepEqual(await probe(3), present(3, 3), 'the private window has its own');
+    const served = t.hits.length;
+
+    const open = async (window) => {
+      await t.invoke('test_shortcut', { chord: 'ctrl+k', window });
+      const page = await t.ready();
+      await type(page, 'cache');
+      await showing(page, (v) => titles(v, 'Actions')[0] === 'Clear the cache' && v.selected === 0, 'the cache action first');
+      return page;
+    };
+
+    const page = await open(1);
+    const refused = await page.evaluate(() => Promise.all([window.guppyPalette.run('action', 'clear-cache', false), window.guppyPalette.run('action', 'clear-cache', false, false)].map((p) => p.then(() => 'ran', (e) => String(e)))));
+    assert.deepEqual(refused, ['Error: confirmation required', 'Error: confirmation required'], 'Rust refuses without confirmed: true');
+    assert.deepEqual(await probe(1), present(1, 1), 'a refused call clears nothing');
+
+    await press(page, 'Enter');
+    const asking = await showing(page, (v) => v.confirm.shown, 'the confirmation');
+    assert.deepEqual([asking.confirm.role, asking.confirm.text, asking.confirm.button, asking.listShown, asking.groups.length], ['alert', 'Press Enter again to clear the cache \u2014 Esc to cancel', 'Clear cache', false, 0]);
+    assert.deepEqual(await probe(1), present(1, 1), 'asking clears nothing');
+    await t.g.screenshot('palette-confirm', page);
+
+    await press(page, 'Escape');
+    const back = await showing(page, (v) => !v.confirm.shown && v.listShown && titles(v, 'Actions')[0] === 'Clear the cache', 'the list is back');
+    assert.equal(back.confirm.text, '');
+    assert.equal(t.overlays().length, 1, 'Escape cancels without closing the palette');
+    assert.deepEqual(await probe(1), present(1, 1), 'cancelling clears nothing');
+
+    await press(page, 'Enter');
+    await showing(page, (v) => v.confirm.shown, 'the confirmation again');
+    await press(page, 'Enter');
+    const done = await showing(page, (v) => v.empty !== '', 'the status line');
+    assert.deepEqual([done.empty, done.emptyRole, done.confirm.shown], ['Cache cleared', 'status', false]);
+    assert.deepEqual(await probe(1), wiped(1), 'cache gone, cookie and local storage kept');
+    assert.deepEqual(await probe(2), wiped(2), 'the other normal window shares the cleared profile');
+    assert.deepEqual(await probe(3), present(3, 3), 'the private profile is untouched');
+    await until(async () => t.overlays().length === 0, 'the palette closes by itself', 5000);
+
+    await seed(1);
+    assert.deepEqual(await probe(1), present(1, 1));
+    const privatePage = await open(3);
+    await press(privatePage, 'Enter');
+    await showing(privatePage, (v) => v.confirm.shown, 'the confirmation in the private window');
+    await privatePage.evaluate(() => document.getElementById('confirm-button').click());
+    const clicked = await showing(privatePage, (v) => v.empty !== '', 'the status line after the button');
+    assert.equal(clicked.empty, 'Cache cleared');
+    assert.deepEqual(await probe(3), wiped(3), 'the private cache is gone, its cookie and storage kept');
+    assert.deepEqual(await probe(1), present(1, 1), 'the normal profile is untouched');
+    assert.equal(t.hits.length, served + 1, 'only the seed fetch reached the server, never a probe');
+  } finally {
     await t.stop();
   }
 });
