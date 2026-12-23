@@ -508,7 +508,7 @@ pub async fn palette_query(app: AppHandle, webview: Webview, text: String, seq: 
 }
 
 #[tauri::command]
-pub async fn palette_run(app: AppHandle, webview: Webview, kind: crate::palette::Kind, id: String, new_tab: bool) -> Result<(), String> {
+pub async fn palette_run(app: AppHandle, webview: Webview, kind: crate::palette::Kind, id: String, new_tab: bool) -> Result<Option<usize>, String> {
     crate::palette::run(&app, caller_window(&app.state::<AppState>(), &webview)?, kind, &id, new_tab)
 }
 

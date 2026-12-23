@@ -9,6 +9,7 @@ let rows = [];
 let picks = [];
 let pending = Promise.resolve();
 let current = -1;
+let done = false;
 
 const el = (tag, className, text) => {
   const node = document.createElement(tag);
@@ -58,12 +59,23 @@ const render = ({ groups }) => {
   choose(0);
 };
 
+const finish = (slept) => {
+  done = true;
+  list.replaceChildren();
+  rows = [];
+  picks = [];
+  q.setAttribute('aria-expanded', 'false');
+  empty.textContent = window.t(slept === 0 ? 'palette.slept.none' : slept === 1 ? 'palette.slept.one' : 'palette.slept.other', { n: slept });
+  setTimeout(() => palette.close(), 1200);
+};
+
 const validate = async (newTab) => {
   await pending;
   const pick = picks[current];
   if (!pick) return;
   try {
-    await palette.run(pick.kind, pick.id, newTab);
+    const slept = await palette.run(pick.kind, pick.id, newTab);
+    if (typeof slept === 'number') finish(slept);
   } catch {
     run();
   }
@@ -73,17 +85,18 @@ const query = async () => {
   const seq = ++sent;
   await window.i18nReady;
   const answer = await palette.query(q.value, seq);
-  if (answer.seq === sent) render(answer);
+  if (answer.seq === sent && !done) render(answer);
 };
 
 const run = () => { pending = query(); return pending; };
 
 const select = () => { q.focus(); q.select(); run(); };
 
-q.addEventListener('input', run);
+q.addEventListener('input', () => { if (!done) run(); });
 window.onLanguage(run);
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') { e.preventDefault(); palette.close(); }
+  if (done) { e.preventDefault(); palette.close(); }
+  else if (e.key === 'Escape') { e.preventDefault(); palette.close(); }
   else if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); validate(e.ctrlKey || e.metaKey); }
   else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); choose(current + (e.key === 'ArrowDown' ? 1 : -1)); }
 });

@@ -14,3 +14,4 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--gp-bg)
 .row[data-active="true"] .title { font-weight: var(--gp-weight-strong); }
 .empty { margin: 0; padding: var(--gp-space-3) var(--gp-space-2); color: var(--gp-text-2); }
 .empty:empty { display: none; }
+.list:empty { flex: none; }

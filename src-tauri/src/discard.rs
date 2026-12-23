@@ -22,14 +22,18 @@ fn current(app: &AppHandle) -> Option<Duration> {
 }
 
 pub fn sweep(app: &AppHandle, delay: Duration) {
-    tabs::exclusive(|| sweep_now(app, delay));
+    tabs::exclusive(|| sweep_now(app, |windows| windows.sleepers(Instant::now(), delay)));
 }
 
-fn sweep_now(app: &AppHandle, delay: Duration) {
+pub fn sweep_window(app: &AppHandle, window: u64) -> usize {
+    tabs::exclusive(|| sweep_now(app, |windows| windows.sleepers_in(window, Instant::now(), Duration::ZERO)))
+}
+
+fn sweep_now(app: &AppHandle, pick: impl FnOnce(&crate::windows::Windows) -> Vec<u64>) -> usize {
     let due = {
         let state = app.state::<AppState>();
         let mut windows = state.windows();
-        let due = windows.sleepers(Instant::now(), delay);
+        let due = pick(&windows);
         for id in &due {
             windows.update_tab(*id, |tab| tab.discarded = true);
         }
@@ -43,6 +47,7 @@ fn sweep_now(app: &AppHandle, delay: Duration) {
     if !due.is_empty() {
         tabs::emit_update_all(app);
     }
+    due.len()
 }
 
 pub fn spawn(app: AppHandle) {

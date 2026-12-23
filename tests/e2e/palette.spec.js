@@ -555,3 +555,65 @@ test('Enter on a result activates the tab or opens the address in the active tab
     await t.stop();
   }
 });
+
+test('"Put background tabs to sleep" sleeps only the inactive tabs of its own window and says how many, and "New private window" opens a private window', { timeout: 420000 }, async () => {
+  const t = await start();
+  try {
+    const tabs = () => t.g.ui.evaluate(() => window.guppy.tabs.list());
+    for (const name of ['a', 'b', 'c']) {
+      await t.g.ui.evaluate((u) => window.guppy.tabs.create(u), `${t.url}zebra-${name}`);
+      await until(async () => (await tabs()).some((x) => x.title === `Zebra ${name}` && x.active && !x.loading), `tab ${name}`);
+    }
+    const before = await tabs();
+    assert.equal(before.length, 4);
+    const active = before.find((x) => x.active);
+    await t.invoke('test_shortcut', { chord: 'ctrl+n' });
+    await until(async () => (await t.invoke('test_state')).windows.includes('win-2'), 'second window');
+    const ui2 = await windowUi(t, 2);
+    await visit(t, ui2, `${t.url}zebra-w2`, 'Zebra w2');
+    await ui2.evaluate((u) => window.guppy.tabs.create(u), `${t.url}zebra-w2b`);
+    await until(async () => (await ui2.evaluate(() => window.guppy.tabs.list())).every((x) => !x.loading) && (await ui2.evaluate(() => window.guppy.tabs.list())).length === 2, 'two tabs in window 2');
+
+    const sleepFrom = async (window, text) => {
+      await t.invoke('test_shortcut', { chord: 'ctrl+k', window });
+      const page = await t.ready();
+      await type(page, 'sleep');
+      await showing(page, (v) => titles(v, 'Actions')[0] === 'Put background tabs to sleep' && v.selected === 0, 'the sleep action first');
+      await press(page, 'Enter');
+      const v = await showing(page, (x) => x.empty !== '', 'a status line');
+      assert.equal(v.emptyRole, 'status');
+      assert.equal(v.empty, text);
+      assert.equal(v.groups.length, 0, 'the results give way to the status line');
+      return page;
+    };
+
+    const page = await sleepFrom(1, '3 tabs put to sleep');
+    await t.g.screenshot('palette-slept', page);
+    await until(async () => (await tabs()).filter((x) => x.discarded).length === 3, 'three tabs asleep');
+    const after = await tabs();
+    assert.equal(after.find((x) => x.id === active.id).discarded, false, 'the active tab stays awake');
+    assert.deepEqual((await ui2.evaluate(() => window.guppy.tabs.list())).map((x) => x.discarded), [false, false], 'the other window keeps its tabs awake');
+    await until(async () => t.overlays().length === 0, 'the palette closes by itself', 5000);
+    await t.focused(`tab-${active.id}`);
+
+    await sleepFrom(1, 'No inactive tabs to sleep');
+    await press(t.overlays()[0], 'a').catch(() => {});
+    await until(async () => t.overlays().length === 0, 'the first key closes the status line', 1000);
+
+    await sleepFrom(2, '1 tab put to sleep');
+    await until(async () => (await ui2.evaluate(() => window.guppy.tabs.list())).filter((x) => x.discarded).length === 1, 'one tab asleep in window 2');
+    await until(async () => t.overlays().length === 0, 'the palette of window 2 closes', 5000);
+
+    await t.invoke('test_shortcut', { chord: 'ctrl+k', window: 1 });
+    const open = await t.ready();
+    await type(open, 'private');
+    await showing(open, (v) => titles(v, 'Actions')[0] === 'New private window' && v.selected === 0, 'the private window action first');
+    await press(open, 'Enter');
+    await until(async () => (await t.invoke('test_state')).windows.includes('win-3'), 'third window');
+    assert.equal((await t.invoke('test_state', { window: 'win-3' })).private, true);
+    assert.equal((await t.invoke('test_state', { window: 'win-2' })).private, false);
+    assert.equal(t.overlays().length, 0, 'the palette closes');
+  } finally {
+    await t.stop();
+  }
+});

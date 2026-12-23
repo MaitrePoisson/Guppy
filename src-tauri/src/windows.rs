@@ -122,6 +122,10 @@ impl Windows {
         self.list.iter().flat_map(|w| w.tabs.sleepers(now, delay)).collect()
     }
 
+    pub fn sleepers_in(&self, window: u64, now: Instant, delay: Duration) -> Vec<u64> {
+        self.get(window).map(|w| w.tabs.sleepers(now, delay)).unwrap_or_default()
+    }
+
     pub fn current(&self) -> u64 {
         self.focused(None).unwrap_or(labels::MAIN_ID)
     }
@@ -473,6 +477,8 @@ mod tests {
         let later = Instant::now() + Duration::from_secs(10);
         assert_eq!(windows.sleepers(later, Duration::from_secs(1)), vec![2, 4]);
         assert_eq!((windows.active(a), windows.active(b)), (Some(1), Some(3)));
+        assert_eq!(windows.sleepers_in(a, later, Duration::ZERO), vec![2], "a second window keeps its tabs awake");
+        assert_eq!(windows.sleepers_in(9, later, Duration::ZERO), Vec::<u64>::new());
     }
 
     #[test]

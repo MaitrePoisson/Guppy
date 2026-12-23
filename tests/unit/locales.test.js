@@ -45,7 +45,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ROOT = path.join(__dirname, '..', '..');
 const en = LOCALES.en;
-const DYNAMIC_KEYS = [...['progressing', 'paused', 'completed', 'cancelled', 'interrupted'].map((s) => `downloads.state.${s}`), ...['cancel', 'open', 'showInFolder', 'remove'].map((a) => `downloads.${a}`), ...['camera', 'microphone', 'geolocation', 'notifications'].map((k) => `permission.${k}`), ...['default', 'custom', 'blocked'].map((s) => `lock.${s}`), ...['ask', 'allow', 'block'].map((s) => `lock.state.${s}`), ...['tab', 'bookmark', 'history', 'action'].map((g) => `palette.group.${g}`), ...['new-private-window', 'sleep-tabs', 'toggle-theme', 'clear-cache'].flatMap((a) => [`palette.action.${a}`, `palette.keywords.${a}`])];
+const DYNAMIC_KEYS = [...['progressing', 'paused', 'completed', 'cancelled', 'interrupted'].map((s) => `downloads.state.${s}`), ...['cancel', 'open', 'showInFolder', 'remove'].map((a) => `downloads.${a}`), ...['camera', 'microphone', 'geolocation', 'notifications'].map((k) => `permission.${k}`), ...['default', 'custom', 'blocked'].map((s) => `lock.${s}`), ...['ask', 'allow', 'block'].map((s) => `lock.state.${s}`), ...['tab', 'bookmark', 'history', 'action'].map((g) => `palette.group.${g}`), ...['new-private-window', 'sleep-tabs', 'toggle-theme', 'clear-cache'].flatMap((a) => [`palette.action.${a}`, `palette.keywords.${a}`]), ...['none', 'one', 'other'].map((k) => `palette.slept.${k}`)];
 
 const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
   const p = path.join(dir, e.name);

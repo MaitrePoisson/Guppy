@@ -5,7 +5,7 @@
 
 use crate::state::AppState;
 use crate::tabs::{self, Area};
-use crate::{bookmarks, history, i18n, labels, nav, security, shortcuts, theme, webview2};
+use crate::{bookmarks, discard, history, i18n, labels, nav, security, shortcuts, theme, webview2, windows};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -265,7 +265,7 @@ pub fn resolve(kind: Kind, id: &str, new_tab: bool, window_tabs: &[u64], stored_
     }
 }
 
-pub fn run(app: &AppHandle, window: u64, kind: Kind, id: &str, new_tab: bool) -> Result<(), String> {
+pub fn run(app: &AppHandle, window: u64, kind: Kind, id: &str, new_tab: bool) -> Result<Option<usize>, String> {
     let state = app.state::<AppState>();
     let (tab_ids, private, active) = {
         let windows = state.windows();
@@ -278,15 +278,24 @@ pub fn run(app: &AppHandle, window: u64, kind: Kind, id: &str, new_tab: bool) ->
         _ => None,
     };
     match resolve(kind, id, new_tab, &tab_ids, stored.as_deref())? {
-        Target::Tab(tab) => tabs::activate(app, tab),
+        Target::Tab(tab) => tabs::activate(app, tab).map(|_| None),
         Target::Url { url, new_tab } => {
             close(app, window);
             match active {
                 Some(tab) if !new_tab => nav::go(app, tab, &url),
                 _ => tabs::create(app, window, Some(url)).map(|_| ()),
             }
+            .map(|_| None)
         }
-        Target::Action(_) | Target::Ignored => Ok(()),
+        Target::Action(action) => match action.as_str() {
+            "new-private-window" => {
+                close(app, window);
+                windows::create_private(app, Some(window)).map(|_| None)
+            }
+            "sleep-tabs" => Ok(Some(discard::sweep_window(app, window))),
+            _ => Ok(None),
+        },
+        Target::Ignored => Ok(None),
     }
 }
 
