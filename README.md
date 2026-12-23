@@ -50,6 +50,8 @@ Guppy is a small desktop web browser for Windows: tabs, a smart address bar (URL
 | ![Guppy: the history page](docs/screenshots/history.png) | ![Guppy: the settings page](docs/screenshots/settings.png) |
 | History, grouped by day | Settings (`guppy://settings`) |
 
+The pictures come from the real application (`node tools/capture-readme.js`); the look is described in [docs/THEME.md](docs/THEME.md).
+
 ## Installation
 
 Windows 10 or 11, 64-bit. Guppy uses the [WebView2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/), already present on Windows 11 and on up-to-date Windows 10.
@@ -272,6 +274,7 @@ src-tauri/     Rust back end (Tauri 2, WebView2)
 index.html  renderer.js  styles.css  tauri-bridge.js   # the interface (tab bar, toolbar) and its bridge to the Rust commands
 src/internal/  guppy:// pages (home, bookmarks, history, downloads, settings, error, welcome)
 src/find/      find bar overlay · src/auth/ HTTP sign-in dialog
+src/theme/     tokens.css (colors, type, space, motion) · components.css (buttons, fields, cards...): see docs/THEME.md
 src/i18n/      i18n.js (languages, translator) · locales/en.json, fr.json (all texts)
 tools/         build-ui.js, build-tauri-installer.js, make-deliverable.js, make-icons.js, measure.js, check-*.js (repository checks)
                signing and update: sign-file.js, make-update-key.js, make-update-feed.js, update-server.js, test-signing.js, test-update.js, test-update-bridge.js

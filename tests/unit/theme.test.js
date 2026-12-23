@@ -93,3 +93,12 @@ test('old variable names are reported and the three pages link the shared sheets
   }
   assert.match(components, /\.btn-icon\[aria-pressed="true"\][^}]*--gp-selected/);
 });
+
+test('docs/THEME.md lists every token and every component', () => {
+  const doc = fs.readFileSync(path.join(root, 'docs/THEME.md'), 'utf8');
+  const components = fs.readFileSync(path.join(root, 'src/theme/components.css'), 'utf8');
+  const missing = Object.keys(parseTokens(tokens)).filter((name) => !doc.includes(`\`--gp-${name}\``));
+  const classes = new Set(components.replace(/@media \(forced-colors[\s\S]*$/, '').match(/\.[a-z][a-z0-9-]*/g));
+  for (const selector of classes) if (!doc.includes(`\`${selector}\``)) missing.push(selector);
+  assert.deepEqual(missing, []);
+});

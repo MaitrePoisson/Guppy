@@ -100,6 +100,6 @@ select.field { padding-right: var(--gp-space-2); cursor: pointer; }
   .btn, .btn-primary, .btn-secondary, .btn-danger, .btn-ghost, .btn-icon, .field, .card, .badge, .dialog { border: 1px solid ButtonText; }
   .btn:disabled, .btn-primary:disabled, .btn-secondary:disabled, .btn-danger:disabled, .btn-ghost:disabled, .btn-icon:disabled, .field:disabled { border-color: GrayText; }
   .list-row[aria-selected="true"], .btn-icon[aria-pressed="true"] { outline: 2px solid Highlight; }
-  :focus-visible { outline: var(--gp-focus-width) solid Highlight; }
+  :focus-visible, .check-row:has(.check:focus-visible) { outline: var(--gp-focus-width) solid Highlight; }
   .dl .bar > div { background: Highlight; forced-color-adjust: none; }
 }

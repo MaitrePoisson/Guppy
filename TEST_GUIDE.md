@@ -96,3 +96,10 @@
 52. Damaged file: close Guppy, write `{oops` in `zoom.json` (or delete it), relaunch: Guppy starts, every site is at 100 %. A value like `9000` is brought back to 500 and `5` to 30.
 53. Pages without a host: on `guppy://settings` press `Ctrl+=`: the zoom changes for this tab only and nothing is written to `zoom.json`; a new `guppy://settings` tab is at 100 %.
 54. Limits (expected): `www.example.org` and `example.org` are two sites; a frame of another site follows its page's zoom; no zoom indicator and no list of stored sites. Automated: `cargo test --manifest-path src-tauri/Cargo.toml zoom` and `bash .athanor/check.sh quick zoom` (16 end-to-end tests).
+
+## Visual review
+55. Look: open `guppy://home`, `guppy://bookmarks`, `guppy://history`, `guppy://downloads` and `guppy://settings`. Same dark surfaces, same rounded buttons and fields, same title size and column width on every page; nothing cut off, no stray light or default-gray control.
+56. States: on each page tab through the controls (a teal ring around the focused one, never cut off), hover and press a button and a row (a lighter layer), disable one (dimmed, arrow cursor). Open a sign-in, a permission and a find window: same buttons, fields and ring.
+57. Narrow: shrink the window to 600×400 and back to about 360 px wide on the settings, downloads and permissions pages: no horizontal scroll, buttons stay at least 32 px high, long titles wrap or are cut with an ellipsis.
+58. Accessibility: turn on Windows contrast themes (Alt+Left Shift+Print Screen) and "Show animations" off: text stays readable, controls keep a border, focus stays visible, nothing animates.
+59. French: switch to French in the settings and repeat 55: no overlap or cut label.

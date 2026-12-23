@@ -77,7 +77,7 @@ test('internal pages: no horizontal scroll at 360, 600 and 1100 px with long nam
         const el = document.querySelector('button:not([hidden]):not(:disabled), input:not([type=hidden]):not(:disabled), a[href]');
         if (!el) return null;
         el.focus();
-        const s = getComputedStyle(el);
+        const s = getComputedStyle(el.closest('.check-row:has(.check:focus-visible)') || el);
         return { fc: matchMedia('(forced-colors: active)').matches, focused: document.activeElement === el, style: s.outlineStyle, width: parseFloat(s.outlineWidth) };
       })()`);
       if (focus) {

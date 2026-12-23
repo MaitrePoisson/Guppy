@@ -1,0 +1,118 @@
+# Guppy theme
+
+Every page and window of Guppy (the interface, the `guppy://` pages, the sign-in, permission and find windows) is drawn from one set of **tokens** (`src/theme/tokens.css`) and one set of **components** (`src/theme/components.css`). A page adds only its own layout on top of them.
+
+The theme is dark only. Pages link the sheets in this order: `tokens.css`, `components.css`, then their own sheet (the small windows use `../theme/tokens.css`). `npm run ui:build` copies the theme into the built interface.
+
+## Rule: no raw value
+
+Outside `tokens.css`, a stylesheet or an inline style never writes a color, a radius or a shadow, and never uses a variable that does not start with `--gp-`. Write `var(--gp-accent)`, not `#2dd4bf`. Spacing, sizes and fonts also come from the tokens.
+
+`node tools/check-theme.js` enforces it on every CSS and HTML file of the repository (a new file is checked at once) and checks the contrast of the token pairs (text 4.5:1, borders and focus ring 3:1). It runs in `bash .athanor/check.sh` with the unit tests of `tests/unit/theme.test.js`, and `tests/e2e/theme.spec.js` compares the rendered styles of every component across pages.
+
+## Tokens
+
+Colors (surfaces, from the darkest):
+
+| Token | Use |
+|---|---|
+| `--gp-bg` | Page background |
+| `--gp-surface` | Cards, fields |
+| `--gp-raised` | Secondary buttons, hovered rows, badges |
+| `--gp-border` | Quiet separators |
+| `--gp-border-strong` | Borders of controls (3:1 on every surface) |
+| `--gp-text` | Main text |
+| `--gp-text-2` | Secondary text |
+| `--gp-accent` | Accent, primary button, focus ring |
+| `--gp-on-accent` | Text on the accent |
+| `--gp-danger` | Error text |
+| `--gp-danger-bg` | Destructive button |
+| `--gp-on-danger` | Text on the destructive button |
+| `--gp-success` | Success text |
+
+States (translucent layers drawn over any surface):
+
+| Token | Use |
+|---|---|
+| `--gp-hover` | Pointer over a control |
+| `--gp-pressed` | Control being pressed |
+| `--gp-selected` | Selected row, toggled icon button |
+| `--gp-disabled-opacity` | Opacity of a disabled control |
+
+Type:
+
+| Token | Use |
+|---|---|
+| `--gp-font` | Font stack |
+| `--gp-text-xs` | 12 px: badges, table headings |
+| `--gp-text-sm` | 13 px: buttons, status |
+| `--gp-text-md` | 14 px: body, fields |
+| `--gp-text-lg` | 16 px: card titles |
+| `--gp-text-xl` | 20 px: dialog titles |
+| `--gp-text-2xl` | 28 px: page titles |
+| `--gp-weight-normal` | Regular weight |
+| `--gp-weight-strong` | Buttons, titles |
+| `--gp-leading` | Line height |
+
+Space, shape, depth and motion:
+
+| Token | Use |
+|---|---|
+| `--gp-space-1`, `--gp-space-2`, `--gp-space-3`, `--gp-space-4`, `--gp-space-5`, `--gp-space-6`, `--gp-space-7` | 4, 8, 12, 16, 24, 32, 48 px |
+| `--gp-radius-sm` | Small corners (6 px) |
+| `--gp-radius-md` | Cards and dialogs (10 px) |
+| `--gp-radius-pill` | Buttons, fields, badges |
+| `--gp-shadow-raised` | Menus, hovered cards |
+| `--gp-shadow-float` | Floating windows |
+| `--gp-duration` | Transition length |
+| `--gp-ease` | Transition curve |
+| `--gp-focus-width` | Focus ring thickness |
+| `--gp-focus-offset` | Gap between control and focus ring |
+| `--gp-control-sm` | Compact control height (32 px) |
+| `--gp-control-md` | Standard control height (38 px) |
+| `--gp-page-width` | Width of the content column of a page |
+
+## Components
+
+Each component has the same look, hover, pressed, focus and disabled states everywhere.
+
+| Class | What it is |
+|---|---|
+| `.btn` | Default button on a raised background |
+| `.btn-primary` | The one main action of a view (accent) |
+| `.btn-secondary` | Outlined button |
+| `.btn-danger` | Destructive action |
+| `.btn-ghost` | Button with no background until hovered |
+| `.btn-icon` | Round icon button; `aria-pressed="true"` shows it as toggled |
+| `.btn-sm` | Compact size of any button |
+| `.field` | Text field, number field or select |
+| `.field-sm` | Compact field |
+| `.check` | Checkbox |
+| `.check-row` | A checkbox with its label, as one clickable row |
+| `.card` | Surface that groups content |
+| `.card-title` | Title of a card |
+| `.list-row` | Row of a list; `aria-selected="true"` selects it |
+| `.table` | Table with a quiet header |
+| `.badge` | Small label |
+| `.dialog` | Frame of a dialog or of a small window |
+| `.dialog-title` | Title of a dialog |
+| `.dialog-actions` | Right-aligned row of the dialog buttons |
+| `.status` | Line for a result message |
+| `.status-ok` | Result message in success color |
+| `.status-error` | Result message in error color |
+| `.sr-only` | Text for screen readers only |
+
+The sheet also holds the thin scrollbar, the reduced-motion rule (animations off) and the forced-colors rule (system colors and a visible outline).
+
+## Adding a component
+
+1. Write it in `components.css` with tokens only, for every state: default, `:hover`, `:active`, `:focus-visible` (the shared ring), disabled and, if it can be selected, `[aria-selected="true"]`. Exclude disabled controls with `:not(:disabled):not([aria-disabled="true"])` as the buttons do.
+2. Add it to the forced-colors block if it draws a border.
+3. List it in the table above: `tests/unit/theme.test.js` fails when a class of `components.css` or a token of `tokens.css` is missing from this document.
+4. Use it in a page, then add its rendered styles to the comparison in `tests/e2e/theme.spec.js` and run `bash .athanor/check.sh quick theme`.
+
+A new token follows the same path: add it to `tokens.css`, to the tables above, and if it is a color put the pairs it must pass in `PAIRS` of `tools/check-theme.js`.
+
+## Screenshots
+
+The images of the README (`docs/screenshots/`) are made by the real application: `node tools/capture-readme.js` rebuilds the test build if needed, fills a throwaway profile and writes the four pictures. Run it again after any visual change.
