@@ -31,7 +31,10 @@ test('the version is the same in every manifest', () => {
   const version = JSON.parse(read('package.json')).version;
   assert.strictEqual(JSON.parse(read('src-tauri/tauri.conf.json')).version, version);
   assert.match(read('src-tauri/Cargo.toml'), new RegExp(`^version = "${version.replace(/\./g, '\\.')}"$`, 'm'));
-  assert.ok(read('CHANGELOG.md').includes(`## [${version}]`));
+  const changelog = read('CHANGELOG.md');
+  assert.strictEqual(changelog.match(/^## \[(\d[^\]]*)\]/m)[1], version);
+  assert.ok(read('src-tauri/Cargo.lock').includes(`name = "guppy"\nversion = "${version}"`));
+  assert.strictEqual(JSON.parse(read('package-lock.json')).version, version);
 });
 
 test('the deliverable README names no version number', () => {
