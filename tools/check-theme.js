@@ -29,10 +29,18 @@ const PAIRS = [
 const LAYERS = ['hover', 'pressed', 'selected'];
 const SURFACES = ['bg', 'surface', 'raised', 'private-bg'];
 
-function parseTokens(css) {
+const DARK_BLOCK = /:root\s*\{([^}]*)\}/;
+const LIGHT_BLOCK = /:root\[data-theme="light"\]\s*\{([^}]*)\}/;
+
+function parseBlock(block) {
   const tokens = {};
-  for (const match of css.matchAll(/--gp-([a-z0-9-]+)\s*:\s*([^;]+);/g)) tokens[match[1]] = match[2].trim();
+  for (const match of (block || '').matchAll(/--gp-([a-z0-9-]+)\s*:\s*([^;]+);/g)) tokens[match[1]] = match[2].trim();
   return tokens;
+}
+
+function parseTokens(css, theme = 'dark') {
+  const dark = parseBlock((DARK_BLOCK.exec(css) || [])[1]);
+  return theme === 'light' ? { ...dark, ...parseBlock((LIGHT_BLOCK.exec(css) || [])[1]) } : dark;
 }
 
 function parseColor(value) {
@@ -61,8 +69,7 @@ function contrast(foreground, background) {
   return (a + 0.05) / (b + 0.05);
 }
 
-function contrastErrors(css) {
-  const tokens = parseTokens(css);
+function themeErrors(tokens) {
   const color = (name) => {
     if (!(name in tokens)) throw new Error(`token --gp-${name} missing`);
     return parseColor(tokens[name]);
@@ -83,6 +90,18 @@ function contrastErrors(css) {
   } catch (error) {
     errors.push(error.message);
   }
+  return errors;
+}
+
+function contrastErrors(css) {
+  const errors = themeErrors(parseTokens(css));
+  const dark = parseTokens(css);
+  const light = parseBlock((LIGHT_BLOCK.exec(css) || [])[1]);
+  for (const name of Object.keys(dark)) {
+    const isColor = /^(#|rgba?\()/i.test(dark[name]) || name === 'shadow-raised' || name === 'shadow-float';
+    if (isColor && !(name in light)) errors.push(`light: --gp-${name} is not redefined`);
+  }
+  errors.push(...themeErrors(parseTokens(css, 'light')).map((e) => `light: ${e}`));
   return errors;
 }
 

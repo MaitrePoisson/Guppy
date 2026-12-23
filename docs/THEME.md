@@ -2,13 +2,13 @@
 
 Every page and window of Guppy (the interface, the `guppy://` pages, the sign-in, permission and find windows) is drawn from one set of **tokens** (`src/theme/tokens.css`) and one set of **components** (`src/theme/components.css`). A page adds only its own layout on top of them.
 
-The theme is dark only. Pages link the sheets in this order: `tokens.css`, `components.css`, then their own sheet (the small windows use `../theme/tokens.css`). `npm run ui:build` copies the theme into the built interface.
+There are two themes, **dark** (the default) and **light**. Dark is defined in `:root`; light is the block `:root[data-theme="light"]` at the end of `tokens.css`, which redefines every color token (surfaces, text, accent, danger, success, private window, the hover, pressed and selected layers, the two shadows) and sets `color-scheme: light`. Sizes, type, space, radii and motion are shared. The bridge sets `data-theme` on `<html>` from the `theme` setting (see M232 in the architecture); a page that does nothing is dark. The light `--gp-bg` (`#f6f7f9`) must stay equal to `LIGHT_BG` in `src-tauri/src/theme.rs`, the native background shown before a page paints; a unit test compares them. The forced-colors rule is the same in both themes. Pages link the sheets in this order: `tokens.css`, `components.css`, then their own sheet (the small windows use `../theme/tokens.css`). `npm run ui:build` copies the theme into the built interface.
 
 ## Rule: no raw value
 
 Outside `tokens.css`, a stylesheet or an inline style never writes a color, a radius or a shadow, and never uses a variable that does not start with `--gp-`. Write `var(--gp-accent)`, not `#2dd4bf`. Spacing, sizes and fonts also come from the tokens.
 
-`node tools/check-theme.js` enforces it on every CSS and HTML file of the repository (a new file is checked at once) and checks the contrast of the token pairs (text 4.5:1, borders and focus ring 3:1). It runs in `bash .athanor/check.sh` with the unit tests of `tests/unit/theme.test.js`, and `tests/e2e/theme.spec.js` compares the rendered styles of every component across pages.
+`node tools/check-theme.js` enforces it on every CSS and HTML file of the repository (a new file is checked at once) and checks the contrast of the token pairs (text 4.5:1, borders and focus ring 3:1) for both themes, and that the light block redefines every color token. It runs in `bash .athanor/check.sh` with the unit tests of `tests/unit/theme.test.js`, and `tests/e2e/theme.spec.js` compares the rendered styles of every component across pages.
 
 ## Tokens
 
@@ -114,7 +114,7 @@ The sheet also holds the thin scrollbar, the reduced-motion rule (animations off
 3. List it in the table above: `tests/unit/theme.test.js` fails when a class of `components.css` or a token of `tokens.css` is missing from this document.
 4. Use it in a page, then add its rendered styles to the comparison in `tests/e2e/theme.spec.js` and run `bash .athanor/check.sh quick theme`.
 
-A new token follows the same path: add it to `tokens.css`, to the tables above, and if it is a color put the pairs it must pass in `PAIRS` of `tools/check-theme.js`.
+A new token follows the same path: add it to `tokens.css`, to the tables above, and if it is a color give it a value in both the `:root` and the `:root[data-theme="light"]` blocks and put the pairs it must pass in `PAIRS` of `tools/check-theme.js`.
 
 ## Screenshots
 
