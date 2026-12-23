@@ -40,7 +40,7 @@ The tool runs `tauri signer generate`, refuses to write inside the repository or
 
 ## Publishing a release
 
-State of 1.5.0 (1.4.0 was tagged locally but never published, so 1.5.0 carries its changes): built and verified in `deliverable/`, local tag `v1.5.0`, not published: the installer there is not signed with the update key, so no `latest.json` exists yet and the key is not available to the build. Publishing is the owner's step (steps 2 to 4 below, with the key and its password). 1.3.0 was published as a plain release without `latest.json`.
+State of 1.5.0 (1.4.0 was tagged locally but never published, so 1.5.0 carries its changes): published on 2026-12-23 as the [v1.5.0 release](https://github.com/MaitrePoisson/Guppy/releases/tag/v1.5.0) (not a draft, marked Latest) with `GuppySetup.exe` and `Guppy-win-x64.zip`. The installer is not signed with the update key, so no `latest.json` or `latest.yml` is attached yet: adding them is the owner's step (steps 2 to 4 below, with the key and its password, then `gh release upload v1.5.0`). 1.3.0 was published as a plain release without `latest.json`.
 
 ### In short
 
