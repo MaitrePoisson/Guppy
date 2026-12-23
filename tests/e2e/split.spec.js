@@ -23,12 +23,13 @@ async function until(fn, label, ms = 20000) {
 const body = (name) => `<!doctype html><title>${name}</title><body style="margin:0;background:#cde"><h1>${name}</h1><input id=t style="width:80%"><div style="height:3000px"></div><a id=l href="/c">to c</a><button id=go onclick="document.documentElement.requestFullscreen()">full</button></body>`;
 const PAGES = { '/a': body('Pane A'), '/b': body('Pane B'), '/c': '<!doctype html><title>Pane C</title>c', '/c2': body('Pane D') };
 
-async function start(env) {
+async function start(env, settings) {
   const server = http.createServer((request, response) => { response.setHeader('content-type', 'text/html; charset=utf-8'); response.end(PAGES[request.url.split(/[#?]/)[0]] ?? PAGES['/a']); });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const origin = `http://127.0.0.1:${server.address().port}`;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-split-'));
-  const g = await launchApp({ language: 'en', userDataDir: dir, env });
+  if (settings) fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify(settings));
+  const g = await launchApp({ language: settings?.language ?? 'en', userDataDir: dir, env });
   const invoke = (command, args = {}) => g.ui.evaluate(({ c, a }) => window.__TAURI__.core.invoke(c, a), { c: command, a: args });
   const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
   const byTitle = async (title) => (await tabs()).find((t) => t.title === title && !t.loading);
@@ -473,6 +474,77 @@ test('find and palette cover the whole page area and follow the active pane, pri
     await sleep(1500);
     const session = JSON.stringify(JSON.parse(fs.readFileSync(path.join(t.dir, 'session.json'), 'utf8')));
     assert.ok(!/split|ratio|pane/i.test(session), `the session holds no trace of the view (${session})`);
+  } finally {
+    await t.stop();
+  }
+});
+
+const FR = require('../../src/i18n/locales/fr.json');
+const rgb = (hex) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;
+const look = (page) => page.evaluate(() => {
+  const cs = (el) => getComputedStyle(el);
+  const tokens = Object.fromEntries(['--gp-split-active', '--gp-split-idle', '--gp-split-bar'].map((n) => [n, cs(document.documentElement).getPropertyValue(n).trim()]));
+  const strip = document.getElementById('split-strip');
+  return { theme: document.documentElement.dataset.theme, tokens, segments: strip ? [...strip.children].map((c) => cs(c).backgroundColor) : [] };
+});
+
+test('dark theme captures: the view, a drag in progress and the narrow window', { timeout: 300000 }, async () => {
+  const t = await start();
+  try {
+    assert.equal(await t.invoke('test_shortcut', { chord: 'ctrl+shift+s' }), true);
+    await viewShown(t);
+    await until(async () => (await look(t.g.ui)).segments.length === 2, 'the strip');
+    const dark = await look(t.g.ui);
+    assert.equal(dark.theme, 'dark');
+    assert.deepEqual(dark.segments, [rgb(dark.tokens['--gp-split-active']), rgb(dark.tokens['--gp-split-idle'])]);
+    await t.g.screenshot('split-dark');
+
+    const bar = await until(async () => t.g.pages().find((p) => p.url().includes('split.html')), 'divider page');
+    const barX = async () => { const s = await t.state(); return s.webviews.find((w) => w.label === 'split-1').x / s.scale; };
+    const start0 = (await barX()) + 3;
+    await bar.mouse.move(3, 100);
+    await bar.mouse.down();
+    for (let i = 1; i <= 10; i += 1) { await bar.mouse.move(start0 + (160 * i) / 10 - (await barX()), 100); await sleep(20); }
+    await until(async () => (await t.invoke('split_state')).ratio > 0.6, 'the ratio follows the drag');
+    await sleep(300);
+    await t.g.screenshot('split-drag');
+    await bar.mouse.up();
+
+    await t.invoke('test_window', { action: 'size', width: 380, height: 600 });
+    await until(async () => (await t.state()).webviews.find((w) => w.label === 'split-1').visible === false, 'narrow: no divider');
+    await sleep(300);
+    assert.equal((await look(t.g.ui)).segments.length && await t.g.ui.evaluate(() => document.getElementById('split-strip').hidden), true, 'no strip while only one pane shows');
+    await t.g.screenshot('split-narrow');
+  } finally {
+    await t.stop();
+  }
+});
+
+test('French and light theme: texts, tab menu, divider label, strip and divider colors from the light tokens', { timeout: 300000 }, async () => {
+  const t = await start(undefined, { language: 'fr', theme: 'light' });
+  try {
+    assert.equal(await t.invoke('test_menu_pick', { id: 'splitView' }), true);
+    await viewShown(t);
+    await until(async () => (await look(t.g.ui)).segments.length === 2, 'the strip');
+    const light = await look(t.g.ui);
+    assert.equal(light.theme, 'light');
+    assert.deepEqual(light.segments, [rgb(light.tokens['--gp-split-active']), rgb(light.tokens['--gp-split-idle'])]);
+    assert.equal(light.tokens['--gp-split-active'], '#08564f');
+    await t.g.screenshot('split-light');
+
+    const bar = await until(async () => t.g.pages().find((p) => p.url().includes('split.html')), 'divider page');
+    assert.equal(await bar.evaluate(() => document.documentElement.dataset.theme), 'light');
+    assert.equal(await bar.evaluate(() => document.getElementById('bar').getAttribute('aria-label')), FR['split.resize']);
+    assert.equal(rgb((await look(bar)).tokens['--gp-split-bar']), rgb('#d3d9e1'));
+
+    await t.g.ui.evaluate((i) => window.guppy.tabs.menu(i, 40, 20), t.b.id);
+    const open = await until(async () => (await t.invoke('test_context_menu'))?.entries, 'the menu of a tab of the view');
+    assert.equal(open.find((e) => e.id === 'tab.unsplit').label, FR['tabs.splitClose']);
+    await t.invoke('test_context_pick', { id: 'tab.unsplit' });
+    await viewEnded(t);
+    const c = await addTab(t, '/c2');
+    await pick(t, c, 'tab.split');
+    await viewShown(t);
   } finally {
     await t.stop();
   }

@@ -24,6 +24,7 @@
 | Bookmark / bookmarks / history | `Ctrl+D` / `Ctrl+Shift+O` / `Ctrl+H` |
 | Bookmarks bar | `Ctrl+Shift+B` |
 | Command palette | `Ctrl+K` |
+| Split view | `Ctrl+Shift+S` |
 | Find in page | `Ctrl+F` |
 | Downloads | `Ctrl+J` |
 | Developer tools | `F12` |
@@ -124,3 +125,12 @@
 73. Private window: `Ctrl+K` lists only its own tabs and the bookmarks, never history; two normal windows each list only their own tabs.
 74. Limits (expected): `Ctrl+K` no longer reaches a site that uses it; the page behind is not dimmed; opening the find bar (`Ctrl+F`) closes the palette.
 75. Look and language: in French the labels and groups are French; at 600×400 the card fits and stays readable; light theme and the Windows high-contrast mode keep the selected line visible. Automated: `npm run test:e2e` (`palette` spec) and `cargo test palette`.
+
+## Split view checks
+76. Open: with two or three tabs open press `Ctrl+Shift+S` (or **Split View** in the ⋮ menu): the active tab is on the left, the next one on the right, 50 / 50 with a thin bar between them. The two tabs are underlined in the tab bar and a 3 px strip under the toolbar shows two segments, the active pane's one in the accent color.
+77. Panes: click each page: the strip, the address bar and the title follow; scroll and type in one without moving the other. Click a third tab: only the active pane changes.
+78. Divider: hover the bar (cursor `↔`, line highlighted), drag it: both pages follow while you move and the strip too; neither pane gets under 200 px, even with the pointer far outside the bar. Double-click puts it back at 50 / 50. Resize the window: the ratio stays.
+79. Menus: right-click a tab → **Open in split view** (the clicked tab goes right); right-click one of the two → **Close split view**. `Ctrl+Shift+S` again closes it too. No tab closes with these.
+80. Ending: close, drag to another window or detach one of the two tabs: the other tab fills the window, the strip and the bar disappear.
+81. Cases: a video or a page in fullscreen covers the window with its pane and gives the view back on exit; shrink the window under about 400 px wide: only the active pane shows, and the view returns when you widen it; `Ctrl+F` and `Ctrl+K` cover the whole page area; the two tabs of the view never sleep; in a private window it behaves the same and leaves nothing behind.
+82. Limits (expected): two panes, side by side only; restarting does not bring the view back (the tabs do). Look and language: in French **Vue scindée**, **Ouvrir en vue scindée**, **Fermer la vue scindée**; in the light theme the strip and the bar stay visible. Automated: `bash .athanor/check.sh quick split`, `cargo test split`. Details in `docs/SPLIT.md`. <!-- check-english: allow -->

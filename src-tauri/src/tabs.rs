@@ -874,6 +874,11 @@ pub fn emit_update(app: &AppHandle, id: u64) {
     emit_split(app, id);
 }
 
+pub fn resized(app: &AppHandle, window: u64) {
+    sync(app, window);
+    emit_split(app, window);
+}
+
 fn emit_split(app: &AppHandle, id: u64) {
     let _ = app.emit_to(labels::ui(id), "split:update", split_info(app, id));
 }

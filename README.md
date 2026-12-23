@@ -34,6 +34,7 @@ Guppy is a small desktop web browser for Windows: tabs, a smart address bar (URL
 - **History** — pages grouped by day, with a filter, per-entry deletion and "clear all".
 - **Settings** — language, theme, search engine, home page, tab restoration and automatic updates (`guppy://settings`).
 - **Command palette** — `Ctrl+K` opens a search over the open tabs, bookmarks and history, with four quick actions (new private window, sleep tabs, switch theme, clear cache), all from the keyboard (see [docs/PALETTE.md](docs/PALETTE.md)). `Ctrl+K` is intercepted before web pages, so sites with their own `Ctrl+K` never see it.
+- **Split view** — `Ctrl+Shift+S` shows two tabs side by side in the window, with a draggable divider and a strip showing the active pane; closing the view closes no tab (see [docs/SPLIT.md](docs/SPLIT.md)). Not saved in the session.
 - **Find in page** — `Ctrl+F` opens a floating bar: every match is highlighted, `n of N` counter, `Enter` / `Shift+Enter` for next / previous, `Esc` to close.
 - **Languages** — English and French, chosen at first launch and changeable at any time (see [Language](#language)).
 - **Zoom per site** — each site keeps its own zoom level (30 to 500 %), set with `Ctrl+=`, `Ctrl+-`, `Ctrl+0` or `Ctrl` + mouse wheel, and applied again on the next visit, even after a restart (see [Zoom per site](#zoom-per-site)).
@@ -152,6 +153,7 @@ The notes come from the matching `## [X.Y.Z]` section of `CHANGELOG.md`. Pushing
 | Show or hide the bookmarks bar | `Ctrl+Shift+B` |
 | History / bookmarks | `Ctrl+H` / `Ctrl+Shift+O` |
 | Command palette (tabs, bookmarks, history, actions) | `Ctrl+K` (`Esc` closes, `Ctrl+Enter` opens in a new tab) |
+| Split view (two tabs side by side) | `Ctrl+Shift+S` (also in the ⋮ menu and the tab menu) |
 | Find in page | `Ctrl+F` (`Enter` / `Shift+Enter` next / previous, `Esc` closes) |
 | Downloads | `Ctrl+J` |
 | Developer tools | `F12` or `Ctrl+Shift+I` |

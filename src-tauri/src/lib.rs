@@ -114,7 +114,7 @@ pub fn run() {
         let Some(id) = labels::window_number(window.label()) else { return };
         let app = window.app_handle();
         match event {
-            WindowEvent::Resized(_) => tabs::sync(app, id),
+            WindowEvent::Resized(_) => tabs::resized(app, id),
             WindowEvent::Focused(true) => app.state::<state::AppState>().windows().set_focus(id),
             WindowEvent::CloseRequested { .. } => windows::closing(app, id),
             WindowEvent::Destroyed => windows::closed(app, id),
