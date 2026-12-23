@@ -17,6 +17,7 @@ const WIDTHS = [360, 600, 1100];
 const PAGES = [
   ['home', 'guppy://home'],
   ['welcome', 'guppy://welcome'],
+  ['private', 'guppy://private'],
   ['settings', 'guppy://settings'],
   ['bookmarks', 'guppy://bookmarks'],
   ['history', 'guppy://history'],

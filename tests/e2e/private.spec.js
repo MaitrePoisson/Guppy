@@ -167,7 +167,9 @@ async function goIn(page, url) {
 
 const call = async (page, api, name, ...args) => {
   await until(() => page.evaluate(`typeof window.guppyInternal === 'object' && typeof window.guppyInternal.${api} === 'object'`).catch(() => false), 'page bridge');
-  return page.evaluate(`window.guppyInternal.${api}.${name}(...${JSON.stringify(args)})`);
+  let result;
+  await until(async () => { try { result = await page.evaluate(`window.guppyInternal.${api}.${name}(...${JSON.stringify(args)})`); return true; } catch (e) { return !/guppyInternal|undefined/.test(String(e)) && Promise.reject(e); } }, 'page call');
+  return result;
 };
 
 test('a private download lands in the downloads folder under a unique name with no trace in the lists, and the pages stay empty and read only', { timeout: 240000 }, async () => {
@@ -315,6 +317,36 @@ test('only a private window shows the Private label, the violet tab bar and the 
     assert.equal((await look(g.ui)).shown, false, 'the normal window is unchanged');
     await g.screenshot('m214-private-window', ui);
     await g.screenshot('m214-normal-window');
+  } finally {
+    await g.close();
+  }
+});
+
+test('the first and every new tab of a private window open guppy://private, with its text visible, even when a home page is set', { timeout: 120000 }, async () => {
+  const g = await launchApp({ language: 'en' });
+  try {
+    await g.ui.evaluate(() => window.guppy.settings.set({ homepage: 'https://example.com/' }));
+    assert.equal(await invokeIn(g.ui, 'test_private_window'), 2);
+    const ui = await until(async () => {
+      for (const page of g.pages().filter((p) => p.url().includes('tauri.localhost'))) {
+        if ((await invokeIn(page, 'window_id').catch(() => null)) === 2) return page;
+      }
+      return null;
+    }, 'private window interface');
+    const urls = () => ui.evaluate(() => window.guppy.tabs.list()).then((list) => list.map((t) => t.url));
+    await until(async () => (await urls()).join() === 'guppy://private', 'first tab');
+    await invokeIn(ui, 'tabs_create', {});
+    await until(async () => (await urls()).join() === 'guppy://private,guppy://private', 'new tab');
+    const page = await until(() => g.pages().filter((p) => p.url().includes('guppy.localhost/private')).pop(), 'private page');
+    await until(async () => (await page.evaluate(() => document.querySelector('h1')?.textContent)) === 'Private browsing', 'title');
+    const seen = await page.evaluate(() => ({
+      notes: [...document.querySelectorAll('.notes li')].map((li) => li.textContent.split(':')[0]),
+      inside: [...document.querySelectorAll('.notes li, #q')].every((e) => e.getBoundingClientRect().bottom <= innerHeight),
+      focus: document.activeElement.id,
+    }));
+    assert.deepEqual(seen.notes, ['Not saved', 'Still saved', 'Not hidden']);
+    assert.equal(seen.inside, true, 'the information is visible without scrolling');
+    await g.ui.evaluate(() => window.guppy.settings.set({ homepage: 'guppy://home' }));
   } finally {
     await g.close();
   }

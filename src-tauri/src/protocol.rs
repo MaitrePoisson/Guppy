@@ -6,7 +6,7 @@ use tauri::{AppHandle, Runtime};
 use url::Url;
 
 pub const SCHEME: &str = "guppy";
-pub const PAGES: [&str; 7] = ["home", "history", "bookmarks", "downloads", "settings", "error", "welcome"];
+pub const PAGES: [&str; 8] = ["home", "history", "bookmarks", "downloads", "settings", "error", "welcome", "private"];
 
 const WEBVIEW_PREFIX: &str = "http://guppy.localhost/";
 const UNKNOWN_PREFIX: &str = "http://guppy.localhost/~/";

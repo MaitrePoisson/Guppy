@@ -17,6 +17,7 @@ use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, Web
 pub const UI_HEIGHT: f64 = 80.0;
 pub const BOOKMARKS_BAR_HEIGHT: f64 = 32.0;
 pub const WELCOME: &str = "guppy://welcome";
+pub const PRIVATE: &str = "guppy://private";
 const MAX_CLOSED: usize = 20;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -283,6 +284,13 @@ pub fn start_url(input: Option<&str>, engine: &str, homepage: &str) -> String {
         .and_then(|text| resolve_input(text, engine))
         .or_else(|| resolve_input(homepage, engine))
         .unwrap_or_else(|| homepage.to_string())
+}
+
+pub fn new_tab_url(private: bool, input: Option<&str>, engine: &str, homepage: &str) -> String {
+    match (private, input) {
+        (true, None) => PRIVATE.into(),
+        _ => start_url(input, engine, homepage),
+    }
 }
 
 pub fn tidy_url(url: &str) -> String {
@@ -732,7 +740,8 @@ pub fn create(app: &AppHandle, window: u64, input: Option<String>) -> Result<u64
 fn create_now(app: &AppHandle, window: u64, input: Option<String>) -> Result<u64, String> {
     let state = app.state::<AppState>();
     let settings = state.settings.get();
-    let url = start_url(input.as_deref(), &settings.search_engine, &settings.homepage);
+    let private = state.windows().is_private(window);
+    let url = new_tab_url(private, input.as_deref(), &settings.search_engine, &settings.homepage);
     let target = to_webview_url(&url).parse().map_err(|e| format!("invalid url: {e}"))?;
     let id = state.windows().add_tab(window, &url)?;
     if let Err(error) = build(app, window, id, target) {
@@ -1181,6 +1190,13 @@ mod tests {
         assert!(!covers_window(3, Some(2)));
         assert!(!covers_window(0, Some(3)));
         assert!(!covers_window(3, None));
+    }
+
+    #[test]
+    fn a_private_window_opens_its_own_page_instead_of_the_home_page() {
+        assert_eq!(new_tab_url(true, None, "google", "https://a.org/"), "guppy://private");
+        assert_eq!(new_tab_url(true, Some("https://b.org/"), "google", "https://a.org/"), "https://b.org/");
+        assert_eq!(new_tab_url(false, None, "google", "https://a.org/"), "https://a.org/");
     }
 
     #[test]

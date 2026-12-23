@@ -73,7 +73,7 @@ test('the shared components use only tokens and cover motion and forced colors',
 test('old variable names are reported and the three pages link the shared sheets in order', () => {
   assert.equal(rawValues('x.css', 'a { color: var(--text); }').length, 1);
   assert.deepEqual(rawValues('x.css', 'a { color: var(--gp-text); }'), []);
-  for (const page of ['home', 'welcome', 'error']) {
+  for (const page of ['home', 'welcome', 'private', 'error']) {
     const html = fs.readFileSync(path.join(root, `src/internal/${page}.html`), 'utf8');
     assert.deepEqual([...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1]), ['tokens.css', 'components.css', 'internal.css', `${page}.css`], page);
     assert.deepEqual(rawValues(`${page}.html`, html), []);

@@ -52,7 +52,7 @@ test('internal guppy:// pages: home, limited API, served files, validated openUr
     for (const [name, title] of [['history', 'History'], ['bookmarks', 'Bookmarks'], ['settings', 'Settings']]) await go('guppy://' + name, title);
     const loads = (u) => inPage('guppy.localhost/settings', `new Promise((resolve) => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = ${JSON.stringify(u)}; l.onload = () => resolve(l.sheet.cssRules.length > 0); l.onerror = () => resolve(false); document.head.append(l); })`);
     assert.equal(await loads('http://guppy.localhost/internal.css'), true);
-    for (const sheet of ['tokens.css', 'components.css', 'home.css', 'welcome.css', 'error.css', 'settings.css', 'bookmarks.css', 'downloads.css']) assert.equal(await loads(`http://guppy.localhost/${sheet}`), true, sheet);
+    for (const sheet of ['tokens.css', 'components.css', 'home.css', 'welcome.css', 'private.css', 'error.css', 'settings.css', 'bookmarks.css', 'downloads.css']) assert.equal(await loads(`http://guppy.localhost/${sheet}`), true, sheet);
     assert.equal(await loads('http://guppy.localhost/..%2F..%2Fpackage.json'), false);
     assert.equal(await loads('http://guppy.localhost/nope.css'), false);
     assert.equal(await loads('http://nope.guppy.localhost/internal.css'), false);
