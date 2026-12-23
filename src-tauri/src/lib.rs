@@ -16,6 +16,7 @@ mod history;
 mod i18n;
 mod labels;
 mod nav;
+mod palette;
 mod permissions;
 mod private;
 mod prompt;
