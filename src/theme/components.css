@@ -62,7 +62,7 @@ select.field { padding-right: var(--gp-space-2); cursor: pointer; }
 .list-row { display: flex; align-items: center; gap: var(--gp-space-2); min-height: var(--gp-control-md); padding: var(--gp-space-1) var(--gp-space-3); border-radius: var(--gp-radius-sm); background: var(--gp-surface); color: var(--gp-text); text-decoration: none; transition: background-color var(--gp-duration) var(--gp-ease); }
 .list-row:hover { background: var(--gp-raised); }
 .list-row:active { background: var(--gp-pressed); }
-.list-row[aria-selected="true"], .list-row.is-selected { background: var(--gp-selected); }
+.list-row[aria-selected="true"] { background: var(--gp-selected); }
 .list-row[aria-disabled="true"] { background: var(--gp-bg); }
 
 .table { width: 100%; border-collapse: collapse; font-size: var(--gp-text-md); }
@@ -73,8 +73,6 @@ select.field { padding-right: var(--gp-space-2); cursor: pointer; }
 .table tbody tr[aria-selected="true"] { background: var(--gp-selected); }
 
 .badge { display: inline-flex; align-items: center; padding: 0 var(--gp-space-2); border: 1px solid var(--gp-border-strong); border-radius: var(--gp-radius-pill); background: var(--gp-raised); color: var(--gp-text); font-size: var(--gp-text-xs); font-weight: var(--gp-weight-strong); line-height: 20px; }
-.badge-ok { color: var(--gp-success); }
-.badge-error { color: var(--gp-danger); }
 
 .dialog { padding: var(--gp-space-5); border: 1px solid var(--gp-border-strong); border-radius: var(--gp-radius-md); background: var(--gp-raised); color: var(--gp-text); box-shadow: var(--gp-shadow-float); }
 .dialog::backdrop { background: var(--gp-bg); opacity: 0.7; }
@@ -98,6 +96,6 @@ select.field { padding-right: var(--gp-space-2); cursor: pointer; }
 @media (forced-colors: active) {
   .btn, .btn-primary, .btn-secondary, .btn-danger, .btn-ghost, .btn-icon, .field, .card, .badge, .dialog { border: 1px solid ButtonText; }
   .btn:disabled, .btn-primary:disabled, .btn-secondary:disabled, .btn-danger:disabled, .btn-ghost:disabled, .btn-icon:disabled, .field:disabled { border-color: GrayText; }
-  .list-row[aria-selected="true"], .list-row.is-selected, .btn-icon[aria-pressed="true"] { outline: 2px solid Highlight; }
+  .list-row[aria-selected="true"], .btn-icon[aria-pressed="true"] { outline: 2px solid Highlight; }
   :focus-visible { outline: var(--gp-focus-width) solid Highlight; }
 }

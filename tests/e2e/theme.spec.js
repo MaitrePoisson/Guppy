@@ -90,3 +90,144 @@ test('internal pages: no horizontal scroll at 360, 600 and 1100 px with long nam
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+function installProbes() {
+  const rgba = (s) => {
+    const m = /rgba?\(([^)]+)\)/.exec(s);
+    if (!m) return null;
+    const p = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
+    return { r: p[0], g: p[1], b: p[2], a: p[3] ?? 1 };
+  };
+  const over = (t, b, alpha = t.a) => ({ r: t.r * alpha + b.r * (1 - alpha), g: t.g * alpha + b.g * (1 - alpha), b: t.b * alpha + b.b * (1 - alpha) });
+  const lum = ({ r, g, b }) => [r, g, b].reduce((sum, c, i) => { const s = c / 255; return sum + [0.2126, 0.7152, 0.0722][i] * (s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4); }, 0);
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+  const background = (el) => {
+    const chain = [];
+    for (let e = el; e; e = e.parentElement) chain.unshift(e);
+    let base = { r: 255, g: 255, b: 255 };
+    for (const e of chain) {
+      const cs = getComputedStyle(e);
+      const layers = [rgba(cs.backgroundColor), ...[...cs.backgroundImage.matchAll(/rgba?\([^)]+\)/g)].map((m) => rgba(m[0]))];
+      for (const layer of layers) if (layer && layer.a > 0) base = over(layer, base);
+    }
+    return base;
+  };
+  const opacity = (el) => { let o = 1; for (let e = el; e; e = e.parentElement) o *= parseFloat(getComputedStyle(e).opacity); return o; };
+  const hasText = (el) => {
+    if (/^(SCRIPT|STYLE|OPTION|SVG|TITLE)$/i.test(el.tagName) || el.closest('svg')) return false;
+    if (/^(INPUT|TEXTAREA)$/.test(el.tagName)) return !!el.value && !['checkbox', 'radio', 'hidden', 'range'].includes(el.type);
+    return [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+  };
+  const visible = (el) => {
+    const cs = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    return cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0 && r.height > 0 && !el.closest('[hidden], .sr-only, :disabled, [aria-disabled="true"]') && opacity(el) > 0.05;
+  };
+  const describe = (el) => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/).join('.') : '');
+  window.__gp = {
+    measured: 0,
+    contrast(root) {
+      const out = [];
+      for (const el of [root, ...root.querySelectorAll('*')]) {
+        if (!hasText(el) || !visible(el)) continue;
+        window.__gp.measured++;
+        const fg = rgba(getComputedStyle(el).color);
+        const bg = background(el);
+        const value = ratio(over(fg, bg, fg.a * opacity(el)), bg);
+        if (value < 4.5) out.push(`${describe(el)} ${value.toFixed(2)} "${(el.value || el.textContent).trim().slice(0, 30)}"`);
+      }
+      return out;
+    },
+    style(selector) {
+      const el = [...document.querySelectorAll(selector)].find((e) => visible(e) && !e.matches('.btn-sm'));
+      if (!el) return null;
+      const cs = getComputedStyle(el);
+      return { fontFamily: cs.fontFamily, fontSize: cs.fontSize, fontWeight: cs.fontWeight, height: Math.round(el.getBoundingClientRect().height), borderRadius: cs.borderRadius, background: cs.backgroundColor + ' ' + cs.backgroundImage, border: cs.borderTopWidth + ' ' + cs.borderTopStyle + ' ' + cs.borderTopColor };
+    },
+    targets() {
+      const all = [...document.querySelectorAll('button, a[href], select, .list-row, .card, .check-row, input.field')].filter(visible);
+      const step = Math.max(1, Math.ceil(all.length / 14));
+      return all.filter((_, i) => i % step === 0).map((el) => { el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: Math.round(r.left + Math.min(r.width / 2, 40)), y: Math.round(r.top + r.height / 2), id: describe(el) }; });
+    },
+    elementAt: (x, y) => document.elementFromPoint(x, y),
+    ring() {
+      const el = document.activeElement;
+      if (!el || el === document.body) return null;
+      const row = el.closest('.check-row, label');
+      const s = getComputedStyle(el);
+      const w = parseFloat(s.outlineWidth);
+      const rowStyle = row && getComputedStyle(row);
+      return { id: describe(el), ok: (s.outlineStyle !== 'none' && w >= 2) || (rowStyle && rowStyle.outlineStyle !== 'none' && parseFloat(rowStyle.outlineWidth) >= 2) };
+    },
+  };
+}
+
+const COMPONENTS = ['.btn-primary', '.btn-secondary', '.btn-danger', '.field:not(.field-sm):not([type=number]):not(select)', '.card'];
+const sourceFiles = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? sourceFiles(path.join(dir, e.name)) : /\.(css|html|js)$/.test(e.name) ? [path.join(dir, e.name)] : []);
+
+test('theme: no old variable names left, components look the same on every internal page, text passes AA in normal, hover and focus states, focus ring is visible', { timeout: 420000 }, async () => {
+  const root = path.join(__dirname, '..', '..');
+  const files = [...sourceFiles(path.join(root, 'src')), path.join(root, 'index.html'), path.join(root, 'styles.css'), path.join(root, 'renderer.js')];
+  const old = /var\(\s*--(bg|surface|text-2|radius)\b|(^|[\s{;])--(bg|surface|text-2|radius)\s*:/m;
+  assert.deepEqual(files.filter((f) => old.test(fs.readFileSync(f, 'utf8'))).map((f) => path.relative(root, f)), [], 'old variable names survive');
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-theme-'));
+  seed(dir);
+  const g = await launchRaw({ language: 'en', userDataDir: dir });
+  const reference = {};
+  const problems = [];
+  try {
+    const tab = (await g.evaluate('window.guppy.tabs.list()')).find((t) => t.active);
+    for (const [name, url] of PAGES) {
+      await g.evaluate(`window.guppy.tabs.navigate(${tab.id}, ${JSON.stringify(url)})`);
+      const page = await g.page(`guppy.localhost/${name}`);
+      for (let i = 0; i < 40 && !(await page.evaluate('document.readyState === "complete" && !document.documentElement.classList.contains("i18n-pending")')); i++) await sleep(100);
+      await sleep(300);
+      await page.send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 700, deviceScaleFactor: 1, mobile: false });
+      await page.evaluate(`(${installProbes})()`);
+      assert.notEqual(await page.evaluate('getComputedStyle(document.documentElement).getPropertyValue("--gp-bg").trim()'), '', `${name}: theme tokens loaded`);
+
+      await page.evaluate('document.activeElement && document.activeElement.blur()');
+      if (name === 'history') await page.evaluate('document.getElementById("clear").click()');
+      for (const selector of COMPONENTS) {
+        const style = await page.evaluate(`window.__gp.style(${JSON.stringify(selector)})`);
+        if (!style) continue;
+        if (selector === '.card') delete style.height;
+        const seen = reference[selector];
+        if (!seen) reference[selector] = { name, style };
+        else assert.deepEqual(style, seen.style, `${selector} differs between ${seen.name} and ${name}`);
+      }
+
+      problems.push(...(await page.evaluate('window.__gp.contrast(document.body)')).map((f) => `${name} normal: ${f}`));
+
+      assert.ok(await page.evaluate('window.__gp.measured') >= 3, `${name}: contrast probe measured no text`);
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+      for (const t of await page.evaluate('window.__gp.targets()')) {
+        await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: t.x, y: t.y });
+        await sleep(220);
+        const failures = await page.evaluate(`(() => { const el = window.__gp.elementAt(${t.x}, ${t.y}); const target = el && (el.closest('button, a[href], select, .list-row, .card, .check-row, input.field') || el); return window.__gp.contrast(target); })()`);
+        problems.push(...failures.map((f) => `${name} hover ${t.id}: ${f}`));
+      }
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+
+      await page.evaluate('document.activeElement && document.activeElement.blur()');
+      let rings = 0;
+      for (let i = 0; i < 10; i++) {
+        for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+        await sleep(220);
+        const ring = await page.evaluate('window.__gp.ring()');
+        if (!ring) continue;
+        rings++;
+        if (!ring.ok) problems.push(`${name} focus: no ring of 2 px on ${ring.id}`);
+        problems.push(...(await page.evaluate('window.__gp.contrast(document.activeElement)')).map((f) => `${name} focus: ${f}`));
+      }
+      assert.ok(rings > 0, `${name}: Tab reached no element`);
+      await page.send('Emulation.clearDeviceMetricsOverride');
+    }
+    assert.ok(Object.keys(reference).length === COMPONENTS.length, `every component seen on some page: ${Object.keys(reference)}`);
+    assert.deepEqual(problems, [], 'theme problems');
+  } finally {
+    await g.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

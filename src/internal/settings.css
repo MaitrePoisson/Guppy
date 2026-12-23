@@ -6,7 +6,7 @@ main > .card { margin-bottom: var(--gp-space-4); }
 .card p { margin: 0 0 var(--gp-space-3); font-size: var(--gp-text-sm); }
 .opt { display: flex; align-items: center; gap: var(--gp-space-3); }
 .row { display: flex; flex-wrap: wrap; gap: var(--gp-space-3); }
-.row .field { flex: 1 1 200px; min-width: 0; background: var(--gp-bg); }
+.row .field { flex: 1 1 200px; min-width: 0; }
 .row .btn, .row .btn-primary, .row .btn-secondary { flex: none; }
 .allow-list { list-style: none; margin: 0 0 var(--gp-space-2); padding: 0; display: flex; flex-direction: column; gap: var(--gp-space-2); }
 .allow-list li { justify-content: space-between; gap: var(--gp-space-3); background: var(--gp-bg); font-size: var(--gp-text-md); }
@@ -18,4 +18,3 @@ main > .card { margin-bottom: var(--gp-space-4); }
 .perm-table td[data-state=block] { color: var(--gp-danger); font-weight: var(--gp-weight-strong); }
 .perm-table td[data-state=ask] { color: var(--gp-text-2); }
 .perm-table[hidden] { display: none; }
-select.field { background: var(--gp-bg); }
