@@ -1,6 +1,6 @@
 {
   "name": "guppy",
-  "version": "1.14.0",
+  "version": "1.14.1",
   "description": "Guppy - a small, minimalist desktop web browser built on Tauri and WebView2",
   "private": true,
   "scripts": {

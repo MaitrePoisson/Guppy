@@ -4,6 +4,8 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.14.1] - 2026-12-24
+
 ### Changed
 - Updates: a failed update now explains the cause in plain words, in English and French (no connection, server too slow or in trouble, download interrupted, signature not verified, install failed), in the button tooltip and the screen-reader announcement; the raw detail follows on a second line.
 
