@@ -4,6 +4,9 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Fixed
+- The commit convention check ignores the over-long subject of the 1.10.2 fix commit (history is not rewritten).
+
 ## [1.10.2] - 2026-12-24
 
 ### Added
