@@ -4,6 +4,8 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-24
+
 ### Added
 - Reading size and contrast: `A-` / `A+` change the text from 14 to 28 px by steps of two, a Normal / High contrast choice applies the high-contrast reading tokens, both announce their result, apply live to every open reading view and are kept after a restart (`readerFontSize` and `readerContrast` in `settings.json`; other values are refused).
 - Reading view entries: `Ctrl+Alt+R`, the **Reader View** entry of the ⋮ menu and the **Reader view** action of the command palette (found by "reader view", "reading mode", "mode lecture") open the reading view of the active tab and leave it again; the home page, error pages and a page that does not answer are left alone, and in a split view only the active pane is concerned. The palette now has five actions.
