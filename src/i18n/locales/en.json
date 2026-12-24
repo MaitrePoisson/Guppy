@@ -255,6 +255,7 @@
   "settings.update.status.ready": "Restart to update",
   "settings.update.status.installing": "Installing…",
   "settings.update.status.off": "Updates are turned off",
+  "settings.update.status.failed": "Update failed: {cause}",
   "settings.discard.title": "Inactive tabs",
   "settings.discard.hint": "Free the memory of tabs you have not used for a while. They stay in the bar and reload when you open them.",
   "settings.discard.label": "Put inactive tabs to sleep after (minutes, 0 = never)",

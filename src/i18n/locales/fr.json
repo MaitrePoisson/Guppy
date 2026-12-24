@@ -255,6 +255,7 @@
   "settings.update.status.ready": "Redémarrer pour mettre à jour",
   "settings.update.status.installing": "Installation…",
   "settings.update.status.off": "Les mises à jour sont désactivées",
+  "settings.update.status.failed": "Échec de la mise à jour : {cause}",
   "settings.discard.title": "Onglets inactifs",
   "settings.discard.hint": "Libère la mémoire des onglets que vous n'avez pas utilisés depuis un moment. Ils restent dans la barre et se rechargent à l'ouverture.",
   "settings.discard.label": "Mettre en veille les onglets inactifs après (minutes, 0 = jamais)",

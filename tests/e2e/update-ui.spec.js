@@ -248,7 +248,7 @@ test('Update UI: the settings page shows a Check now button and a live status li
     const page = await until(async () => g.page('guppy.localhost/settings').catch(() => null), 'settings page');
     await until(() => page.evaluate("window.i18nReady.then(() => !document.documentElement.classList.contains('i18n-pending'))").catch(() => false), 'settings translated');
     const line = () => page.evaluate(() => document.getElementById('update-status').textContent);
-    const off = () => page.evaluate(() => document.getElementById('update-check').disabled);
+    const off = () => page.evaluate(() => document.getElementById('update-check').getAttribute('aria-disabled') === 'true');
     const shows = (text, label) => until(async () => (await line()) === text, `${label}: "${text}"`);
     assert.strictEqual(await page.evaluate(() => document.getElementById('update-status').getAttribute('aria-live')), 'polite');
     assert.strictEqual(await page.evaluate(() => document.getElementById('update-check').textContent), 'Check now');
@@ -262,12 +262,13 @@ test('Update UI: the settings page shows a Check now button and a live status li
     assert.strictEqual(await off(), false);
     await emit('update-available', { version: '9.9.9' });
     await shows('Update 9.9.9 available', 'available');
+    assert.strictEqual(await off(), true);
     await emit('download-progress', { percent: 40 });
     await shows('Downloading 40%', 'downloading');
     assert.strictEqual(await off(), true);
     await emit('update-downloaded');
     await shows('Restart to update', 'ready');
-    assert.strictEqual(await off(), false);
+    assert.strictEqual(await off(), true);
     await emit('update-not-available');
     await until(async () => /^Up to date/.test(await line()), 'back to idle');
     const manualError = async (kind) => {
@@ -278,12 +279,12 @@ test('Update UI: the settings page shows a Check now button and a live status li
     };
     for (const kind of Object.keys(CAUSES.en)) {
       await manualError(kind);
-      await shows(CAUSES.en[kind], kind);
+      await shows(`Update failed: ${CAUSES.en[kind]}`, kind);
     }
     await manualError('unheard-of');
-    await shows(CAUSES.en.other, 'unknown kind');
+    await shows(`Update failed: ${CAUSES.en.other}`, 'unknown kind');
     await g.ui.evaluate(() => window.guppy.settings.set({ language: 'fr' }));
-    await until(async () => (await line()) === CAUSES.fr.other, 'French');
+    await until(async () => (await line()) === `\u00c9chec de la mise \u00e0 jour\u00a0: ${CAUSES.fr.other}`, 'French');
     assert.strictEqual(await page.evaluate(() => document.getElementById('update-check').textContent), 'V\u00e9rifier maintenant');
     await emit('update-not-available');
     await until(async () => /^\u00c0 jour \(v\u00e9rifi\u00e9 \u00e0 .+\)$/.test(await line()), 'up to date in French');

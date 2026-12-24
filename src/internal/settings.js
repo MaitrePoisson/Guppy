@@ -8,7 +8,7 @@ const status = document.getElementById('status');
 const autoUpdate = document.getElementById('autoUpdate');
 const updateCheck = document.getElementById('update-check');
 const updateStatus = document.getElementById('update-status');
-const BUSY = ['checking', 'downloading', 'installing', 'disabled'];
+const BUSY = ['checking', 'available', 'downloading', 'ready', 'installing', 'disabled'];
 let update = { status: 'idle' };
 const discard = document.getElementById('discard');
 const language = document.getElementById('language');
@@ -85,10 +85,13 @@ function renderUpdate() {
     installing: 'installing',
     disabled: 'off',
   }[status];
+  const cause = t(`update.error.${t(`update.error.${kind}`) === `update.error.${kind}` ? 'other' : kind}`);
   updateStatus.textContent = status === 'error'
-    ? t(`update.error.${t(`update.error.${kind}`) === `update.error.${kind}` ? 'other' : kind}`)
+    ? t('settings.update.status.failed', { cause })
     : key ? t(`settings.update.status.${key}`, { time, version, n: progress }) : '';
-  updateCheck.disabled = BUSY.includes(status);
+  updateStatus.setAttribute('aria-live', status === 'downloading' ? 'off' : 'polite');
+  const off = BUSY.includes(status);
+  updateCheck.setAttribute('aria-disabled', String(off));
 }
 
 function setUpdate(s) {
@@ -142,7 +145,7 @@ for (const r of document.querySelectorAll('input[name=theme]')) {
   r.addEventListener('change', () => save({ theme: r.value }));
 }
 restore.addEventListener('change', () => save({ restoreTabs: restore.checked }));
-updateCheck.addEventListener('click', () => window.guppyInternal.update.check().then(setUpdate, () => {}));
+updateCheck.addEventListener('click', () => updateCheck.getAttribute('aria-disabled') !== 'true' && window.guppyInternal.update.check().then(setUpdate, () => {}));
 autoUpdate.addEventListener('change', () => save({ autoUpdate: autoUpdate.checked }));
 document.getElementById('home-form').addEventListener('submit', (e) => {
   e.preventDefault();

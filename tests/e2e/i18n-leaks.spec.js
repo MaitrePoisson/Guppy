@@ -106,6 +106,7 @@ async function visit(lang, base) {
       ['update up to date', '0', () => updateEvent('update-not-available')],
       ['update checking', '0', () => updateEvent('checking-for-update')],
       ['update available', '0', () => updateEvent('update-available', { version: '9.9.9' })],
+      ['update failed', '0', () => updateEvent('error', { kind: 'signature', message: 'bad' })],
       ['update off', "document.getElementById('autoUpdate').click()"],
     ]);
 

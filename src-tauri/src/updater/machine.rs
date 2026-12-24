@@ -189,6 +189,10 @@ impl<F: Feed> Updater<F> {
     }
 
     fn launch(&mut self, manual: bool) -> bool {
+        if !manual && self.state.status == Status::Error {
+            self.retry_at = self.error_until;
+            return false;
+        }
         if !self.begin(manual) {
             return false;
         }
@@ -597,6 +601,18 @@ mod tests {
         u.tick(10 + ERROR_SHOWN_MS);
         assert_eq!(u.get().status, Status::Idle);
         assert_eq!(statuses(&log), vec![Status::Checking, Status::Error, Status::Idle]);
+    }
+
+    #[test]
+    fn a_scheduled_check_waits_for_the_error_to_leave_the_screen() {
+        let (mut u, log) = std_setup();
+        run_at(&mut u, 10, Err(Failure::Offline));
+        u.loop_at = Some(20);
+        u.tick(20);
+        assert_eq!((u.get().status, u.feed.checks), (Status::Error, 1));
+        u.tick(10 + ERROR_SHOWN_MS);
+        assert_eq!((u.get().status, u.feed.checks), (Status::Checking, 2));
+        assert_eq!(statuses(&log), vec![Status::Checking, Status::Error, Status::Idle, Status::Checking]);
     }
 
     #[test]
