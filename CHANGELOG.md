@@ -4,6 +4,8 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.13.7] - 2026-12-24
+
 ### Changed
 - Updates: the feed has a single way to answer (`start_check`, the result always comes back through `finish_check`); the settings are one `Config` built once from the environment; test-only variants and accessors are out of the production code.
 
