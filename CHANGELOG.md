@@ -4,6 +4,8 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.13.8] - 2026-12-24
+
 ### Fixed
 - Updates: turning the automatic updates off during a check or a download now cancels it and drops the package instead of showing "ready" later; late results of an abandoned run are ignored; turning them back on checks again at once.
 

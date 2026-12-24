@@ -1353,7 +1353,7 @@ dependencies = [
 
 [[package]]
 name = "guppy"
-version = "1.13.7"
+version = "1.13.8"
 dependencies = [
  "minisign-verify",
  "reqwest",
