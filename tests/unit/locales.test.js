@@ -51,7 +51,7 @@ const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =
   const p = path.join(dir, e.name);
   return e.isDirectory() ? (e.name === 'locales' ? [] : walk(p)) : /\.(js|html)$/.test(e.name) ? [p] : [];
 });
-const sources = [...walk(path.join(ROOT, 'src')), ...fs.readdirSync(path.join(ROOT, 'src-tauri', 'src')).map((f) => path.join(ROOT, 'src-tauri', 'src', f)), ...['renderer.js', 'index.html'].map((f) => path.join(ROOT, f))];
+const sources = [...walk(path.join(ROOT, 'src')), ...fs.readdirSync(path.join(ROOT, 'src-tauri', 'src'), { recursive: true }).filter((f) => f.endsWith('.rs')).map((f) => path.join(ROOT, 'src-tauri', 'src', f)), ...['renderer.js', 'index.html'].map((f) => path.join(ROOT, f))];
 const prefixes = [...new Set(Object.keys(en).map((k) => k.split('.')[0]))];
 const KEY = new RegExp(`['"\`]((?:${prefixes.join('|')})(?:\\.[A-Za-z0-9]+)+)['"\`]`, 'g');
 const used = new Set(DYNAMIC_KEYS);
