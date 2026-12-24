@@ -19,6 +19,11 @@ async function until(fn, label, ms = 10000) {
 const invokeIn = (page, command, args = {}) => page.evaluate(({ c, a }) => window.__TAURI__.core.invoke(c, a), { c: command, a: args });
 const emitter = (g) => (name, arg) => invokeIn(g.ui, 'test_update_event', { name, arg });
 const installs = (g) => invokeIn(g.ui, 'test_log', { kind: 'update-install' }).then((l) => l.length);
+const CAUSES = {
+  en: { offline: 'No connection: Guppy will try again later', timeout: 'The update server took too long to answer: Guppy will try again later', server: 'The update server had a problem: Guppy will try again later', signature: 'The update could not be verified and was not installed', interrupted: 'The download was interrupted: Guppy will try again later', install: 'The update could not be installed: Guppy keeps running the current version', other: 'The update failed: Guppy will try again later' },
+  fr: { offline: 'Pas de connexion : Guppy r\u00e9essaiera plus tard', timeout: 'Le serveur de mises \u00e0 jour met trop de temps \u00e0 r\u00e9pondre : Guppy r\u00e9essaiera plus tard', server: 'Le serveur de mises \u00e0 jour a rencontr\u00e9 un probl\u00e8me : Guppy r\u00e9essaiera plus tard', signature: 'La mise \u00e0 jour n\'a pas pu \u00eatre v\u00e9rifi\u00e9e et n\'a pas \u00e9t\u00e9 install\u00e9e', interrupted: 'Le t\u00e9l\u00e9chargement a \u00e9t\u00e9 interrompu : Guppy r\u00e9essaiera plus tard', install: 'La mise \u00e0 jour n\'a pas pu \u00eatre install\u00e9e : Guppy continue avec la version actuelle', other: 'La mise \u00e0 jour a \u00e9chou\u00e9 : Guppy r\u00e9essaiera plus tard' },
+};
+const RAW = { offline: 'offline', timeout: 'timed out', server: 'server error', signature: 'invalid signature', interrupted: 'interrupted', install: 'raw install', other: 'raw other' };
 const fake = { GUPPY_TEST_UPDATER: 'fake' };
 
 test('Update UI: available, downloading, ready (confirmation, install), error, setting', { timeout: 150000 }, async () => {
@@ -87,7 +92,7 @@ test('Update UI: available, downloading, ready (confirmation, install), error, s
 
     await emit('error', { message: 'network down\nstack line' });
     await until(async () => !(await hidden()), 'error shown');
-    assert.strictEqual(await btn.getAttribute('title'), 'Update failed: network down');
+    assert.strictEqual(await btn.getAttribute('title'), 'The update failed: Guppy will try again later\nnetwork down');
     assert.strictEqual(await btn.evaluate((b) => b.classList.contains('error')), true);
     assert.strictEqual((await win.evaluate(() => window.guppy.update.get())).kind, 'other');
     await g.screenshot('tauri-update-error');
@@ -101,12 +106,29 @@ test('Update UI: available, downloading, ready (confirmation, install), error, s
     await until(hidden, 'typed error dismissed');
     assert.strictEqual(await live(), '');
     assert.strictEqual(await installs(g), 1);
+    const causes = async (lang) => {
+      for (const kind of Object.keys(CAUSES[lang])) {
+        await emit('update-not-available');
+        await emit('error', { kind, message: RAW[kind] });
+        await until(async () => (await btn.getAttribute('title')) === `${CAUSES[lang][kind]}\n${RAW[kind]}`, `${lang} message for ${kind}`);
+        await until(async () => (await live()) === CAUSES[lang][kind], `${lang} announcement for ${kind}`);
+        assert.strictEqual((await btn.textContent()).trim(), lang === 'fr' ? '\u00c9chec de la mise \u00e0 jour' : 'Update failed');
+      }
+    };
+    await causes('en');
+    await btn.click();
+    await until(hidden, 'last cause dismissed');
+    await win.evaluate(() => window.__TAURI__.event.emit('update:state', { status: 'error', error: 'raw weird', kind: 'weird' }));
+    await until(async () => (await btn.getAttribute('title')) === `${CAUSES.en.other}\nraw weird`, 'unknown kind reads as other');
+    await btn.click();
+    await until(hidden, 'unknown kind dismissed');
 
     await emit('update-available', { version: '10.0.0' });
     await until(async () => !(await hidden()), 'available again');
     await win.evaluate(() => window.guppy.settings.set({ language: 'fr' }));
     await until(async () => (await btn.textContent()).trim() === 'Mise \u00e0 jour disponible', 'French button');
     assert.strictEqual(await live(), 'Mise \u00e0 jour disponible');
+    await causes('fr');
   } finally {
     await g.close();
   }

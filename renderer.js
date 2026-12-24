@@ -310,7 +310,8 @@ let updState = { status: 'idle' };
 let updSeen = null;
 let updDismissed = null;
 function syncUpdate() {
-  const { status, progress = 0, error } = updState;
+  const { status, progress = 0, error, kind } = updState;
+  const cause = status === 'error' ? tr(`update.error.${msgs[`update.error.${kind}`] ? kind : 'other'}`, 'Update failed') : '';
   const text = {
     available: tr('update.available', 'Update available'),
     downloading: tr('update.downloading', 'Downloading {n}%').replace('{n}', progress),
@@ -322,12 +323,12 @@ function syncUpdate() {
   upd.classList.toggle('error', status === 'error');
   upd.setAttribute('aria-disabled', String(status === 'available' || status === 'downloading' || status === 'installing'));
   updText.textContent = text ?? '';
-  upd.title = !text ? '' : status === 'error' ? `${text}: ${error}` : text;
+  upd.title = !text ? '' : status === 'error' ? [cause, error].filter(Boolean).join('\n') : text;
   if (upd.hidden) { updSeen = null; updLive.textContent = ''; return; }
-  const seen = status + '|' + document.documentElement.lang;
+  const seen = status + '|' + kind + '|' + document.documentElement.lang;
   if (updSeen !== seen) {
     updSeen = seen;
-    updLive.textContent = status === 'downloading' ? tr('update.downloadingLive', 'Downloading update') : text;
+    updLive.textContent = status === 'downloading' ? tr('update.downloadingLive', 'Downloading update') : cause || text;
   }
 }
 upd.onclick = () => {

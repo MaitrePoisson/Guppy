@@ -80,7 +80,7 @@ async function visit(lang, base) {
     };
 
     push('window', await win.evaluate(collect));
-    for (const [name, arg] of [['update-available', { version: '9.9.9' }], ['download-progress', { percent: 42 }], ['error', { message: 'network down' }], ['update-downloaded', { version: '9.9.9' }]]) {
+    for (const [name, arg] of [['update-available', { version: '9.9.9' }], ['download-progress', { percent: 42 }], ...['offline', 'timeout', 'server', 'signature', 'interrupted', 'install', 'other'].flatMap((kind) => [['update-not-available'], ['error', { kind, message: 'network down' }]]), ['update-downloaded', { version: '9.9.9' }]]) {
       await win.evaluate(([n, a]) => window.__TAURI__.core.invoke('test_update_event', { name: n, arg: a }), [name, arg]);
       await sleep(300);
       push(`window (${name})`, await win.evaluate(collect));
