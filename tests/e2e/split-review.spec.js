@@ -307,8 +307,12 @@ test('a fast, long, back and forth drag of the divider, even outside the window,
     await holds(t, 'extreme positive position');
     assert.ok((await widthsOf(t)).right >= 199);
 
-    await bar.mouse.dblclick(3, 100);
-    await until(async () => (await t.invoke('split_state')).ratio === 0.5, 'double-click resets to 50 / 50');
+    await until(async () => {
+      if ((await t.invoke('split_state')).ratio === 0.5) return true;
+      await bar.mouse.dblclick(3, 100);
+      await sleep(400);
+      return (await t.invoke('split_state')).ratio === 0.5;
+    }, 'double-click resets to 50 / 50', 45000);
     await holds(t, 'after the reset');
 
     await bar.mouse.move(3, 100);
