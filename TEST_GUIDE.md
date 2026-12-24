@@ -146,3 +146,15 @@
 89. Unavailable: on the home page, a `guppy://` page or an error page the button is disabled; on a page with no article (a search form, a photo gallery) the status **Reader view unavailable on this page** shows for a few seconds and the tab does not move.
 90. Cases: in a split view only the active pane changes; in a private window it works the same; a sleeping tab wakes on the same reading view; after a restart with the reading view open, the page says it is no longer available and **Back to the page** returns to the article. Closing the tab keeps nothing.
 91. Limits (expected): the extraction is a best guess (a menu left in or a part missing on some sites is not a bug to report here); nothing is read aloud; the view never opens by itself; images come from their own sites and the ad filter still applies. Look and language: in French **Mode lecture**, **Quitter le mode lecture**, **Contraste**; in the light theme every text stays readable. Automated: `npm run test:e2e` (`reader` specs) and `cargo test reader`.
+
+## Update checks
+
+Automated: `cargo test updater`, `npm run test:e2e` (`update-ui`, `update-failures`, `i18n-leaks` specs), `node tools/test-update.js` and `node tools/test-update-bridge.js`. What only a person can judge, on an installed build (see `docs/UPDATES.md` for every state, error, delay and retry rule):
+
+92. Offline at start: disconnect the network, start Guppy and wait 40 seconds: no *Update failed* banner and nothing in the toolbar. In `guppy://settings` -> Updates, **Check now** shows the cause *No connection*; reconnect and **Check now** again: *Up to date, checked HH:MM* with the current time.
+93. Silent server: point `GUPPY_UPDATE_URL` at a server that accepts the connection and never answers (`node tools/update-server.js` with the `hang` option), then **Check now**: within about 25 seconds the status line gives a *too slow* cause, the button works again, and a second click starts a new check.
+94. Real update: with a newer signed release published, the toolbar goes *Update available* -> *Downloading N%* -> *Restart to update*, and the Settings status line follows each step. Click, confirm, and check the new version after the restart.
+95. Double click: click **Restart to update** and confirm, then click again while *Installing…* shows: nothing happens twice and no error appears.
+96. Option turned off: untick *Check for updates automatically* during a download: the button disappears at once, the status line reads *Updates are turned off*, **Check now** is disabled; tick it again: a check starts within a second.
+97. Several windows: open a second and a private window: they all show the same button and percentage, and a window opened during the download shows the current state at once.
+98. Language: change the language while an error is shown: the tooltip, the announcement and the Settings status line change language, with the raw detail kept on the second line.

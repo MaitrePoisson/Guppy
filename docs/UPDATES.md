@@ -4,7 +4,7 @@ Guppy updates itself with [`tauri-plugin-updater`](https://v2.tauri.app/plugin/u
 
 ## How it works
 
-1. 30 seconds after start, then every 6 hours, Guppy asks the update server for the newest version. Two checks never run at once. A background thread wakes the state machine (`updater.rs`) every 250 ms.
+1. 30 seconds after start, then every 6 hours, Guppy asks the update server for the newest version. Two checks never run at once. A background thread wakes the state machine (`src-tauri/src/updater/`) every 250 ms.
 2. A newer version is downloaded in the background and its minisign signature is verified against the public key built into the application. The toolbar button shows *Update available*, then *Downloading N%*; it stays hidden while nothing is happening.
 3. When the download is complete the button says *Restart to update*. Clicking it asks for confirmation, then runs the installer and restarts Guppy on the new version. Closing Guppy without clicking installs nothing. While the installer is being launched the state is `installing` and the button reads *Installing…* (`aria-disabled`, announced once in the live region): a second click, or a second `update_install`, is refused with `false`, not as an error. The downloaded package stays in memory during the install (it is borrowed, never taken), so when the plugin reports a failure the state is `error` of kind `install` for a minute with the version kept, then goes back to `ready` and the install can be tried again; the old version keeps running. **Limit**: on Windows `Update::install` starts the NSIS installer and then exits the application, so only a failure before or at the launch (signature check, installer not started) comes back as an `install` error; if the NSIS installer itself fails, nothing comes back, Guppy is already closed and the installed version stays the old one.
 4. A failed check or download shows *Update failed* for a minute; the tooltip and the screen-reader announcement give the cause in plain words, chosen by `kind` (for example *No connection: Guppy will try again later*, *The update could not be verified and was not installed*), then the raw detail on a second line (an unknown `kind` reads as `other`); the next scheduled check tries again. Nothing loops. Every failure is typed from the plugin's error variant, never from its text: `offline`, `timeout`, `server`, `signature`, `interrupted`, `install`, `other` (the state carries it as `kind`). A missing release means "up to date", never an error. The plugin treats any non-2xx answer of the feed as "no release" (a 500 included), so a feed answering 500 also reads as "up to date"; only the package download reports a non-2xx answer, as `server`.
@@ -15,6 +15,83 @@ Guppy updates itself with [`tauri-plugin-updater`](https://v2.tauri.app/plugin/u
 7. A check made by the schedule (30 seconds after start, every 6 hours) that fails with `offline` or `timeout` is silent: the state goes back to *idle*, no banner, and Guppy tries again 15 minutes later, 3 times at most, then waits for the 6-hour rhythm; a success clears the count. Any other failure (`server`, `signature`, `interrupted`, `other`) shows the banner as before. A check asked by the user (`update_check`) shows every failure and never retries.
 
 User data in `%APPDATA%\org.guppy.browser` is kept.
+
+## Reference
+
+The code is in `src-tauri/src/updater/`: `machine.rs` (the state machine and its schedule), `failure.rs` (the typed failures), `config.rs` (delays, feed address), `app_feed.rs` (the Tauri plugin), `model.rs` (the state sent to the windows) and `mod.rs` (the 250 ms thread and the `update:state` event).
+
+### States
+
+| `status` | Meaning | Button | Leaves when |
+| --- | --- | --- | --- |
+| `idle` | Nothing to show (never checked, up to date, or a silent failure) | hidden | the next check |
+| `checking` | Asking the feed | hidden (*Checking…* in Settings) | answer, failure or the 20 s limit |
+| `available` | A newer version exists, the download starts | *Update available* | the download starts at once |
+| `downloading` | Package being downloaded and verified (`progress`, 0-100) | *Downloading N%* | complete, failure or the 15 minute limit |
+| `ready` | Verified package kept in memory | *Restart to update* | a click, or the option turned off |
+| `installing` | The installer is being launched | *Installing…* (disabled) | the application exits, or the install fails |
+| `error` | A check, download or install failed (`kind`, `error`) | *Update failed* | 60 seconds later (back to `ready` after a failed install) |
+| `disabled` | *Check for updates automatically* is off, or the build is not an installed one | hidden | the option turned on |
+
+The state also carries `version` (the new version), `error` (the raw detail) and `checkedAt`.
+
+### Errors
+
+| `kind` | Cause | Shown in the banner |
+| --- | --- | --- |
+| `offline` | No connection to the feed or to the package (connect failure) | in a manual check only |
+| `timeout` | No answer within the limit | in a manual check only |
+| `server` | The package download answered a non-2xx status | yes |
+| `signature` | The minisign signature does not verify | yes |
+| `interrupted` | The body was cut or unreadable during the download | yes |
+| `install` | The plugin refused or could not start the install | yes, then back to `ready` |
+| `other` | Anything else, and any `kind` the page does not know | yes |
+
+### Delays
+
+| What | Value |
+| --- | --- |
+| First check after start | 30 seconds |
+| Between two scheduled checks | 6 hours |
+| Check limit | 20 seconds |
+| Download limit | 15 minutes |
+| Safety net on top of the limit | 10 seconds |
+| Error shown | 60 seconds |
+| Retry after a silent failure | 15 minutes, 3 times at most |
+| Tick of the state machine | 250 ms |
+
+### Retry rules
+
+- A scheduled check that fails with `offline` or `timeout` is silent (state `idle`) and starts again 15 minutes later, 3 times at most; after the third the 6-hour rhythm resumes and a success clears the count.
+- Any other failure of a scheduled check shows the banner and is not retried before the next scheduled check.
+- A failed install returns to `ready` after the error is shown, and clicking again retries it with the same package.
+- A missing release, and a feed answering any non-2xx status, is "up to date", never an error.
+
+### Manual check
+
+**Settings** -> *Updates* -> **Check now** (`update_check`) starts a check at once and never waits for the schedule. It is refused, with the current state unchanged, while a check, a download or an install is under way or while the option is off (the button is disabled in those states). Unlike a scheduled check it shows every failure, `offline` and `timeout` included, and never retries. The status line under the button reads: checking, *Up to date, checked HH:MM* (from `checkedAt`), *Update N available*, *Downloading N%*, *Restart to update*, *Installing…*, *Updates are turned off*, or the plain-words cause of the failure. It follows `update:state`, so a check started from another window shows up here too.
+
+### Rolling back
+
+There is no downgrade and no second copy of the application. What can be undone is the **package**: a failed check, download or verification keeps the running version untouched and drops the package; a failed install keeps the verified package in memory and returns to `ready`. Once the installer is running nothing comes back (see the limit in step 3 above): on Windows the NSIS installer replaces the files after Guppy has exited, so an installer that fails half way leaves what NSIS leaves. Installing the previous `GuppySetup.exe` over it is the recovery.
+
+### What is not protected
+
+- A release feed that answers 500 reads as "up to date", so a broken server hides an update instead of reporting a problem (the plugin hides the status).
+- The first Tauri build rests on https and on the GitHub account for people coming from 1.2.0 (sha512 only); see the bridge below.
+- An attacker who holds the signing key, or who can change the public key in `tauri.conf.json` of a build the user already trusts, can publish a package that is accepted. Nothing detects a feed that simply stops publishing.
+- Closing Guppy while an update is `ready` installs nothing: the package lives in memory only and is downloaded again at the next start.
+- Nothing protects against two copies of Guppy installed side by side, or an install run while another one is still running.
+
+### Why these choices
+
+- **State in Rust, not in the pages**: every window and the Settings page must show the same thing at once, and a window opened later must not wait for an event it missed.
+- **Typed failures, never matched on text**: the plugin's messages are not a contract; the variant of its error is.
+- **Run numbers**: a result that arrives after the option was turned off or after a time-out must not bring back a button the user no longer wants.
+- **Silent retries for `offline` and `timeout`**: a laptop that wakes up without a network must not greet the user with an error, but a manual check must always answer.
+- **`installing` and a package that is borrowed**: a double click must not install twice, and a failure must not lose a download of several megabytes.
+- **Time limits at two levels**: the HTTP limit is the normal way out; the state machine's limit exists because a stuck connection must never leave `checking` for ever (it would block every later check until the restart).
+- **No comments in the code**: this repository bans them, so the reasons are here.
 
 ## Turning it off
 
@@ -99,7 +176,7 @@ The spec runs the application with the real plugin (not `GUPPY_TEST_UPDATER=fake
 
 ## One update state for every window
 
-The update state lives in Rust (`updater.rs`), not in a page. Each window asks for it when its toolbar loads (`update_get`) and then follows `update:state`, which is sent to every window: *Update available*, *Downloading N%* and *Restart to update* appear in all of them at once, and a window opened later shows the current state straight away. The confirmation and `update_install` can be started from any window; the installer closes the whole application. `tests/e2e/update-ui.spec.js` checks the states and the shared button, and `tests/e2e/full-journey.spec.js` checks it again with a moved tab and a relaunch.
+The update state lives in Rust (`src-tauri/src/updater/`), not in a page. Each window asks for it when its toolbar loads (`update_get`) and then follows `update:state`, which is sent to every window: *Update available*, *Downloading N%* and *Restart to update* appear in all of them at once, and a window opened later shows the current state straight away. The confirmation and `update_install` can be started from any window; the installer closes the whole application. `tests/e2e/update-ui.spec.js` checks the states and the shared button, and `tests/e2e/full-journey.spec.js` checks it again with a moved tab and a relaunch.
 
 ## What the Settings page may do
 

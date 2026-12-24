@@ -26,7 +26,7 @@ The first `npm start` compiles the Rust dependencies (a few minutes). See [READM
 
 ## Project layout
 
-- `src-tauri/`: the Rust back end (Tauri 2, WebView2). `src/` holds one module per feature; `capabilities/` says which webview may call what; `commands.txt` lists every command, and `cargo test` fails when a command is registered in `lib.rs` and missing there (or the other way round). A new command that a web page must never reach goes in no capability.
+- `src-tauri/`: the Rust back end (Tauri 2, WebView2). `src/` holds one module per feature (`src/updater/` is a folder: state machine, typed failures, configuration and the plugin feed, with their unit tests); `capabilities/` says which webview may call what; `commands.txt` lists every command, and `cargo test` fails when a command is registered in `lib.rs` and missing there (or the other way round). A new command that a web page must never reach goes in no capability.
 - `index.html`, `renderer.js`, `styles.css`, `tauri-bridge.js`: the interface (tab bar and toolbar). `src/internal/`, `src/find/`, `src/split/`, `src/palette/`, `src/auth/`: the `guppy://` pages and the overlays. `src/reader/`: the script that extracts the article from a page (the reading page itself is `src/internal/reader.*`, see `docs/READER.md`). `src/i18n/`: the texts.
 - `tests/unit/`, `tests/e2e/`, `tests/helpers/`, `tests/fixtures/`: the tests; `tools/`: build, signing, update, measurement and repository-check scripts.
 
