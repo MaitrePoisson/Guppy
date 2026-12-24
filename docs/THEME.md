@@ -141,3 +141,7 @@ A new token follows the same path: add it to `tokens.css`, to the tables above, 
 ## Screenshots
 
 The images of the README (`docs/screenshots/`) are made by the real application: `node tools/capture-readme.js` rebuilds the test build if needed, fills a throwaway profile and writes the four pictures. Run it again after any visual change.
+
+## Capturing the interface
+
+`tests/e2e/theme-captures.spec.js` opens the window, the nine internal pages and the small windows in each theme and saves one PNG per surface under `CAPTURE_DIR` (default: the test output folder, in `captures/<CAPTURE_SET>/`). `docs/screenshots/before/` holds the set taken before the Lagon redesign, and `python tools/make-sheet.py shrink 96 <png...>` / `python tools/make-sheet.py sheet <out> <columns> <tile width> <png...>` reduce the files and build the contact sheets.

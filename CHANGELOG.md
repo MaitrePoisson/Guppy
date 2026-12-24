@@ -4,6 +4,9 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+- Docs: screenshots of version 1.15.2 (the interface, the nine internal pages and the small windows, light and dark) in `docs/screenshots/before/`, taken by the new `theme-captures` spec, with `tools/make-sheet.py` to shrink them and build contact sheets.
+
 ## [1.15.2] - 2026-12-24
 
 ### Fixed
