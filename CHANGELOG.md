@@ -4,6 +4,8 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.10.4] - 2026-12-24
+
 ### Added
 - Reader mode groundwork: an in-memory article store per tab, `guppy://reader` addresses that show the original address and the article title, and a reader page that may load remote images (no visible button yet).
 
