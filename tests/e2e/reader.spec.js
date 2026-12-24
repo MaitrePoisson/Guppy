@@ -566,7 +566,7 @@ test('the toolbar button opens and leaves the reading view, follows the page and
   await g.ui.evaluate((u) => window.guppy.tabs.create(u), base + '/article-noisy.html');
   const id = await until(async () => { const t = await active(); return t.title === 'The tidal garden | Example Daily' && !t.loading ? t.id : null; }, 'fresh tab loaded (the previous one is hung on purpose)');
   const button = () => g.ui.evaluate(() => { const b = document.getElementById('reader'); return { disabled: b.disabled, pressed: b.getAttribute('aria-pressed'), title: b.title, label: b.getAttribute('aria-label') }; });
-  assert.deepEqual(await until(async () => { const b = await button(); return b.disabled ? null : b; }, 'button enabled on a web page'), { disabled: false, pressed: 'false', title: 'Reader view', label: 'Reader view' });
+  assert.deepEqual(await until(async () => { const b = await button(); return b.disabled ? null : b; }, 'button enabled on a web page'), { disabled: false, pressed: 'false', title: 'Reader view (Ctrl+Alt+R)', label: 'Reader view' });
 
   const order = await g.ui.evaluate(() => [...document.querySelectorAll('#toolbar button:not([hidden]):not(:disabled)')].map((b) => b.id));
   assert.ok(order.indexOf('star') < order.indexOf('reader') && order.indexOf('reader') < order.indexOf('menu'), `keyboard order follows the bar: ${order}`);
@@ -574,15 +574,15 @@ test('the toolbar button opens and leaves the reading view, follows the page and
   assert.equal(await g.ui.evaluate(() => document.activeElement.id), 'reader');
   await g.ui.keyboard.press('Enter');
   await until(async () => reading(id), 'the button opens the reading view');
-  assert.deepEqual(await until(async () => { const b = await button(); return b.pressed === 'true' ? b : null; }, 'pressed in the reading view'), { disabled: false, pressed: 'true', title: 'Exit reader view', label: 'Exit reader view' });
+  assert.deepEqual(await until(async () => { const b = await button(); return b.pressed === 'true' ? b : null; }, 'pressed in the reading view'), { disabled: false, pressed: 'true', title: 'Exit reader view (Ctrl+Alt+R)', label: 'Exit reader view' });
 
   await invoke('settings_set', { patch: { language: 'fr' } });
-  await until(async () => (await button()).title === 'Quitter le mode lecture', 'French label while reading');
+  await until(async () => (await button()).title === 'Quitter le mode lecture (Ctrl+Alt+R)', 'French label while reading');
   await g.ui.click('#reader');
   await until(async () => !(await reading(id)), 'the button leaves the reading view');
-  assert.deepEqual(await until(async () => { const b = await button(); return b.pressed === 'false' ? b : null; }, 'released'), { disabled: false, pressed: 'false', title: 'Mode lecture', label: 'Mode lecture' });
+  assert.deepEqual(await until(async () => { const b = await button(); return b.pressed === 'false' ? b : null; }, 'released'), { disabled: false, pressed: 'false', title: 'Mode lecture (Ctrl+Alt+R)', label: 'Mode lecture' });
   await invoke('settings_set', { patch: { language: 'en' } });
-  await until(async () => (await button()).title === 'Reader view', 'English again');
+  await until(async () => (await button()).title === 'Reader view (Ctrl+Alt+R)', 'English again');
 
   await g.screenshot('toolbar-reader', g.ui);
 
@@ -631,7 +631,7 @@ test('the keyboard reaches every control in order with a visible focus, the arti
   }));
   assert.deepEqual(shape, {
     focus: 'article', tabbable: -1, html: 'en', article: 'fr', banner: 1, main: 1,
-    names: ['Exit reader', 'Smaller text', 'Larger text', 'Normal', 'High'], order: ['exit', 'smaller', 'larger', 'normal', 'link', 'link'], groups: ['Reading settings', 'Contrast'],
+    names: ['Exit reader view', 'Smaller text', 'Larger text', 'Normal', 'High'], order: ['exit', 'smaller', 'larger', 'normal', 'link', 'link'], groups: ['Reading settings', 'Contrast'],
   });
   assert.ok(!(await page.evaluate(() => { const s = getComputedStyle(document.activeElement); return s.outlineStyle !== 'none'; })), 'no ring around the whole article');
 

@@ -165,7 +165,8 @@ function syncReader() {
   const button = $('reader'), on = !!active?.reader;
   button.disabled = !on && (!/^https?:/i.test(active?.url || '') || !!active?.error);
   button.ariaPressed = String(on);
-  button.title = button.ariaLabel = on ? tr('toolbar.readerExit', 'Exit reader view') : tr('toolbar.reader', 'Reader view');
+  button.ariaLabel = on ? tr('toolbar.readerExit', 'Exit reader view') : tr('toolbar.reader', 'Reader view');
+  button.title = `${button.ariaLabel} (Ctrl+Alt+R)`;
 }
 
 function syncBadge() {

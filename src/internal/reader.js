@@ -78,6 +78,7 @@ const renderArticle = (article) => {
   el.className = 'reader-article';
   el.tabIndex = -1;
   if (LANG.test(article.lang)) el.lang = article.lang;
+  if (article.dir === 'rtl') el.dir = 'rtl';
   add(el, 'h1', article.title);
   const info = [article.byline, article.site, article.date && dated(article.date)].filter(Boolean).join(' · ');
   if (info) add(el, 'p', info, 'reader-info');
@@ -104,6 +105,7 @@ let shown;
 const render = (view, entering) => {
   shown = view;
   main.replaceChildren();
+  document.querySelector('.reader-tools').hidden = view.status !== 'ok';
   if (view.status === 'ok') {
     document.title = view.article.title;
     const article = renderArticle(view.article);

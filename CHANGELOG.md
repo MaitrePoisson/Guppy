@@ -4,6 +4,12 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Fixed
+- Reader view: the real article title is kept when the page heading sits outside the text block, right-to-left pages are laid out right to left, and an address that does not name a web page no longer traps the tab (Exit goes to the home page).
+
+### Changed
+- Reader view: the toolbar button tooltip shows `Ctrl+Alt+R`, the reading bar stays visible while scrolling, the size and contrast controls are hidden on the empty and missing views, minor headings are told apart, images never exceed 90% of the window height, and the exit label reads "Exit reader view".
+
 ## [1.13.2] - 2026-12-24
 
 ### Added

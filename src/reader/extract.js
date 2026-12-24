@@ -121,7 +121,9 @@
 
   const meta = (selector) => { const el = doc.querySelector(selector); return el ? squash(el.getAttribute('content') || '') : ''; };
   const hiddenIn = (el) => { for (let e = el; e && e !== candidate; e = e.parentElement) if (base(e)) return true; return false; };
-  const titleElement = [...candidate.querySelectorAll('h1')].find((h) => squash(h.textContent) && !hiddenIn(h));
+  const pageTitle = squash(doc.title).toLowerCase();
+  const titleElement = [...candidate.querySelectorAll('h1')].find((h) => squash(h.textContent) && !hiddenIn(h))
+    || [...doc.querySelectorAll('h1')].find((h) => { const text = squash(h.textContent).toLowerCase(); return text && pageTitle.includes(text) && !hiddenIn(h); });
   const longest = (parts) => parts.reduce((a, b) => (b.length > a.length ? b : a), '');
   const title = (titleElement ? squash(titleElement.textContent) : meta('meta[property="og:title"]') || squash(longest(doc.title.split(/\s+[|\-\u2013\u2014\u00b7\u00bb]\s+/))) || location.hostname).slice(0, 300);
   const authorElement = candidate.querySelector('[rel~="author"], [itemprop="author"]') || doc.querySelector('[rel~="author"], [itemprop="author"]');
@@ -130,6 +132,8 @@
   const date = (meta('meta[property="article:published_time"]') || meta('meta[itemprop="datePublished"]') || (timeElement ? timeElement.getAttribute('datetime') : '') || '').trim().slice(0, 64);
   const site = meta('meta[property="og:site_name"]').slice(0, 120);
   const langElement = candidate.closest('[lang]');
+  const dirElement = candidate.closest('[dir]');
+  const dir = ((dirElement ? dirElement.getAttribute('dir') : doc.documentElement.dir) || '').trim().toLowerCase() === 'rtl' ? 'rtl' : '';
   const lang = ((langElement ? langElement.getAttribute('lang') : doc.documentElement.lang) || '').trim().slice(0, 35);
 
   const safeHref = (raw) => {
@@ -259,5 +263,5 @@
   const text = squash(out.textContent).length;
   const images = [...new Set([...out.querySelectorAll('img')].map((img) => img.getAttribute('src')))].slice(0, 200);
   if (!text && !images.length) return null;
-  return JSON.stringify({ title, byline, site, date, lang, url: location.href, html, text, images });
+  return JSON.stringify({ title, byline, site, date, lang, dir, url: location.href, html, text, images });
 })()

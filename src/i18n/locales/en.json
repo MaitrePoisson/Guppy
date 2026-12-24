@@ -103,7 +103,7 @@
   "error.why.generic": "The page failed to load.",
   "reader.empty": "No readable article was found on this page.",
   "reader.missing": "This reading view is no longer available. Go back to the page and open it again.",
-  "reader.exit": "Exit reader",
+  "reader.exit": "Exit reader view",
   "reader.back": "Back to the page",
   "reader.tools": "Reading settings",
   "reader.smaller": "Smaller text",

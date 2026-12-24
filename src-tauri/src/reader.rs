@@ -25,6 +25,7 @@ pub struct Article {
     pub site: String,
     pub date: String,
     pub lang: String,
+    pub dir: String,
     pub url: String,
     pub html: String,
     pub text: u64,
@@ -51,6 +52,7 @@ pub fn parse(raw: &str) -> Option<Article> {
     article.site = clean(&article.site);
     article.date = clean(&article.date);
     article.lang = clean(&article.lang);
+    article.dir = if article.dir == "rtl" { article.dir } else { String::new() };
     article.images.retain(|src| is_web(src));
     let usable = !article.title.is_empty() && !article.html.trim().is_empty() && is_web(&article.url);
     usable.then_some(article)
@@ -102,6 +104,14 @@ pub fn caller(webview: &Webview) -> Result<(u64, String), String> {
     Ok((tabs::id_of_label(webview.label()).ok_or("not a tab")?, origin))
 }
 
+pub fn leaving_tab(webview: &Webview) -> Result<u64, String> {
+    let url = webview.url().map_err(|e| e.to_string())?;
+    if !is_reader(&crate::protocol::from_webview_url(url.as_str())) {
+        return Err("not the reader page".into());
+    }
+    tabs::id_of_label(webview.label()).ok_or_else(|| "not a tab".into())
+}
+
 pub fn view(app: &AppHandle, tab: u64, origin: &str) -> Value {
     match app.state::<AppState>().reader.get(tab) {
         Some(article) if !article.html.is_empty() => json!({ "status": "ok", "article": article }),
@@ -139,8 +149,16 @@ pub async fn toggle(app: &AppHandle, window: u64) -> Result<&'static str, String
 }
 
 pub fn exit(app: &AppHandle, tab: u64) {
-    let Some(origin) = app.state::<AppState>().windows().tab(tab).and_then(|t| origin_of(&t.url)) else { return };
+    let current_url = app.state::<AppState>().windows().tab(tab).map(|t| t.url.clone());
+    let Some(current_url) = current_url else { return };
     let Some(webview) = app.get_webview(&tabs::tab_label(tab)) else { return };
+    let Some(origin) = origin_of(&current_url) else {
+        let app = app.clone();
+        std::thread::spawn(move || {
+            let _ = nav::open(&app, tab, "guppy://home");
+        });
+        return;
+    };
     tabs::trust(app, tab);
     let app = app.clone();
     let target = origin.clone();
@@ -191,6 +209,15 @@ mod tests {
         assert!(!is_reader("guppy://error?u=https%3A%2F%2Fa.test%2F"));
         assert!(!is_reader("https://reader/"));
         assert!(!is_reader("garbage"));
+    }
+
+    #[test]
+    fn parse_keeps_only_a_right_to_left_direction() {
+        let mut json = good();
+        json["dir"] = "rtl".into();
+        assert_eq!(parse(&wire(&json)).unwrap().dir, "rtl");
+        json["dir"] = "auto".into();
+        assert_eq!(parse(&wire(&json)).unwrap().dir, "");
     }
 
     #[test]

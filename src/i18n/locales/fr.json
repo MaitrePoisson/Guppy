@@ -103,7 +103,7 @@
   "error.why.generic": "Le chargement de la page a échoué.",
   "reader.empty": "Aucun article lisible n'a été trouvé sur cette page.",
   "reader.missing": "Cette vue de lecture n'est plus disponible. Revenez à la page et ouvrez-la de nouveau.",
-  "reader.exit": "Quitter la lecture",
+  "reader.exit": "Quitter le mode lecture",
   "reader.back": "Retour à la page",
   "reader.tools": "Réglages de lecture",
   "reader.smaller": "Texte plus petit",

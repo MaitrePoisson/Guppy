@@ -5,7 +5,7 @@
 ## Gestures
 
 - **Open**: `Ctrl+Alt+R`, the book button of the toolbar (after the star), **Reader View** in the ⋮ menu, or the **Reader view** action of the command palette (`Ctrl+K`, found by "reader view", "reading mode" or "mode lecture").
-- **Leave**: `Ctrl+Alt+R` again, the same button (pressed while reading, named **Exit reader view**), the **Exit reader** button of the page, or `Esc`. You come back to the page where you were: if it is the previous entry of the tab history it is the same entry (scrolling and typing are kept by the engine), otherwise the address is opened again.
+- **Leave**: `Ctrl+Alt+R` again, the same button (pressed while reading, named **Exit reader view**), the **Exit reader view** button of the page, or `Esc`. You come back to the page where you were: if it is the previous entry of the tab history it is the same entry (scrolling and typing are kept by the engine), otherwise the address is opened again.
 - **Text size**: `A-` and `A+` change the size from 14 to 28 px by steps of 2 (18 px at first). The size is shown between the two buttons and announced to screen readers.
 - **Contrast**: **Normal** follows the theme of the application; **High** uses pure white on black in the dark theme and black on white in the light theme, with saturated links, and every text pair reaches 7:1.
 - **Links**: they open in the same tab with `rel="noopener noreferrer"` and are always underlined. Going back from a followed link returns to the reading view only while its content is still in memory (see the limits).
@@ -15,7 +15,7 @@
 - The title, then a line with the author, the site and the date when the page gives them, in the language of the page.
 - The body: headings, paragraphs, lists, quotations, code, tables, figures with captions and images. Code and wide tables scroll sideways inside the column; images never exceed it.
 - A column of about 60 characters (`60ch`) with a line height of 1.7, centred, with a margin that shrinks on narrow windows. It stays readable from 360 px to 1100 px and beyond.
-- A toolbar at the top with **Exit reader**, `A-`, the size, `A+` and the contrast choice. The keyboard reaches them before the links of the article, the arrow keys move inside the contrast choice, and the article takes the focus when the view opens.
+- A toolbar at the top, kept in view while you scroll, with **Exit reader view**, `A-`, the size, `A+` and the contrast choice. The keyboard reaches them before the links of the article, the arrow keys move inside the contrast choice, and the article takes the focus when the view opens.
 
 ## Settings
 

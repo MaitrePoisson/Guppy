@@ -1,0 +1,12 @@
+<!doctype html>
+<!-- Copyright (c) 2026 Maître Poisson. -->
+<!-- All rights reserved except under the conditions of the LICENSE file. -->
+<html lang="en"><head><meta charset="utf-8"><title>Survey API reference</title></head>
+<body><div class="topbar"><a href="/">NOISE-MENU Home</a></div>
+<div class="docs"><div class="sidebar-toc"><ul><li><a href="#a">NOISE-SIDEBAR Install</a></li><li><a href="#b">NOISE-SIDEBAR Usage</a></li></ul></div>
+<article class="content"><h1>Survey API reference</h1><h2>SUBTITLE-ONE Usage</h2>
+<p>BODY-ONE The harbour authority published its yearly survey on Tuesday, and the figures show that the tidal gardens along the northern quay recovered faster than anyone had predicted.</p>
+<pre><code>CODE-LINE const survey = await harbour.fetchSurvey({ area: 'northern quay', season: 'summer', includeSpecies: true, verbose: true });</code></pre>
+<p>BODY-TWO Volunteers counted more than forty species of salt tolerant plants, and the survey team expects the number to keep growing as the channels are cleared every spring. Use <code>harbour.reset()</code> to start again, or see <a href="/no-h1.html">LINK-NEXT</a>.</p>
+<pre><code>CODE-LINE-TWO for (const plant of survey.plants) { console.log(plant.name, plant.count, plant.area, plant.season, plant.notes); }</code></pre>
+</article></div><footer>NOISE-FOOTER <a href="/legal">Legal</a></footer></body></html>

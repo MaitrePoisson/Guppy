@@ -510,7 +510,7 @@ pub fn reader_get(app: AppHandle, webview: Webview) -> Result<Value, String> {
 
 #[tauri::command]
 pub fn reader_exit(app: AppHandle, webview: Webview) -> Result<(), String> {
-    reader::exit(&app, reader::caller(&webview)?.0);
+    reader::exit(&app, reader::leaving_tab(&webview)?);
     Ok(())
 }
 
