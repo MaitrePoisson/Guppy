@@ -4,6 +4,8 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.10.2] - 2026-12-24
+
 ### Added
 - Reader mode groundwork: the page script that extracts the main content of a page (`src/reader/extract.js`) and its end-to-end spec on ten test pages (`tests/e2e/reader-extract.spec.js`). Nothing is visible yet: the reader view itself comes in the next releases.
 
