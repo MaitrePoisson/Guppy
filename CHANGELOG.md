@@ -4,6 +4,8 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.10.6] - 2026-12-24
+
 ### Added
 - Reader view page: the article is rebuilt through a white list (no script, style, frame, `srcset`, `data-*` or event handler survives), links open with `rel="noopener noreferrer"`, images load without a referrer, an `Exit reader` button and `Escape` leave the view, and an empty or lost reading view says so with a `Back to the page` button.
 
