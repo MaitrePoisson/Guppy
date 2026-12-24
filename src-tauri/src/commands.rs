@@ -436,7 +436,7 @@ pub fn update_get(state: State<AppState>) -> UpdateState {
 #[tauri::command]
 pub fn update_check(state: State<AppState>) -> UpdateState {
     let mut updater = state.updater();
-    updater.check(crate::updater::now_ms());
+    updater.check();
     updater.get()
 }
 

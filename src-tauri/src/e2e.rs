@@ -250,16 +250,19 @@ pub fn test_update_event(app: AppHandle, name: String, arg: Option<Value>) -> Re
     use crate::updater::Event;
     let arg = arg.unwrap_or(Value::Null);
     let version = arg["version"].as_str().map(str::to_string);
-    let event = match name.as_str() {
-        "checking-for-update" => Event::Checking,
-        "update-available" => Event::Available(version),
-        "update-not-available" => Event::NotAvailable,
-        "download-progress" => Event::Progress(arg["percent"].as_f64().unwrap_or(0.0)),
-        "update-downloaded" => Event::Downloaded(version),
-        "error" => Event::Error(failure_of(arg["kind"].as_str(), arg["message"].as_str().unwrap_or("error"))),
+    let state = app.state::<AppState>();
+    let mut updater = state.updater();
+    match name.as_str() {
+        "checking-for-update" => {
+            updater.begin_check();
+        }
+        "update-available" => updater.event(Event::Available(version)),
+        "update-not-available" => updater.event(Event::NotAvailable),
+        "download-progress" => updater.event(Event::Progress(arg["percent"].as_f64().unwrap_or(0.0))),
+        "update-downloaded" => updater.event(Event::Downloaded(version)),
+        "error" => updater.finish_check(Err(failure_of(arg["kind"].as_str(), arg["message"].as_str().unwrap_or("error"))), crate::updater::now_ms()),
         other => return Err(format!("unknown update event: {other}")),
-    };
-    app.state::<AppState>().updater().event(event, crate::updater::now_ms());
+    }
     Ok(())
 }
 

@@ -22,18 +22,13 @@ pub fn fake_requested() -> bool {
 }
 
 impl Feed for AppFeed {
-    fn check(&mut self) -> Result<Vec<Event>, Failure> {
-        if let (false, Some(app)) = (self.fake, self.app.clone()) {
-            tauri::async_runtime::spawn(async move {
-                let result = run_check(&app).await;
-                app.state::<crate::state::AppState>().updater().finish_check(result, now_ms());
-            });
-        }
-        Ok(Vec::new())
-    }
-
-    fn deferred(&self) -> bool {
-        !self.fake && self.app.is_some()
+    fn start_check(&mut self) {
+        let Some(app) = self.app.clone() else { return };
+        let fake = self.fake;
+        tauri::async_runtime::spawn(async move {
+            let result = if fake { Ok(Vec::new()) } else { run_check(&app).await };
+            app.state::<crate::state::AppState>().updater().finish_check(result, now_ms());
+        });
     }
 
     fn install(&mut self) -> Result<(), Failure> {
@@ -52,7 +47,7 @@ impl Feed for AppFeed {
 }
 
 fn report(app: &tauri::AppHandle, event: Event) {
-    app.state::<crate::state::AppState>().updater().event(event, now_ms());
+    app.state::<crate::state::AppState>().updater().event(event);
 }
 
 async fn run_check(app: &tauri::AppHandle) -> Result<Vec<Event>, Failure> {

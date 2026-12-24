@@ -13,7 +13,7 @@ use crate::zoom::Zoom;
 use crate::i18n::{self, I18nData};
 use crate::settings::{normalize_hosts, Settings, SettingsStore};
 use crate::storage::{migrate_legacy, JsonStore};
-use crate::updater::{AppFeed, Updater};
+use crate::updater::{AppFeed, Config, Updater};
 use crate::windows::Windows;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -64,9 +64,7 @@ impl AppState {
             migrate_legacy(legacy, dir)?;
         }
         let settings = SettingsStore::new(JsonStore::new(dir.join("settings.json"), json!({})));
-        let feed = std::env::var("GUPPY_UPDATE_URL").ok();
-        let delay = std::env::var("GUPPY_UPDATE_DELAY_MS").ok();
-        let updater = Updater::new(AppFeed::new(), !cfg!(debug_assertions) || crate::updater::fake_requested(), feed.as_deref(), delay.as_deref(), settings.get().auto_update);
+        let updater = Updater::new(AppFeed::new(), Config::from_env(settings.get().auto_update));
         let extra = if cfg!(feature = "e2e") { std::env::var("GUPPY_ADBLOCK_RULES").unwrap_or_default() } else { String::new() };
         let adblock = Adblock::embedded(&extra);
         sync_adblock(&adblock, &settings.get());

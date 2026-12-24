@@ -6,6 +6,7 @@ mod failure;
 mod machine;
 
 pub use app_feed::{fake_requested, AppFeed};
+pub use config::Config;
 #[cfg(feature = "e2e")]
 pub use failure::Failure;
 #[cfg(feature = "e2e")]

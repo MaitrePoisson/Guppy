@@ -6,6 +6,33 @@ pub const FIRST_CHECK_MS: u64 = 30 * 1000;
 pub const EVERY_MS: u64 = 6 * 60 * 60 * 1000;
 pub const ERROR_SHOWN_MS: u64 = 60 * 1000;
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Config {
+    pub packaged: bool,
+    pub feed_url: Option<String>,
+    pub first_delay_ms: u64,
+    pub auto_update: bool,
+}
+
+impl Config {
+    pub fn from_env(auto_update: bool) -> Self {
+        let feed = std::env::var("GUPPY_UPDATE_URL").ok();
+        let delay = std::env::var("GUPPY_UPDATE_DELAY_MS").ok();
+        Self::resolve(!cfg!(debug_assertions) || super::fake_requested(), feed.as_deref(), delay.as_deref(), auto_update)
+    }
+
+    pub fn resolve(packaged: bool, feed_url: Option<&str>, delay_ms: Option<&str>, auto_update: bool) -> Self {
+        let feed_url = feed_url.and_then(valid_feed_url);
+        let delay = delay_ms.filter(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit())).and_then(|d| d.parse::<u64>().ok());
+        let first_delay_ms = if feed_url.is_some() { delay.unwrap_or(FIRST_CHECK_MS) } else { FIRST_CHECK_MS };
+        Self { packaged, feed_url, first_delay_ms, auto_update }
+    }
+
+    pub fn available(&self) -> bool {
+        self.packaged || self.feed_url.is_some()
+    }
+}
+
 pub fn valid_feed_url(value: &str) -> Option<String> {
     if value.chars().any(|c| c.is_whitespace() || c.is_control() || c == '\\') {
         return None;
@@ -65,6 +92,26 @@ mod tests {
         ] {
             assert_eq!(valid_feed_url(bad), None, "{bad:?}");
         }
+    }
+
+    #[test]
+    fn config_from_the_environment_values() {
+        let c = Config::resolve(false, Some("http://127.0.0.1:8099/updates"), None, true);
+        assert_eq!(c, Config { packaged: false, feed_url: Some("http://127.0.0.1:8099/updates".into()), first_delay_ms: FIRST_CHECK_MS, auto_update: true });
+        assert!(c.available());
+        assert!(!Config::resolve(false, None, None, true).available());
+        assert!(Config::resolve(true, Some("https://example.org/up"), None, true).available());
+        assert_eq!(Config::resolve(false, Some("http://example.org/"), None, true).feed_url, None);
+    }
+
+    #[test]
+    fn delay_is_honoured_only_with_a_valid_feed() {
+        let delay = |feed, delay| Config::resolve(true, feed, delay, true).first_delay_ms;
+        assert_eq!(delay(Some("http://localhost:1/"), Some("50")), 50);
+        assert_eq!(delay(None, Some("50")), FIRST_CHECK_MS);
+        assert_eq!(delay(Some("http://localhost:1/"), Some("abc")), FIRST_CHECK_MS);
+        assert_eq!(delay(Some("http://localhost:1/"), Some("")), FIRST_CHECK_MS);
+        assert_eq!(delay(Some("http://example.org/"), Some("50")), FIRST_CHECK_MS);
     }
 
     #[test]
