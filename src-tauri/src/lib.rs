@@ -21,6 +21,7 @@ mod permissions;
 mod private;
 mod prompt;
 mod protocol;
+mod reader;
 mod security;
 mod settings;
 mod shortcuts;

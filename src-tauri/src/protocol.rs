@@ -6,7 +6,7 @@ use tauri::{AppHandle, Runtime};
 use url::Url;
 
 pub const SCHEME: &str = "guppy";
-pub const PAGES: [&str; 8] = ["home", "history", "bookmarks", "downloads", "settings", "error", "welcome", "private"];
+pub const PAGES: [&str; 9] = ["home", "history", "bookmarks", "downloads", "settings", "error", "welcome", "private", "reader"];
 
 const WEBVIEW_PREFIX: &str = "http://guppy.localhost/";
 const UNKNOWN_PREFIX: &str = "http://guppy.localhost/~/";
@@ -15,6 +15,7 @@ const ASSET_DIR: &str = "src/internal/";
 const EXTENSIONS: [&str; 5] = ["html", "js", "css", "svg", "png"];
 const BLOCKED_DESTINATIONS: [&str; 4] = ["iframe", "frame", "embed", "object"];
 const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost; base-uri 'none'; frame-ancestors 'none'";
+const READER_CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: http: https:; connect-src 'self' ipc: http://ipc.localhost; base-uri 'none'; frame-ancestors 'none'";
 
 fn strip_prefix_ignore_case<'a>(text: &'a str, prefix: &str) -> Option<&'a str> {
     let head = text.get(..prefix.len())?;
@@ -71,6 +72,14 @@ pub fn route(path: &str) -> Route {
         Some((stem, "html")) if PAGES.contains(&stem) => Route::Page(name.to_string()),
         Some((_, "html")) | None => Route::Unknown,
         Some(_) => Route::Asset(name.to_string()),
+    }
+}
+
+pub fn csp_for(path: &str) -> &'static str {
+    if route(path) == Route::Page("reader.html".to_string()) {
+        READER_CSP
+    } else {
+        CSP
     }
 }
 
@@ -156,7 +165,7 @@ pub fn handle<R: Runtime>(app: &AppHandle<R>, request: &Request<Vec<u8>>) -> Res
     Response::builder()
         .status(reply.status)
         .header(header::CONTENT_TYPE, reply.mime)
-        .header(header::CONTENT_SECURITY_POLICY, CSP)
+        .header(header::CONTENT_SECURITY_POLICY, csp_for(request.uri().path()))
         .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
         .body(body)
         .unwrap_or_else(|_| Response::new(Vec::new()))
@@ -291,6 +300,25 @@ mod tests {
             let r = respond("/home", c, fake);
             assert_eq!((r.status, r.body.as_slice()), (403, b"Forbidden".as_slice()));
         }
+    }
+
+    #[test]
+    fn only_the_reader_page_may_load_remote_images() {
+        let reader = csp_for("/reader");
+        assert_eq!(csp_for("/reader.html"), reader);
+        assert_ne!(reader, CSP);
+        assert!(reader.contains("img-src 'self' data: http: https:"));
+        assert_eq!(reader.replace(" http: https:", ""), CSP);
+        for other in ["/home", "/settings", "/error", "/history", "/reader.js", "/tokens.css", "/nothing"] {
+            assert_eq!(csp_for(other), CSP, "{other}");
+        }
+    }
+
+    #[test]
+    fn the_reader_page_is_served_with_its_query() {
+        assert_eq!(to_webview_url("guppy://reader?u=https%3A%2F%2Fa.test%2Fx"), "http://guppy.localhost/reader?u=https%3A%2F%2Fa.test%2Fx");
+        assert_eq!(from_webview_url("http://guppy.localhost/reader?u=https%3A%2F%2Fa.test%2Fx"), "guppy://reader?u=https%3A%2F%2Fa.test%2Fx");
+        assert_eq!(route("/reader"), Route::Page("reader.html".to_string()));
     }
 
     #[test]

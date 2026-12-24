@@ -56,7 +56,7 @@ pub fn action(app: &AppHandle, id: u64, name: &str) -> Result<(), String> {
     let state = app.state::<AppState>();
     let tab = state.windows().tab(id).cloned().ok_or_else(|| format!("Unknown tab: {id}"))?;
     let webview = webview_of(app, id)?;
-    let error_page = shown_url(&tab.url) != tab.url;
+    let error_page = crate::tabs::is_error_page(&tab.url);
     match name {
         "home" => {
             let settings = state.settings.get();

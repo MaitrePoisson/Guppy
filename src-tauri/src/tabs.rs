@@ -346,6 +346,9 @@ pub fn tidy_url(url: &str) -> String {
 }
 
 pub fn shown_url(url: &str) -> String {
+    if let Some(origin) = crate::reader::origin_of(url) {
+        return origin;
+    }
     if let Ok(parsed) = url::Url::parse(url) {
         if parsed.scheme() == "guppy" && parsed.host_str() == Some("error") {
             let failed = parsed.query_pairs().find(|(key, _)| key == "u").map(|(_, value)| value.into_owned());
@@ -357,8 +360,12 @@ pub fn shown_url(url: &str) -> String {
     url.to_string()
 }
 
+pub fn is_error_page(url: &str) -> bool {
+    shown_url(url) != url && !crate::reader::is_reader(url)
+}
+
 pub fn display_title(url: &str, shown: &str, title: Option<&str>, language: &str) -> String {
-    let own = if shown == url { title.filter(|t| !t.is_empty()) } else { None };
+    let own = if shown == url || crate::reader::is_reader(url) { title.filter(|t| !t.is_empty()) } else { None };
     match own {
         Some(title) => title.to_string(),
         None if !shown.is_empty() => shown.to_string(),
@@ -397,6 +404,7 @@ pub fn states(state: &AppState, window: u64) -> Vec<Value> {
                 "discarded": tab.discarded,
                 "blocked": tab.blocked,
                 "inSplit": split.is_some_and(|s| s.has(tab.id)),
+                "reader": crate::reader::is_reader(&tab.url),
             })
         })
         .collect()
@@ -906,6 +914,7 @@ pub fn window_closed(app: &AppHandle, window: u64, tabs: &[u64]) {
     let mut updates = BLOCK_UPDATES.lock().unwrap_or_else(|e| e.into_inner());
     for tab in tabs {
         state.adblock.forget(*tab);
+        state.reader.forget(*tab);
         if let Some(m) = updates.as_mut() {
             m.remove(tab);
         }
@@ -1159,6 +1168,7 @@ fn leave(app: &AppHandle, id: u64, destroy: bool) -> Result<(), String> {
     crate::palette::tab_changed(app, window);
     crate::webview2::forget_tab(id);
     app.state::<AppState>().adblock.forget(id);
+    app.state::<AppState>().reader.forget(id);
     if let Some(m) = BLOCK_UPDATES.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
         m.remove(&id);
     }
@@ -1430,6 +1440,20 @@ mod tests {
         assert_eq!(shown_url("guppy://error?u=javascript%3Aalert(1)"), "guppy://error?u=javascript%3Aalert(1)");
         assert_eq!(error_url("guppy://home", "x"), None);
         assert_eq!(error_url("javascript:1", "x"), None);
+    }
+
+    #[test]
+    fn the_reader_page_shows_its_origin_and_keeps_its_own_title() {
+        let page = crate::reader::reader_url("https://a.test/x?a=1&b=2#top");
+        assert_eq!(shown_url(&page), "https://a.test/x?a=1&b=2#top");
+        assert_eq!(shown_url("guppy://reader?u=https://a.test/x"), "https://a.test/x");
+        assert_eq!(shown_url("guppy://reader?u=javascript%3Aalert(1)"), "guppy://reader?u=javascript%3Aalert(1)");
+        let shown = shown_url(&page);
+        assert_eq!(display_title(&page, &shown, Some("The article"), "en"), "The article");
+        assert_eq!(display_title(&page, &shown, None, "en"), "https://a.test/x?a=1&b=2#top");
+        assert!(!is_error_page(&page));
+        assert!(!is_error_page("https://a.test/"));
+        assert!(is_error_page(&error_url("https://a.test/", "x").unwrap()));
     }
 
     #[test]

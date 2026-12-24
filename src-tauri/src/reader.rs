@@ -1,0 +1,178 @@
+// Copyright (c) 2026 Maître Poisson.
+// All rights reserved except under the conditions of the LICENSE file.
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::sync::{Mutex, MutexGuard};
+use url::Url;
+
+pub const MAX_BYTES: usize = 2 * 1024 * 1024;
+const MAX_FIELD: usize = 200;
+const MAX_ORIGIN: usize = 2048;
+const HOST: &str = "reader";
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Article {
+    pub title: String,
+    pub byline: String,
+    pub site: String,
+    pub date: String,
+    pub lang: String,
+    pub url: String,
+    pub html: String,
+    pub text: u64,
+    pub images: Vec<String>,
+}
+
+fn clean(text: &str) -> String {
+    let flat: String = text.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    flat.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(MAX_FIELD).collect()
+}
+
+pub fn is_web(url: &str) -> bool {
+    Url::parse(url).is_ok_and(|u| matches!(u.scheme(), "http" | "https") && u.host_str().is_some())
+}
+
+pub fn parse(raw: &str) -> Option<Article> {
+    if raw.len() > MAX_BYTES {
+        return None;
+    }
+    let inner: String = serde_json::from_str(raw).ok()?;
+    let mut article: Article = serde_json::from_str(&inner).ok()?;
+    article.title = clean(&article.title);
+    article.byline = clean(&article.byline);
+    article.site = clean(&article.site);
+    article.date = clean(&article.date);
+    article.lang = clean(&article.lang);
+    article.images.retain(|src| is_web(src));
+    let usable = !article.title.is_empty() && !article.html.trim().is_empty() && is_web(&article.url);
+    usable.then_some(article)
+}
+
+pub fn reader_url(origin: &str) -> String {
+    let query = url::form_urlencoded::Serializer::new(String::new()).append_pair("u", origin).finish();
+    format!("guppy://{HOST}?{query}")
+}
+
+pub fn is_reader(url: &str) -> bool {
+    Url::parse(url).is_ok_and(|u| u.scheme() == "guppy" && u.host_str().is_some_and(|h| h.eq_ignore_ascii_case(HOST)))
+}
+
+pub fn origin_of(url: &str) -> Option<String> {
+    let parsed = Url::parse(url).ok().filter(|_| is_reader(url))?;
+    let origin = parsed.query_pairs().find(|(key, _)| key == "u").map(|(_, value)| value.into_owned())?;
+    (origin.len() <= MAX_ORIGIN && is_web(&origin)).then_some(origin)
+}
+
+#[derive(Default)]
+pub struct Reader(Mutex<HashMap<u64, Article>>);
+
+impl Reader {
+    fn lock(&self) -> MutexGuard<'_, HashMap<u64, Article>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn set(&self, tab: u64, article: Article) {
+        self.lock().insert(tab, article);
+    }
+
+    pub fn get(&self, tab: u64) -> Option<Article> {
+        self.lock().get(&tab).cloned()
+    }
+
+    pub fn forget(&self, tab: u64) {
+        self.lock().remove(&tab);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn wire(json: &serde_json::Value) -> String {
+        serde_json::to_string(&json.to_string()).unwrap()
+    }
+
+    fn good() -> serde_json::Value {
+        serde_json::json!({ "title": "A title", "html": "<p>Body</p>", "url": "https://a.test/x", "text": 400, "images": ["https://a.test/i.png", "javascript:alert(1)"] })
+    }
+
+    #[test]
+    fn a_reader_address_round_trips_awkward_origins() {
+        for origin in ["https://a.test/x?a=1&b=2#frag", "http://a.test/100%25/caf%C3%A9", "https://a.test/caf\u{e9}?q=\u{e9}&r=a b", "https://a.test:8080/p?u=https://b.test/#x"] {
+            let url = reader_url(origin);
+            assert!(is_reader(&url), "{url}");
+            assert_eq!(origin_of(&url).as_deref(), Some(origin));
+        }
+    }
+
+    #[test]
+    fn origin_of_refuses_what_is_not_a_web_origin() {
+        assert_eq!(origin_of("guppy://reader"), None);
+        assert_eq!(origin_of("guppy://reader?u="), None);
+        assert_eq!(origin_of("guppy://reader?u=javascript%3Aalert(1)"), None);
+        assert_eq!(origin_of("guppy://reader?u=file%3A%2F%2F%2Fc%3A%2Fa"), None);
+        assert_eq!(origin_of("guppy://reader?u=guppy%3A%2F%2Fhistory"), None);
+        assert_eq!(origin_of("guppy://history?u=https%3A%2F%2Fa.test%2F"), None);
+        assert_eq!(origin_of(&reader_url(&format!("https://a.test/{}", "a".repeat(MAX_ORIGIN)))), None);
+    }
+
+    #[test]
+    fn only_the_reader_page_is_a_reader_address() {
+        assert!(is_reader("guppy://reader"));
+        assert!(is_reader("guppy://Reader?u=x"));
+        assert!(!is_reader("guppy://readers"));
+        assert!(!is_reader("guppy://error?u=https%3A%2F%2Fa.test%2F"));
+        assert!(!is_reader("https://reader/"));
+        assert!(!is_reader("garbage"));
+    }
+
+    #[test]
+    fn parse_decodes_twice_and_keeps_a_good_article() {
+        let article = parse(&wire(&good())).unwrap();
+        assert_eq!((article.title.as_str(), article.url.as_str(), article.text), ("A title", "https://a.test/x", 400));
+        assert_eq!(article.images, vec!["https://a.test/i.png".to_string()]);
+    }
+
+    #[test]
+    fn parse_rejects_bad_input() {
+        assert!(parse("null").is_none());
+        assert!(parse("").is_none());
+        assert!(parse("not json").is_none());
+        assert!(parse(&good().to_string()).is_none());
+        assert!(parse(&serde_json::to_string(&"not json").unwrap()).is_none());
+        let mut big = good();
+        big["html"] = "x".repeat(3 * 1024 * 1024).into();
+        assert!(parse(&wire(&big)).is_none());
+        for (field, value) in [("title", ""), ("title", " \n\t "), ("html", ""), ("html", "  "), ("url", "javascript:alert(1)"), ("url", "guppy://history"), ("url", "")] {
+            let mut bad = good();
+            bad[field] = value.into();
+            assert!(parse(&wire(&bad)).is_none(), "{field}={value}");
+        }
+    }
+
+    #[test]
+    fn parse_cleans_the_text_fields() {
+        let mut messy = good();
+        messy["title"] = format!("  Hello\u{0}\n\u{7}world {}", "x".repeat(400)).into();
+        messy["byline"] = "By\tsomeone".into();
+        let article = parse(&wire(&messy)).unwrap();
+        assert!(article.title.starts_with("Hello world x"));
+        assert_eq!(article.title.chars().count(), MAX_FIELD);
+        assert!(!article.title.chars().any(char::is_control));
+        assert_eq!(article.byline, "By someone");
+    }
+
+    #[test]
+    fn the_store_keeps_one_article_per_tab_and_frees_it() {
+        let store = Reader::default();
+        let article = parse(&wire(&good())).unwrap();
+        store.set(1, article.clone());
+        store.set(2, Article { title: "Other".into(), ..article.clone() });
+        assert_eq!(store.get(1), Some(article));
+        assert_eq!(store.get(2).unwrap().title, "Other");
+        store.forget(1);
+        assert_eq!((store.get(1), store.get(3)), (None, None));
+        assert!(store.get(2).is_some());
+    }
+}

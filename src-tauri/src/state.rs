@@ -6,6 +6,7 @@ use crate::bookmarks::Bookmarks;
 use crate::downloads::Downloads;
 use crate::find::Find;
 use crate::palette::Palette;
+use crate::reader::Reader;
 use crate::history::History;
 use crate::permissions::{self, Decision, Permissions, Prompts, Site};
 use crate::zoom::Zoom;
@@ -36,6 +37,7 @@ pub struct AppState {
     pub adblock: Adblock,
     pub permissions: Permissions,
     pub zoom: Zoom,
+    pub reader: Reader,
     pub private: Mutex<HashMap<u64, Arc<PrivateStore>>>,
     pub prompts: Mutex<Prompts>,
     pub windows: Mutex<Windows>,
@@ -79,6 +81,7 @@ impl AppState {
             adblock,
             permissions: Permissions::new(JsonStore::new(dir.join("permissions.json"), json!({}))),
             zoom: Zoom::new(JsonStore::new(dir.join("zoom.json"), json!({}))),
+            reader: Reader::default(),
             private: Mutex::default(),
             prompts: Mutex::default(),
             windows: Mutex::new(first_window()),
