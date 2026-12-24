@@ -736,6 +736,29 @@
         "channel": "internal:reader:exit",
         "kind": "invoke",
         "nullable": []
+      },
+      {
+        "path": "update.get",
+        "params": [],
+        "channel": "internal:update:get",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "update.check",
+        "params": [],
+        "channel": "internal:update:check",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "update.onState",
+        "params": [
+          "cb"
+        ],
+        "channel": "update:state",
+        "kind": "on",
+        "nullable": []
       }
     ]
   },
