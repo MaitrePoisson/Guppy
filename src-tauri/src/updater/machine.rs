@@ -1,10 +1,8 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
+use super::config::{valid_feed_url, ERROR_SHOWN_MS, EVERY_MS, FIRST_CHECK_MS};
+use super::failure::{is_no_release, short_error};
 use serde::Serialize;
-
-pub const FIRST_CHECK_MS: u64 = 30 * 1000;
-pub const EVERY_MS: u64 = 6 * 60 * 60 * 1000;
-pub const ERROR_SHOWN_MS: u64 = 60 * 1000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -30,7 +28,7 @@ pub struct UpdateState {
 }
 
 impl UpdateState {
-    fn of(status: Status) -> Self {
+    pub(crate) fn of(status: Status) -> Self {
         Self { status, progress: None, version: None, error: None }
     }
 }
@@ -53,59 +51,6 @@ pub trait Feed {
     fn deferred(&self) -> bool {
         false
     }
-}
-
-pub fn valid_feed_url(value: &str) -> Option<String> {
-    let rest = value.strip_prefix("https://").map(|r| (true, r)).or_else(|| value.strip_prefix("http://").map(|r| (false, r)))?;
-    let (secure, rest) = rest;
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
-    if authority.is_empty() || authority.contains('@') || authority.contains(char::is_whitespace) {
-        return None;
-    }
-    let host = if let Some(v6) = authority.strip_prefix('[') {
-        let end = v6.find(']')?;
-        let (name, tail) = v6.split_at(end);
-        if !(tail[1..].is_empty() || tail[1..].strip_prefix(':').is_some_and(valid_port)) {
-            return None;
-        }
-        format!("[{name}]")
-    } else {
-        let name = match authority.split_once(':') {
-            Some((n, p)) if valid_port(p) => n,
-            Some(_) => return None,
-            None => authority,
-        };
-        name.to_string()
-    };
-    if host.is_empty() {
-        return None;
-    }
-    if secure || matches!(host.to_ascii_lowercase().as_str(), "localhost" | "127.0.0.1" | "[::1]") {
-        Some(value.to_string())
-    } else {
-        None
-    }
-}
-
-fn valid_port(p: &str) -> bool {
-    !p.is_empty() && p.len() <= 5 && p.bytes().all(|b| b.is_ascii_digit())
-}
-
-fn short_error(message: &str) -> String {
-    let line = message.lines().next().unwrap_or("");
-    let line = if line.is_empty() { "error" } else { line };
-    line.chars().take(120).collect()
-}
-
-fn has_word_404(message: &str) -> bool {
-    let bytes = message.as_bytes();
-    let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
-    message.match_indices("404").any(|(i, _)| (i == 0 || !word(bytes[i - 1])) && bytes.get(i + 3).is_none_or(|b| !word(*b)))
-}
-
-fn is_no_release(message: &str) -> bool {
-    let lower = message.to_lowercase();
-    has_word_404(message) || lower.contains("cannot find channel") || lower.contains("no release") || lower.contains("could not fetch a valid release json")
 }
 
 type Notify = Box<dyn FnMut(&UpdateState) + Send>;
@@ -322,122 +267,10 @@ impl<F: Feed> Updater<F> {
         match self.feed.install() {
             Ok(()) => true,
             Err(message) => {
-                self.fail(&message, now_ms());
+                self.fail(&message, super::now_ms());
                 false
             }
         }
-    }
-}
-
-use tauri::Manager;
-
-pub fn now_ms() -> u64 {
-    use std::sync::OnceLock;
-    use std::time::Instant;
-    static START: OnceLock<Instant> = OnceLock::new();
-    START.get_or_init(Instant::now).elapsed().as_millis() as u64
-}
-
-pub struct AppFeed {
-    app: Option<tauri::AppHandle>,
-    fake: bool,
-    ready: Option<(tauri_plugin_updater::Update, Vec<u8>)>,
-}
-
-impl AppFeed {
-    pub fn new() -> Self {
-        Self { app: None, fake: false, ready: None }
-    }
-}
-
-pub fn fake_requested() -> bool {
-    cfg!(feature = "e2e") && std::env::var("GUPPY_TEST_UPDATER").is_ok_and(|v| v == "fake")
-}
-
-impl Feed for AppFeed {
-    fn check(&mut self) -> Result<Vec<Event>, String> {
-        if let (false, Some(app)) = (self.fake, self.app.clone()) {
-            tauri::async_runtime::spawn(async move {
-                let result = run_check(&app).await;
-                app.state::<crate::state::AppState>().updater().finish_check(result, now_ms());
-            });
-        }
-        Ok(Vec::new())
-    }
-
-    fn deferred(&self) -> bool {
-        !self.fake && self.app.is_some()
-    }
-
-    fn install(&mut self) -> Result<(), String> {
-        if self.fake {
-            #[cfg(feature = "e2e")]
-            crate::e2e::note("update-install", serde_json::json!(true));
-            return Ok(());
-        }
-        let (update, bytes) = self.ready.take().ok_or("no update downloaded")?;
-        update.install(bytes).map_err(|e| e.to_string())?;
-        if let Some(app) = &self.app {
-            app.restart();
-        }
-        Ok(())
-    }
-}
-
-fn report(app: &tauri::AppHandle, event: Event) {
-    app.state::<crate::state::AppState>().updater().event(event, now_ms());
-}
-
-async fn run_check(app: &tauri::AppHandle) -> Result<Vec<Event>, String> {
-    use tauri_plugin_updater::UpdaterExt;
-    let url = app.state::<crate::state::AppState>().updater().feed_url().map(str::to_string);
-    let mut builder = app.updater_builder();
-    if let Some(url) = url {
-        builder = builder.endpoints(vec![url.parse().map_err(|e: url::ParseError| e.to_string())?]).map_err(|e| e.to_string())?;
-    }
-    let Some(update) = builder.build().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())? else {
-        return Ok(vec![Event::NotAvailable]);
-    };
-    let version = update.version.clone();
-    report(app, Event::Available(Some(version.clone())));
-    let mut received = 0u64;
-    let bytes = update
-        .download(
-            |chunk, total| {
-                received += chunk as u64;
-                if let Some(total) = total.filter(|t| *t > 0) {
-                    report(app, Event::Progress(received as f64 * 100.0 / total as f64));
-                }
-            },
-            || {},
-        )
-        .await
-        .map_err(|e| e.to_string())?;
-    app.state::<crate::state::AppState>().updater().feed.ready = Some((update, bytes));
-    Ok(vec![Event::Downloaded(Some(version))])
-}
-
-pub fn setup(app: &tauri::AppHandle) {
-    let handle = app.clone();
-    let state = app.state::<crate::state::AppState>();
-    let mut updater = state.updater();
-    updater.feed.app = Some(app.clone());
-    updater.feed.fake = fake_requested();
-    updater.set_notify(Box::new(move |state| emit_all(&handle, state)));
-    updater.start(now_ms());
-    drop(updater);
-    let handle = app.clone();
-    std::thread::spawn(move || loop {
-        std::thread::sleep(std::time::Duration::from_millis(250));
-        handle.state::<crate::state::AppState>().updater().tick(now_ms());
-    });
-}
-
-fn emit_all(app: &tauri::AppHandle, state: &UpdateState) {
-    use tauri::Emitter;
-    let ids: Vec<u64> = app.state::<crate::state::AppState>().windows().all().iter().map(|w| w.id).collect();
-    for id in ids {
-        let _ = app.emit_to(crate::labels::ui(id), "update:state", state);
     }
 }
 
@@ -604,26 +437,7 @@ mod tests {
     }
 
     #[test]
-    fn feed_url_https_or_http_to_this_computer_only() {
-        assert_eq!(valid_feed_url("https://example.org/a"), Some("https://example.org/a".into()));
-        assert_eq!(valid_feed_url("http://localhost:3000/"), Some("http://localhost:3000/".into()));
-        assert_eq!(valid_feed_url("http://127.0.0.1/x"), Some("http://127.0.0.1/x".into()));
-        assert_eq!(valid_feed_url("http://[::1]:80/x"), Some("http://[::1]:80/x".into()));
-        for bad in [
-            "http://example.org/",
-            "ftp://localhost/",
-            "file:///c:/x",
-            "javascript:1",
-            "nope",
-            "",
-            "https://",
-            "http://localhost:abc/",
-            "http://user@localhost/",
-            "http://localhost.evil.com/",
-            "http://127.0.0.1.evil.com/",
-        ] {
-            assert_eq!(valid_feed_url(bad), None, "{bad}");
-        }
+    fn an_invalid_feed_url_is_ignored() {
         let (mut u, _) = setup(false, true, Some("http://example.org/"), None, vec![]);
         assert_eq!(u.feed_url(), None);
         u.start(0);
@@ -693,16 +507,6 @@ mod tests {
         u.tick(10 + ERROR_SHOWN_MS);
         assert_eq!(u.get().status, Status::Idle);
         assert_eq!(statuses(&log), vec![Status::Checking, Status::Error, Status::Idle]);
-    }
-
-    #[test]
-    fn error_messages_are_cut_to_120_characters() {
-        let (mut u, _) = std_setup(vec![Err("\u{e9}".repeat(300))]);
-        u.check(0);
-        assert_eq!(u.get().error.map(|e| e.chars().count()), Some(120));
-        let (mut empty, _) = std_setup(vec![Err(String::new())]);
-        empty.check(0);
-        assert_eq!(empty.get().error.as_deref(), Some("error"));
     }
 
     #[test]
@@ -812,13 +616,6 @@ mod tests {
         let (mut u, _log) = std_setup(vec![Err("Could not fetch a valid release JSON from the remote".into())]);
         u.check(0);
         assert_eq!(u.get().status, Status::Idle);
-    }
-
-    #[test]
-    fn a_number_containing_404_is_not_a_missing_release() {
-        for message in ["port 14040 refused", "error 4041", "id_404x"] {
-            assert!(!is_no_release(message), "{message}");
-        }
     }
 
     #[test]

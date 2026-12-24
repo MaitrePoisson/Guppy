@@ -4,6 +4,9 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Changed
+- Updates: the update code is split into modules (settings, errors, state machine, application link) with the same behaviour and a size test; the address checks are rewritten on top of the `url` crate and refuse tabs, line breaks and backslashes explicitly.
+
 ## [1.13.3] - 2026-12-24
 
 ### Fixed
