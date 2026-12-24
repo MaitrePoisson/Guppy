@@ -4,6 +4,11 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.13.5] - 2026-12-24
+
+### Fixed
+- Tests: the translation key check reads the Rust sources of sub-folders such as `updater/`.
+
 ## [1.13.4] - 2026-12-24
 
 ### Changed
