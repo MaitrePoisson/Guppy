@@ -18,7 +18,7 @@ User data in `%APPDATA%\org.guppy.browser` is kept.
 
 ## Turning it off
 
-**Settings** (`guppy://settings`) -> *Updates* -> untick *Check for updates automatically*. It takes effect at once: the button disappears and no request is sent. The setting is `autoUpdate` in `settings.json` (`true` by default).
+**Settings** (`guppy://settings`) -> *Updates* -> untick *Check for updates automatically*. It takes effect at once: the button disappears, no request is sent, *Check now* is disabled and the status line reads "Updates are turned off". The setting is `autoUpdate` in `settings.json` (`true` by default).
 
 ## Where updates come from
 

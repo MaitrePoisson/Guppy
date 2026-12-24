@@ -240,6 +240,67 @@ test('Update UI: the settings page reads and checks the update, receives its sta
   }
 });
 
+test('Update UI: the settings page shows a Check now button and a live status line', { timeout: 120000 }, async () => {
+  const g = await launchApp({ env: fake });
+  try {
+    const emit = emitter(g);
+    await g.ui.evaluate(() => window.guppy.tabs.create('guppy://settings'));
+    const page = await until(async () => g.page('guppy.localhost/settings').catch(() => null), 'settings page');
+    await until(() => page.evaluate("window.i18nReady.then(() => !document.documentElement.classList.contains('i18n-pending'))").catch(() => false), 'settings translated');
+    const line = () => page.evaluate(() => document.getElementById('update-status').textContent);
+    const off = () => page.evaluate(() => document.getElementById('update-check').disabled);
+    const shows = (text, label) => until(async () => (await line()) === text, `${label}: "${text}"`);
+    assert.strictEqual(await page.evaluate(() => document.getElementById('update-status').getAttribute('aria-live')), 'polite');
+    assert.strictEqual(await page.evaluate(() => document.getElementById('update-check').textContent), 'Check now');
+    await shows('', 'first');
+    assert.strictEqual(await off(), false);
+    await page.evaluate(() => document.getElementById('update-check').click());
+    await shows('Checking\u2026', 'checking');
+    assert.strictEqual(await off(), true);
+    await emit('update-not-available');
+    await until(async () => /^Up to date \(checked .+\)$/.test(await line()), 'up to date with a time');
+    assert.strictEqual(await off(), false);
+    await emit('update-available', { version: '9.9.9' });
+    await shows('Update 9.9.9 available', 'available');
+    await emit('download-progress', { percent: 40 });
+    await shows('Downloading 40%', 'downloading');
+    assert.strictEqual(await off(), true);
+    await emit('update-downloaded');
+    await shows('Restart to update', 'ready');
+    assert.strictEqual(await off(), false);
+    await emit('update-not-available');
+    await until(async () => /^Up to date/.test(await line()), 'back to idle');
+    const manualError = async (kind) => {
+      await until(async () => !(await off()), 'button usable');
+      await page.evaluate(() => document.getElementById('update-check').click());
+      await shows('Checking\u2026', 'checking before ' + kind);
+      await emit('error', { kind, message: RAW[kind] });
+    };
+    for (const kind of Object.keys(CAUSES.en)) {
+      await manualError(kind);
+      await shows(CAUSES.en[kind], kind);
+    }
+    await manualError('unheard-of');
+    await shows(CAUSES.en.other, 'unknown kind');
+    await g.ui.evaluate(() => window.guppy.settings.set({ language: 'fr' }));
+    await until(async () => (await line()) === CAUSES.fr.other, 'French');
+    assert.strictEqual(await page.evaluate(() => document.getElementById('update-check').textContent), 'V\u00e9rifier maintenant');
+    await emit('update-not-available');
+    await until(async () => /^\u00c0 jour \(v\u00e9rifi\u00e9 \u00e0 .+\)$/.test(await line()), 'up to date in French');
+    await g.ui.evaluate(() => window.guppy.settings.set({ language: 'en' }));
+    await until(async () => (await page.evaluate(() => document.getElementById('update-check').textContent)) === 'Check now', 'English again');
+    await page.evaluate('document.getElementById("autoUpdate").click()');
+    await shows('Updates are turned off', 'turned off');
+    assert.strictEqual(await off(), true);
+    await page.evaluate('document.getElementById("autoUpdate").click()');
+    await until(async () => !(await off()), 'enabled again');
+    await page.evaluate(() => document.getElementById('update-check').scrollIntoView({ block: 'center' }));
+    await g.screenshot('tauri-update-settings-status', page);
+  } finally {
+    await g.close();
+  }
+});
+
 test('Update UI: a feed with no release is not an error', { timeout: 120000 }, async () => {
   const hits = [];
   const server = http.createServer((req, res) => { hits.push(req.url); res.statusCode = 404; res.end(); });

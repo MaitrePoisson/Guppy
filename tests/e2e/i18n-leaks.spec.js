@@ -62,6 +62,7 @@ async function visit(lang, base) {
     const active = async () => (await tabs()).find((t) => t.active);
     await until(async () => (await tabs()).length === 1, 'first tab');
     await until(async () => { const tab = await active(); return tab && !tab.loading && tab.title === (lang === 'fr' ? 'Accueil' : 'Home'); }, 'first tab translated');
+    const updateEvent = (n, a) => win.evaluate(([name, arg]) => window.__TAURI__.core.invoke('test_update_event', { name, arg }), [n, a]);
     const push = (where, list) => list.forEach((text) => texts.push({ where, text }));
     const inTab = async (prefix, code) => g.pages().filter((p) => p.url().includes(prefix)).at(-1).evaluate(code);
     const page = async (name, url, steps = []) => {
@@ -102,6 +103,10 @@ async function visit(lang, base) {
       ['rejected', "const h = document.getElementById('homepage'); h.value = 'nope'; document.getElementById('home-form').requestSubmit()"],
       ['invalid', "document.getElementById('allow-host').value = 'http://x y'; document.getElementById('allow-form').requestSubmit()"],
       ['permissions', "window.guppyInternal.permissions.set('perm.test', 'camera', 'allow')"],
+      ['update up to date', '0', () => updateEvent('update-not-available')],
+      ['update checking', '0', () => updateEvent('checking-for-update')],
+      ['update available', '0', () => updateEvent('update-available', { version: '9.9.9' })],
+      ['update off', "document.getElementById('autoUpdate').click()"],
     ]);
 
     await win.evaluate(([id, u]) => window.guppy.tabs.navigate(id, u), [(await active()).id, base + '/page']);

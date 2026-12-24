@@ -37,6 +37,10 @@
       <h2 class="card-title" data-i18n="settings.update.title">Updates</h2>
       <p class="muted" data-i18n="settings.update.hint">Updates download in the background; restart from the toolbar to install them.</p>
       <label class="opt check-row"><input class="check" type="checkbox" id="autoUpdate"> <span data-i18n="settings.update.auto">Check for updates automatically</span></label>
+      <div class="row">
+        <button type="button" id="update-check" class="btn-secondary" data-i18n="settings.update.check">Check now</button>
+        <p id="update-status" class="muted" role="status" aria-live="polite"></p>
+      </div>
     </section>
     <section class="card">
       <h2 class="card-title" data-i18n="settings.discard.title">Inactive tabs</h2>

@@ -6,6 +6,10 @@ const restore = document.getElementById('restore');
 const status = document.getElementById('status');
 
 const autoUpdate = document.getElementById('autoUpdate');
+const updateCheck = document.getElementById('update-check');
+const updateStatus = document.getElementById('update-status');
+const BUSY = ['checking', 'downloading', 'installing', 'disabled'];
+let update = { status: 'idle' };
 const discard = document.getElementById('discard');
 const language = document.getElementById('language');
 const adblockOn = document.getElementById('adblockEnabled');
@@ -69,6 +73,29 @@ function render(s) {
   window.guppyInternal.adblock.state().then((a) => { total = a.blocked_total; showTotal(); }, () => {});
 }
 
+function renderUpdate() {
+  const { status, progress = 0, version = '', kind, checkedAt } = update;
+  const time = checkedAt ? new Date(checkedAt).toLocaleTimeString(document.documentElement.lang, { hour: '2-digit', minute: '2-digit' }) : '';
+  const key = {
+    idle: checkedAt && 'upToDate',
+    checking: 'checking',
+    available: 'available',
+    downloading: 'downloading',
+    ready: 'ready',
+    installing: 'installing',
+    disabled: 'off',
+  }[status];
+  updateStatus.textContent = status === 'error'
+    ? t(`update.error.${t(`update.error.${kind}`) === `update.error.${kind}` ? 'other' : kind}`)
+    : key ? t(`settings.update.status.${key}`, { time, version, n: progress }) : '';
+  updateCheck.disabled = BUSY.includes(status);
+}
+
+function setUpdate(s) {
+  update = s;
+  renderUpdate();
+}
+
 function renderPermissions() {
   permBody.replaceChildren(...sites.map((site) => {
     const tr = document.createElement('tr');
@@ -115,6 +142,7 @@ for (const r of document.querySelectorAll('input[name=theme]')) {
   r.addEventListener('change', () => save({ theme: r.value }));
 }
 restore.addEventListener('change', () => save({ restoreTabs: restore.checked }));
+updateCheck.addEventListener('click', () => window.guppyInternal.update.check().then(setUpdate, () => {}));
 autoUpdate.addEventListener('change', () => save({ autoUpdate: autoUpdate.checked }));
 document.getElementById('home-form').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -132,10 +160,12 @@ document.getElementById('allow-form').addEventListener('submit', async (e) => {
 discard.addEventListener('change', () => save({ discardAfterMinutes: discard.valueAsNumber }));
 language.addEventListener('change', () => save({ language: language.value }));
 api.get().then(render);
+window.guppyInternal.update.onState(setUpdate);
+window.guppyInternal.update.get().then(setUpdate, () => {});
 api.onChange(render);
 window.i18nReady.then(async () => {
   const d = await window.guppyInternal.i18n.get();
   for (const l of d.languages) language.add(new Option(l.name, l.code));
   language.value = d.lang;
 });
-window.onLanguage((lang) => { language.value = lang; if (last) show(...last); showTotal(); renderPermissions(); });
+window.onLanguage((lang) => { language.value = lang; if (last) show(...last); showTotal(); renderPermissions(); renderUpdate(); });
