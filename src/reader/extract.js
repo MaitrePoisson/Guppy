@@ -123,7 +123,7 @@
   const hiddenIn = (el) => { for (let e = el; e && e !== candidate; e = e.parentElement) if (base(e)) return true; return false; };
   const titleElement = [...candidate.querySelectorAll('h1')].find((h) => squash(h.textContent) && !hiddenIn(h));
   const longest = (parts) => parts.reduce((a, b) => (b.length > a.length ? b : a), '');
-  const title = (titleElement ? squash(titleElement.textContent) : meta('meta[property="og:title"]') || squash(longest(doc.title.split(/\s+[|\-–—·»]\s+/))) || location.hostname).slice(0, 300);
+  const title = (titleElement ? squash(titleElement.textContent) : meta('meta[property="og:title"]') || squash(longest(doc.title.split(/\s+[|\-\u2013\u2014\u00b7\u00bb]\s+/))) || location.hostname).slice(0, 300);
   const authorElement = candidate.querySelector('[rel~="author"], [itemprop="author"]') || doc.querySelector('[rel~="author"], [itemprop="author"]');
   const byline = (meta('meta[name="author"]') || (authorElement ? squash(authorElement.textContent) : '')).slice(0, 200);
   const timeElement = candidate.querySelector('time[datetime]') || doc.querySelector('time[datetime]');

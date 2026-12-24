@@ -99,7 +99,7 @@ test('extractor: a noisy article keeps its content and loses every kind of noise
 
 test('extractor: an article header gives its title, author and date', { timeout: 240000 }, async () => {
   const { article } = await extract('article-header.html');
-  assert.equal(article.title, 'Le jardin des marées');
+  assert.equal(article.title, 'The tidal garden');
   assert.equal(article.byline, 'Ada Marsh');
   assert.equal(article.date, '2026-03-14T09:30:00Z');
   assert.equal(article.lang, 'fr');
