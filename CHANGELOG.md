@@ -4,6 +4,16 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.13.1] - 2026-12-24
+
+### Changed
+- Reader view accessibility: the keyboard reaches Exit reader, `A-`, `A+` and the chosen contrast before the article links (arrow keys move inside the contrast group), the article takes the focus when the view opens without scrolling the toolbar away, wide tables no longer squeeze their cells into columns of letters, and in forced-colors mode the chosen contrast stays visible. On a 360 px window the toolbar now tightens its spacing so the Reader view button no longer pushes it past the window edge.
+
+## [1.13.0] - 2026-12-24
+
+### Added
+- Reader view button: a toolbar button after the star opens and leaves the reading view (`aria-pressed` while reading, label and tooltip "Reader view" / "Exit reader view" in English and French); it is disabled on the home page, internal pages and error pages, and a page that is loading or does not answer shows a short "Reader view unavailable on this page" status that goes away by itself. Tabs now report `error` next to `reader`.
+
 ## [1.12.0] - 2026-12-24
 
 ### Added
