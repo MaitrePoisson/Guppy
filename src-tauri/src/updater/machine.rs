@@ -83,7 +83,7 @@ impl<F: Feed> Updater<F> {
     }
 
     fn busy(&self) -> bool {
-        matches!(self.state.status, Status::Checking | Status::Available | Status::Downloading | Status::Ready)
+        matches!(self.state.status, Status::Checking | Status::Available | Status::Downloading | Status::Ready | Status::Installing)
     }
 
     pub fn event(&mut self, event: Event) {
@@ -124,7 +124,11 @@ impl<F: Feed> Updater<F> {
             }
             return;
         }
-        self.set(UpdateState { error: Some(failure.detail()), kind: Some(failure.kind()), ..UpdateState::of(Status::Error) });
+        self.show_error(failure, now, None);
+    }
+
+    fn show_error(&mut self, failure: Failure, now: u64, version: Option<String>) {
+        self.set(UpdateState { error: Some(failure.detail()), kind: Some(failure.kind()), version, ..UpdateState::of(Status::Error) });
         self.error_until = Some(now + ERROR_SHOWN_MS);
     }
 
@@ -234,8 +238,11 @@ impl<F: Feed> Updater<F> {
         if self.error_until.is_some_and(|t| t <= now) {
             self.error_until = None;
             if self.state.status == Status::Error {
-                let status = self.rest();
-                self.set(UpdateState::of(status));
+                let next = match self.state.version.clone() {
+                    Some(version) if self.enabled() => UpdateState { version: Some(version), ..UpdateState::of(Status::Ready) },
+                    _ => UpdateState::of(self.rest()),
+                };
+                self.set(next);
             }
         }
         if self.first_at.is_some_and(|t| t <= now) {
@@ -256,10 +263,12 @@ impl<F: Feed> Updater<F> {
         if self.state.status != Status::Ready || !self.enabled() {
             return false;
         }
+        let version = self.state.version.clone();
+        self.set(UpdateState { version: version.clone(), ..UpdateState::of(Status::Installing) });
         match self.feed.install() {
             Ok(()) => true,
             Err(failure) => {
-                self.fail(failure, super::now_ms(), false);
+                self.show_error(failure, self.clock, version);
                 false
             }
         }
@@ -278,6 +287,7 @@ mod tests {
     struct Fake {
         checks: usize,
         installs: usize,
+        install_fails: bool,
         cancels: usize,
         last_run: u64,
     }
@@ -294,6 +304,9 @@ mod tests {
 
         fn install(&mut self) -> Result<(), Failure> {
             self.installs += 1;
+            if self.install_fails {
+                return Err(Failure::Install("installer refused".into()));
+            }
             Ok(())
         }
     }
@@ -641,8 +654,59 @@ mod tests {
     }
 
     #[test]
+    fn install_now_goes_to_installing_and_a_second_call_is_refused_without_error() {
+        let (mut u, log) = std_setup();
+        run(&mut u, Ok(vec![Event::Downloaded(version("2.0.0"))]));
+        assert!(u.install_now());
+        assert_eq!(u.get(), UpdateState { version: version("2.0.0"), ..UpdateState::of(Status::Installing) });
+        assert!(!u.install_now());
+        assert_eq!(u.feed.installs, 1);
+        assert_eq!(u.get().status, Status::Installing);
+        assert_eq!(statuses(&log).last(), Some(&Status::Installing));
+        assert!(!u.check());
+    }
+
+    #[test]
+    fn a_failed_install_shows_an_install_error_then_returns_to_ready_and_can_be_retried() {
+        let (mut u, _) = std_setup();
+        run(&mut u, Ok(vec![Event::Downloaded(version("2.0.0"))]));
+        u.feed.install_fails = true;
+        assert!(!u.install_now());
+        let shown = u.get();
+        assert_eq!((shown.status, shown.kind, shown.version), (Status::Error, Some("install"), version("2.0.0")));
+        u.tick(ERROR_SHOWN_MS - 1);
+        assert_eq!(u.get().status, Status::Error);
+        u.tick(ERROR_SHOWN_MS);
+        assert_eq!(u.get(), UpdateState { version: version("2.0.0"), ..UpdateState::of(Status::Ready) });
+        u.feed.install_fails = false;
+        assert!(u.install_now());
+        assert_eq!(u.feed.installs, 2);
+    }
+
+    #[test]
+    fn a_failed_install_ends_as_disabled_when_the_setting_was_turned_off_meanwhile() {
+        let (mut u, _) = std_setup();
+        run(&mut u, Ok(vec![Event::Downloaded(version("2.0.0"))]));
+        u.feed.install_fails = true;
+        assert!(!u.install_now());
+        u.refresh(false);
+        u.tick(ERROR_SHOWN_MS);
+        assert_eq!(u.get().status, Status::Disabled);
+    }
+
+    #[test]
+    fn the_setting_turned_off_while_installing_is_still_applied() {
+        let (mut u, _) = std_setup();
+        run(&mut u, Ok(vec![Event::Downloaded(version("2.0.0"))]));
+        assert!(u.install_now());
+        u.refresh(false);
+        assert_eq!(u.get().status, Status::Disabled);
+        assert_eq!(u.feed.cancels, 1);
+    }
+
+    #[test]
     fn install_now_is_refused_in_every_other_state() {
-        for status in [Status::Idle, Status::Checking, Status::Available, Status::Downloading, Status::Error, Status::Disabled] {
+        for status in [Status::Idle, Status::Checking, Status::Available, Status::Downloading, Status::Installing, Status::Error, Status::Disabled] {
             let (mut u, _) = std_setup();
             u.state = UpdateState::of(status);
             assert!(!u.install_now(), "{status:?}");

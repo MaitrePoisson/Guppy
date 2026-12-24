@@ -234,6 +234,7 @@
   "update.downloading": "Téléchargement {n} %",
   "update.downloadingLive": "Téléchargement de la mise à jour",
   "update.ready": "Redémarrer pour mettre à jour",
+  "update.installing": "Installation…",
   "update.failed": "Échec de la mise à jour",
   "update.confirm": "Guppy va redémarrer pour installer la mise à jour. Continuer ?",
   "settings.update.title": "Mises à jour",

@@ -67,12 +67,23 @@ test('Update UI: available, downloading, ready (confirmation, install), error, s
     await answer(true);
     await btn.click();
     await until(async () => (await installs(g)) === 1, 'install called');
+    await until(async () => (await btn.textContent()).trim() === 'Installing\u2026', 'installing shown');
+    assert.strictEqual(await status(), 'installing');
+    assert.strictEqual(await btn.getAttribute('aria-disabled'), 'true');
+    assert.strictEqual(await live(), 'Installing\u2026');
+    assert.strictEqual(await invokeIn(win, 'update_install'), false);
+    await btn.click({ force: true });
+    await sleep(300);
+    assert.strictEqual(await installs(g), 1, 'a second install is refused');
+    assert.strictEqual(await status(), 'installing');
+    await g.screenshot('tauri-update-installing');
 
     await win.evaluate(() => window.guppy.settings.set({ autoUpdate: false }));
     await until(hidden, 'hidden when disabled');
     assert.strictEqual(await status(), 'disabled');
     await win.evaluate(() => window.guppy.settings.set({ autoUpdate: true }));
     await until(async () => (await status()) === 'idle', 'enabled again');
+    await sleep(600);
 
     await emit('error', { message: 'network down\nstack line' });
     await until(async () => !(await hidden()), 'error shown');

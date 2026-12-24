@@ -46,7 +46,7 @@ impl Feed for AppFeed {
             crate::e2e::note("update-install", serde_json::json!(true));
             return Ok(());
         }
-        let (update, bytes) = self.ready.take().ok_or_else(|| Failure::Install("no update downloaded".into()))?;
+        let (update, bytes) = self.ready.as_ref().ok_or_else(|| Failure::Install("no update downloaded".into()))?;
         update.install(bytes).map_err(|e| Failure::Install(e.to_string()))?;
         if let Some(app) = &self.app {
             app.restart();

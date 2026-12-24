@@ -315,11 +315,12 @@ function syncUpdate() {
     available: tr('update.available', 'Update available'),
     downloading: tr('update.downloading', 'Downloading {n}%').replace('{n}', progress),
     ready: tr('update.ready', 'Restart to update'),
+    installing: tr('update.installing', 'Installing\u2026'),
     error: tr('update.failed', 'Update failed'),
   }[status];
   upd.hidden = !text || (status === 'error' && updDismissed === error);
   upd.classList.toggle('error', status === 'error');
-  upd.setAttribute('aria-disabled', String(status === 'available' || status === 'downloading'));
+  upd.setAttribute('aria-disabled', String(status === 'available' || status === 'downloading' || status === 'installing'));
   updText.textContent = text ?? '';
   upd.title = !text ? '' : status === 'error' ? `${text}: ${error}` : text;
   if (upd.hidden) { updSeen = null; updLive.textContent = ''; return; }

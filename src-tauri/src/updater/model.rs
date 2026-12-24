@@ -10,6 +10,7 @@ pub enum Status {
     Available,
     Downloading,
     Ready,
+    Installing,
     Error,
     Disabled,
 }

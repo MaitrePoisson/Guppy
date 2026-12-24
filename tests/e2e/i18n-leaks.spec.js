@@ -85,6 +85,9 @@ async function visit(lang, base) {
       await sleep(300);
       push(`window (${name})`, await win.evaluate(collect));
     }
+    await win.evaluate(() => window.__TAURI__.core.invoke('update_install'));
+    await sleep(300);
+    push('window (installing)', await win.evaluate(collect));
     texts.push(...await menuTexts(win, 'three-dot menu'));
     await page('home (empty)', 'guppy://home');
     await page('bookmarks (empty)', 'guppy://bookmarks');

@@ -234,6 +234,7 @@
   "update.downloading": "Downloading {n}%",
   "update.downloadingLive": "Downloading update",
   "update.ready": "Restart to update",
+  "update.installing": "Installing…",
   "update.failed": "Update failed",
   "update.confirm": "Guppy will restart to install the update. Continue?",
   "settings.update.title": "Updates",
