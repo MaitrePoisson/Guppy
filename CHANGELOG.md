@@ -4,6 +4,9 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Changed
+- Updates: a new end-to-end spec runs the real updater against a local server that fails on purpose (404 or 500 feed, closed port, silent server, installer in 500, cut body, wrong signature, same or lower version); `tools/update-server.js` gained `status`, `packageStatus`, `hang`, `truncate` and `badSignature`.
+
 ## [1.13.9] - 2026-12-24
 
 ### Fixed

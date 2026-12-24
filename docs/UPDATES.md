@@ -75,7 +75,7 @@ Without the script, `git push origin vX.Y.Z` (an annotated tag on the release co
    - `latest.yml`: a bridge file only, the same version in the format read by `electron-updater`, with the sha512 (base64), size and `path` of the same installer. Guppy 1.2.0 (Electron) reads this file to replace itself with the Tauri build.
 4. Create the GitHub release tagged `v<version>` and upload **three assets**: `GuppySetup.exe`, `latest.json` and `latest.yml`. `latest.json` is what the Tauri build reads; keep `latest.yml` published for as long as a 1.2.0 install may exist.
 
-`tools/update-server.js` serves both feeds for a trial: `node tools/update-server.js <version> GuppySetup.exe --sig GuppySetup.exe.sig` (add `--tamper` to send the installer with one byte changed: the updater must refuse it). It is covered by `tests/unit/update-feed.test.js`, which also checks that the signature of a modified installer, of another key or with a forged comment is refused and that no tracked file holds a private key.
+`tools/update-server.js` serves both feeds for a trial: `node tools/update-server.js <version> GuppySetup.exe --sig GuppySetup.exe.sig` (add `--tamper` to send the installer with one byte changed: the updater must refuse it). To fail on purpose: `--status <code>` answers both feeds with that code, `--package-status <code>` the installer, `--hang` never answers a feed, `--truncate` promises the whole installer and cuts the body, `--bad-signature` serves a signature that is not one (`startUpdateServer` takes the same options as `status`, `packageStatus`, `hang`, `truncate`, `badSignature`). It is covered by `tests/unit/update-feed.test.js`, which also checks that the signature of a modified installer, of another key or with a forged comment is refused and that no tracked file holds a private key.
 
 ## Lost key or rotation
 
@@ -92,6 +92,10 @@ Without the script, `git push origin vX.Y.Z` (an annotated tag on the release co
 - after `update_install`: the installed `Guppy.exe` and the uninstall entry are the new version, there is still one entry, the profile is kept.
 
 Like `tools/test-installer.js` it writes to HKCU and the Start Menu, so it refuses to run when Guppy is already installed, and removes everything at the end.
+
+## Failures against a real local server: `tests/e2e/update-failures.spec.js`
+
+The spec runs the application with the real plugin (not `GUPPY_TEST_UPDATER=fake`), `GUPPY_UPDATE_DELAY_MS=500` and `GUPPY_TEST_UPDATE_TIMEOUT_MS=1500` against `tools/update-server.js` set to fail. It checks that, in the background, a 404 or a 500 on the feed (the plugin reads a 5xx on the check as "no version"), a closed port and a silent server all end as `idle` with no error; that a manual check on a closed port is `error` / `offline`, on a silent server `error` / `timeout` in under 10 s (and a second manual check starts again, no more stuck check); that an installer served as a 500, with a cut body or with a wrong signature is `error` / `server`, `interrupted` or `signature`, never `ready`, and `update_install` is refused; that the same or a lower version is `idle` and the installer is never requested; and that no process is left behind. The closed-port case uses a 6 s delay because Windows takes about 2 s to refuse a connection, which a 1.5 s delay would report as a timeout.
 
 ## One update state for every window
 

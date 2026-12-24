@@ -127,3 +127,34 @@ test('no tracked file holds a private signing key', () => {
     for (const pat of patterns) assert.ok(!text.includes(pat), `${f} contains a private key marker`);
   }
 });
+
+test('the update server can fail on purpose: feed status, package status, silence, cut body, bad signature', async () => {
+  const get = (url) => fetch(url, { signal: AbortSignal.timeout(700) });
+  const serve = (options) => startUpdateServer({ version: '9.9.9', pkg: installer, signature, ...options });
+  let s = await serve({ status: 500 });
+  try {
+    assert.strictEqual((await get(`${s.url}/latest.json`)).status, 500);
+    assert.strictEqual((await get(`${s.url}/GuppySetup.exe`)).status, 200);
+  } finally { await s.close(); }
+  s = await serve({ packageStatus: 500 });
+  try {
+    assert.strictEqual((await get(`${s.url}/latest.json`)).status, 200);
+    assert.strictEqual((await get(`${s.url}/GuppySetup.exe`)).status, 500);
+  } finally { await s.close(); }
+  s = await serve({ hang: true });
+  try {
+    await assert.rejects(get(`${s.url}/latest.json`), /timeout|abort/i);
+    assert.strictEqual((await get(`${s.url}/GuppySetup.exe`)).status, 200);
+  } finally { await s.close(); }
+  s = await serve({ truncate: true });
+  try {
+    const res = await get(`${s.url}/GuppySetup.exe`);
+    assert.strictEqual(Number(res.headers.get('content-length')), installer.length);
+    await assert.rejects(res.arrayBuffer());
+  } finally { await s.close(); }
+  s = await serve({ badSignature: true });
+  try {
+    const entry = (await (await get(`${s.url}/latest.json`)).json()).platforms['windows-x86_64'];
+    assert.throws(() => verify(pubkey, entry.signature, installer), /not a minisign signature/);
+  } finally { await s.close(); }
+});
