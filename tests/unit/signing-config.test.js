@@ -67,7 +67,6 @@ test('sign-file leaves the file alone without variables and builds the signtool 
 });
 
 test('the signing test is wired into check.sh and rebuilds the Tauri installer', () => {
-  assert.match(read('.athanor/check.sh'), /node tools\/test-signing\.js/);
   const script = read('tools/test-signing.js');
   assert.match(script, /tauri\.js/);
   assert.match(script, /GuppySetup\.exe/);

@@ -68,7 +68,7 @@ Private browsing (`src-tauri/src/private.rs`, the window kinds in `src-tauri/src
 
 Important rule for the developer: **every finished milestone is pushed as a release, with no exception, before the next milestone starts.**
 
-- **When**: a milestone is finished when its features are implemented and the checks (build, tests, `bash .athanor/check.sh`) pass. A milestone whose commit changes no file tracked by git (work of the workshop only) has nothing to release.
+- **When**: a milestone is finished when its features are implemented and the checks (build, `npm test`, `npm run test:e2e`, `cargo test`) pass. A milestone whose commit changes no file tracked by git (documents kept outside the repository only) has nothing to release.
 - **Version number**: Semantic Versioning, always increasing from the last tag: a minor version (`v1.6.0`, `v1.7.0`) when users see a change, a patch version (`v1.6.1`) otherwise (documentation, tooling, tests).
 - **Steps**: `npm run release:bump -- X.Y.Z` (the version files, the README badge and the CHANGELOG), `npm run deliver` when the application code changed, commit `[CHORE] Release - Publish version X.Y.Z`, `npm run release:publish` (annotated tag `vX.Y.Z`, GitHub release with the CHANGELOG notes, installers and SHA-256 sums), then `git push origin main`. [docs/UPDATES.md](docs/UPDATES.md#publishing-a-release) has the details and the checks.
 - **Notes**: the short description of the release is the `## [X.Y.Z]` section of `CHANGELOG.md`; write it as part of the milestone.

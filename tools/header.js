@@ -8,7 +8,7 @@ const LINES = ['Copyright (c) 2026 Maître Poisson.', 'All rights reserved excep
 const SLASHES = ['// ', ''];
 const HASH = ['# ', ''];
 const STYLES = { '.js': SLASHES, '.rs': SLASHES, '.css': ['/* ', ' */'], '.html': ['<!-- ', ' -->'], '.ps1': HASH, '.py': HASH, '.toml': HASH, '.yaml': HASH, '.nsh': ['; ', ''] };
-const EXCLUDED = [/^src-tauri\/gen\//, /(^|\/)target\//, /(^|\/)node_modules\//, /^\.athanor\//, /^deliverable\//, /^dist-tauri\//];
+const EXCLUDED = [/^src-tauri\/gen\//, /(^|\/)target\//, /(^|\/)node_modules\//, /^deliverable\//, /^dist-tauri\//];
 
 function lineEnd(source, at) {
   const newline = source.indexOf('\n', at);

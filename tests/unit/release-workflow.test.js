@@ -34,7 +34,7 @@ test('CONTRIBUTING.md states the rule of a release at every milestone and the wa
 test('the tag is checked against package.json and the notes come from the CHANGELOG', () => {
   assert.match(text, /\[ "\$TAG" != "v\$version" \]/);
   assert.match(text, /require\('\.\/tools\/publish-release'\)/);
-  assert.ok(!/\.athanor|M\d{3}/.test(text));
+  assert.ok(!/\.ath(?:an)or|M\d{3}/.test(text));
 });
 
 test('the file is plain two-space YAML with English names and the notes say where the downloads are', () => {

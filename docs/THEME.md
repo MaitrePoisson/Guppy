@@ -8,7 +8,7 @@ There are two themes, **dark** (the default) and **light**. Dark is defined in `
 
 Outside `tokens.css`, a stylesheet or an inline style never writes a color, a radius or a shadow, and never uses a variable that does not start with `--gp-`. Write `var(--gp-accent)`, not `#2dd4bf`. Spacing, sizes and fonts also come from the tokens.
 
-`node tools/check-theme.js` enforces it on every CSS and HTML file of the repository (a new file is checked at once) and checks the contrast of the token pairs (text 4.5:1, borders and focus ring 3:1) for both themes, and that the light block redefines every color token. It runs in `bash .athanor/check.sh` with the unit tests of `tests/unit/theme.test.js`, and `tests/e2e/theme.spec.js` compares the rendered styles of every component across pages.
+`node tools/check-theme.js` enforces it on every CSS and HTML file of the repository (a new file is checked at once) and checks the contrast of the token pairs (text 4.5:1, borders and focus ring 3:1) for both themes, and that the light block redefines every color token. It runs as `node tools/check-theme.js` with the unit tests of `tests/unit/theme.test.js`, and `tests/e2e/theme.spec.js` compares the rendered styles of every component across pages.
 
 ## Tokens
 
@@ -134,7 +134,7 @@ The sheet also holds the thin scrollbar, the reduced-motion rule (animations off
 1. Write it in `components.css` with tokens only, for every state: default, `:hover`, `:active`, `:focus-visible` (the shared ring), disabled and, if it can be selected, `[aria-selected="true"]`. Exclude disabled controls with `:not(:disabled):not([aria-disabled="true"])` as the buttons do.
 2. Add it to the forced-colors block if it draws a border.
 3. List it in the table above: `tests/unit/theme.test.js` fails when a class of `components.css` or a token of `tokens.css` is missing from this document.
-4. Use it in a page, then add its rendered styles to the comparison in `tests/e2e/theme.spec.js` and run `bash .athanor/check.sh quick theme`.
+4. Use it in a page, then add its rendered styles to the comparison in `tests/e2e/theme.spec.js` and run `node --test tests/e2e/theme.spec.js`.
 
 A new token follows the same path: add it to `tokens.css`, to the tables above, and if it is a color give it a value in both the `:root` and the `:root[data-theme="light"]` blocks and put the pairs it must pass in `PAIRS` of `tools/check-theme.js`.
 

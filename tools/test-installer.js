@@ -77,7 +77,7 @@ function checkInstalled(dir, lnks, flavor = flavors.electron) {
 }
 
 async function wizardTest(tmp, dir, lnks) {
-  const shots = path.join(root, '.athanor', 'screenshots', 'installer');
+  const shots = path.join(process.env.SHOTS_DIR || path.join(root, 'test-output'), 'installer');
   const drive = (extra, dirArg) => execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'wizard-capture.ps1'),
     '-Setup', setup, '-Dir', dirArg, '-Out', shots, ...extra], { encoding: 'utf8', timeout: 240000 });
   const nothingLeft = (what) => {
@@ -109,7 +109,7 @@ async function wizardTest(tmp, dir, lnks) {
   await run(path.join(dir, 'Uninstall Guppy.exe'), ['/S'], 'uninstaller', 120000);
   for (let i = 0; i < 60 && regExists(); i++) await sleep(1000);
   check(!regExists(), 'uninstall key still present after uninstall');
-  console.log('WIZARD (pages + install): OK, screenshots in .athanor/screenshots/installer-*.png');
+  console.log('WIZARD (pages + install): OK, screenshots in the installer folder of SHOTS_DIR');
 }
 
 async function lifecycle(name, tmp, lnks) {

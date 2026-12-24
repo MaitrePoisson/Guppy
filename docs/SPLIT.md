@@ -27,4 +27,4 @@
 
 ## For developers
 
-The model (geometry, active pane rules) is `src-tauri/src/split.rs`, tested without WebView2; the placement of the two webviews and of the bar is in `tabs::sync`. The bar page is `src/split/`, the strip and the tab marks are in `renderer.js` and `styles.css`. Commands: `split_state`, `split_open`, `split_close`, `split_drag`, `split_reset` (`src-tauri/commands.txt`). The end-to-end spec is `tests/e2e/split.spec.js` (`bash .athanor/check.sh quick split`).
+The model (geometry, active pane rules) is `src-tauri/src/split.rs`, tested without WebView2; the placement of the two webviews and of the bar is in `tabs::sync`. The bar page is `src/split/`, the strip and the tab marks are in `renderer.js` and `styles.css`. Commands: `split_state`, `split_open`, `split_close`, `split_drag`, `split_reset` (`src-tauri/commands.txt`). The end-to-end spec is `tests/e2e/split.spec.js` (`node --test tests/e2e/split.spec.js`).
