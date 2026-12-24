@@ -4,6 +4,8 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-24
+
 ### Added
 - Reading view colors and layout: the `--gp-reader-*` tokens (dark, light and a high-contrast set in both themes, 7:1 for text), a single 60-character column with underlined links, scrolling code and tables, and images that never exceed the column. `check-theme` now checks the reading pairs in all four sets.
 
