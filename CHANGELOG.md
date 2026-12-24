@@ -4,6 +4,12 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.15.2] - 2026-12-24
+
+### Fixed
+- Updates: a scheduled check no longer erases the "Update failed" banner before its minute is over (it waits for the error to leave, then runs); the same race could lose the return to "Restart to update" after a failed install.
+- Settings: *Check now* is also unavailable while an update is available or ready (a click did nothing); it keeps keyboard focus while busy; the failure line reads "Update failed: cause"; the status line is not announced at every percent of a download.
+
 ## [1.15.1] - 2026-12-24
 
 ### Changed
