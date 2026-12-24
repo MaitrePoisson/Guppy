@@ -9,6 +9,8 @@ Guppy updates itself with [`tauri-plugin-updater`](https://v2.tauri.app/plugin/u
 3. When the download is complete the button says *Restart to update*. Clicking it asks for confirmation, then runs the installer and restarts Guppy on the new version. Closing Guppy without clicking installs nothing.
 4. A failed check or download shows *Update failed* (details in the tooltip) for a minute; the next scheduled check tries again. Nothing loops. Every failure is typed from the plugin's error variant, never from its text: `offline`, `timeout`, `server`, `signature`, `interrupted`, `install`, `other` (the state carries it as `kind`). A missing release means "up to date", never an error. The plugin treats any non-2xx answer of the feed as "no release" (a 500 included), so a feed answering 500 also reads as "up to date"; only the package download reports a non-2xx answer, as `server`.
 
+5. Every check carries a run number. Turning the automatic updates off during a check, a download or with an update ready abandons the run: the state becomes *disabled*, the downloaded package is dropped and the background task is cancelled (otherwise the download would finish unseen); any late result of that run is ignored. Turning them back on checks again at the next tick (within 250 ms) instead of waiting for 6 hours.
+
 User data in `%APPDATA%\org.guppy.browser` is kept.
 
 ## Turning it off

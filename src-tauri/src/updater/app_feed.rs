@@ -9,11 +9,12 @@ pub struct AppFeed {
     pub(super) app: Option<tauri::AppHandle>,
     pub(super) fake: bool,
     ready: Option<(tauri_plugin_updater::Update, Vec<u8>)>,
+    task: Option<tauri::async_runtime::JoinHandle<()>>,
 }
 
 impl AppFeed {
     pub fn new() -> Self {
-        Self { app: None, fake: false, ready: None }
+        Self { app: None, fake: false, ready: None, task: None }
     }
 }
 
@@ -22,13 +23,20 @@ pub fn fake_requested() -> bool {
 }
 
 impl Feed for AppFeed {
-    fn start_check(&mut self) {
+    fn start_check(&mut self, run: u64) {
         let Some(app) = self.app.clone() else { return };
         let fake = self.fake;
-        tauri::async_runtime::spawn(async move {
-            let result = if fake { Ok(Vec::new()) } else { run_check(&app).await };
-            app.state::<crate::state::AppState>().updater().finish_check(result, now_ms());
-        });
+        self.task = Some(tauri::async_runtime::spawn(async move {
+            let result = if fake { Ok(Vec::new()) } else { run_check(&app, run).await };
+            app.state::<crate::state::AppState>().updater().finish_run(run, result, now_ms());
+        }));
+    }
+
+    fn cancel(&mut self) {
+        if let Some(task) = self.task.take() {
+            task.abort();
+        }
+        self.ready = None;
     }
 
     fn install(&mut self) -> Result<(), Failure> {
@@ -46,11 +54,11 @@ impl Feed for AppFeed {
     }
 }
 
-fn report(app: &tauri::AppHandle, event: Event) {
-    app.state::<crate::state::AppState>().updater().event(event);
+fn report(app: &tauri::AppHandle, run: u64, event: Event) {
+    app.state::<crate::state::AppState>().updater().event_of(run, event);
 }
 
-async fn run_check(app: &tauri::AppHandle) -> Result<Vec<Event>, Failure> {
+async fn run_check(app: &tauri::AppHandle, run: u64) -> Result<Vec<Event>, Failure> {
     use tauri_plugin_updater::UpdaterExt;
     let url = app.state::<crate::state::AppState>().updater().feed_url().map(str::to_string);
     let mut builder = app.updater_builder();
@@ -61,19 +69,23 @@ async fn run_check(app: &tauri::AppHandle) -> Result<Vec<Event>, Failure> {
         return Ok(vec![Event::NotAvailable]);
     };
     let version = update.version.clone();
-    report(app, Event::Available(Some(version.clone())));
+    report(app, run, Event::Available(Some(version.clone())));
     let mut received = 0u64;
     let bytes = update
         .download(
             |chunk, total| {
                 received += chunk as u64;
                 if let Some(total) = total.filter(|t| *t > 0) {
-                    report(app, Event::Progress(received as f64 * 100.0 / total as f64));
+                    report(app, run, Event::Progress(received as f64 * 100.0 / total as f64));
                 }
             },
             || {},
         )
         .await?;
-    app.state::<crate::state::AppState>().updater().feed.ready = Some((update, bytes));
+    let state = app.state::<crate::state::AppState>();
+    let mut updater = state.updater();
+    if updater.is_current(run) {
+        updater.feed.ready = Some((update, bytes));
+    }
     Ok(vec![Event::Downloaded(Some(version))])
 }

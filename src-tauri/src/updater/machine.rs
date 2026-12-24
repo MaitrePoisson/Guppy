@@ -44,7 +44,8 @@ pub enum Event {
 }
 
 pub trait Feed {
-    fn start_check(&mut self);
+    fn start_check(&mut self, run: u64);
+    fn cancel(&mut self);
     fn install(&mut self) -> Result<(), Failure>;
 }
 
@@ -57,13 +58,14 @@ pub struct Updater<F: Feed> {
     first_at: Option<u64>,
     loop_at: Option<u64>,
     error_until: Option<u64>,
+    run: u64,
     started: bool,
     notify: Option<Notify>,
 }
 
 impl<F: Feed> Updater<F> {
     pub fn new(feed: F, config: Config) -> Self {
-        Self { feed, config, state: UpdateState::of(Status::Idle), first_at: None, loop_at: None, error_until: None, started: false, notify: None }
+        Self { feed, config, state: UpdateState::of(Status::Idle), first_at: None, loop_at: None, error_until: None, run: 0, started: false, notify: None }
     }
 
     pub fn set_notify(&mut self, notify: Notify) {
@@ -98,6 +100,14 @@ impl<F: Feed> Updater<F> {
         if let Some(notify) = self.notify.as_mut() {
             notify(&self.state);
         }
+    }
+
+    fn in_flight(&self) -> bool {
+        matches!(self.state.status, Status::Checking | Status::Available | Status::Downloading)
+    }
+
+    pub fn is_current(&self, run: u64) -> bool {
+        run == self.run && self.in_flight()
     }
 
     fn busy(&self) -> bool {
@@ -137,6 +147,7 @@ impl<F: Feed> Updater<F> {
         if !self.enabled() || self.busy() {
             return false;
         }
+        self.run += 1;
         self.set(UpdateState::of(Status::Checking));
         true
     }
@@ -155,11 +166,23 @@ impl<F: Feed> Updater<F> {
         }
     }
 
+    pub fn event_of(&mut self, run: u64, event: Event) {
+        if self.is_current(run) {
+            self.event(event);
+        }
+    }
+
+    pub fn finish_run(&mut self, run: u64, result: Result<Vec<Event>, Failure>, now: u64) {
+        if self.is_current(run) {
+            self.finish_check(result, now);
+        }
+    }
+
     pub fn check(&mut self) -> bool {
         if !self.begin_check() {
             return false;
         }
-        self.feed.start_check();
+        self.feed.start_check(self.run);
         true
     }
 
@@ -168,10 +191,17 @@ impl<F: Feed> Updater<F> {
         let rest = self.rest();
         if rest == Status::Disabled {
             if self.state.status != Status::Disabled {
+                if self.busy() {
+                    self.run += 1;
+                    self.feed.cancel();
+                }
                 self.set(UpdateState::of(Status::Disabled));
             }
         } else if self.state.status == Status::Disabled {
             self.set(UpdateState::of(Status::Idle));
+            if self.started {
+                self.first_at = Some(0);
+            }
         }
     }
 
@@ -229,11 +259,18 @@ mod tests {
     struct Fake {
         checks: usize,
         installs: usize,
+        cancels: usize,
+        last_run: u64,
     }
 
     impl Feed for Fake {
-        fn start_check(&mut self) {
+        fn start_check(&mut self, run: u64) {
             self.checks += 1;
+            self.last_run = run;
+        }
+
+        fn cancel(&mut self) {
+            self.cancels += 1;
         }
 
         fn install(&mut self) -> Result<(), Failure> {
@@ -374,6 +411,78 @@ mod tests {
         assert!(u.enabled());
         assert_eq!(statuses(&log), vec![Status::Disabled, Status::Idle]);
         assert_eq!(u.feed.checks, 0);
+    }
+
+    fn downloading(u: &mut Updater<Fake>) -> u64 {
+        assert!(u.check());
+        let run = u.feed.last_run;
+        u.event_of(run, Event::Available(version("2.0.0")));
+        u.event_of(run, Event::Progress(10.0));
+        assert_eq!(u.get().status, Status::Downloading);
+        run
+    }
+
+    #[test]
+    fn turning_the_setting_off_during_a_download_abandons_the_run() {
+        let (mut u, _) = std_setup();
+        let run = downloading(&mut u);
+        u.refresh(false);
+        assert_eq!((u.get(), u.feed.cancels), (UpdateState::of(Status::Disabled), 1));
+        u.event_of(run, Event::Progress(80.0));
+        u.event_of(run, Event::Downloaded(version("2.0.0")));
+        u.finish_run(run, Ok(vec![Event::Downloaded(version("2.0.0"))]), 0);
+        u.finish_run(run, Err(boom()), 0);
+        assert_eq!(u.get(), UpdateState::of(Status::Disabled));
+    }
+
+    #[test]
+    fn turning_the_setting_off_during_a_check_or_with_an_update_ready_abandons_the_run() {
+        let (mut u, _) = std_setup();
+        assert!(u.check());
+        let run = u.feed.last_run;
+        u.refresh(false);
+        u.finish_run(run, Err(boom()), 0);
+        assert_eq!((u.get().status, u.feed.cancels), (Status::Disabled, 1));
+        u.refresh(true);
+        assert!(u.check());
+        let run = u.feed.last_run;
+        u.finish_run(run, Ok(vec![Event::Downloaded(version("2.0.0"))]), 0);
+        assert_eq!(u.get().status, Status::Ready);
+        u.refresh(false);
+        assert_eq!((u.get().status, u.feed.cancels), (Status::Disabled, 2));
+        u.refresh(true);
+        u.refresh(false);
+        assert_eq!(u.feed.cancels, 2);
+    }
+
+    #[test]
+    fn a_result_of_an_older_run_never_touches_the_new_run() {
+        let (mut u, _) = std_setup();
+        let old = downloading(&mut u);
+        u.refresh(false);
+        u.refresh(true);
+        assert!(u.check());
+        let new = u.feed.last_run;
+        assert_ne!(old, new);
+        u.event_of(old, Event::Downloaded(version("1.0.0")));
+        u.finish_run(old, Err(boom()), 0);
+        assert_eq!(u.get().status, Status::Checking);
+        u.finish_run(new, Ok(vec![Event::NotAvailable]), 0);
+        assert_eq!(u.get().status, Status::Idle);
+        u.finish_run(new, Err(boom()), 0);
+        assert_eq!(u.get().status, Status::Idle);
+    }
+
+    #[test]
+    fn turning_the_setting_back_on_checks_again_at_the_next_tick() {
+        let (mut u, _) = std_setup();
+        u.start(0);
+        u.refresh(false);
+        u.refresh(true);
+        u.tick(1);
+        assert_eq!(u.feed.checks, 1);
+        assert_eq!(u.get().status, Status::Checking);
+        assert_eq!(next_wakeup(&u), Some(EVERY_MS));
     }
 
     #[test]
