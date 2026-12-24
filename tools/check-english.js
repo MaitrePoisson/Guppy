@@ -4,7 +4,7 @@ const { execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-const SKIP_FILES = new Set(['package-lock.json', 'tools/check-english.js', 'LICENSE.fr']);
+const SKIP_FILES = new Set(['package-lock.json', 'tools/check-english.js', 'LICENSE.fr', 'tests/fixtures/reader/lang-fr.html']);
 const OWNER = /Ma\u00eetre Poisson/g;
 const SKIP_EXT = /\.(png|ico|svg|zip|jpe?g|gif|webp|woff2?|ttf|exe|dll|asar)$/i;
 const FRENCH_WIZARD = { 'tools/test-installer.js': /Choisissez le dossier|Fin de l'installation|Lancer Guppy/, 'tools/wizard-capture.ps1': /Lancer|Terminer/ };

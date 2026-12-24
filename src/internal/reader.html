@@ -13,6 +13,7 @@
 </head>
 <body>
   <header class="reader-bar" role="banner">
+    <button id="exit" class="btn" type="button" data-i18n="reader.exit">Exit reader</button>
     <div class="reader-tools" role="toolbar" data-i18n-aria-label="reader.tools" aria-label="Reading settings">
       <button id="smaller" class="btn btn-sm" type="button" data-i18n-aria-label="reader.smaller" aria-label="Smaller text">A-</button>
       <span id="size" class="reader-size"></span>
@@ -22,7 +23,6 @@
         <button class="btn btn-sm" type="button" role="radio" data-contrast="high" data-i18n="reader.contrast.high">High</button>
       </div>
     </div>
-    <button id="exit" class="btn" type="button" data-i18n="reader.exit">Exit reader</button>
   </header>
   <p id="announce" class="sr-only" role="status"></p>
   <main id="reader" class="reader-main"></main>

@@ -44,7 +44,7 @@ test('internal guppy:// pages: home, limited API, served files, validated openUr
     assert.equal((await act()).url, 'guppy://home');
     assert.equal(await inPage('guppy.localhost/home', 'document.querySelectorAll("#favorites .fav").length'), 0);
     assert.equal(await inPage('guppy.localhost/home', 'document.getElementById("q") !== null && !!document.querySelector("svg")'), true);
-    assert.deepEqual(await inPage('guppy.localhost/home', 'Object.keys(window.guppyInternal).sort()'), ['adblock', 'bookmarks', 'downloads', 'history', 'i18n', 'openUrl', 'permissions', 'settings']);
+    assert.deepEqual(await inPage('guppy.localhost/home', 'Object.keys(window.guppyInternal).sort()'), ['adblock', 'bookmarks', 'downloads', 'history', 'i18n', 'openUrl', 'permissions', 'reader', 'settings']);
     assert.equal(await inPage('guppy.localhost/home', 'typeof require + typeof process + typeof window.guppy'), 'undefinedundefinedundefined');
     assert.notEqual(await inPage('guppy.localhost/home', 'getComputedStyle(document.documentElement).getPropertyValue("--gp-bg").trim()'), '');
     await g.screenshot('tauri-m88-home', await g.page('guppy.localhost/home'));

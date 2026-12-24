@@ -106,4 +106,5 @@ test_permission_answer e2e
 test_close_window e2e
 test_private_window e2e
 test_quit e2e
+test_reader_has e2e
 test_reader_set e2e

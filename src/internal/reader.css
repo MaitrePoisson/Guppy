@@ -27,10 +27,14 @@ body { background: var(--gp-reader-bg); color: var(--gp-reader-text); }
 .reader-body code { padding: 0.1em 0.3em; }
 .reader-body pre { overflow-x: auto; padding: var(--gp-space-3); }
 .reader-body pre code { padding: 0; }
-.reader-body table { display: block; overflow-x: auto; border-collapse: collapse; }
+.reader-body table { display: block; overflow-x: auto; overflow-wrap: normal; border-collapse: collapse; }
 .reader-body th, .reader-body td { border: 1px solid var(--gp-reader-border); padding: var(--gp-space-1) var(--gp-space-3); text-align: start; }
 .reader-body blockquote { margin: 0 0 1em; padding-inline-start: var(--gp-space-4); border-inline-start: 3px solid var(--gp-reader-quote-bar); color: var(--gp-reader-text-2); }
 .reader-body hr { border: 0; border-top: 1px solid var(--gp-reader-border); margin: 1.5em 0; }
 .reader-state { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gp-space-4); max-width: var(--gp-reader-measure); margin: 0 auto; }
 .reader-state p { margin: 0; }
 @media (max-width: 600px) { .reader-main { padding-inline: var(--gp-space-4); } }
+.reader-article:focus { outline: none; }
+@media (forced-colors: active) {
+  .reader-bar .btn[aria-checked="true"] { background: Highlight; color: HighlightText; forced-color-adjust: none; }
+}

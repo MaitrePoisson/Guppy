@@ -382,6 +382,11 @@ pub async fn test_nav(app: AppHandle, id: u64, name: String) -> Result<(), Strin
 }
 
 #[tauri::command]
+pub fn test_reader_has(app: AppHandle, id: u64) -> bool {
+    app.state::<crate::state::AppState>().reader.get(id).is_some()
+}
+
+#[tauri::command]
 pub fn test_reader_set(app: AppHandle, id: u64, article: Option<Value>) -> Result<(), String> {
     let reader = &app.state::<crate::state::AppState>().reader;
     match article {

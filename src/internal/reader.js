@@ -76,6 +76,7 @@ const dated = (value) => {
 const renderArticle = (article) => {
   const el = document.createElement('article');
   el.className = 'reader-article';
+  el.tabIndex = -1;
   if (LANG.test(article.lang)) el.lang = article.lang;
   add(el, 'h1', article.title);
   const info = [article.byline, article.site, article.date && dated(article.date)].filter(Boolean).join(' · ');
@@ -85,6 +86,7 @@ const renderArticle = (article) => {
   body.append(sanitize(article.html, article.url));
   el.append(body);
   main.append(el);
+  return el;
 };
 
 const renderState = (key) => {
@@ -99,12 +101,13 @@ const renderState = (key) => {
 };
 
 let shown;
-const render = (view) => {
+const render = (view, entering) => {
   shown = view;
   main.replaceChildren();
   if (view.status === 'ok') {
     document.title = view.article.title;
-    renderArticle(view.article);
+    const article = renderArticle(view.article);
+    if (entering) article.focus({ preventScroll: true });
   } else {
     renderState(view.status === 'empty' ? 'reader.empty' : 'reader.missing');
   }
@@ -173,4 +176,4 @@ document.addEventListener('keydown', (event) => {
 window.onLanguage(() => { showPrefs(); if (shown) render(shown); });
 window.guppyInternal.settings.onChange((s) => { if (!saving) fromSettings(s); });
 const prefsLoaded = window.guppyInternal.settings.get().then(fromSettings, () => {});
-window.i18nReady.then(() => prefsLoaded).then(() => window.guppyInternal.reader.get()).then(render, () => render({ status: 'missing' }));
+window.i18nReady.then(() => prefsLoaded).then(() => window.guppyInternal.reader.get()).then((view) => render(view, true), () => render({ status: 'missing' }, true));

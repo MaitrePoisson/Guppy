@@ -62,6 +62,15 @@ before(async () => {
       const article = fs.readFileSync(path.join(FIXTURES, 'article-noisy.html'), 'utf8');
       return response.end(article.replace('</body>', '<script>setTimeout(() => { for (;;); }, 300)</script></body>'));
     }
+    if (route === '/big.html') {
+      response.setHeader('content-type', 'text/html; charset=utf-8');
+      const paragraph = `<p>${'The survey volunteers walked the quay at dawn and counted every plant they could find. '.repeat(3)}</p>\n`;
+      return response.end(`<!doctype html><html lang="en"><title>Big page</title><body><main><article><h1>Big page</h1>${paragraph.repeat(Math.ceil(5000000 / paragraph.length))}</article></main></body></html>`);
+    }
+    if (route === '/giant.svg') {
+      response.setHeader('content-type', 'image/svg+xml');
+      return response.end('<svg xmlns="http://www.w3.org/2000/svg" width="4000" height="3000"><rect width="4000" height="3000" fill="#789"/></svg>');
+    }
     if (route.endsWith('.png')) {
       seen.push({ host: request.headers.host.split(':')[0], path: route, referer: request.headers.referer });
       response.setHeader('content-type', 'image/png');
@@ -594,4 +603,169 @@ test('the toolbar button opens and leaves the reading view, follows the page and
   assert.equal(await reading(id), false);
   await until(async () => (await status()).text === '', 'the announcement goes away', 8000);
   await g.ui.evaluate((i) => window.guppy.tabs.close(i), id);
+});
+
+const FR_TITLE = fs.readFileSync(path.join(FIXTURES, 'lang-fr.html'), 'utf8').match(/<title>(.*?)<\/title>/)[1].replace(/&#(\d+);/g, (_, n) => String.fromCharCode(n));
+const focusOf = (page) => page.evaluate(() => {
+  const el = document.activeElement;
+  const style = getComputedStyle(el);
+  return { name: el.id || el.dataset.contrast || (el.localName === 'a' ? 'link' : el.localName), outline: style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0 };
+});
+const stepTo = async (page, key, wanted) => {
+  await page.keyboard.press(key);
+  const now = await focusOf(page);
+  assert.equal(now.name, wanted, `${key} reaches ${wanted}`);
+  assert.ok(now.outline, `${wanted} shows a focus ring`);
+};
+
+test('the keyboard reaches every control in order with a visible focus, the article has the focus on entry, landmarks and language are exposed, Escape leaves', { timeout: 240000 }, async () => {
+  const id = await open('/lang-fr.html', FR_TITLE);
+  assert.deepEqual(await toggle(), { state: 'entered' });
+  const page = await readerPage();
+  const shape = await page.evaluate(() => ({
+    focus: document.activeElement.localName, tabbable: document.activeElement.tabIndex,
+    html: document.documentElement.lang, article: document.querySelector('main article').lang, banner: document.querySelectorAll('header[role=banner]').length, main: document.querySelectorAll('main').length,
+    names: [...document.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || b.textContent.trim()),
+    order: [...document.querySelectorAll('button:not(:disabled):not([tabindex="-1"]), a[href]')].map((el) => el.id || el.dataset.contrast || 'link'),
+    groups: [document.querySelector('[role=toolbar]').getAttribute('aria-label'), document.querySelector('[role=radiogroup]').getAttribute('aria-label')],
+  }));
+  assert.deepEqual(shape, {
+    focus: 'article', tabbable: -1, html: 'en', article: 'fr', banner: 1, main: 1,
+    names: ['Exit reader', 'Smaller text', 'Larger text', 'Normal', 'High'], order: ['exit', 'smaller', 'larger', 'normal', 'link', 'link'], groups: ['Reading settings', 'Contrast'],
+  });
+  assert.ok(!(await page.evaluate(() => { const s = getComputedStyle(document.activeElement); return s.outlineStyle !== 'none'; })), 'no ring around the whole article');
+
+  await stepTo(page, 'Tab', 'link');
+  await stepTo(page, 'Tab', 'link');
+  for (const wanted of ['link', 'normal', 'larger', 'smaller', 'exit']) await stepTo(page, 'Shift+Tab', wanted);
+  for (const wanted of ['smaller', 'larger', 'normal']) await stepTo(page, 'Tab', wanted);
+
+  await page.keyboard.press('ArrowRight');
+  await until(async () => (await prefsOf(page)).contrast === 'high', 'ArrowRight chooses High');
+  assert.deepEqual([(await focusOf(page)).name, (await prefsOf(page)).checked], ['high', ['false', 'true']]);
+  await page.keyboard.press('ArrowLeft');
+  await until(async () => (await prefsOf(page)).contrast === 'normal', 'ArrowLeft chooses Normal');
+  assert.equal((await focusOf(page)).name, 'normal');
+
+  await tabFocus(id);
+  await page.keyboard.press('Escape');
+  await until(async () => !(await reading(id)), 'Escape leaves the reading view');
+  assert.equal((await active()).url, `${base}/lang-fr.html`);
+});
+
+test('no horizontal scrolling from 360 to 1100 px with a wide table, a giant image, a long word and code, and forced colors keep borders and focus', { timeout: 240000 }, async () => {
+  await g.ui.evaluate((u) => window.guppy.tabs.create(u), base + '/wide.html');
+  const id = await until(async () => { const t = await active(); return t.title === 'Wide things | Example Daily' && !t.loading ? t.id : null; }, 'wide page loaded');
+  try {
+    assert.deepEqual(await toggle(), { state: 'entered' });
+    const page = await readerPage();
+    await until(async () => page.evaluate(() => !!(document.querySelector('img') && document.querySelector('table td'))), 'the wide article drawn');
+    const session = await page.context().newCDPSession(page);
+    for (const width of [360, 600, 1100]) {
+      await session.send('Emulation.setDeviceMetricsOverride', { width, height: 700, deviceScaleFactor: 1, mobile: false });
+      const m = await until(async () => {
+        const r = await page.evaluate(() => ({ inner: innerWidth, scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth, bar: document.querySelector('.reader-bar').scrollWidth, img: document.querySelector('img').getBoundingClientRect().right, tableBox: document.querySelector('table').getBoundingClientRect().right, tableScrolls: document.querySelector('table').scrollWidth > document.querySelector('table').clientWidth, preScrolls: document.querySelector('pre').scrollWidth > document.querySelector('pre').clientWidth }));
+        return r.inner === width ? r : null;
+      }, `${width} px applied`);
+      assert.ok(m.scroll <= m.client, `${width} px: page scrolls sideways ${JSON.stringify(m)}`);
+      assert.ok(m.bar <= m.client && m.img <= m.client && m.tableBox <= m.client, `${width} px: something sticks out ${JSON.stringify(m)}`);
+      if (width === 360) assert.ok(m.tableScrolls && m.preScrolls, `${width} px: wide blocks scroll by themselves ${JSON.stringify(m)}`);
+      assert.equal(await page.evaluate(() => scrollY), 0, `${width} px: the toolbar stays in view on entry`);
+    if (width === 360) {
+      assert.ok(await page.evaluate(() => [...document.querySelectorAll('td, th')].every((c) => c.getBoundingClientRect().width >= 24)), 'table cells are not squeezed into columns of letters');
+      await g.screenshot('reader-narrow', page);
+    }
+    }
+    await session.send('Emulation.clearDeviceMetricsOverride');
+
+    await page.emulateMedia({ forcedColors: 'active' });
+    await page.evaluate(() => document.getElementById('exit').focus());
+    await page.keyboard.press('Tab');
+    const forced = await page.evaluate(() => {
+      const style = (el) => getComputedStyle(el);
+      const radio = (v) => document.querySelector(`[data-contrast=${v}]`);
+      return {
+        forced: matchMedia('(forced-colors: active)').matches, focus: style(document.activeElement).outlineStyle, button: style(document.getElementById('smaller')).borderTopStyle,
+        cell: style(document.querySelector('td')).borderTopStyle,
+        checked: style(radio('normal')).backgroundColor !== style(radio('high')).backgroundColor,
+      };
+    });
+    assert.equal(forced.forced, true);
+    assert.notEqual(forced.focus, 'none', 'focus ring in forced colors');
+    assert.notEqual(forced.button, 'none', 'button border in forced colors');
+    assert.notEqual(forced.cell, 'none', 'table border in forced colors');
+    assert.ok(forced.checked, 'the chosen contrast is told apart in forced colors');
+    await page.emulateMedia({ forcedColors: null });
+  } finally {
+    await g.ui.evaluate((i) => window.guppy.tabs.close(i), id).catch(() => {});
+  }
+});
+
+test('French and light theme: every text of the page is translated, the empty view is drawn', { timeout: 240000 }, async () => {
+  const fr = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'i18n', 'locales', 'fr.json'), 'utf8'));
+  await invoke('settings_set', { patch: { language: 'fr', theme: 'light' } });
+  try {
+    await g.ui.evaluate((u) => window.guppy.tabs.create(u), base + '/lang-fr.html');
+    const id = await until(async () => { const t = await active(); return t.title === FR_TITLE && !t.loading ? t.id : null; }, 'French article loaded');
+    assert.deepEqual(await toggle(), { state: 'entered' });
+    const page = await readerPage();
+    await until(async () => page.evaluate(() => document.documentElement.dataset.theme === 'light' && !document.documentElement.classList.contains('i18n-pending')), 'light and French');
+    const seen = await page.evaluate(() => ({
+      html: document.documentElement.lang, texts: [...document.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || b.textContent.trim()), size: document.getElementById('size').textContent,
+      groups: [document.querySelector('[role=toolbar]').getAttribute('aria-label'), document.querySelector('[role=radiogroup]').getAttribute('aria-label')], bg: getComputedStyle(document.body).backgroundColor,
+    }));
+    assert.equal(seen.html, 'fr');
+    assert.deepEqual(seen.texts, [fr['reader.exit'], fr['reader.smaller'], fr['reader.larger'], fr['reader.contrast.normal'], fr['reader.contrast.high']]);
+    assert.deepEqual(seen.groups, [fr['reader.tools'], fr['reader.contrast']]);
+    assert.equal(seen.size, '18 px');
+    assert.notEqual(seen.bg, 'rgb(0, 0, 0)');
+    await g.screenshot('reader-fr-light', page);
+    await leave();
+
+    await open('/no-content.html', 'Start page');
+    assert.deepEqual(await toggle(), { state: 'entered' });
+    const empty = await readerPage();
+    assert.equal(await empty.evaluate(() => document.querySelector('.reader-state p').textContent), fr['reader.empty']);
+    assert.equal(await empty.evaluate(() => document.querySelector('.reader-state button').textContent), fr['reader.back']);
+    await g.screenshot('reader-empty', empty);
+    await leave();
+    await g.ui.evaluate((i) => window.guppy.tabs.close(i), id);
+  } finally {
+    await invoke('settings_set', { patch: { language: 'en', theme: 'dark' } });
+  }
+});
+
+test('a sleeping tab wakes on the same reading view, a 5 MB page opens within 3 s, closing the tab frees the article', { timeout: 240000 }, async () => {
+  const id = await open('/article-noisy.html', 'The tidal garden | Example Daily');
+  assert.deepEqual(await toggle(), { state: 'entered' });
+  await readerPage();
+  const before = await inReader('document.getElementById("reader").textContent');
+  await g.ui.evaluate((u) => window.guppy.tabs.create(u), 'guppy://history');
+  await until(async () => (await active()).id !== id, 'another tab in front');
+  await invoke('palette_run', { kind: 'action', id: 'sleep-tabs', newTab: false });
+  await until(async () => (await tabs()).find((t) => t.id === id).discarded, 'the reading tab sleeps');
+  assert.equal(await invoke('test_reader_has', { id }), true, 'the article is kept while the tab sleeps');
+  await g.ui.evaluate((i) => window.guppy.tabs.activate(i), id);
+  await until(async () => !(await tabs()).find((t) => t.id === id).discarded, 'the tab woke up');
+  await until(async () => inReader('document.getElementById("reader").textContent.length > 0').catch(() => false), 'reading view drawn again');
+  assert.equal(await inReader('document.getElementById("reader").textContent'), before);
+  assert.equal((await tabs()).find((t) => t.id === id).reader, true);
+  await leave();
+
+  await open('/big.html', 'Big page');
+  const started = Date.now();
+  assert.deepEqual(await toggle(), { state: 'entered' });
+  await until(async () => inReader('document.querySelector(".reader-body")?.textContent.length > 100000').catch(() => false), 'the big article drawn', 3000);
+  const took = Date.now() - started;
+  assert.ok(took < 3000, `entering took ${took} ms`);
+  assert.equal(await inReader('document.activeElement.localName'), 'article');
+  await leave();
+
+  await g.ui.evaluate((u) => window.guppy.tabs.create(u), base + '/article-noisy.html');
+  const closing = await until(async () => { const t = await active(); return t.title === 'The tidal garden | Example Daily' && !t.loading ? t.id : null; }, 'a tab to close');
+  assert.deepEqual(await toggle(), { state: 'entered' });
+  await readerPage();
+  assert.equal(await invoke('test_reader_has', { id: closing }), true);
+  await g.ui.evaluate((i) => window.guppy.tabs.close(i), closing);
+  await until(async () => !(await invoke('test_reader_has', { id: closing })), 'the article is freed with the tab');
 });

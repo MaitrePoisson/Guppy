@@ -203,6 +203,7 @@ pub fn run() {
         commands::palette_run,
         commands::palette_close,
         e2e::test_nav,
+        e2e::test_reader_has,
         e2e::test_reader_set,
         e2e::test_keys,
         e2e::test_foreground,

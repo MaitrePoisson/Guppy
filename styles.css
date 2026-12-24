@@ -68,6 +68,8 @@ html[data-private="true"] #tabbar { background: var(--gp-private-bg); }
 #star.on { color: var(--gp-accent); }
 #star.on path { fill: currentColor; }
 #reader-live { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gp-text-sm); color: var(--gp-text-2); }
+#reader-live:empty { display: none; }
+@media (max-width: 480px) { #toolbar { gap: 0; padding: 0 var(--gp-space-1); } #omnibox, #star { margin-left: 0; } }
 #menu { margin-left: 2px; }
 #lock { flex: none; margin-left: var(--gp-space-1); color: var(--gp-text-2); }
 #lock[data-state="custom"] { color: var(--gp-accent); }
