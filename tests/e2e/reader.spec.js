@@ -26,6 +26,8 @@ let dir;
 let g;
 let base;
 const held = [];
+const seen = [];
+const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 
 const invoke = (command, args = {}) => g.ui.evaluate(({ c, a }) => window.__TAURI__.core.invoke(c, a), { c: command, a: args });
 const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
@@ -60,15 +62,20 @@ before(async () => {
       const article = fs.readFileSync(path.join(FIXTURES, 'article-noisy.html'), 'utf8');
       return response.end(article.replace('</body>', '<script>setTimeout(() => { for (;;); }, 300)</script></body>'));
     }
+    if (route.endsWith('.png')) {
+      seen.push({ host: request.headers.host.split(':')[0], path: route, referer: request.headers.referer });
+      response.setHeader('content-type', 'image/png');
+      return response.end(PIXEL);
+    }
     const file = path.join(FIXTURES, path.basename(route));
     if (!route.endsWith('.html') || !fs.existsSync(file)) { response.statusCode = 404; return response.end('not found'); }
     response.setHeader('content-type', 'text/html; charset=utf-8');
     response.end(fs.readFileSync(file));
   });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  await new Promise((resolve) => server.listen(0, resolve));
   base = `http://127.0.0.1:${server.address().port}`;
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-reader-'));
-  g = await launchApp({ language: 'en', userDataDir: dir });
+  g = await launchApp({ language: 'en', userDataDir: dir, env: { GUPPY_ADBLOCK_RULES: '||localhost^$third-party\n' } });
   await until(async () => (await active())?.title === 'Home', 'home');
 });
 
@@ -91,7 +98,14 @@ test('the reader opens on the article without its noise, leaves to the page and 
   assert.ok(view.article.html.includes('BODY-ONE') && view.article.html.includes('SUBTITLE-ONE'));
   assert.ok(!view.article.html.includes('NOISE-') && !view.article.title.includes('NOISE-'));
   const text = await inReader('document.getElementById("reader").textContent');
-  assert.ok(text.includes('BODY-ONE') && !text.includes('NOISE-'), 'the page shows the article only');
+  assert.ok(text.includes('BODY-ONE') && text.includes('SUBTITLE-ONE') && !text.includes('NOISE-'), 'the page shows the article only');
+  const shape = await inReader(`({ banner: document.querySelectorAll('header[role=banner]').length, main: document.querySelectorAll('main').length, article: document.querySelectorAll('main article').length, h1: document.querySelector('article h1').textContent, info: document.querySelector('.reader-info')?.textContent, lang: document.querySelector('article').lang, title: document.title })`);
+  assert.equal(shape.banner, 1);
+  assert.equal(shape.main, 1);
+  assert.equal(shape.article, 1);
+  assert.equal(shape.h1, view.article.title);
+  assert.equal(shape.title, view.article.title);
+  assert.equal(shape.lang, view.article.lang);
   assert.equal(await until(async () => await invoke('test_has_focus', { label: 'tab-' + id }), 'focus'), true, 'the tab view has the focus');
   const urls = (await invoke('history_list', {})).map((e) => e.url);
   assert.ok(!urls.some((u) => u.startsWith('guppy://reader')), 'the reading view is not in the history');
@@ -133,9 +147,11 @@ test('a page without an article opens the empty view', { timeout: 240000 }, asyn
   await readerPage();
   const view = await inReader('window.guppyInternal.reader.get()');
   assert.deepEqual(view, { status: 'empty', url: `${base}/no-content.html` });
-  assert.equal(await inReader('document.getElementById("reader").textContent'), 'No readable article was found on this page.');
-  assert.deepEqual(await toggle(), { state: 'exited' });
-  await until(async () => !(await active()).reader, 'back on the page');
+  assert.equal(await inReader('document.querySelector(".reader-state p").textContent'), 'No readable article was found on this page.');
+  assert.equal(await inReader('document.activeElement.textContent'), 'Back to the page', 'the button has the focus');
+  await inReader('document.activeElement.click()');
+  await until(async () => !(await active()).reader, 'back on the page by the button');
+  assert.equal((await active()).url, `${base}/no-content.html`);
 });
 
 test('only the reading page of a tab can read or leave the reading view', { timeout: 240000 }, async () => {
@@ -158,6 +174,107 @@ test('only the reading page of a tab can read or leave the reading view', { time
   }
   assert.deepEqual(await toggle(), { state: 'unavailable' }, 'a guppy page other than the reader has no reading view');
   assert.equal((await active()).url, 'guppy://history');
+});
+
+const HOSTILE = (port) => `<p>SAFE-TEXT</p><script>window.__pwned = 1</script><img src="x" onerror="window.__pwned = 2"><a href="javascript:window.__pwned = 3">JSLINK</a><svg onload="window.__pwned = 4"><a href="http://a.test/svg">SVGLINK</a><script>window.__pwned = 6</script></svg><p style="color:red" class="c" id="i" data-x="1" onclick="window.__pwned = 5">STYLED</p><img srcset="http://127.0.0.1:${port}/srcset.png 1x" src="http://127.0.0.1:${port}/pixel.png" data-src="http://127.0.0.1:${port}/lazy.png" alt="PIX"><iframe src="http://127.0.0.1:${port}/slow"></iframe><a href="http://a.test/ok" target="_blank" onclick="window.__pwned = 7">OKLINK</a><img src="http://localhost:${port}/ad.png" alt="AD"><style>body{display:none}</style>`;
+
+const enterWith = async (html, ...extra) => {
+  const id = await open('/article-noisy.html', 'The tidal garden | Example Daily');
+  assert.deepEqual(await toggle(), { state: 'entered' });
+  await readerPage();
+  const article = { title: 'Set title', byline: 'A. Writer', site: 'Example', date: '2026-03-05', lang: 'fr-CA', url: `${base}/article-noisy.html`, html, text: 100, images: [] };
+  await invoke('test_reader_set', { id, article });
+  await g.ui.evaluate((i) => window.guppy.tabs.action(i, 'reload'), id);
+  await until(async () => (await readerPage()).evaluate(() => document.querySelector('.reader-body')?.textContent.length > 0 && document.title === 'Set title'), 'set article drawn');
+  return id;
+};
+const leave = async () => {
+  await inReader('document.getElementById("exit").click()');
+  await until(async () => !(await active()).reader, 'left the reading view');
+};
+
+test('hostile content is neutralised, images load under the policy and the ad filter still applies', { timeout: 240000 }, async () => {
+  seen.length = 0;
+  const port = Number(new URL(base).port);
+  await enterWith(HOSTILE(port));
+  const page = await readerPage();
+  await until(async () => seen.some((r) => r.path === '/pixel.png'), 'the article image is requested');
+  await sleep(1200);
+  const dom = await page.evaluate(() => {
+    const allowed = { a: ['href', 'rel'], img: ['src', 'alt', 'referrerpolicy', 'loading', 'width', 'height'] };
+    const body = document.querySelector('.reader-body');
+    const bad = [...body.querySelectorAll('*')].flatMap((el) => [...el.attributes].filter((a) => !(allowed[el.localName] || []).includes(a.name)).map((a) => el.localName + '@' + a.name));
+    const images = [...body.querySelectorAll('img')].map((i) => ({ alt: i.alt, loaded: i.naturalWidth, policy: i.getAttribute('referrerpolicy') }));
+    const links = [...body.querySelectorAll('a')].map((a) => ({ text: a.textContent, href: a.getAttribute('href'), rel: a.rel, target: a.getAttribute('target') }));
+    return { pwned: window.__pwned, bad, tags: [...body.querySelectorAll('script, svg, iframe, style, [style], [class], [id]')].length, images, links, text: body.textContent, display: getComputedStyle(document.body).display, lang: document.querySelector('article').lang };
+  });
+  assert.equal(dom.pwned, undefined, 'no script ran');
+  assert.deepEqual(dom.bad, [], 'no attribute outside the white list');
+  assert.equal(dom.tags, 0);
+  assert.notEqual(dom.display, 'none');
+  assert.ok(dom.text.includes('SAFE-TEXT') && dom.text.includes('STYLED') && dom.text.includes('JSLINK') && dom.text.includes('SVGLINK') === false);
+  assert.deepEqual(dom.links, [{ text: 'OKLINK', href: 'http://a.test/ok', rel: 'noopener noreferrer', target: null }]);
+  assert.deepEqual(dom.images.map((i) => i.alt), ['', 'PIX', 'AD']);
+  assert.ok(dom.images[1].loaded > 0, 'the article image loads');
+  assert.deepEqual(dom.images.map((i) => i.policy), ['no-referrer', 'no-referrer', 'no-referrer']);
+  assert.equal(dom.lang, 'fr-CA');
+  const shown = seen.filter((r) => r.path === '/pixel.png');
+  assert.ok(shown.length && shown.every((r) => r.referer === undefined), 'no referrer sent with the image');
+  assert.equal(dom.images[2].loaded, 0, 'the image of a filtered domain does not load ');
+  assert.deepEqual(seen.filter((r) => r.path === '/ad.png' || r.path === '/srcset.png' || r.path === '/lazy.png'), [], 'the blocked and the forbidden images were never requested');
+  assert.equal(await inReader('document.querySelector(".reader-info").textContent.startsWith("A. Writer · Example")'), true);
+  await leave();
+});
+
+test('Escape and Back leave the reading view, a followed link returns to it with Back, the bookmark uses the origin', { timeout: 240000 }, async () => {
+  const id = await enterWith(`<p>FIRST-PARA</p><p><a href="${base}/no-content.html">GO-ON</a></p>`);
+  await invoke('test_shortcut', { chord: 'ctrl+d' });
+  await until(async () => (await active()).bookmarked, 'bookmarked from the reading view');
+  const marks = JSON.stringify(await invoke('bookmarks_list', {}));
+  assert.ok(marks.includes(`${base}/article-noisy.html`) && !marks.includes('guppy://reader'), 'the bookmark holds the origin');
+  await invoke('test_shortcut', { chord: 'ctrl+d' });
+  await inReader('document.querySelector(".reader-body a").click()');
+  await until(async () => { const t = await active(); return !t.reader && t.url === `${base}/no-content.html` && !t.loading; }, 'link followed');
+  await g.ui.evaluate((i) => window.guppy.tabs.action(i, 'back'), id);
+  await until(async () => (await active()).reader, 'Back returns to the reading view');
+  await until(async () => (await readerPage()).evaluate(() => document.querySelector('.reader-body')?.textContent.includes('FIRST-PARA')), 'with its content');
+  await (await readerPage()).keyboard.press('Escape');
+  await until(async () => !(await active()).reader, 'Escape leaves');
+  assert.equal((await active()).url, `${base}/article-noisy.html`);
+});
+
+test('a reading address without an article in memory shows the missing view with a way back', { timeout: 240000 }, async () => {
+  const origin = `${base}/article-noisy.html`;
+  await g.ui.evaluate((u) => window.guppy.tabs.create(u), 'guppy://reader?u=' + encodeURIComponent(origin));
+  const page = await until(async () => g.pages().find((p) => p.url().includes('guppy.localhost/reader')), 'reader page');
+  await until(async () => page.evaluate(() => document.querySelector('.reader-state')), 'missing state');
+  assert.equal(await page.evaluate('document.querySelector(".reader-state p").textContent'), 'This reading view is no longer available. Go back to the page and open it again.');
+  assert.equal(await page.evaluate('document.activeElement.textContent'), 'Back to the page');
+  await page.evaluate('document.activeElement.click()');
+  await until(async () => { const t = await active(); return !t.reader && t.url === origin; }, 'back to the origin');
+});
+
+test('a private window gives the same reading view', { timeout: 240000 }, async () => {
+  const winId = await invoke('test_private_window');
+  const ui = await until(async () => {
+    for (const page of g.pages().filter((p) => p.url().includes('tauri.localhost'))) {
+      if ((await page.evaluate(() => window.__TAURI__.core.invoke('window_id')).catch(() => null)) === winId) return page;
+    }
+    return null;
+  }, 'private window interface');
+  const list = () => ui.evaluate(() => window.guppy.tabs.list());
+  const current = async () => (await list()).find((t) => t.active);
+  await until(async () => (await current())?.id, 'private tab');
+  await ui.evaluate(([i, u]) => window.__TAURI__.core.invoke('nav_go', { id: i, input: u }), [(await current()).id, `${base}/article-noisy.html`]);
+  await until(async () => { const t = await current(); return t.title.startsWith('The tidal garden') && !t.loading; }, 'article loaded');
+  assert.deepEqual(await ui.evaluate(() => window.guppy.reader.toggle()), { state: 'entered' });
+  const page = await until(async () => g.pages().find((p) => p.url().includes('guppy.localhost/reader')), 'private reader page');
+  await until(async () => page.evaluate(() => document.querySelector('.reader-body')?.textContent.includes('BODY-ONE')), 'article drawn');
+  const text = await page.evaluate('document.getElementById("reader").textContent');
+  assert.ok(text.includes('SUBTITLE-ONE') && !text.includes('NOISE-'));
+  await page.keyboard.press('Escape');
+  await until(async () => !(await current()).reader, 'Escape leaves in the private window');
+  await invoke('test_window', { action: 'close', window: `win-${winId}` });
 });
 
 test('a page still loading or that does not answer gives unavailable and no navigation', { timeout: 240000 }, async () => {

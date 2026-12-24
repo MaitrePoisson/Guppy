@@ -920,7 +920,8 @@ where
                     return Ok(());
                 }
                 let source = text(|v| core.Source(v)).unwrap_or_default();
-                if !security::is_filterable_source(&source) || !decide(&url, kind) {
+                let from_reader = crate::reader::is_reader(&crate::protocol::from_webview_url(&source)) && security::is_filterable_source(&url);
+                if !(security::is_filterable_source(&source) || from_reader) || !decide(&url, kind) {
                     return Ok(());
                 }
                 if let Ok(response) = environment.CreateWebResourceResponse(None::<&IStream>, 403, w!("Blocked"), w!("")) {

@@ -97,6 +97,8 @@
   "error.why.generic": "The page failed to load.",
   "reader.empty": "No readable article was found on this page.",
   "reader.missing": "This reading view is no longer available. Go back to the page and open it again.",
+  "reader.exit": "Exit reader",
+  "reader.back": "Back to the page",
   "error.why.crashed": "The tab crashed.",
   "page.bookmarks.title": "Bookmarks",
   "page.history.title": "History",
