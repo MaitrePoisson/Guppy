@@ -130,6 +130,7 @@ test('bookmarks import/export: only guppy://bookmarks may open the dialogs, no a
     fs.writeFileSync(dialogFile, JSON.stringify({ open: fixture('bookmarks-netscape.html'), save: path.join(out, 'stolen.html') }));
     await g.ui.evaluate(() => window.guppy.tabs.create('guppy://history'));
     const history = await g.page('guppy.localhost/history');
+    await history.waitForFunction(() => window.guppyInternal && window.guppyInternal.bookmarks);
     for (const call of ['import', 'export']) {
       const refused = await history.evaluate(`window.guppyInternal.bookmarks.${call}().then(() => 'allowed', (e) => String(e))`);
       assert.match(refused, /bookmarks page/, call);

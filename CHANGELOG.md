@@ -4,6 +4,12 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+- Reader mode groundwork: the page script that extracts the main content of a page (`src/reader/extract.js`) and its end-to-end spec on ten test pages (`tests/e2e/reader-extract.spec.js`). Nothing is visible yet: the reader view itself comes in the next releases.
+
+### Fixed
+- The bookmarks import / export spec now waits for the internal page API before calling it (it failed at random in the full run).
+
 ## [1.10.1] - 2026-12-23
 
 ### Fixed
