@@ -4,6 +4,8 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.14.2] - 2026-12-24
+
 ### Changed
 - Updates: the `guppy://settings` page can now read the update state (`update_get`), start a check (`update_check`) and follow `update:state`; installing stays reserved to the toolbar. The state carries `checkedAt`, the wall-clock time (milliseconds since 1970) of the last successful check, absent until the first one.
 
