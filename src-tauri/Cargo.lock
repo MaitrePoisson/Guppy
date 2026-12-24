@@ -1355,6 +1355,9 @@ dependencies = [
 name = "guppy"
 version = "1.13.5"
 dependencies = [
+ "minisign-verify",
+ "reqwest",
+ "rustls",
  "serde",
  "serde_json",
  "sys-locale",

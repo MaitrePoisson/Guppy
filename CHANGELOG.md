@@ -4,6 +4,9 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Changed
+- Updates: failures are typed (`offline`, `timeout`, `server`, `signature`, `interrupted`, `install`, `other`) from the update plugin's error variants instead of its message text; the update state carries a `kind`. A feed answering 500 stays "up to date", as in the plugin.
+
 ## [1.13.5] - 2026-12-24
 
 ### Fixed

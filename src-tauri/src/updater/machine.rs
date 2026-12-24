@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
 use super::config::{valid_feed_url, ERROR_SHOWN_MS, EVERY_MS, FIRST_CHECK_MS};
-use super::failure::{is_no_release, short_error};
+use super::failure::Failure;
 use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -25,11 +25,13 @@ pub struct UpdateState {
     pub version: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<&'static str>,
 }
 
 impl UpdateState {
     pub(crate) fn of(status: Status) -> Self {
-        Self { status, progress: None, version: None, error: None }
+        Self { status, progress: None, version: None, error: None, kind: None }
     }
 }
 
@@ -42,12 +44,12 @@ pub enum Event {
     Progress(f64),
     Downloaded(Option<String>),
     #[cfg(any(test, feature = "e2e"))]
-    Error(String),
+    Error(Failure),
 }
 
 pub trait Feed {
-    fn check(&mut self) -> Result<Vec<Event>, String>;
-    fn install(&mut self) -> Result<(), String>;
+    fn check(&mut self) -> Result<Vec<Event>, Failure>;
+    fn install(&mut self) -> Result<(), Failure>;
     fn deferred(&self) -> bool {
         false
     }
@@ -158,12 +160,12 @@ impl<F: Feed> Updater<F> {
                 self.set(UpdateState { version, ..UpdateState::of(Status::Ready) });
             }
             #[cfg(any(test, feature = "e2e"))]
-            Event::Error(message) => self.fail(&message, now),
+            Event::Error(failure) => self.fail(failure, now),
         }
     }
 
-    fn fail(&mut self, message: &str, now: u64) {
-        if is_no_release(message) {
+    fn fail(&mut self, failure: Failure, now: u64) {
+        if failure == Failure::NoRelease {
             let status = self.rest();
             self.set(UpdateState::of(status));
             return;
@@ -171,7 +173,7 @@ impl<F: Feed> Updater<F> {
         if self.state.status == Status::Error {
             return;
         }
-        self.set(UpdateState { error: Some(short_error(message)), ..UpdateState::of(Status::Error) });
+        self.set(UpdateState { error: Some(failure.detail()), kind: Some(failure.kind()), ..UpdateState::of(Status::Error) });
         self.error_until = Some(now + ERROR_SHOWN_MS);
     }
 
@@ -183,7 +185,7 @@ impl<F: Feed> Updater<F> {
         true
     }
 
-    pub fn finish_check(&mut self, result: Result<Vec<Event>, String>, now: u64) {
+    pub fn finish_check(&mut self, result: Result<Vec<Event>, Failure>, now: u64) {
         match result {
             Ok(events) => {
                 for event in events {
@@ -193,7 +195,7 @@ impl<F: Feed> Updater<F> {
                     self.set(UpdateState::of(Status::Idle));
                 }
             }
-            Err(message) => self.fail(&message, now),
+            Err(failure) => self.fail(failure, now),
         }
     }
 
@@ -266,8 +268,8 @@ impl<F: Feed> Updater<F> {
         }
         match self.feed.install() {
             Ok(()) => true,
-            Err(message) => {
-                self.fail(&message, super::now_ms());
+            Err(failure) => {
+                self.fail(failure, super::now_ms());
                 false
             }
         }
@@ -281,13 +283,13 @@ mod tests {
 
     #[derive(Default)]
     struct Fake {
-        script: Vec<Result<Vec<Event>, String>>,
+        script: Vec<Result<Vec<Event>, Failure>>,
         checks: usize,
         installs: usize,
     }
 
     impl Feed for Fake {
-        fn check(&mut self) -> Result<Vec<Event>, String> {
+        fn check(&mut self) -> Result<Vec<Event>, Failure> {
             self.checks += 1;
             if self.script.is_empty() {
                 Ok(Vec::new())
@@ -296,7 +298,7 @@ mod tests {
             }
         }
 
-        fn install(&mut self) -> Result<(), String> {
+        fn install(&mut self) -> Result<(), Failure> {
             self.installs += 1;
             Ok(())
         }
@@ -304,7 +306,7 @@ mod tests {
 
     type Log = Arc<Mutex<Vec<UpdateState>>>;
 
-    fn setup(packaged: bool, auto_update: bool, url: Option<&str>, delay: Option<&str>, script: Vec<Result<Vec<Event>, String>>) -> (Updater<Fake>, Log) {
+    fn setup(packaged: bool, auto_update: bool, url: Option<&str>, delay: Option<&str>, script: Vec<Result<Vec<Event>, Failure>>) -> (Updater<Fake>, Log) {
         let mut u = Updater::new(Fake { script, ..Fake::default() }, packaged, url, delay, auto_update);
         let log: Log = Arc::default();
         let sink = log.clone();
@@ -312,12 +314,16 @@ mod tests {
         (u, log)
     }
 
-    fn std_setup(script: Vec<Result<Vec<Event>, String>>) -> (Updater<Fake>, Log) {
+    fn std_setup(script: Vec<Result<Vec<Event>, Failure>>) -> (Updater<Fake>, Log) {
         setup(true, true, None, None, script)
     }
 
     fn statuses(log: &Log) -> Vec<Status> {
         log.lock().unwrap().iter().map(|s| s.status).collect()
+    }
+
+    fn boom() -> Failure {
+        Failure::Other("boom".into())
     }
 
     fn version(v: &str) -> Option<String> {
@@ -493,13 +499,12 @@ mod tests {
     }
 
     #[test]
-    fn network_error_shows_a_short_message_then_goes_back_to_idle() {
-        let long = format!("net::ERR_INTERNET_DISCONNECTED\n    at stack line {}", "x".repeat(300));
-        let (mut u, log) = std_setup(vec![Err(long)]);
+    fn a_failure_shows_a_short_message_and_its_kind_then_goes_back_to_idle() {
+        let (mut u, log) = std_setup(vec![Err(Failure::Offline)]);
         u.check(10);
         let s = u.get();
         assert_eq!(s.status, Status::Error);
-        assert_eq!(s.error.as_deref(), Some("net::ERR_INTERNET_DISCONNECTED"));
+        assert_eq!((s.error.as_deref(), s.kind), (Some("offline"), Some("offline")));
         assert_eq!(u.feed.checks, 1);
         assert_eq!(u.next_wakeup(), Some(10 + ERROR_SHOWN_MS));
         u.tick(10 + ERROR_SHOWN_MS - 1);
@@ -511,26 +516,26 @@ mod tests {
 
     #[test]
     fn the_error_event_and_the_failed_check_report_one_error_only() {
-        let (mut u, log) = std_setup(vec![Err("boom".into())]);
+        let (mut u, log) = std_setup(vec![Err(boom())]);
         u.check(0);
-        u.event(Event::Error("boom".into()), 0);
+        u.event(Event::Error(boom()), 0);
         assert_eq!(statuses(&log).iter().filter(|s| **s == Status::Error).count(), 1);
         assert_eq!(u.feed.checks, 1);
     }
 
     #[test]
     fn an_error_during_the_download_is_reported_then_a_new_check_is_possible() {
-        let events = vec![Event::Available(version("2.0.0")), Event::Progress(5.0), Event::Error("sha512 checksum mismatch".into())];
+        let events = vec![Event::Available(version("2.0.0")), Event::Progress(5.0), Event::Error(Failure::Signature)];
         let (mut u, _) = std_setup(vec![Ok(events)]);
         u.check(0);
-        assert_eq!(u.get(), UpdateState { error: Some("sha512 checksum mismatch".into()), ..UpdateState::of(Status::Error) });
+        assert_eq!(u.get(), UpdateState { error: Some("invalid signature".into()), kind: Some("signature"), ..UpdateState::of(Status::Error) });
         assert!(u.check(0));
         assert_eq!(u.feed.checks, 2);
     }
 
     #[test]
     fn the_error_timer_does_not_overwrite_a_newer_state() {
-        let (mut u, _) = std_setup(vec![Err("boom".into()), Ok(vec![Event::Available(version("2.0.0"))])]);
+        let (mut u, _) = std_setup(vec![Err(boom()), Ok(vec![Event::Available(version("2.0.0"))])]);
         u.check(0);
         u.event(Event::NotAvailable, 5);
         assert!(u.check(6));
@@ -541,7 +546,7 @@ mod tests {
 
     #[test]
     fn the_error_ends_as_disabled_when_the_setting_was_turned_off_meanwhile() {
-        let (mut u, _) = std_setup(vec![Err("boom".into())]);
+        let (mut u, _) = std_setup(vec![Err(boom())]);
         u.check(0);
         u.refresh(false);
         assert_eq!(u.get().status, Status::Disabled);
@@ -587,7 +592,7 @@ mod tests {
 
     #[test]
     fn dispose_cancels_every_timer() {
-        let (mut u, _) = std_setup(vec![Err("boom".into())]);
+        let (mut u, _) = std_setup(vec![Err(boom())]);
         u.start(0);
         u.check(0);
         u.dispose();
@@ -598,24 +603,15 @@ mod tests {
 
     #[test]
     fn no_release_published_is_up_to_date_never_an_error() {
-        for message in ["Cannot find channel \"latest.yml\" update info: Error: 404", "HttpError: 404 Not Found", "status 404", "no release found"] {
-            for result in [Err(message.to_string()), Ok(vec![Event::Error(message.to_string())])] {
-                let (mut u, log) = std_setup(vec![result]);
-                u.check(0);
-                assert_eq!(u.get().status, Status::Idle, "{message}");
-                assert!(!statuses(&log).contains(&Status::Error));
-            }
+        for result in [Err(Failure::NoRelease), Ok(vec![Event::Error(Failure::NoRelease)])] {
+            let (mut u, log) = std_setup(vec![result]);
+            u.check(0);
+            assert_eq!(u.get(), UpdateState::of(Status::Idle));
+            assert!(!statuses(&log).contains(&Status::Error));
         }
         let (mut off, _) = setup(true, false, None, None, vec![]);
-        off.event(Event::Error("404".into()), 0);
+        off.event(Event::Error(Failure::NoRelease), 0);
         assert_eq!(off.get().status, Status::Disabled);
-    }
-
-    #[test]
-    fn the_plugin_message_for_a_missing_release_is_up_to_date() {
-        let (mut u, _log) = std_setup(vec![Err("Could not fetch a valid release JSON from the remote".into())]);
-        u.check(0);
-        assert_eq!(u.get().status, Status::Idle);
     }
 
     #[test]
@@ -624,7 +620,7 @@ mod tests {
         assert_eq!(idle, serde_json::json!({ "status": "idle" }));
         let downloading = UpdateState { progress: Some(42), version: version("1.2.0"), ..UpdateState::of(Status::Downloading) };
         assert_eq!(serde_json::to_value(downloading).unwrap(), serde_json::json!({ "status": "downloading", "progress": 42, "version": "1.2.0" }));
-        let error = UpdateState { error: Some("boom".into()), ..UpdateState::of(Status::Error) };
-        assert_eq!(serde_json::to_value(error).unwrap(), serde_json::json!({ "status": "error", "error": "boom" }));
+        let error = UpdateState { error: Some("boom".into()), kind: Some("other"), ..UpdateState::of(Status::Error) };
+        assert_eq!(serde_json::to_value(error).unwrap(), serde_json::json!({ "status": "error", "error": "boom", "kind": "other" }));
     }
 }

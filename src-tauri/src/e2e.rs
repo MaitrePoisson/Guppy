@@ -256,11 +256,25 @@ pub fn test_update_event(app: AppHandle, name: String, arg: Option<Value>) -> Re
         "update-not-available" => Event::NotAvailable,
         "download-progress" => Event::Progress(arg["percent"].as_f64().unwrap_or(0.0)),
         "update-downloaded" => Event::Downloaded(version),
-        "error" => Event::Error(arg["message"].as_str().unwrap_or("error").to_string()),
+        "error" => Event::Error(failure_of(arg["kind"].as_str(), arg["message"].as_str().unwrap_or("error"))),
         other => return Err(format!("unknown update event: {other}")),
     };
     app.state::<AppState>().updater().event(event, crate::updater::now_ms());
     Ok(())
+}
+
+fn failure_of(kind: Option<&str>, message: &str) -> crate::updater::Failure {
+    use crate::updater::Failure;
+    match kind {
+        Some("offline") => Failure::Offline,
+        Some("timeout") => Failure::Timeout,
+        Some("server") => Failure::Server,
+        Some("no_release") => Failure::NoRelease,
+        Some("signature") => Failure::Signature,
+        Some("interrupted") => Failure::Interrupted,
+        Some("install") => Failure::Install(message.to_string()),
+        _ => Failure::Other(message.to_string()),
+    }
 }
 
 fn is_visible(webview: &tauri::Webview) -> Option<bool> {

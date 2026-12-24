@@ -7,7 +7,7 @@ Guppy updates itself with [`tauri-plugin-updater`](https://v2.tauri.app/plugin/u
 1. 30 seconds after start, then every 6 hours, Guppy asks the update server for the newest version. Two checks never run at once. A background thread wakes the state machine (`updater.rs`) every 250 ms.
 2. A newer version is downloaded in the background and its minisign signature is verified against the public key built into the application. The toolbar button shows *Update available*, then *Downloading N%*; it stays hidden while nothing is happening.
 3. When the download is complete the button says *Restart to update*. Clicking it asks for confirmation, then runs the installer and restarts Guppy on the new version. Closing Guppy without clicking installs nothing.
-4. A failed check or download shows *Update failed* (details in the tooltip) for a minute; the next scheduled check tries again. Nothing loops. A missing release (HTTP 404) means "up to date", never an error.
+4. A failed check or download shows *Update failed* (details in the tooltip) for a minute; the next scheduled check tries again. Nothing loops. Every failure is typed from the plugin's error variant, never from its text: `offline`, `timeout`, `server`, `signature`, `interrupted`, `install`, `other` (the state carries it as `kind`). A missing release means "up to date", never an error. The plugin treats any non-2xx answer of the feed as "no release" (a 500 included), so a feed answering 500 also reads as "up to date"; only the package download reports a non-2xx answer, as `server`.
 
 User data in `%APPDATA%\org.guppy.browser` is kept.
 

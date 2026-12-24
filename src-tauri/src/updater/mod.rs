@@ -7,6 +7,8 @@ mod machine;
 
 pub use app_feed::{fake_requested, AppFeed};
 #[cfg(feature = "e2e")]
+pub use failure::Failure;
+#[cfg(feature = "e2e")]
 pub use machine::Event;
 pub use machine::{UpdateState, Updater};
 

@@ -78,9 +78,16 @@ test('Update UI: available, downloading, ready (confirmation, install), error, s
     await until(async () => !(await hidden()), 'error shown');
     assert.strictEqual(await btn.getAttribute('title'), 'Update failed: network down');
     assert.strictEqual(await btn.evaluate((b) => b.classList.contains('error')), true);
+    assert.strictEqual((await win.evaluate(() => window.guppy.update.get())).kind, 'other');
     await g.screenshot('tauri-update-error');
     await btn.click();
     await until(hidden, 'error dismissed');
+    await emit('update-not-available');
+    await emit('error', { kind: 'offline', message: 'ignored' });
+    await until(async () => !(await hidden()), 'typed error shown');
+    assert.deepStrictEqual(await win.evaluate(() => window.guppy.update.get()).then(({ error, kind }) => ({ error, kind })), { error: 'offline', kind: 'offline' });
+    await btn.click();
+    await until(hidden, 'typed error dismissed');
     assert.strictEqual(await live(), '');
     assert.strictEqual(await installs(g), 1);
 
@@ -164,7 +171,8 @@ test('Update UI: the real plugin reads the feed and refuses a package whose sign
   try {
     await until(async () => (await g.ui.evaluate(() => window.guppy.update.get())).status === 'error', 'error after the check', 30000);
     const state = await g.ui.evaluate(() => window.guppy.update.get());
-    assert.ok(state.error && state.error.length <= 120, state.error);
+    assert.strictEqual(state.kind, 'signature');
+    assert.strictEqual(state.error, 'invalid signature');
     assert.strictEqual(await g.ui.evaluate(() => document.getElementById('update').hidden), false);
     assert.strictEqual(feed.hits.filter((u) => u.endsWith('/latest.json')).length, 1);
     await g.screenshot('tauri-update-real-feed-error');

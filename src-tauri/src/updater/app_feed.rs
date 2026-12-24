@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
+use super::failure::Failure;
 use super::machine::{Event, Feed};
 use super::now_ms;
 use tauri::Manager;
@@ -21,7 +22,7 @@ pub fn fake_requested() -> bool {
 }
 
 impl Feed for AppFeed {
-    fn check(&mut self) -> Result<Vec<Event>, String> {
+    fn check(&mut self) -> Result<Vec<Event>, Failure> {
         if let (false, Some(app)) = (self.fake, self.app.clone()) {
             tauri::async_runtime::spawn(async move {
                 let result = run_check(&app).await;
@@ -35,14 +36,14 @@ impl Feed for AppFeed {
         !self.fake && self.app.is_some()
     }
 
-    fn install(&mut self) -> Result<(), String> {
+    fn install(&mut self) -> Result<(), Failure> {
         if self.fake {
             #[cfg(feature = "e2e")]
             crate::e2e::note("update-install", serde_json::json!(true));
             return Ok(());
         }
-        let (update, bytes) = self.ready.take().ok_or("no update downloaded")?;
-        update.install(bytes).map_err(|e| e.to_string())?;
+        let (update, bytes) = self.ready.take().ok_or_else(|| Failure::Install("no update downloaded".into()))?;
+        update.install(bytes).map_err(|e| Failure::Install(e.to_string()))?;
         if let Some(app) = &self.app {
             app.restart();
         }
@@ -54,14 +55,14 @@ fn report(app: &tauri::AppHandle, event: Event) {
     app.state::<crate::state::AppState>().updater().event(event, now_ms());
 }
 
-async fn run_check(app: &tauri::AppHandle) -> Result<Vec<Event>, String> {
+async fn run_check(app: &tauri::AppHandle) -> Result<Vec<Event>, Failure> {
     use tauri_plugin_updater::UpdaterExt;
     let url = app.state::<crate::state::AppState>().updater().feed_url().map(str::to_string);
     let mut builder = app.updater_builder();
     if let Some(url) = url {
-        builder = builder.endpoints(vec![url.parse().map_err(|e: url::ParseError| e.to_string())?]).map_err(|e| e.to_string())?;
+        builder = builder.endpoints(vec![url.parse().map_err(|e: url::ParseError| Failure::Other(e.to_string()))?])?;
     }
-    let Some(update) = builder.build().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())? else {
+    let Some(update) = builder.build()?.check().await? else {
         return Ok(vec![Event::NotAvailable]);
     };
     let version = update.version.clone();
@@ -77,8 +78,7 @@ async fn run_check(app: &tauri::AppHandle) -> Result<Vec<Event>, String> {
             },
             || {},
         )
-        .await
-        .map_err(|e| e.to_string())?;
+        .await?;
     app.state::<crate::state::AppState>().updater().feed.ready = Some((update, bytes));
     Ok(vec![Event::Downloaded(Some(version))])
 }
