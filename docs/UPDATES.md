@@ -11,6 +11,9 @@ Guppy updates itself with [`tauri-plugin-updater`](https://v2.tauri.app/plugin/u
 
 5. Every check carries a run number. Turning the automatic updates off during a check, a download or with an update ready abandons the run: the state becomes *disabled*, the downloaded package is dropped and the background task is cancelled (otherwise the download would finish unseen); any late result of that run is ignored. Turning them back on checks again at the next tick (within 250 ms) instead of waiting for 6 hours.
 
+6. Nothing waits for ever. A check is limited to 20 seconds (the updater's `timeout`) and a download to 15 minutes (`Update.timeout`, set explicitly before `download`: the plugin does not copy the builder's delay to the `Update`). As a safety net the state machine abandons any *checking* run older than its delay plus 10 seconds, and any *available* or *downloading* run older than 15 minutes plus 10 seconds: the task is cancelled, the run number moves on (a late result is ignored) and the failure is a `timeout`, so the next check can start. The age of a run comes from the clock of the last 250 ms tick, so it can be 250 ms short; the 10 seconds absorb it. In a test build, `GUPPY_TEST_UPDATE_TIMEOUT_MS` (with a valid `GUPPY_UPDATE_URL`) shortens both delays.
+7. A check made by the schedule (30 seconds after start, every 6 hours) that fails with `offline` or `timeout` is silent: the state goes back to *idle*, no banner, and Guppy tries again 15 minutes later, 3 times at most, then waits for the 6-hour rhythm; a success clears the count. Any other failure (`server`, `signature`, `interrupted`, `other`) shows the banner as before. A check asked by the user (`update_check`) shows every failure and never retries.
+
 User data in `%APPDATA%\org.guppy.browser` is kept.
 
 ## Turning it off

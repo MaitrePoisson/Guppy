@@ -4,14 +4,16 @@ mod app_feed;
 mod config;
 mod failure;
 mod machine;
+mod model;
 
 pub use app_feed::{fake_requested, AppFeed};
 pub use config::Config;
 #[cfg(feature = "e2e")]
 pub use failure::Failure;
 #[cfg(feature = "e2e")]
-pub use machine::Event;
-pub use machine::{UpdateState, Updater};
+pub use model::Event;
+pub use machine::Updater;
+pub use model::UpdateState;
 
 use tauri::Manager;
 

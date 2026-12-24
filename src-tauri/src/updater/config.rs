@@ -1,10 +1,16 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
+use std::time::Duration;
 use url::Url;
 
 pub const FIRST_CHECK_MS: u64 = 30 * 1000;
 pub const EVERY_MS: u64 = 6 * 60 * 60 * 1000;
 pub const ERROR_SHOWN_MS: u64 = 60 * 1000;
+pub const CHECK_TIMEOUT_MS: u64 = 20 * 1000;
+pub const DOWNLOAD_TIMEOUT_MS: u64 = 15 * 60 * 1000;
+pub const GUARD_MARGIN_MS: u64 = 10 * 1000;
+pub const RETRY_MS: u64 = 15 * 60 * 1000;
+pub const RETRIES: u32 = 3;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
@@ -12,20 +18,43 @@ pub struct Config {
     pub feed_url: Option<String>,
     pub first_delay_ms: u64,
     pub auto_update: bool,
+    pub check_timeout_ms: u64,
+    pub download_timeout_ms: u64,
 }
 
 impl Config {
     pub fn from_env(auto_update: bool) -> Self {
         let feed = std::env::var("GUPPY_UPDATE_URL").ok();
         let delay = std::env::var("GUPPY_UPDATE_DELAY_MS").ok();
-        Self::resolve(!cfg!(debug_assertions) || super::fake_requested(), feed.as_deref(), delay.as_deref(), auto_update)
+        let config = Self::resolve(!cfg!(debug_assertions) || super::fake_requested(), feed.as_deref(), delay.as_deref(), auto_update);
+        #[cfg(feature = "e2e")]
+        let config = config.with_timeout(std::env::var("GUPPY_TEST_UPDATE_TIMEOUT_MS").ok().as_deref());
+        config
     }
 
     pub fn resolve(packaged: bool, feed_url: Option<&str>, delay_ms: Option<&str>, auto_update: bool) -> Self {
         let feed_url = feed_url.and_then(valid_feed_url);
         let delay = delay_ms.filter(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit())).and_then(|d| d.parse::<u64>().ok());
         let first_delay_ms = if feed_url.is_some() { delay.unwrap_or(FIRST_CHECK_MS) } else { FIRST_CHECK_MS };
-        Self { packaged, feed_url, first_delay_ms, auto_update }
+        Self { packaged, feed_url, first_delay_ms, auto_update, check_timeout_ms: CHECK_TIMEOUT_MS, download_timeout_ms: DOWNLOAD_TIMEOUT_MS }
+    }
+
+    #[cfg(any(test, feature = "e2e"))]
+    pub fn with_timeout(mut self, timeout_ms: Option<&str>) -> Self {
+        let timeout = timeout_ms.filter(|t| t.bytes().all(|b| b.is_ascii_digit())).and_then(|t| t.parse::<u64>().ok()).filter(|t| *t > 0);
+        if let (Some(timeout), Some(_)) = (timeout, &self.feed_url) {
+            self.check_timeout_ms = timeout;
+            self.download_timeout_ms = timeout;
+        }
+        self
+    }
+
+    pub fn check_timeout(&self) -> Duration {
+        Duration::from_millis(self.check_timeout_ms)
+    }
+
+    pub fn download_timeout(&self) -> Duration {
+        Duration::from_millis(self.download_timeout_ms)
     }
 
     pub fn available(&self) -> bool {
@@ -97,7 +126,7 @@ mod tests {
     #[test]
     fn config_from_the_environment_values() {
         let c = Config::resolve(false, Some("http://127.0.0.1:8099/updates"), None, true);
-        assert_eq!(c, Config { packaged: false, feed_url: Some("http://127.0.0.1:8099/updates".into()), first_delay_ms: FIRST_CHECK_MS, auto_update: true });
+        assert_eq!(c, Config { packaged: false, feed_url: Some("http://127.0.0.1:8099/updates".into()), first_delay_ms: FIRST_CHECK_MS, auto_update: true, check_timeout_ms: CHECK_TIMEOUT_MS, download_timeout_ms: DOWNLOAD_TIMEOUT_MS });
         assert!(c.available());
         assert!(!Config::resolve(false, None, None, true).available());
         assert!(Config::resolve(true, Some("https://example.org/up"), None, true).available());
@@ -119,5 +148,22 @@ mod tests {
         assert_eq!(FIRST_CHECK_MS, 30000);
         assert_eq!(EVERY_MS, 6 * 3600 * 1000);
         assert_eq!(ERROR_SHOWN_MS, 60000);
+        assert_eq!((RETRY_MS, RETRIES, GUARD_MARGIN_MS), (15 * 60 * 1000, 3, 10000));
+    }
+
+    #[test]
+    fn network_timeouts_are_20_s_for_a_check_and_15_min_for_a_download() {
+        let config = Config::resolve(true, None, None, true);
+        assert_eq!((config.check_timeout(), config.download_timeout()), (Duration::from_secs(20), Duration::from_secs(900)));
+    }
+
+    #[test]
+    fn the_test_timeout_shortens_both_delays_only_with_a_valid_feed() {
+        let with = |feed, timeout| Config::resolve(true, feed, None, true).with_timeout(timeout);
+        let short = with(Some("http://localhost:1/"), Some("1500"));
+        assert_eq!((short.check_timeout(), short.download_timeout()), (Duration::from_millis(1500), Duration::from_millis(1500)));
+        for ignored in [with(None, Some("1500")), with(Some("http://localhost:1/"), Some("abc")), with(Some("http://localhost:1/"), Some("0")), with(Some("http://localhost:1/"), None), with(Some("http://example.org/"), Some("1500"))] {
+            assert_eq!((ignored.check_timeout_ms, ignored.download_timeout_ms), (CHECK_TIMEOUT_MS, DOWNLOAD_TIMEOUT_MS));
+        }
     }
 }

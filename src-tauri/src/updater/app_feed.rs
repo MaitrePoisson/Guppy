@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
 use super::failure::Failure;
-use super::machine::{Event, Feed};
+use super::machine::Feed;
+use super::model::Event;
 use super::now_ms;
 use tauri::Manager;
 
@@ -60,14 +61,19 @@ fn report(app: &tauri::AppHandle, run: u64, event: Event) {
 
 async fn run_check(app: &tauri::AppHandle, run: u64) -> Result<Vec<Event>, Failure> {
     use tauri_plugin_updater::UpdaterExt;
-    let url = app.state::<crate::state::AppState>().updater().feed_url().map(str::to_string);
-    let mut builder = app.updater_builder();
+    let (url, (check_timeout, download_timeout)) = {
+        let state = app.state::<crate::state::AppState>();
+        let updater = state.updater();
+        (updater.feed_url().map(str::to_string), updater.timeouts())
+    };
+    let mut builder = app.updater_builder().timeout(check_timeout);
     if let Some(url) = url {
         builder = builder.endpoints(vec![url.parse().map_err(|e: url::ParseError| Failure::Other(e.to_string()))?])?;
     }
-    let Some(update) = builder.build()?.check().await? else {
+    let Some(mut update) = builder.build()?.check().await? else {
         return Ok(vec![Event::NotAvailable]);
     };
+    update.timeout = Some(download_timeout);
     let version = update.version.clone();
     report(app, run, Event::Available(Some(version.clone())));
     let mut received = 0u64;

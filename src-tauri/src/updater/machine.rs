@@ -1,47 +1,9 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
-use super::config::{Config, ERROR_SHOWN_MS, EVERY_MS};
+use super::config::{Config, ERROR_SHOWN_MS, EVERY_MS, GUARD_MARGIN_MS, RETRIES, RETRY_MS};
 use super::failure::Failure;
-use serde::Serialize;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Status {
-    Idle,
-    Checking,
-    Available,
-    Downloading,
-    Ready,
-    Error,
-    Disabled,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct UpdateState {
-    pub status: Status,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub progress: Option<u8>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub version: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub kind: Option<&'static str>,
-}
-
-impl UpdateState {
-    pub(crate) fn of(status: Status) -> Self {
-        Self { status, progress: None, version: None, error: None, kind: None }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum Event {
-    Available(Option<String>),
-    NotAvailable,
-    Progress(f64),
-    Downloaded(Option<String>),
-}
+use super::model::{Event, Status, UpdateState};
+use std::time::Duration;
 
 pub trait Feed {
     fn start_check(&mut self, run: u64);
@@ -58,14 +20,19 @@ pub struct Updater<F: Feed> {
     first_at: Option<u64>,
     loop_at: Option<u64>,
     error_until: Option<u64>,
+    retry_at: Option<u64>,
+    retries: u32,
     run: u64,
+    manual: bool,
+    phase_at: u64,
+    clock: u64,
     started: bool,
     notify: Option<Notify>,
 }
 
 impl<F: Feed> Updater<F> {
     pub fn new(feed: F, config: Config) -> Self {
-        Self { feed, config, state: UpdateState::of(Status::Idle), first_at: None, loop_at: None, error_until: None, run: 0, started: false, notify: None }
+        Self { feed, config, state: UpdateState::of(Status::Idle), first_at: None, loop_at: None, error_until: None, retry_at: None, retries: 0, run: 0, manual: true, phase_at: 0, clock: 0, started: false, notify: None }
     }
 
     pub fn set_notify(&mut self, notify: Notify) {
@@ -78,6 +45,10 @@ impl<F: Feed> Updater<F> {
 
     pub fn feed_url(&self) -> Option<&str> {
         self.config.feed_url.as_deref()
+    }
+
+    pub fn timeouts(&self) -> (Duration, Duration) {
+        (self.config.check_timeout(), self.config.download_timeout())
     }
 
     pub fn enabled(&self) -> bool {
@@ -97,6 +68,7 @@ impl<F: Feed> Updater<F> {
             return;
         }
         self.state = next;
+        self.manual |= !self.in_flight();
         if let Some(notify) = self.notify.as_mut() {
             notify(&self.state);
         }
@@ -116,7 +88,10 @@ impl<F: Feed> Updater<F> {
 
     pub fn event(&mut self, event: Event) {
         match event {
-            Event::Available(version) => self.set(UpdateState { version, ..UpdateState::of(Status::Available) }),
+            Event::Available(version) => {
+                self.phase_at = self.clock;
+                self.set(UpdateState { version, ..UpdateState::of(Status::Available) });
+            }
             Event::NotAvailable => self.set(UpdateState::of(Status::Idle)),
             Event::Progress(percent) => {
                 let progress = percent.clamp(0.0, 100.0).round() as u8;
@@ -130,8 +105,9 @@ impl<F: Feed> Updater<F> {
         }
     }
 
-    fn fail(&mut self, failure: Failure, now: u64) {
+    fn fail(&mut self, failure: Failure, now: u64, background: bool) {
         if failure == Failure::NoRelease {
+            self.retries = 0;
             let status = self.rest();
             self.set(UpdateState::of(status));
             return;
@@ -139,22 +115,41 @@ impl<F: Feed> Updater<F> {
         if self.state.status == Status::Error {
             return;
         }
+        if background && failure.is_quiet() {
+            let status = self.rest();
+            self.set(UpdateState::of(status));
+            if self.retries < RETRIES {
+                self.retries += 1;
+                self.retry_at = Some(now + RETRY_MS);
+            }
+            return;
+        }
         self.set(UpdateState { error: Some(failure.detail()), kind: Some(failure.kind()), ..UpdateState::of(Status::Error) });
         self.error_until = Some(now + ERROR_SHOWN_MS);
     }
 
+    #[cfg(any(test, feature = "e2e"))]
     pub fn begin_check(&mut self) -> bool {
+        self.begin(true)
+    }
+
+    fn begin(&mut self, manual: bool) -> bool {
         if !self.enabled() || self.busy() {
             return false;
         }
         self.run += 1;
+        self.manual = manual;
+        self.phase_at = self.clock;
         self.set(UpdateState::of(Status::Checking));
         true
     }
 
     pub fn finish_check(&mut self, result: Result<Vec<Event>, Failure>, now: u64) {
+        let background = !std::mem::replace(&mut self.manual, true);
         match result {
             Ok(events) => {
+                self.retries = 0;
+                self.retry_at = None;
                 for event in events {
                     self.event(event);
                 }
@@ -162,7 +157,7 @@ impl<F: Feed> Updater<F> {
                     self.set(UpdateState::of(Status::Idle));
                 }
             }
-            Err(failure) => self.fail(failure, now),
+            Err(failure) => self.fail(failure, now, background),
         }
     }
 
@@ -179,11 +174,24 @@ impl<F: Feed> Updater<F> {
     }
 
     pub fn check(&mut self) -> bool {
-        if !self.begin_check() {
+        self.launch(true)
+    }
+
+    fn launch(&mut self, manual: bool) -> bool {
+        if !self.begin(manual) {
             return false;
         }
         self.feed.start_check(self.run);
         true
+    }
+
+    fn overdue(&self, now: u64) -> bool {
+        let limit = match self.state.status {
+            Status::Checking => self.config.check_timeout_ms,
+            Status::Available | Status::Downloading => self.config.download_timeout_ms,
+            _ => return false,
+        };
+        now.saturating_sub(self.phase_at) > limit + GUARD_MARGIN_MS
     }
 
     pub fn refresh(&mut self, auto_update: bool) {
@@ -211,11 +219,18 @@ impl<F: Feed> Updater<F> {
         }
         self.started = true;
         self.refresh(self.config.auto_update);
+        self.clock = now;
         self.first_at = Some(now + self.config.first_delay_ms);
         self.loop_at = Some(now + EVERY_MS);
     }
 
     pub fn tick(&mut self, now: u64) {
+        self.clock = now;
+        if self.overdue(now) {
+            self.run += 1;
+            self.feed.cancel();
+            self.finish_check(Err(Failure::Timeout), now);
+        }
         if self.error_until.is_some_and(|t| t <= now) {
             self.error_until = None;
             if self.state.status == Status::Error {
@@ -225,11 +240,15 @@ impl<F: Feed> Updater<F> {
         }
         if self.first_at.is_some_and(|t| t <= now) {
             self.first_at = None;
-            self.check();
+            self.launch(false);
+        }
+        if self.retry_at.is_some_and(|t| t <= now) {
+            self.retry_at = None;
+            self.launch(false);
         }
         if self.loop_at.is_some_and(|t| t <= now) {
             self.loop_at = Some(now + EVERY_MS);
-            self.check();
+            self.launch(false);
         }
     }
 
@@ -240,7 +259,7 @@ impl<F: Feed> Updater<F> {
         match self.feed.install() {
             Ok(()) => true,
             Err(failure) => {
-                self.fail(failure, super::now_ms());
+                self.fail(failure, super::now_ms(), false);
                 false
             }
         }
@@ -250,7 +269,7 @@ impl<F: Feed> Updater<F> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::updater::config::FIRST_CHECK_MS;
+    use crate::updater::config::{RETRIES, RETRY_MS, CHECK_TIMEOUT_MS, DOWNLOAD_TIMEOUT_MS, FIRST_CHECK_MS};
     use std::sync::{Arc, Mutex};
 
     type Outcome = Result<Vec<Event>, Failure>;
@@ -303,7 +322,7 @@ mod tests {
     }
 
     fn next_wakeup(u: &Updater<Fake>) -> Option<u64> {
-        [u.first_at, u.loop_at, u.error_until].into_iter().flatten().min()
+        [u.first_at, u.loop_at, u.error_until, u.retry_at].into_iter().flatten().min()
     }
 
     fn statuses(log: &Log) -> Vec<Status> {
@@ -648,6 +667,141 @@ mod tests {
         let (mut off, _) = setup(Config::resolve(true, None, None, false));
         off.finish_check(Err(Failure::NoRelease), 0);
         assert_eq!(off.get().status, Status::Disabled);
+    }
+
+    const CHECK_LIMIT: u64 = CHECK_TIMEOUT_MS + GUARD_MARGIN_MS;
+    const DOWNLOAD_LIMIT: u64 = DOWNLOAD_TIMEOUT_MS + GUARD_MARGIN_MS;
+
+    fn timed_out(u: &Updater<Fake>) -> bool {
+        u.get() == UpdateState { error: Some("timed out".into()), kind: Some("timeout"), ..UpdateState::of(Status::Error) }
+    }
+
+    #[test]
+    fn a_manual_check_stuck_for_its_delay_plus_10_s_ends_as_a_timeout_and_frees_the_next_one() {
+        let (mut u, _) = std_setup();
+        u.tick(1000);
+        assert!(u.check());
+        let stuck = u.feed.last_run;
+        u.tick(1000 + CHECK_LIMIT);
+        assert_eq!((u.get().status, u.feed.cancels), (Status::Checking, 0));
+        u.tick(1000 + CHECK_LIMIT + 1);
+        assert!(timed_out(&u));
+        assert_eq!(u.feed.cancels, 1);
+        u.finish_run(stuck, Ok(vec![Event::Downloaded(version("9.0.0"))]), 1000 + CHECK_LIMIT + 2);
+        assert!(timed_out(&u));
+        u.tick(1000 + CHECK_LIMIT + 1 + ERROR_SHOWN_MS);
+        assert_eq!(u.get().status, Status::Idle);
+        assert!(u.check());
+        assert_ne!(u.feed.last_run, stuck);
+    }
+
+    #[test]
+    fn a_download_is_given_its_own_longer_delay_counted_from_the_available_version() {
+        let (mut u, _) = std_setup();
+        u.tick(0);
+        assert!(u.check());
+        let run = u.feed.last_run;
+        u.tick(CHECK_LIMIT);
+        u.event_of(run, Event::Available(version("2.0.0")));
+        u.event_of(run, Event::Progress(5.0));
+        u.tick(CHECK_LIMIT + DOWNLOAD_LIMIT);
+        assert_eq!(u.get().status, Status::Downloading);
+        u.tick(CHECK_LIMIT + DOWNLOAD_LIMIT + 1);
+        assert!(timed_out(&u));
+        assert_eq!(u.feed.cancels, 1);
+    }
+
+    #[test]
+    fn the_guard_leaves_idle_ready_and_error_alone() {
+        let (mut u, _) = std_setup();
+        u.tick(DOWNLOAD_LIMIT * 3);
+        assert_eq!(u.get().status, Status::Idle);
+        run_at(&mut u, DOWNLOAD_LIMIT * 3, Ok(vec![Event::Downloaded(version("2.0.0"))]));
+        u.tick(DOWNLOAD_LIMIT * 9);
+        assert_eq!((u.get().status, u.feed.cancels), (Status::Ready, 0));
+    }
+
+    fn background_check(u: &mut Updater<Fake>, now: u64, outcome: Outcome) {
+        let before = u.feed.checks;
+        u.tick(now);
+        assert_eq!(u.feed.checks, before + 1);
+        let run = u.feed.last_run;
+        u.finish_run(run, outcome, now);
+    }
+
+    #[test]
+    fn a_background_check_offline_or_timed_out_is_silent_and_retried_3_times_15_min_apart() {
+        for failure in [Failure::Offline, Failure::Timeout] {
+            let (mut u, log) = std_setup();
+            u.start(0);
+            background_check(&mut u, FIRST_CHECK_MS, Err(failure.clone()));
+            assert_eq!(u.get(), UpdateState::of(Status::Idle));
+            assert_eq!(next_wakeup(&u), Some(FIRST_CHECK_MS + RETRY_MS));
+            for attempt in 1..=RETRIES as u64 {
+                background_check(&mut u, FIRST_CHECK_MS + attempt * RETRY_MS, Err(failure.clone()));
+                assert_eq!(u.get().status, Status::Idle);
+            }
+            assert_eq!(u.feed.checks, 1 + RETRIES as usize);
+            assert_eq!(next_wakeup(&u), Some(EVERY_MS));
+            u.tick(EVERY_MS - 1);
+            assert_eq!(u.feed.checks, 1 + RETRIES as usize);
+            assert!(!statuses(&log).contains(&Status::Error));
+        }
+    }
+
+    #[test]
+    fn a_retry_that_succeeds_clears_the_retries_and_a_later_failure_starts_over() {
+        let (mut u, _) = std_setup();
+        u.start(0);
+        background_check(&mut u, FIRST_CHECK_MS, Err(Failure::Offline));
+        background_check(&mut u, FIRST_CHECK_MS + RETRY_MS, Ok(vec![Event::NotAvailable]));
+        assert_eq!(next_wakeup(&u), Some(EVERY_MS));
+        background_check(&mut u, EVERY_MS, Err(Failure::Offline));
+        assert_eq!(next_wakeup(&u), Some(EVERY_MS + RETRY_MS));
+        assert_eq!(u.retries, 1);
+    }
+
+    #[test]
+    fn a_background_failure_of_another_kind_shows_the_banner_as_before() {
+        for (failure, kind) in [(Failure::Server, "server"), (Failure::Signature, "signature"), (Failure::Interrupted, "interrupted"), (boom(), "other")] {
+            let (mut u, _) = std_setup();
+            u.start(0);
+            background_check(&mut u, FIRST_CHECK_MS, Err(failure));
+            assert_eq!((u.get().status, u.get().kind), (Status::Error, Some(kind)));
+            assert_eq!(next_wakeup(&u), Some(FIRST_CHECK_MS + ERROR_SHOWN_MS));
+        }
+    }
+
+    #[test]
+    fn a_manual_check_always_shows_its_failure_and_never_schedules_a_retry() {
+        for failure in [Failure::Offline, Failure::Timeout] {
+            let (mut u, _) = std_setup();
+            u.start(0);
+            u.tick(FIRST_CHECK_MS - 1);
+            run_at(&mut u, 5, Err(failure.clone()));
+            assert_eq!((u.get().status, u.get().kind), (Status::Error, Some(failure.kind())));
+            assert_eq!(u.retry_at, None);
+        }
+    }
+
+    #[test]
+    fn a_failure_with_no_run_in_flight_is_always_shown() {
+        let (mut u, _) = std_setup();
+        u.start(0);
+        u.tick(FIRST_CHECK_MS);
+        u.event(Event::NotAvailable);
+        u.finish_check(Err(Failure::Offline), FIRST_CHECK_MS);
+        assert_eq!((u.get().status, u.get().kind), (Status::Error, Some("offline")));
+    }
+
+    #[test]
+    fn a_timed_out_background_check_is_silent_and_retried() {
+        let (mut u, _) = std_setup();
+        u.start(0);
+        u.tick(FIRST_CHECK_MS);
+        u.tick(FIRST_CHECK_MS + CHECK_LIMIT + 1);
+        assert_eq!((u.get(), u.feed.cancels), (UpdateState::of(Status::Idle), 1));
+        assert_eq!(next_wakeup(&u), Some(FIRST_CHECK_MS + CHECK_LIMIT + 1 + RETRY_MS));
     }
 
     #[test]
