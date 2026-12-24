@@ -45,6 +45,8 @@
     "allow-downloads-clear-finished",
     "allow-nav-open-url",
     "allow-reader-get",
-    "allow-reader-exit"
+    "allow-reader-exit",
+    "allow-update-get",
+    "allow-update-check"
   ]
 }

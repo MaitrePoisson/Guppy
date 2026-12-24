@@ -26,13 +26,14 @@ pub struct Updater<F: Feed> {
     manual: bool,
     phase_at: u64,
     clock: u64,
+    checked_at: Option<u64>,
     started: bool,
     notify: Option<Notify>,
 }
 
 impl<F: Feed> Updater<F> {
     pub fn new(feed: F, config: Config) -> Self {
-        Self { feed, config, state: UpdateState::of(Status::Idle), first_at: None, loop_at: None, error_until: None, retry_at: None, retries: 0, run: 0, manual: true, phase_at: 0, clock: 0, started: false, notify: None }
+        Self { feed, config, state: UpdateState::of(Status::Idle), first_at: None, loop_at: None, error_until: None, retry_at: None, retries: 0, run: 0, manual: true, phase_at: 0, clock: 0, checked_at: None, started: false, notify: None }
     }
 
     pub fn set_notify(&mut self, notify: Notify) {
@@ -63,7 +64,8 @@ impl<F: Feed> Updater<F> {
         }
     }
 
-    fn set(&mut self, next: UpdateState) {
+    fn set(&mut self, mut next: UpdateState) {
+        next.checked_at = self.checked_at;
         if self.state == next {
             return;
         }
@@ -89,10 +91,14 @@ impl<F: Feed> Updater<F> {
     pub fn event(&mut self, event: Event) {
         match event {
             Event::Available(version) => {
+                self.checked_at = Some(super::wall_ms());
                 self.phase_at = self.clock;
                 self.set(UpdateState { version, ..UpdateState::of(Status::Available) });
             }
-            Event::NotAvailable => self.set(UpdateState::of(Status::Idle)),
+            Event::NotAvailable => {
+                self.checked_at = Some(super::wall_ms());
+                self.set(UpdateState::of(Status::Idle));
+            }
             Event::Progress(percent) => {
                 let progress = percent.clamp(0.0, 100.0).round() as u8;
                 let version = self.state.version.clone();
@@ -108,6 +114,7 @@ impl<F: Feed> Updater<F> {
     fn fail(&mut self, failure: Failure, now: u64, background: bool) {
         if failure == Failure::NoRelease {
             self.retries = 0;
+            self.checked_at = Some(super::wall_ms());
             let status = self.rest();
             self.set(UpdateState::of(status));
             return;
@@ -400,7 +407,7 @@ mod tests {
         run(&mut u, Ok(events));
         assert_eq!(statuses(&log), vec![Status::Checking, Status::Available, Status::Downloading, Status::Downloading, Status::Ready]);
         assert_eq!(log.lock().unwrap()[2].progress, Some(42));
-        assert_eq!(u.get(), UpdateState { version: version("1.2.0"), ..UpdateState::of(Status::Ready) });
+        assert_eq!(u.get(), UpdateState { version: version("1.2.0"), checked_at: u.get().checked_at, ..UpdateState::of(Status::Ready) });
         assert_eq!(u.feed.checks, 1);
     }
 
@@ -459,12 +466,12 @@ mod tests {
         let (mut u, _) = std_setup();
         let run = downloading(&mut u);
         u.refresh(false);
-        assert_eq!((u.get(), u.feed.cancels), (UpdateState::of(Status::Disabled), 1));
+        assert_eq!((u.get(), u.feed.cancels), (UpdateState { checked_at: u.get().checked_at, ..UpdateState::of(Status::Disabled) }, 1));
         u.event_of(run, Event::Progress(80.0));
         u.event_of(run, Event::Downloaded(version("2.0.0")));
         u.finish_run(run, Ok(vec![Event::Downloaded(version("2.0.0"))]), 0);
         u.finish_run(run, Err(boom()), 0);
-        assert_eq!(u.get(), UpdateState::of(Status::Disabled));
+        assert_eq!(u.get().status, Status::Disabled);
     }
 
     #[test]
@@ -608,7 +615,7 @@ mod tests {
         u.event(Event::Available(version("2.0.0")));
         u.event(Event::Progress(5.0));
         u.finish_check(Err(Failure::Signature), 0);
-        assert_eq!(u.get(), UpdateState { error: Some("invalid signature".into()), kind: Some("signature"), ..UpdateState::of(Status::Error) });
+        assert_eq!(u.get(), UpdateState { error: Some("invalid signature".into()), kind: Some("signature"), checked_at: u.get().checked_at, ..UpdateState::of(Status::Error) });
         assert!(u.check());
         assert_eq!(u.feed.checks, 2);
     }
@@ -726,7 +733,7 @@ mod tests {
     fn no_release_published_is_up_to_date_never_an_error() {
         let (mut u, log) = std_setup();
         run(&mut u, Err(Failure::NoRelease));
-        assert_eq!(u.get(), UpdateState::of(Status::Idle));
+        assert_eq!(u.get(), UpdateState { checked_at: u.get().checked_at, ..UpdateState::of(Status::Idle) });
         assert!(!statuses(&log).contains(&Status::Error));
         let (mut off, _) = setup(Config::resolve(true, None, None, false));
         off.finish_check(Err(Failure::NoRelease), 0);
@@ -737,7 +744,7 @@ mod tests {
     const DOWNLOAD_LIMIT: u64 = DOWNLOAD_TIMEOUT_MS + GUARD_MARGIN_MS;
 
     fn timed_out(u: &Updater<Fake>) -> bool {
-        u.get() == UpdateState { error: Some("timed out".into()), kind: Some("timeout"), ..UpdateState::of(Status::Error) }
+        u.get() == UpdateState { error: Some("timed out".into()), kind: Some("timeout"), checked_at: u.get().checked_at, ..UpdateState::of(Status::Error) }
     }
 
     #[test]
@@ -869,6 +876,40 @@ mod tests {
     }
 
     #[test]
+    fn checked_at_is_the_wall_clock_of_the_last_successful_check_and_absent_before() {
+        let (mut u, _) = std_setup();
+        assert_eq!(u.get().checked_at, None);
+        u.start(0);
+        u.tick(FIRST_CHECK_MS);
+        assert_eq!(u.get().checked_at, None, "not while the first check runs");
+        let before = crate::updater::wall_ms();
+        u.finish_check(Ok(vec![Event::NotAvailable]), FIRST_CHECK_MS);
+        let at = u.get().checked_at.expect("set once the check succeeded");
+        assert!(at >= before && at <= crate::updater::wall_ms());
+        assert!(u.begin_check());
+        assert_eq!(u.get().checked_at, Some(at), "kept while the next check runs");
+        u.finish_check(Err(Failure::Offline), FIRST_CHECK_MS);
+        assert_eq!((u.get().status, u.get().checked_at), (Status::Error, Some(at)), "a failure does not move it");
+    }
+
+    #[test]
+    fn checked_at_follows_an_available_update_and_a_missing_release() {
+        let (mut u, _) = std_setup();
+        u.start(0);
+        u.tick(FIRST_CHECK_MS);
+        u.event(Event::Available(version("1.2.0")));
+        let at = u.get().checked_at.expect("an update found is a successful check");
+        u.event(Event::Progress(40.0));
+        u.event(Event::Downloaded(None));
+        assert_eq!((u.get().status, u.get().checked_at), (Status::Ready, Some(at)));
+        let (mut u, _) = std_setup();
+        u.start(0);
+        u.tick(FIRST_CHECK_MS);
+        u.finish_check(Err(Failure::NoRelease), FIRST_CHECK_MS);
+        assert!(u.get().checked_at.is_some(), "no release published is up to date");
+    }
+
+    #[test]
     fn serialization_matches_the_event_contract() {
         let idle = serde_json::to_value(UpdateState::of(Status::Idle)).unwrap();
         assert_eq!(idle, serde_json::json!({ "status": "idle" }));
@@ -876,5 +917,7 @@ mod tests {
         assert_eq!(serde_json::to_value(downloading).unwrap(), serde_json::json!({ "status": "downloading", "progress": 42, "version": "1.2.0" }));
         let error = UpdateState { error: Some("boom".into()), kind: Some("other"), ..UpdateState::of(Status::Error) };
         assert_eq!(serde_json::to_value(error).unwrap(), serde_json::json!({ "status": "error", "error": "boom", "kind": "other" }));
+        let checked = UpdateState { checked_at: Some(1_700_000_000_000), ..UpdateState::of(Status::Idle) };
+        assert_eq!(serde_json::to_value(checked).unwrap(), serde_json::json!({ "status": "idle", "checkedAt": 1_700_000_000_000u64 }));
     }
 }

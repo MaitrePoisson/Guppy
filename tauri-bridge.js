@@ -35,6 +35,8 @@
     openUrl: ['nav_open_url', 'url'],
     'reader.get': ['reader_get'],
     'reader.exit': ['reader_exit'],
+    'update.get': ['update_get'],
+    'update.check': ['update_check'],
   };
 
   const CHANNELS = {
@@ -97,6 +99,7 @@
         events: {
           'i18n.onChange': ['i18n:changed', true],
           'settings.onChange': ['settings:changed', true],
+          'update.onState': ['update:state', true],
           'bookmarks.onChange': ['bookmarks:changed', false],
           'downloads.onChange': ['downloads:changed', false],
           'history.onChange': ['history:changed', false],

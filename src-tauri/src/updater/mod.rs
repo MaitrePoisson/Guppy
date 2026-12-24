@@ -24,6 +24,10 @@ pub fn now_ms() -> u64 {
     START.get_or_init(Instant::now).elapsed().as_millis() as u64
 }
 
+pub fn wall_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+}
+
 pub fn setup(app: &tauri::AppHandle) {
     let handle = app.clone();
     let state = app.state::<crate::state::AppState>();
@@ -41,7 +45,8 @@ pub fn setup(app: &tauri::AppHandle) {
 }
 
 fn emit_all(app: &tauri::AppHandle, state: &UpdateState) {
-    use tauri::Emitter;
+    use tauri::{Emitter, EventTarget};
+    let _ = app.emit_filter("update:state", state, |target| matches!(target, EventTarget::Webview { label } | EventTarget::AnyLabel { label } if label.starts_with("tab-")));
     let ids: Vec<u64> = app.state::<crate::state::AppState>().windows().all().iter().map(|w| w.id).collect();
     for id in ids {
         let _ = app.emit_to(crate::labels::ui(id), "update:state", state);

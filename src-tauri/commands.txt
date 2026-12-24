@@ -48,8 +48,8 @@ tabs_reopen ui
 nav_go ui
 nav_action ui
 nav_zoom ui
-update_get ui
-update_check ui
+update_get page
+update_check page
 update_install ui
 window_id ui
 private_state ui

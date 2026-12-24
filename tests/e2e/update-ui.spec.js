@@ -215,6 +215,31 @@ test('Update UI: the real plugin reads the feed and refuses a package whose sign
   }
 });
 
+test('Update UI: the settings page reads and checks the update, receives its state, never installs it', { timeout: 120000 }, async () => {
+  const g = await launchApp({ env: fake });
+  try {
+    const emit = emitter(g);
+    await g.ui.evaluate(() => window.guppy.tabs.create('guppy://settings'));
+    const page = await until(async () => g.page('guppy.localhost/settings').catch(() => null), 'settings page');
+    await until(() => page.evaluate(() => !!window.guppyInternal?.update), 'update bridge in the page');
+    const seen = () => page.evaluate(() => window.__states ?? []);
+    await page.evaluate(() => { window.__states = []; return window.guppyInternal.update.onState((s) => window.__states.push(s)).ready; });
+    assert.strictEqual((await page.evaluate(() => window.guppyInternal.update.get())).status, 'idle');
+    assert.strictEqual((await page.evaluate(() => window.guppyInternal.update.get())).checkedAt, undefined, 'omitted before the first check');
+    const before = Date.now();
+    assert.strictEqual((await page.evaluate(() => window.guppyInternal.update.check())).status, 'checking');
+    await emit('update-not-available');
+    const idle = await until(async () => (await seen()).find((s) => s.status === 'idle' && s.checkedAt), 'idle state with checkedAt pushed to the page');
+    assert.ok(idle.checkedAt >= before - 1000 && idle.checkedAt <= Date.now() + 1000, 'wall clock milliseconds');
+    await emit('error', { kind: 'offline', message: 'x' });
+    const failed = await until(async () => (await seen()).find((s) => s.status === 'error'), 'error pushed to the page');
+    assert.strictEqual(failed.checkedAt, idle.checkedAt, 'a failure keeps the last successful check');
+    assert.strictEqual(await invokeIn(page, 'update_install').then(() => 'ok', () => 'refused'), 'refused');
+  } finally {
+    await g.close();
+  }
+});
+
 test('Update UI: a feed with no release is not an error', { timeout: 120000 }, async () => {
   const hits = [];
   const server = http.createServer((req, res) => { hits.push(req.url); res.statusCode = 404; res.end(); });

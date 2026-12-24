@@ -101,6 +101,10 @@ The spec runs the application with the real plugin (not `GUPPY_TEST_UPDATER=fake
 
 The update state lives in Rust (`updater.rs`), not in a page. Each window asks for it when its toolbar loads (`update_get`) and then follows `update:state`, which is sent to every window: *Update available*, *Downloading N%* and *Restart to update* appear in all of them at once, and a window opened later shows the current state straight away. The confirmation and `update_install` can be started from any window; the installer closes the whole application. `tests/e2e/update-ui.spec.js` checks the states and the shared button, and `tests/e2e/full-journey.spec.js` checks it again with a moved tab and a relaunch.
 
+## What the Settings page may do
+
+`update_get` and `update_check` are reachable from the toolbar and from `guppy://` pages (scope `page` in `src-tauri/commands.txt`); `update_install` stays toolbar-only, and an ordinary web page has none of the three (`security.rs`, `tests/e2e/security.spec.js`). `update:state` is also sent to the tabs: a `guppy://` page follows it with `guppyInternal.update.onState`. The state holds `checkedAt`, the wall-clock time in milliseconds since 1970 (`SystemTime`, never the monotonic clock of the scheduler) of the last check that reached the server, whether or not an update was found; a failure keeps the previous value and it is absent before the first check. `tests/e2e/update-ui.spec.js` checks the page.
+
 ## Upgrading from 1.2.0 (Electron)
 
 This section is a bridge, kept only while a 1.2.0 install may exist (retire the bridge at the first patch release after no 1.2.0 install is expected any more; the maintainer decides.). An installed Guppy 1.2.0 is the Electron build. It knows nothing about `latest.json`: it reads `latest.yml` from the GitHub release (`electron-updater`), downloads the installer that file names and runs it with `/S --updated` (installed when Guppy is closed) or `/S --updated --force-run` (the button *Restart to update*). The Tauri installer is that installer, so publishing it with a `latest.yml` is all that is needed:

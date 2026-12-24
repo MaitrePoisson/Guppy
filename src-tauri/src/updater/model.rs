@@ -26,11 +26,13 @@ pub struct UpdateState {
     pub error: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kind: Option<&'static str>,
+    #[serde(rename = "checkedAt", skip_serializing_if = "Option::is_none")]
+    pub checked_at: Option<u64>,
 }
 
 impl UpdateState {
     pub(crate) fn of(status: Status) -> Self {
-        Self { status, progress: None, version: None, error: None, kind: None }
+        Self { status, progress: None, version: None, error: None, kind: None, checked_at: None }
     }
 }
 
