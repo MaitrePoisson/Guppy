@@ -361,6 +361,92 @@ test('the reading view takes its colors from the reading tokens in both themes a
   await leave();
 });
 
+const prefsOf = (page) => page.evaluate(() => {
+  const control = (id) => document.getElementById(id);
+  const radio = (v) => document.querySelector(`[role=radio][data-contrast=${v}]`);
+  const px = getComputedStyle(document.querySelector('.reader-body p')).fontSize;
+  return {
+    px, label: control('size').textContent, smallerOff: control('smaller').disabled, largerOff: control('larger').disabled,
+    contrast: document.documentElement.dataset.readerContrast, checked: [radio('normal'), radio('high')].map((r) => r.getAttribute('aria-checked')),
+    tabbable: [radio('normal'), radio('high')].map((r) => r.tabIndex), bg: getComputedStyle(document.body).backgroundColor, text: getComputedStyle(document.querySelector('.reader-body p')).color,
+    status: control('announce').textContent,
+  };
+});
+
+test('the size and the contrast change live by steps of two, are announced, are saved and reach a second reading view', { timeout: 240000 }, async () => {
+  const port = Number(new URL(base).port);
+  const first = await enterWith(LAYOUT(port));
+  const page = await readerPage();
+  const click = (id) => page.evaluate((i) => document.getElementById(i).click(), id);
+  const settings = () => invoke('settings_get');
+  const toolbar = await page.evaluate(() => ({
+    toolbar: document.querySelector('[role=toolbar]')?.getAttribute('aria-label'), group: document.querySelector('[role=radiogroup]')?.getAttribute('aria-label'),
+    radios: [...document.querySelectorAll('[role=radiogroup] > button[role=radio]')].map((r) => r.textContent), status: document.getElementById('announce').getAttribute('role'),
+    names: ['smaller', 'larger'].map((i) => document.getElementById(i).getAttribute('aria-label')),
+  }));
+  assert.deepEqual(toolbar, { toolbar: 'Reading settings', group: 'Contrast', radios: ['Normal', 'High'], status: 'status', names: ['Smaller text', 'Larger text'] });
+  let now = await prefsOf(page);
+  assert.deepEqual([now.px, now.label, now.contrast, now.checked, now.tabbable], ['18px', '18 px', 'normal', ['true', 'false'], [0, -1]]);
+
+  await click('larger');
+  await until(async () => (await prefsOf(page)).px === '20px', '20 px');
+  now = await prefsOf(page);
+  assert.deepEqual([now.label, now.status], ['20 px', 'Text size 20 px. Contrast: Normal.']);
+  await until(async () => (await settings()).readerFontSize === 20, 'saved 20');
+
+  const sizes = [20];
+  while (!(await prefsOf(page)).largerOff) { await click('larger'); sizes.push(parseInt((await until(async () => { const p = await prefsOf(page); return p.px !== `${sizes.at(-1)}px` ? p : null; }, 'next size')).px, 10)); }
+  assert.deepEqual(sizes, [20, 22, 24, 26, 28]);
+  assert.equal((await prefsOf(page)).label, '28 px');
+  await page.evaluate(() => document.getElementById('larger').dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  await sleep(300);
+  assert.equal((await prefsOf(page)).px, '28px', 'never past the upper bound');
+  const down = [];
+  while (!(await prefsOf(page)).smallerOff) { const before = (await prefsOf(page)).px; await click('smaller'); down.push(parseInt((await until(async () => { const p = await prefsOf(page); return p.px !== before ? p : null; }, 'previous size')).px, 10)); }
+  assert.deepEqual(down, [26, 24, 22, 20, 18, 16, 14]);
+  assert.equal((await prefsOf(page)).largerOff, false);
+  await until(async () => (await settings()).readerFontSize === 14, 'saved 14');
+  assert.equal((await prefsOf(page)).status, 'Text size 14 px. Contrast: Normal.');
+  await click('larger');
+  await until(async () => (await settings()).readerFontSize === 16, 'saved 16');
+
+  await page.evaluate(() => document.querySelector('[data-contrast=high]').click());
+  await until(async () => (await prefsOf(page)).contrast === 'high', 'high contrast');
+  now = await prefsOf(page);
+  assert.deepEqual([now.checked, now.tabbable, now.bg, now.text, now.status], [['false', 'true'], [-1, 0], 'rgb(0, 0, 0)', 'rgb(255, 255, 255)', 'Text size 16 px. Contrast: High.']);
+  await until(async () => (await settings()).readerContrast === 'high', 'saved high');
+  await sleep(500);
+  await g.screenshot('reader-high', page);
+
+  await page.evaluate(() => { const r = document.querySelector('[data-contrast=high]'); r.focus(); r.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })); });
+  await until(async () => (await prefsOf(page)).contrast === 'normal', 'arrow key moves the choice');
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.contrast), 'normal');
+  await page.evaluate(() => document.querySelector('[data-contrast=high]').click());
+  await until(async () => (await prefsOf(page)).contrast === 'high', 'high again');
+
+  await g.ui.evaluate((u) => window.guppy.tabs.create(u), `${base}/article-noisy.html`);
+  const second = await until(async () => { const t = (await tabs()).find((x) => x.active && x.id !== first); return t && !t.loading && t.title.startsWith('The tidal garden') ? t.id : null; }, 'second tab loaded');
+  assert.deepEqual(await toggle(), { state: 'entered' });
+  const view = await until(async () => {
+    const pages = g.pages().filter((p) => p.url().includes('guppy.localhost/reader'));
+    for (const p of pages) if (p !== page && (await p.evaluate(() => document.querySelector('.reader-body')?.textContent.length > 0).catch(() => false))) return p;
+    return null;
+  }, 'second reading view drawn');
+  now = await prefsOf(view);
+  assert.deepEqual([now.px, now.contrast, now.bg], ['16px', 'high', 'rgb(0, 0, 0)'], 'a new view starts from the saved values');
+  await page.evaluate(() => document.getElementById('larger').click());
+  await until(async () => (await prefsOf(view)).px === '18px', 'the second view follows the size');
+  await page.evaluate(() => document.querySelector('[data-contrast=normal]').click());
+  await until(async () => (await prefsOf(view)).contrast === 'normal', 'the second view follows the contrast');
+  assert.equal((await prefsOf(view)).status, '', 'only the view that was changed announces');
+  assert.equal((await prefsOf(page)).label, '18 px');
+
+  await invoke('settings_set', { patch: { readerFontSize: 18, readerContrast: 'normal' } });
+  await g.ui.evaluate((i) => window.guppy.tabs.close(i), second);
+  await until(async () => (await active())?.id === first, 'first tab active again');
+  await leave();
+});
+
 test('a page still loading or that does not answer gives unavailable and no navigation', { timeout: 240000 }, async () => {
   const id = (await active()).id;
   await g.ui.evaluate(([i, u]) => window.guppy.tabs.navigate(i, u), [id, base + '/slow']);

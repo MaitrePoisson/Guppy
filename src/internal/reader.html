@@ -13,8 +13,18 @@
 </head>
 <body>
   <header class="reader-bar" role="banner">
+    <div class="reader-tools" role="toolbar" data-i18n-aria-label="reader.tools" aria-label="Reading settings">
+      <button id="smaller" class="btn btn-sm" type="button" data-i18n-aria-label="reader.smaller" aria-label="Smaller text">A-</button>
+      <span id="size" class="reader-size"></span>
+      <button id="larger" class="btn btn-sm" type="button" data-i18n-aria-label="reader.larger" aria-label="Larger text">A+</button>
+      <div id="contrast" class="reader-contrast" role="radiogroup" data-i18n-aria-label="reader.contrast" aria-label="Contrast">
+        <button class="btn btn-sm" type="button" role="radio" data-contrast="normal" data-i18n="reader.contrast.normal">Normal</button>
+        <button class="btn btn-sm" type="button" role="radio" data-contrast="high" data-i18n="reader.contrast.high">High</button>
+      </div>
+    </div>
     <button id="exit" class="btn" type="button" data-i18n="reader.exit">Exit reader</button>
   </header>
+  <p id="announce" class="sr-only" role="status"></p>
   <main id="reader" class="reader-main"></main>
   <script src="i18n.js"></script>
   <script src="reader.js"></script>

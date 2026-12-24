@@ -11,6 +11,9 @@ pub const HOME: &str = "guppy://home";
 pub const MAX_DISCARD_MINUTES: i64 = 1440;
 pub const DEFAULT_DISCARD_MINUTES: i64 = 30;
 pub const MAX_ALLOWLIST: usize = 200;
+pub const CONTRASTS: [&str; 2] = ["normal", "high"];
+pub const READER_SIZES: std::ops::RangeInclusive<i64> = 14..=28;
+pub const DEFAULT_READER_SIZE: u8 = 18;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -25,6 +28,8 @@ pub struct Settings {
     pub discard_after_minutes: i64,
     pub adblock_enabled: bool,
     pub adblock_allowlist: Vec<String>,
+    pub reader_font_size: u8,
+    pub reader_contrast: String,
 }
 
 impl Default for Settings {
@@ -40,6 +45,8 @@ impl Default for Settings {
             discard_after_minutes: DEFAULT_DISCARD_MINUTES,
             adblock_enabled: true,
             adblock_allowlist: Vec::new(),
+            reader_font_size: DEFAULT_READER_SIZE,
+            reader_contrast: CONTRASTS[0].into(),
         }
     }
 }
@@ -55,6 +62,11 @@ fn is_valid_homepage(v: &Value) -> bool {
 fn whole_minutes(v: &Value) -> Option<i64> {
     let n = v.as_i64().or_else(|| v.as_f64().filter(|f| f.fract() == 0.0).map(|f| f as i64))?;
     (0..=MAX_DISCARD_MINUTES).contains(&n).then_some(n)
+}
+
+fn reader_size(v: &Value) -> Option<u8> {
+    let n = v.as_i64().or_else(|| v.as_f64().filter(|f| f.fract() == 0.0).map(|f| f as i64))?;
+    (READER_SIZES.contains(&n) && n % 2 == 0).then_some(n as u8)
 }
 
 pub fn normalize_hosts(v: &Value) -> Option<Vec<String>> {
@@ -81,6 +93,8 @@ fn valid(key: &str, v: &Value) -> Option<bool> {
         "discardAfterMinutes" => whole_minutes(v).is_some(),
         "adblockEnabled" => v.is_boolean(),
         "adblockAllowlist" => normalize_hosts(v).is_some(),
+        "readerFontSize" => reader_size(v).is_some(),
+        "readerContrast" => v.as_str().is_some_and(|s| CONTRASTS.contains(&s)),
         _ => return None,
     })
 }
@@ -97,11 +111,13 @@ fn apply(settings: &mut Settings, key: &str, v: &Value) {
         "discardAfterMinutes" => settings.discard_after_minutes = whole_minutes(v).unwrap_or_default(),
         "adblockEnabled" => settings.adblock_enabled = v.as_bool().unwrap_or_default(),
         "adblockAllowlist" => settings.adblock_allowlist = normalize_hosts(v).unwrap_or_default(),
+        "readerFontSize" => settings.reader_font_size = reader_size(v).unwrap_or(DEFAULT_READER_SIZE),
+        "readerContrast" => settings.reader_contrast = v.as_str().unwrap_or(CONTRASTS[0]).into(),
         _ => {}
     }
 }
 
-const KEYS: [&str; 10] = [
+const KEYS: [&str; 12] = [
     "searchEngine",
     "homepage",
     "restoreTabs",
@@ -112,6 +128,8 @@ const KEYS: [&str; 10] = [
     "discardAfterMinutes",
     "adblockEnabled",
     "adblockAllowlist",
+    "readerFontSize",
+    "readerContrast",
 ];
 
 pub fn from_value(stored: &Value) -> Settings {
@@ -318,11 +336,40 @@ mod tests {
     }
 
     #[test]
+    fn reader_size_and_contrast_have_defaults_accept_only_valid_values_and_persist() {
+        let (s, file) = make(None);
+        assert_eq!((s.get().reader_font_size, s.get().reader_contrast.as_str()), (18, "normal"));
+        for ok in [14, 16, 28] {
+            assert_eq!(s.set(&json!({"readerFontSize": ok})).unwrap().reader_font_size, ok);
+        }
+        assert_eq!(s.set(&json!({"readerFontSize": 20.0})).unwrap().reader_font_size, 20);
+        for bad in [json!(15), json!(30), json!(12), json!(0), json!(-2), json!(18.5), json!("18"), json!(null), json!(true)] {
+            assert_eq!(s.set(&json!({"readerFontSize": bad})).unwrap_err(), "invalid value for readerFontSize", "{bad}");
+        }
+        assert_eq!(s.set(&json!({"readerContrast": "high"})).unwrap().reader_contrast, "high");
+        for bad in [json!("medium"), json!("High"), json!(""), json!(null), json!(1)] {
+            assert_eq!(s.set(&json!({"readerContrast": bad})).unwrap_err(), "invalid value for readerContrast", "{bad}");
+        }
+        let again = SettingsStore::new(JsonStore::new(&file, json!({}))).get();
+        assert_eq!((again.reader_font_size, again.reader_contrast.as_str()), (20, "high"));
+    }
+
+    #[test]
+    fn invalid_stored_reader_values_fall_back_to_the_defaults_key_by_key() {
+        for bad in [json!(15), json!(30), json!("20"), json!(null)] {
+            let (s, _) = make(Some(json!({"readerFontSize": bad, "readerContrast": "high", "searchEngine": "google"})));
+            assert_eq!((s.get().reader_font_size, s.get().reader_contrast.as_str(), s.get().search_engine.as_str()), (18, "high", "google"), "{bad}");
+        }
+        let (s, _) = make(Some(json!({"readerFontSize": 24, "readerContrast": "medium"})));
+        assert_eq!((s.get().reader_font_size, s.get().reader_contrast.as_str()), (24, "normal"));
+    }
+
+    #[test]
     fn serialization_uses_the_camel_case_contract() {
         let v = serde_json::to_value(base()).unwrap();
         assert_eq!(
             v,
-            json!({"searchEngine": "duckduckgo", "homepage": "guppy://home", "restoreTabs": true, "bookmarksBar": false, "autoUpdate": true, "language": null, "theme": "dark", "discardAfterMinutes": 30, "adblockEnabled": true, "adblockAllowlist": []})
+            json!({"searchEngine": "duckduckgo", "homepage": "guppy://home", "restoreTabs": true, "bookmarksBar": false, "autoUpdate": true, "language": null, "theme": "dark", "discardAfterMinutes": 30, "adblockEnabled": true, "adblockAllowlist": [], "readerFontSize": 18, "readerContrast": "normal"})
         );
     }
 

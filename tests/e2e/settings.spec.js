@@ -95,7 +95,7 @@ test('settings: engine, home page, language, restore, auto update, settings:chan
     await g.close();
 
     g = await launchApp({ userDataDir: dir });
-    assert.deepEqual(await g.ui.evaluate(() => window.guppy.settings.get()), { searchEngine: 'google', homepage: site, restoreTabs: false, bookmarksBar: true, autoUpdate: false, language: 'fr', theme: 'dark', discardAfterMinutes: 30, adblockEnabled: true, adblockAllowlist: [] });
+    assert.deepEqual(await g.ui.evaluate(() => window.guppy.settings.get()), { searchEngine: 'google', homepage: site, restoreTabs: false, bookmarksBar: true, autoUpdate: false, language: 'fr', theme: 'dark', discardAfterMinutes: 30, adblockEnabled: true, adblockAllowlist: [], readerFontSize: 18, readerContrast: 'normal' });
     await until(async () => (await act())?.title === 'My home', 'persistent home at startup');
   } finally {
     await g.close();
@@ -181,6 +181,29 @@ test('settings: the Appearance choice saves the theme and applies it live, in Fr
     assert.equal(await page.evaluate('document.querySelector("input[name=theme]:checked").value'), 'light');
     await page.evaluate('document.querySelector("input[name=theme][value=dark]").click()');
     await until(async () => (await themeOf(page)) === 'dark' && (await themeOf(g.ui)) === 'dark', 'dark again');
+  } finally {
+    await g.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('settings: the reading size and contrast are validated, saved and kept after a restart', { timeout: 180000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-settings-reader-'));
+  let g = await launchApp({ userDataDir: dir, language: 'en' });
+  try {
+    const set = (patch) => g.ui.evaluate((p) => window.guppy.settings.set(p), patch);
+    const get = () => g.ui.evaluate(() => window.guppy.settings.get());
+    assert.deepEqual(await get().then((s) => [s.readerFontSize, s.readerContrast]), [18, 'normal']);
+    for (const bad of [{ readerFontSize: 15 }, { readerFontSize: 30 }, { readerFontSize: 12 }, { readerFontSize: '20' }, { readerContrast: 'medium' }, { readerContrast: 1 }]) {
+      await assert.rejects(set(bad), /invalid value for reader/, JSON.stringify(bad));
+    }
+    assert.deepEqual(await get().then((s) => [s.readerFontSize, s.readerContrast]), [18, 'normal']);
+    assert.deepEqual(await set({ readerFontSize: 24, readerContrast: 'high' }).then((s) => [s.readerFontSize, s.readerContrast]), [24, 'high']);
+    await g.close();
+    g = await launchApp({ userDataDir: dir });
+    assert.deepEqual(await get().then((s) => [s.readerFontSize, s.readerContrast]), [24, 'high']);
+    const stored = JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8'));
+    assert.deepEqual([stored.readerFontSize, stored.readerContrast], [24, 'high']);
   } finally {
     await g.close();
     fs.rmSync(dir, { recursive: true, force: true });

@@ -1,8 +1,14 @@
 /* Copyright (c) 2026 Maître Poisson. */
 /* All rights reserved except under the conditions of the LICENSE file. */
 body { background: var(--gp-reader-bg); color: var(--gp-reader-text); }
-.reader-bar { display: flex; justify-content: flex-end; padding: var(--gp-space-3) var(--gp-reader-margin); border-bottom: 1px solid var(--gp-reader-border); }
+.reader-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gp-space-3); padding: var(--gp-space-3) var(--gp-reader-margin); border-bottom: 1px solid var(--gp-reader-border); }
 .reader-main { padding: var(--gp-space-6) var(--gp-reader-margin) var(--gp-space-7); font-size: var(--gp-reader-size); line-height: var(--gp-reader-leading); }
+.reader-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gp-space-2); }
+.reader-contrast { display: flex; gap: var(--gp-space-1); margin-inline-start: var(--gp-space-3); }
+.reader-size { min-width: 4ch; text-align: center; color: var(--gp-reader-text-2); }
+.reader-bar .btn { background: transparent; color: var(--gp-reader-text); border-color: var(--gp-reader-border); }
+.reader-bar .btn[aria-checked="true"] { background: var(--gp-reader-text); color: var(--gp-reader-bg); }
+.reader-bar .btn:disabled { opacity: 0.45; }
 .reader-article { max-width: var(--gp-reader-measure); margin: 0 auto; }
 .reader-article h1 { font-size: 1.6em; line-height: 1.25; margin: 0 0 var(--gp-space-2); overflow-wrap: anywhere; }
 .reader-info { margin: 0 0 var(--gp-space-5); color: var(--gp-reader-text-2); font-size: 0.8em; }
