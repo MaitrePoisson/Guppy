@@ -93,6 +93,7 @@ Requirements (Windows 10 or 11, 64-bit):
 npm install
 npm start         # run in development
 npm run build     # release build (see Packaging)
+npm run ui:build  # the interface into .build/ui, needed before any cargo command
 cargo test --manifest-path src-tauri/Cargo.toml   # Rust unit tests
 ```
 
@@ -117,6 +118,7 @@ The Windows installer is built by `tauri build` (NSIS, configuration in `src-tau
 ```
 npm test                                                        # unit tests (node:test)
 npm run test:e2e                                                # end-to-end tests: Playwright drives the real application through WebView2
+npm run ui:build                                                # once, before cargo: the interface in .build/ui
 cargo test --manifest-path src-tauri/Cargo.toml                 # Rust unit tests
 ```
 
