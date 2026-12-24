@@ -1,6 +1,6 @@
 # Command palette
 
-`Ctrl+K` opens a small card in the middle of the window, over the page. One field searches the open tabs of the window, the bookmarks, the history and four quick actions, with the keyboard alone.
+`Ctrl+K` opens a small card in the middle of the window, over the page. One field searches the open tabs of the window, the bookmarks, the history and five quick actions, with the keyboard alone.
 
 ## Gestures
 
@@ -19,7 +19,7 @@ The query is matched without regard to case or accents (an unaccented query find
 | Tabs | the tabs of this window only, with their address (`guppy://` pages included) | switches to the tab (a sleeping tab wakes up) |
 | Bookmarks | bookmarks, not folders | opens in the current tab (`Ctrl+Enter`: new tab) |
 | History | the recorded history, without duplicates of an address already listed as a bookmark | opens in the current tab (`Ctrl+Enter`: new tab) |
-| Actions | the four actions below, with their synonyms in the current language | runs the action |
+| Actions | the five actions below, with their synonyms in the current language | runs the action |
 
 With an empty field the palette lists the tabs, the actions, the 6 latest bookmarks and the 6 latest history entries. With no match it says "No results".
 
@@ -31,6 +31,7 @@ With an empty field the palette lists the tabs, the actions, the 6 latest bookma
 | Put background tabs to sleep | puts every inactive tab to sleep at once (see the README, "Memory and size") and says how many |
 | Switch to light / dark theme | toggles the `theme` setting, for every window and page at once; the label names the theme you will get |
 | Clear the cache | removes the disk cache and the cache storage of the window's profile. Cookies, passwords, history and site data are kept |
+| Reader view | opens the active tab in the reading view, or leaves it when it is already open (same as `Ctrl+Alt+R`); does nothing on `guppy://` pages and error pages. Found by "reader view", "reading mode", "mode lecture" |
 
 **Confirmation.** Only *Clear the cache* is destructive. `Ctrl+Enter` on it asks for the same confirmation. The first validation turns the line into "Press Enter again to clear the cache — Esc to cancel" with a *Clear cache* button; a second `Enter` (or a click on the button) runs it. The back end refuses the action without that confirmation, whatever the page sends. After an action a status line (for example "3 tabs put to sleep", "Cache cleared") shows for about a second, and the palette closes by itself or at the next key.
 
@@ -43,7 +44,7 @@ Texts and synonyms follow the language of the application (`palette.*` in `src/i
 - **Private windows.** The palette lists the tabs of that window, the saved bookmarks and no history (a private window keeps none). It writes nothing: the queries are never stored. *Clear the cache* applies to the private profile of that window.
 - **Other windows.** Each window has its own palette and shows only its own tabs.
 - **Pages.** It searches titles and addresses, never the content of pages.
-- Only the four actions above exist; they cannot be changed or added to.
+- Only the five actions above exist; they cannot be changed or added to.
 - At 600 × 400 the card shrinks to the window and stays readable; its width is at most 560 px.
 
 ## For developers

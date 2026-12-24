@@ -239,12 +239,12 @@ test('three-dot menu: entries in the language, same actions as the shortcuts, co
     await ready(t);
     const labels = (entries) => entries.flatMap((e) => (e.type === 'item' ? [e.label] : e.type === 'submenu' ? [e.label, ...labels(e.items)] : []));
     const en = labels(await t.invoke('test_menu'));
-    for (const l of ['New Tab', 'New Private Window', 'History', 'Downloads', 'Settings', 'Zoom', 'Full Screen', 'Show Bookmarks Bar']) assert.ok(en.includes(l), `entry ${l} in ${en}`);
+    for (const l of ['New Tab', 'New Private Window', 'History', 'Downloads', 'Settings', 'Zoom', 'Full Screen', 'Show Bookmarks Bar', 'Reader View']) assert.ok(en.includes(l), `entry ${l} in ${en}`);
 
     await t.invoke('settings_set', { patch: { language: 'fr' } });
     await until(async () => labels(await t.invoke('test_menu')).includes('Nouvel onglet'), 'menu rebuilt in French');
     const fr = labels(await t.invoke('test_menu'));
-    for (const l of ['Nouvelle fen\u00eatre priv\u00e9e', 'Historique', 'T\u00e9l\u00e9chargements', 'Param\u00e8tres', 'Zoom', 'Plein \u00e9cran']) assert.ok(fr.includes(l), `entry ${l} in ${fr}`);
+    for (const l of ['Nouvelle fen\u00eatre priv\u00e9e', 'Historique', 'T\u00e9l\u00e9chargements', 'Param\u00e8tres', 'Zoom', 'Plein \u00e9cran', 'Mode lecture']) assert.ok(fr.includes(l), `entry ${l} in ${fr}`);
     assert.ok(fr.every((l) => !/^(New Tab|History|Downloads|Settings|Full Screen)$/.test(l)), 'no English label');
 
     await t.invoke('settings_set', { patch: { language: 'en', bookmarksBar: true } });
@@ -270,6 +270,8 @@ test('three-dot menu: entries in the language, same actions as the shortcuts, co
     await until(async () => (await t.invoke('test_state')).fullscreen, 'full screen entry');
     await t.invoke('test_menu_pick', { id: 'fullscreen' });
     await until(async () => !(await t.invoke('test_state')).fullscreen, 'full screen entry again');
+    assert.equal(await t.invoke('test_shortcut', { chord: 'ctrl+alt+r' }), true, 'Ctrl+Alt+R is bound');
+    assert.equal(await t.invoke('test_menu_pick', { id: 'reader' }), true);
     assert.equal(await t.invoke('test_menu_pick', { id: 'nope' }), false);
   } finally {
     await g.close();

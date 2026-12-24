@@ -27,6 +27,7 @@ pub enum Action {
     OpenInternal(&'static str),
     ToggleBookmarksBar,
     SplitToggle,
+    Reader,
 }
 
 pub const TABLE: &[(&str, Action)] = &[
@@ -50,6 +51,7 @@ pub const TABLE: &[(&str, Action)] = &[
     ("ctrl+f", Action::Find),
     ("ctrl+k", Action::Palette),
     ("ctrl+shift+s", Action::SplitToggle),
+    ("ctrl+alt+r", Action::Reader),
     ("ctrl+r", Action::Nav("reload")),
     ("f5", Action::Nav("reload")),
     ("ctrl+shift+r", Action::Nav("reloadHard")),
@@ -85,7 +87,7 @@ pub fn dispatch(app: &AppHandle, window: u64, chord: &str) -> bool {
 fn spawn(app: &AppHandle, window: u64, action: Action) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let _ = run(&app, window, action);
+        let _ = run(&app, window, action).await;
     });
 }
 
@@ -97,7 +99,7 @@ pub fn watch(app: &AppHandle, webview: &Webview) {
     });
 }
 
-fn run(app: &AppHandle, window: u64, action: Action) -> Result<(), String> {
+async fn run(app: &AppHandle, window: u64, action: Action) -> Result<(), String> {
     match action {
         Action::NewTab => tabs::create(app, window, None).map(|_| ()),
         Action::CloseTab => tabs::close_active(app, window),
@@ -109,6 +111,7 @@ fn run(app: &AppHandle, window: u64, action: Action) -> Result<(), String> {
         Action::Find => crate::find::open(app, window),
         Action::Palette => crate::palette::toggle(app, window),
         Action::SplitToggle => tabs::split_toggle(app, window),
+        Action::Reader => crate::reader::toggle(app, window).await.map(|_| ()),
         Action::Nav(name) => nav::on_active(app, window, name),
         Action::Bookmark => tabs::toggle_bookmark(&app.state::<AppState>(), window).map(|_| ()),
         Action::Zoom(dir) => nav::zoom(app, window, dir).map(|_| ()),
@@ -136,6 +139,7 @@ const ITEMS: &[(&str, &str, Option<&str>, Action)] = &[
     ("newWindow", "menu.newWindow", Some("Ctrl+N"), Action::NewWindow),
     ("newPrivateWindow", "menu.newPrivateWindow", Some("Ctrl+Shift+N"), Action::NewPrivateWindow),
     ("splitView", "menu.splitView", Some("Ctrl+Shift+S"), Action::SplitToggle),
+    ("reader", "menu.reader", Some("Ctrl+Alt+R"), Action::Reader),
     ("bookmarksBar", "menu.bookmarksBarShow", Some("Ctrl+Shift+B"), Action::ToggleBookmarksBar),
     ("bookmarks", "menu.bookmarks", Some("Ctrl+Shift+O"), Action::OpenInternal("bookmarks")),
     ("history", "menu.history", Some("Ctrl+H"), Action::OpenInternal("history")),
@@ -162,6 +166,7 @@ pub fn menu_entries(lang: &str, bar: bool) -> Vec<Entry> {
         one("newPrivateWindow"),
         Entry::Separator,
         one("splitView"),
+        one("reader"),
         one("bookmarksBar"),
         one("bookmarks"),
         one("history"),
@@ -269,6 +274,8 @@ mod tests {
         assert_eq!(lookup("ctrl+shift+pagedown"), Some(Action::Shift(1)));
         assert_eq!(lookup("t"), None);
         assert_eq!(lookup("ctrl+alt+t"), None);
+        assert_eq!(lookup("ctrl+alt+r"), Some(Action::Reader));
+        assert_eq!(lookup("ctrl+r"), Some(Action::Nav("reload")));
         assert_eq!(lookup("CTRL+T"), None);
     }
 
@@ -310,9 +317,10 @@ mod tests {
         };
         let en = labels("en", false);
         assert!(en.contains(&"New Tab".to_string()) && en.contains(&"Show Bookmarks Bar".to_string()) && en.contains(&"Zoom In".to_string()));
+        assert!(en.contains(&"Reader View".to_string()));
         assert!(labels("en", true).contains(&"Hide Bookmarks Bar".to_string()));
         let fr = labels("fr", false);
-        assert!(fr.contains(&"Historique".to_string()) && fr.contains(&"Plein \u{e9}cran".to_string()));
+        assert!(fr.contains(&"Historique".to_string()) && fr.contains(&"Mode lecture".to_string()) && fr.contains(&"Plein \u{e9}cran".to_string()));
         assert!(en.iter().chain(fr.iter()).all(|l| !l.starts_with("menu.")), "a key is untranslated");
     }
 }

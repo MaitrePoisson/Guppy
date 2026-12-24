@@ -319,7 +319,7 @@ test('the palette lists tabs, bookmarks, history and actions in groups, filters 
     assert.deepEqual(all.groups[0].items, [['Palette', t.url]]);
     assert.deepEqual(titles(all, 'Bookmarks').sort(), ['Cafe favoris', 'Guppy site'], 'folders are not listed');
     assert.equal(titles(all, 'History').length, 6, 'six at most');
-    assert.deepEqual(all.groups[3].items.map((i) => i[0]), ['New private window', 'Put background tabs to sleep', 'Switch to light theme', 'Clear the cache']);
+    assert.deepEqual(all.groups[3].items.map((i) => i[0]), ['New private window', 'Put background tabs to sleep', 'Switch to light theme', 'Clear the cache', 'Reader view']);
     assert.deepEqual([all.role, all.expanded, all.controls, all.listRole, all.emptyRole, all.empty], ['combobox', 'true', 'list', 'listbox', 'status', '']);
     assert.equal(all.selected, 0, 'the first result is selected');
     assert.equal(all.selectedCount, 1);
@@ -393,11 +393,15 @@ test('the palette speaks French: group titles, actions found by their French wor
     const all = await showing(page, (v) => v.groups.length === 4, 'four groups');
     assert.deepEqual(all.groups.map((g) => g.label), ['Onglets', 'Favoris', 'Historique', 'Actions']);
     assert.equal(await page.evaluate(() => document.documentElement.lang), 'fr');
-    assert.deepEqual(all.groups[3].items.map((i) => i[0]), ['Nouvelle fen\u00eatre priv\u00e9e', 'Mettre l\u0065s onglets en arri\u00e8re-plan en veille', 'Passer au th\u00e8me clair', 'Vider le cache']);
+    assert.deepEqual(all.groups[3].items.map((i) => i[0]), ['Nouvelle fen\u00eatre priv\u00e9e', 'Mettre l\u0065s onglets en arri\u00e8re-plan en veille', 'Passer au th\u00e8me clair', 'Vider le cache', 'Mode lecture']);
     for (const text of ['fenetre privee', 'incognito', 'NAVIGATION PRIV\u00c9E']) {
       await type(page, text);
       const found = await showing(page, (v) => titles(v, 'Actions').length > 0, `action for ${text}`);
       assert.equal(titles(found, 'Actions')[0], 'Nouvelle fen\u00eatre priv\u00e9e', 'the best match comes first');
+    }
+    for (const text of ['mode lecture', 'VUE DE LECTURE']) {
+      await type(page, text);
+      await showing(page, (v) => titles(v, 'Actions')[0] === 'Mode lecture', `action for ${text}`);
     }
     await type(page, 'zzzzqqqq');
     const none = await showing(page, (v) => v.empty === 'Aucun r\u00e9sultat', 'message in French');

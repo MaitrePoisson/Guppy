@@ -447,6 +447,93 @@ test('the size and the contrast change live by steps of two, are announced, are 
   await leave();
 });
 
+const press = (chord) => invoke('test_shortcut', { chord });
+const tabFocus = (id) => until(async () => await invoke('test_has_focus', { label: 'tab-' + id }), 'the tab view has the focus');
+const reading = async (id) => (await tabs()).find((t) => t.id === id).reader;
+const askPalette = async () => {
+  await press('ctrl+k');
+  const page = await until(async () => {
+    const found = g.pages().find((p) => p.url().includes('palette.html'));
+    return found && (await found.evaluate(() => document.activeElement.id === 'q' && document.getElementById('q').placeholder !== '' && !document.documentElement.classList.contains('i18n-pending'))) ? found : null;
+  }, 'palette open with a focused field');
+  await page.evaluate(() => { const q = document.getElementById('q'); q.value = 'reading mode'; q.dispatchEvent(new Event('input', { bubbles: true })); });
+  await until(async () => page.evaluate(() => document.querySelector('[role=option]')?.textContent.includes('Reader view')), 'the reader action found');
+  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })));
+  await until(async () => !g.pages().some((p) => p.url().includes('palette.html')), 'palette closed');
+};
+
+test('Ctrl+Alt+R, the menu entry and the palette open and leave the reading view, and Escape works right away', { timeout: 240000 }, async () => {
+  const id = await open('/article-noisy.html', 'The tidal garden | Example Daily');
+  const labels = (entries) => entries.flatMap((e) => (e.type === 'item' ? [[e.id, e.label, e.accel]] : e.type === 'submenu' ? labels(e.items) : []));
+  assert.deepEqual(labels(await invoke('test_menu')).find((e) => e[0] === 'reader'), ['reader', 'Reader View', 'Ctrl+Alt+R']);
+
+  assert.equal(await press('ctrl+alt+r'), true);
+  await until(async () => reading(id), 'Ctrl+Alt+R opens the reading view');
+  await tabFocus(id);
+  assert.ok((await readerPage()).url().includes('guppy.localhost/reader'));
+  await (await readerPage()).keyboard.press('Escape');
+  await until(async () => !(await reading(id)), 'Escape leaves right after the shortcut');
+
+  await press('ctrl+alt+r');
+  await until(async () => reading(id), 'opened again');
+  await press('ctrl+alt+r');
+  await until(async () => !(await reading(id)), 'Ctrl+Alt+R leaves the reading view');
+  assert.equal((await active()).url, `${base}/article-noisy.html`);
+
+  assert.equal(await invoke('test_menu_pick', { id: 'reader' }), true);
+  await until(async () => reading(id), 'the menu entry opens the reading view');
+  await tabFocus(id);
+  await invoke('test_menu_pick', { id: 'reader' });
+  await until(async () => !(await reading(id)), 'the menu entry leaves it');
+
+  await askPalette();
+  await until(async () => reading(id), 'the palette opens the reading view');
+  await tabFocus(id);
+  await askPalette();
+  await until(async () => !(await reading(id)), 'the palette leaves it');
+  assert.equal((await active()).url, `${base}/article-noisy.html`);
+});
+
+test('the home page and an error page ignore the reading entries', { timeout: 240000 }, async () => {
+  const id = (await active()).id;
+  await invoke('nav_go', { id, input: 'guppy://home' });
+  await until(async () => { const t = await active(); return t.url === 'guppy://home' && !t.loading; }, 'home');
+  assert.equal(await press('ctrl+alt+r'), true);
+  await invoke('test_menu_pick', { id: 'reader' });
+  await sleep(800);
+  assert.deepEqual([(await active()).reader, (await active()).url], [false, 'guppy://home']);
+
+  await invoke('nav_go', { id, input: 'http://127.0.0.1:1/' });
+  await until(async () => g.pages().some((p) => p.url().includes('guppy.localhost/error')) && !(await active()).loading, 'error page');
+  await press('ctrl+alt+r');
+  await sleep(800);
+  assert.equal((await active()).reader, false);
+  assert.ok(g.pages().some((p) => p.url().includes('guppy.localhost/error')) && !g.pages().some((p) => p.url().includes('guppy.localhost/reader')), 'still on the error page');
+});
+
+test('in a split view only the tab of the active pane is concerned', { timeout: 240000 }, async () => {
+  await open('/article-noisy.html', 'The tidal garden | Example Daily');
+  await g.ui.evaluate((u) => window.guppy.tabs.create(u), base + '/article-noisy.html');
+  const second = await until(async () => { const t = await active(); return t.title === 'The tidal garden | Example Daily' && !t.loading && (await tabs()).length > 1 ? t.id : null; }, 'second tab loaded');
+  await press('ctrl+shift+s');
+  const view = await until(async () => { const v = await invoke('split_state'); return v?.shown ? v : null; }, 'split view open');
+  const panes = [view.left, view.right];
+  assert.ok(panes.includes(second), `the new tab is in the view: ${JSON.stringify(view)}`);
+  const side = async (id) => { await invoke('test_focus', { label: 'tab-' + id }); await until(async () => (await active()).id === id, `pane of tab ${id} active`); };
+  for (const mine of [second, panes.find((id) => id !== second)]) {
+    const other = panes.find((id) => id !== mine);
+    await side(mine);
+    await press('ctrl+alt+r');
+    await until(async () => reading(mine), `the active pane ${mine} reads`);
+    assert.equal(await reading(other), false, 'the other pane is untouched');
+    await press('ctrl+alt+r');
+    await until(async () => !(await reading(mine)), 'and leaves');
+  }
+  await press('ctrl+shift+s');
+  await until(async () => !(await invoke('split_state')), 'split view closed');
+  await g.ui.evaluate((i) => window.guppy.tabs.close(i), second);
+});
+
 test('a page still loading or that does not answer gives unavailable and no navigation', { timeout: 240000 }, async () => {
   const id = (await active()).id;
   await g.ui.evaluate(([i, u]) => window.guppy.tabs.navigate(i, u), [id, base + '/slow']);
@@ -461,4 +548,7 @@ test('a page still loading or that does not answer gives unavailable and no navi
   assert.ok(Date.now() - started < 9000, 'answers within the delay');
   assert.equal((await active()).reader, false, 'no navigation');
   assert.equal((await active()).url, base + '/busy');
+  assert.equal(await press('ctrl+alt+r'), true);
+  const asked = Date.now();
+  assert.ok(Array.isArray(await tabs()) && Date.now() - asked < 2000, 'the application answers while the page does not');
 });
