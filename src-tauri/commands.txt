@@ -60,6 +60,9 @@ find_match_case ui
 find_next ui
 find_close ui
 find_ready ui
+reader_toggle ui
+reader_get page
+reader_exit page
 split_state ui
 split_open ui
 split_close ui
@@ -103,3 +106,4 @@ test_permission_answer e2e
 test_close_window e2e
 test_private_window e2e
 test_quit e2e
+test_reader_set e2e

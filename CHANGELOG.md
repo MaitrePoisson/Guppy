@@ -4,6 +4,9 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+- Reader mode plumbing: `guppy.reader.toggle` switches the active tab to its reader view and back, the reader page fetches the article through `reader_get` and leaves through `reader_exit`; both commands are refused for any other page, and a page that is asleep, loading or silent reports `unavailable` without navigating (no visible button yet).
+
 ## [1.10.4] - 2026-12-24
 
 ### Added

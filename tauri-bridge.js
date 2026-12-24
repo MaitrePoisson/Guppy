@@ -33,6 +33,8 @@
     'downloads.remove': ['downloads_remove', 'id'],
     'downloads.clearFinished': ['downloads_clear_finished'],
     openUrl: ['nav_open_url', 'url'],
+    'reader.get': ['reader_get'],
+    'reader.exit': ['reader_exit'],
   };
 
   const CHANNELS = {
@@ -75,6 +77,7 @@
           'tabs.navigate': ['nav_go', 'id', 'input'],
           'tabs.action': ['nav_action', 'id', 'name'],
           'split.state': ['split_state'],
+          'reader.toggle': ['reader_toggle'],
         },
         events: {
           'i18n.onChange': ['i18n:changed', true],

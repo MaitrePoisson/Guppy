@@ -7,6 +7,7 @@
   ],
   "permissions": [
     "allow-test-nav",
+    "allow-test-reader-set",
     "allow-test-keys",
     "allow-test-foreground",
     "allow-test-focus",

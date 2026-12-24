@@ -13,7 +13,7 @@ fn webview_of(app: &AppHandle, id: u64) -> Result<Webview, String> {
     app.get_webview(&tab_label(id)).ok_or_else(|| format!("Unknown tab: {id}"))
 }
 
-fn open(app: &AppHandle, id: u64, url: &str) -> Result<(), String> {
+pub fn open(app: &AppHandle, id: u64, url: &str) -> Result<(), String> {
     if !security::is_navigation_allowed(url, true) {
         return Err(format!("navigation refused: {url}"));
     }

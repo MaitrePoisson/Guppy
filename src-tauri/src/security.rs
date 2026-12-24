@@ -357,6 +357,22 @@ mod tests {
     }
 
     #[test]
+    fn only_the_reader_page_of_a_tab_reads_or_leaves_the_reader() {
+        let reader = "http://guppy.localhost/reader?u=https%3A%2F%2Fa.test%2Fx";
+        let ui = "http://tauri.localhost/index.html";
+        for command in ["reader_get", "reader_exit"] {
+            assert!(is_authorized(command, "main", "tab-3", reader), "{command}");
+            assert!(!is_authorized(command, "main", "tab-3", "https://a.test/x"), "{command} from a web page");
+        }
+        assert!(is_authorized("reader_toggle", "main", &labels::ui(labels::MAIN_ID), ui));
+        assert!(!is_authorized("reader_toggle", "main", "tab-3", reader));
+        assert_eq!(crate::reader::page_origin(reader).as_deref(), Some("https://a.test/x"));
+        for other in ["http://guppy.localhost/history", "http://guppy.localhost/settings?u=https%3A%2F%2Fa.test%2Fx", "http://guppy.localhost/error?u=https%3A%2F%2Fa.test%2Fx", "https://a.test/reader?u=https%3A%2F%2Fa.test%2Fx", "http://guppy.localhost/readers?u=https%3A%2F%2Fa.test%2Fx", "http://guppy.localhost/reader?u=javascript%3Aalert(1)", "http://guppy.localhost/reader"] {
+            assert_eq!(crate::reader::page_origin(other), None, "{other}");
+        }
+    }
+
+    #[test]
     fn a_second_window_has_its_own_interface_and_nothing_else() {
         let (ui, page) = ("http://tauri.localhost/index.html", "http://guppy.localhost/settings");
         let win = labels::win(2);

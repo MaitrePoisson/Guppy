@@ -1,14 +1,21 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
+use crate::state::AppState;
+use crate::{nav, tabs, webview2};
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard};
+use std::time::Duration;
+use tauri::{AppHandle, Manager, Webview};
 use url::Url;
 
 pub const MAX_BYTES: usize = 2 * 1024 * 1024;
 const MAX_FIELD: usize = 200;
 const MAX_ORIGIN: usize = 2048;
 const HOST: &str = "reader";
+const SCRIPT: &str = include_str!("../../src/reader/extract.js");
+const ANSWER_WITHIN: Duration = Duration::from_secs(4);
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
@@ -83,6 +90,65 @@ impl Reader {
     pub fn forget(&self, tab: u64) {
         self.lock().remove(&tab);
     }
+}
+
+pub fn page_origin(webview_url: &str) -> Option<String> {
+    origin_of(&crate::protocol::from_webview_url(webview_url))
+}
+
+pub fn caller(webview: &Webview) -> Result<(u64, String), String> {
+    let url = webview.url().map_err(|e| e.to_string())?;
+    let origin = page_origin(url.as_str()).ok_or("not the reader page")?;
+    Ok((tabs::id_of_label(webview.label()).ok_or("not a tab")?, origin))
+}
+
+pub fn view(app: &AppHandle, tab: u64, origin: &str) -> Value {
+    match app.state::<AppState>().reader.get(tab) {
+        Some(article) if !article.html.is_empty() => json!({ "status": "ok", "article": article }),
+        Some(_) => json!({ "status": "empty", "url": origin }),
+        None => json!({ "status": "missing", "url": origin }),
+    }
+}
+
+async fn extract(app: &AppHandle, tab: u64) -> Option<Option<Article>> {
+    let webview = app.get_webview(&tabs::tab_label(tab))?;
+    let receiver = webview2::execute_script(&webview, SCRIPT);
+    let raw = tauri::async_runtime::spawn_blocking(move || receiver.recv_timeout(ANSWER_WITHIN)).await.ok()?.ok()??;
+    Some(parse(&raw))
+}
+
+pub async fn toggle(app: &AppHandle, window: u64) -> Result<&'static str, String> {
+    let state = app.state::<AppState>();
+    let current = {
+        let windows = state.windows();
+        windows.active(window).and_then(|id| windows.tab(id).cloned())
+    };
+    let Some(tab) = current else { return Ok("unavailable") };
+    if is_reader(&tab.url) {
+        exit(app, tab.id);
+        return Ok("exited");
+    }
+    if tab.discarded || tab.loading || !is_web(&tab.url) {
+        return Ok("unavailable");
+    }
+    let Some(found) = extract(app, tab.id).await else { return Ok("unavailable") };
+    let article = found.map_or_else(Article::default, |article| Article { url: tab.url.clone(), ..article });
+    state.reader.set(tab.id, article);
+    nav::open(app, tab.id, &reader_url(&tab.url))?;
+    Ok("entered")
+}
+
+pub fn exit(app: &AppHandle, tab: u64) {
+    let Some(origin) = app.state::<AppState>().windows().tab(tab).and_then(|t| origin_of(&t.url)) else { return };
+    let Some(webview) = app.get_webview(&tabs::tab_label(tab)) else { return };
+    tabs::trust(app, tab);
+    let app = app.clone();
+    let target = origin.clone();
+    webview2::back_to(&webview, origin, move || {
+        std::thread::spawn(move || {
+            let _ = nav::open(&app, tab, &target);
+        });
+    });
 }
 
 #[cfg(test)]

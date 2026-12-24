@@ -390,6 +390,13 @@
         "channel": "permissions:changed",
         "kind": "on",
         "nullable": []
+      },
+      {
+        "path": "reader.toggle",
+        "params": [],
+        "channel": "reader:toggle",
+        "kind": "invoke",
+        "nullable": []
       }
     ]
   },
@@ -714,6 +721,20 @@
         ],
         "channel": "permissions:changed",
         "kind": "on",
+        "nullable": []
+      },
+      {
+        "path": "reader.get",
+        "params": [],
+        "channel": "internal:reader:get",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "reader.exit",
+        "params": [],
+        "channel": "internal:reader:exit",
+        "kind": "invoke",
         "nullable": []
       }
     ]

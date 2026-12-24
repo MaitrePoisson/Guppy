@@ -7,7 +7,7 @@ use crate::permissions::{self, Kind, Setting};
 use crate::settings::Settings;
 use crate::state::AppState;
 use crate::updater::UpdateState;
-use crate::{auth, bookmarks_io, downloads, find, nav, prompt, tabs};
+use crate::{auth, bookmarks_io, downloads, find, nav, prompt, reader, tabs};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State, Webview, Window};
 
@@ -493,6 +493,24 @@ pub async fn find_close(app: AppHandle, webview: Webview) -> Result<(), String> 
 #[tauri::command]
 pub async fn find_ready(app: AppHandle, webview: Webview) -> Result<(), String> {
     find::ready(&app, caller_window(&app.state::<AppState>(), &webview)?);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn reader_toggle(app: AppHandle, webview: Webview) -> Result<Value, String> {
+    let window = caller_window(&app.state::<AppState>(), &webview)?;
+    Ok(serde_json::json!({ "state": reader::toggle(&app, window).await? }))
+}
+
+#[tauri::command]
+pub fn reader_get(app: AppHandle, webview: Webview) -> Result<Value, String> {
+    let (tab, origin) = reader::caller(&webview)?;
+    Ok(reader::view(&app, tab, &origin))
+}
+
+#[tauri::command]
+pub fn reader_exit(app: AppHandle, webview: Webview) -> Result<(), String> {
+    reader::exit(&app, reader::caller(&webview)?.0);
     Ok(())
 }
 

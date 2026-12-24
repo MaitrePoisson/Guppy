@@ -380,3 +380,13 @@ pub fn test_quit(app: AppHandle) {
 pub async fn test_nav(app: AppHandle, id: u64, name: String) -> Result<(), String> {
     crate::nav::action(&app, id, &name)
 }
+
+#[tauri::command]
+pub fn test_reader_set(app: AppHandle, id: u64, article: Option<Value>) -> Result<(), String> {
+    let reader = &app.state::<crate::state::AppState>().reader;
+    match article {
+        Some(raw) => reader.set(id, serde_json::from_value(raw).map_err(|e| e.to_string())?),
+        None => reader.forget(id),
+    }
+    Ok(())
+}

@@ -21,7 +21,7 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
 };
 use webview2_com::{
     AcceleratorKeyPressedEventHandler, ClearBrowsingDataCompletedHandler, ContextMenuRequestedEventHandler, FocusChangedEventHandler, FindActiveMatchIndexChangedEventHandler, FindMatchCountChangedEventHandler, FindStartCompletedHandler, CallDevToolsProtocolMethodCompletedHandler, BasicAuthenticationRequestedEventHandler, ContainsFullScreenElementChangedEventHandler, DevToolsProtocolEventReceivedEventHandler, DownloadStartingEventHandler,
-    FaviconChangedEventHandler, HistoryChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler, PermissionRequestedEventHandler,
+    ExecuteScriptCompletedHandler, FaviconChangedEventHandler, HistoryChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler, PermissionRequestedEventHandler,
     ProcessFailedEventHandler, SourceChangedEventHandler, WebResourceRequestedEventHandler,
 };
 use windows::Win32::Foundation::{HWND, POINT};
@@ -183,14 +183,16 @@ pub fn previous_entry(history: &serde_json::Value, failed: &str) -> Option<i64> 
         .and_then(|entry| entry["id"].as_i64())
 }
 
-unsafe fn go_before(core: &ICoreWebView2, failed: String) {
+unsafe fn go_before(core: &ICoreWebView2, pick: impl FnOnce(&serde_json::Value) -> Option<i64> + 'static, otherwise: impl FnOnce() + 'static) {
     let next = core.clone();
     let read = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |_, json| {
         let history: serde_json::Value = serde_json::from_str(&json).unwrap_or_default();
-        if let Some(id) = previous_entry(&history, &failed) {
+        if let Some(id) = pick(&history) {
             let params = windows_core::HSTRING::from(format!("{{\"entryId\":{id}}}"));
             let done = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(())));
             let _ = next.CallDevToolsProtocolMethod(w!("Page.navigateToHistoryEntry"), &params, &done);
+        } else {
+            otherwise();
         }
         Ok(())
     }));
@@ -200,9 +202,41 @@ unsafe fn go_before(core: &ICoreWebView2, failed: String) {
 pub fn back_past_error(webview: &Webview, failed: String) {
     let _ = webview.with_webview(move |platform| unsafe {
         if let Ok(core) = platform.controller().CoreWebView2() {
-            go_before(&core, failed);
+            go_before(&core, move |history| previous_entry(history, &failed), || {});
         }
     });
+}
+
+pub fn back_to(webview: &Webview, origin: String, otherwise: impl FnOnce() + Send + 'static) {
+    let _ = webview.with_webview(move |platform| unsafe {
+        match platform.controller().CoreWebView2() {
+            Ok(core) => go_before(&core, move |history| entry_before(history, &origin), otherwise),
+            Err(_) => otherwise(),
+        }
+    });
+}
+
+pub fn entry_before(history: &serde_json::Value, url: &str) -> Option<i64> {
+    let entries = history["entries"].as_array()?;
+    let current = history["currentIndex"].as_u64()? as usize;
+    let before = entries.get(current.checked_sub(1)?)?;
+    (crate::protocol::from_webview_url(before["url"].as_str()?) == url).then(|| before["id"].as_i64()).flatten()
+}
+
+pub fn execute_script(webview: &Webview, script: &'static str) -> std::sync::mpsc::Receiver<Option<String>> {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let _ = webview.with_webview(move |platform| unsafe {
+        let Ok(core) = platform.controller().CoreWebView2() else { return };
+        let answer = sender.clone();
+        let done = ExecuteScriptCompletedHandler::create(Box::new(move |error, result| {
+            let _ = answer.send(error.ok().map(|_| result));
+            Ok(())
+        }));
+        if core.ExecuteScript(&HSTRING::from(script), &done).is_err() {
+            let _ = sender.send(None);
+        }
+    });
+    receiver
 }
 
 fn text(read: impl FnOnce(&mut PWSTR) -> windows_core::Result<()>) -> Option<String> {
@@ -543,7 +577,7 @@ pub fn attach(webview: &Webview, app: AppHandle, id: u64) {
                     if let Some(core) = sender {
                         let shown = text(|v| core.Source(v)).map(|u| crate::protocol::from_webview_url(&u));
                         if shown.as_deref().map(tabs::tidy_url) == Some(tabs::tidy_url(&failed)) {
-                            go_before(&core, failed);
+                            go_before(&core, move |history| previous_entry(history, &failed), || {});
                         }
                     }
                 } else if let Some(code) = load_error(false, status.0, http) {
@@ -1296,6 +1330,20 @@ mod tests {
         ]});
         assert_eq!(previous_entry(&older, "http://b.org/x"), None);
         assert_eq!(previous_entry(&serde_json::json!({}), "x"), None);
+    }
+
+    #[test]
+    fn entry_before_only_matches_the_entry_just_behind() {
+        let history = serde_json::json!({ "currentIndex": 2, "entries": [
+            { "id": 5, "url": "http://a.org/" },
+            { "id": 6, "url": "http://b.org/x" },
+            { "id": 7, "url": "http://guppy.localhost/reader?u=http%3A%2F%2Fb.org%2Fx" },
+        ] });
+        assert_eq!(entry_before(&history, "http://b.org/x"), Some(6));
+        assert_eq!(entry_before(&history, "http://a.org/"), None);
+        let first = serde_json::json!({ "currentIndex": 0, "entries": [{ "id": 1, "url": "http://b.org/x" }] });
+        assert_eq!(entry_before(&first, "http://b.org/x"), None);
+        assert_eq!(entry_before(&serde_json::json!({}), "http://b.org/x"), None);
     }
 
     #[test]

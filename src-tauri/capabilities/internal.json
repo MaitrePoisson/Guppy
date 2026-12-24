@@ -43,6 +43,8 @@
     "allow-downloads-show-in-folder",
     "allow-downloads-remove",
     "allow-downloads-clear-finished",
-    "allow-nav-open-url"
+    "allow-nav-open-url",
+    "allow-reader-get",
+    "allow-reader-exit"
   ]
 }
