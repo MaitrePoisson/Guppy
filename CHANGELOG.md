@@ -4,6 +4,8 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.13.9] - 2026-12-24
+
 ### Fixed
 - Updates: a check is limited to 20 seconds and a download to 15 minutes, and a run stuck beyond its delay ends as a timeout instead of blocking every later check; being offline at the scheduled check no longer shows "Update failed" and is retried 15 minutes later, 3 times at most.
 
