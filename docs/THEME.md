@@ -79,6 +79,24 @@ Space, shape, depth and motion:
 | `--gp-split-active` | Strip segment of the active pane (split view) |
 | `--gp-split-idle` | Strip segment of the other pane (split view) |
 
+Reading view (`guppy://reader`). The normal set only references the tokens above, so it follows the theme; the high-contrast set (`data-reader-contrast="high"` on `<html>`, in both themes) has its own near-black and near-white values, and its text pairs reach 7:1.
+
+| Token | Use |
+|---|---|
+| `--gp-reader-bg` | Background of the reading view |
+| `--gp-reader-text` | Article text |
+| `--gp-reader-text-2` | Secondary text: byline, captions, quotations |
+| `--gp-reader-link` | Links (always underlined) |
+| `--gp-reader-link-visited` | Visited links |
+| `--gp-reader-border` | Table borders, rules and the bar below the title |
+| `--gp-reader-quote-bar` | Bar at the start of a quotation |
+| `--gp-reader-code-bg` | Background of code |
+| `--gp-reader-focus` | Focus ring in the reading view |
+| `--gp-reader-measure` | Width of the text column (60ch) |
+| `--gp-reader-leading` | Line height of the article (1.7) |
+| `--gp-reader-size` | Font size of the article (18 px, set by the page) |
+| `--gp-reader-margin` | Side margin of the page |
+
 ## Components
 
 Each component has the same look, hover, pressed, focus and disabled states everywhere.

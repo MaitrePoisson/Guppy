@@ -277,6 +277,90 @@ test('a private window gives the same reading view', { timeout: 240000 }, async 
   await invoke('test_window', { action: 'close', window: `win-${winId}` });
 });
 
+const WORDS = 'the harbour authority published its yearly survey and volunteers counted salt tolerant plants along the quay while channels were cleared every spring'.split(' ');
+const LONG = Array.from({ length: 150 }, (_, i) => WORDS[(i * 7) % WORDS.length]).join(' ');
+const LAYOUT = (port) => `<h2>SECOND-LEVEL</h2><p>${LONG}</p><p>See <a href="http://127.0.0.1:${port}/more">the report</a> and <a href="http://127.0.0.1:${port}/other">another</a>.</p><blockquote>A quoted line.</blockquote><pre>${'x'.repeat(300)}</pre><table><tr><th>Name</th><td>${'w'.repeat(200)}</td></tr></table><img src="http://127.0.0.1:${port}/wide.png" width="2000" height="100" alt="wide">`;
+
+const PROBES = { bg: 'background-color', text: 'color', 'text-2': 'color', link: 'color', border: 'border-top-color', 'quote-bar': 'border-top-color', 'code-bg': 'background-color', focus: 'outline-color' };
+const readColors = (page, theme, contrast) => page.evaluate(({ theme, contrast, probes }) => {
+  const root = document.documentElement;
+  if (theme === 'light') root.setAttribute('data-theme', 'light'); else root.removeAttribute('data-theme');
+  if (contrast === 'high') root.setAttribute('data-reader-contrast', 'high'); else root.removeAttribute('data-reader-contrast');
+  const probe = document.createElement('i');
+  document.body.append(probe);
+  const token = (name, property) => {
+    probe.style.cssText = '';
+    if (property === 'outline-color') probe.style.setProperty('outline', `1px solid var(--gp-reader-${name})`);
+    else if (property.startsWith('border')) probe.style.setProperty('border', `1px solid var(--gp-reader-${name})`);
+    else probe.style.setProperty(property, `var(--gp-reader-${name})`);
+    return getComputedStyle(probe)[property === 'border-top-color' ? 'borderTopColor' : property === 'outline-color' ? 'outlineColor' : property === 'color' ? 'color' : 'backgroundColor'];
+  };
+  const style = (selector, property) => getComputedStyle(document.querySelector(selector))[property];
+  const out = {
+    body: { bg: style('body', 'backgroundColor'), text: style('.reader-body p', 'color') },
+    link: style('.reader-body a', 'color'), info: style('.reader-info', 'color'),
+    quote: { bar: style('blockquote', 'borderInlineStartColor'), text: style('blockquote', 'color') },
+    cell: style('table td', 'borderTopColor'), code: style('pre', 'backgroundColor'),
+    tokens: Object.fromEntries(Object.entries(probes).map(([name, property]) => [name, token(name, property)])),
+  };
+  probe.remove();
+  return out;
+}, { theme, contrast, probes: PROBES });
+
+test('the reading view takes its colors from the reading tokens in both themes and in high contrast, on a readable column', { timeout: 240000 }, async () => {
+  const port = Number(new URL(base).port);
+  await enterWith(LAYOUT(port));
+  const page = await readerPage();
+  await page.setViewportSize({ width: 1100, height: 800 }).catch(() => {});
+  await until(async () => (await page.evaluate('innerWidth')) >= 1000, 'wide enough');
+  const seenSets = new Set();
+  for (const [theme, contrast] of [['dark', 'normal'], ['light', 'normal'], ['dark', 'high'], ['light', 'high']]) {
+    const c = await readColors(page, theme, contrast);
+    const label = `${theme} ${contrast}`;
+    assert.equal(c.body.bg, c.tokens.bg, `${label}: background`);
+    assert.equal(c.body.text, c.tokens.text, `${label}: text`);
+    assert.equal(c.info, c.tokens['text-2'], `${label}: secondary text`);
+    assert.equal(c.link, c.tokens.link, `${label}: link`);
+    assert.equal(c.cell, c.tokens.border, `${label}: border`);
+    assert.equal(c.quote.bar, c.tokens['quote-bar'], `${label}: quote bar`);
+    assert.equal(c.code, c.tokens['code-bg'], `${label}: code background`);
+    seenSets.add(JSON.stringify(c.tokens));
+    if (contrast === 'high') assert.equal(c.tokens.bg, theme === 'dark' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)', `${label}: near-pure background`);
+    if (theme === 'dark' && contrast === 'normal') await g.screenshot('reader-dark', page);
+    if (theme === 'light' && contrast === 'normal') await g.screenshot('reader-light', page);
+  }
+  assert.equal(seenSets.size, 4, 'four distinct sets of colors');
+  await readColors(page, 'dark', 'normal');
+
+  const shape = await page.evaluate(() => {
+    const longText = document.querySelector('.reader-body p').firstChild;
+    const range = document.createRange();
+    const lines = new Map();
+    for (let i = 0; i < longText.length; i++) {
+      range.setStart(longText, i);
+      range.setEnd(longText, i + 1);
+      const rect = range.getClientRects()[0];
+      if (rect) lines.set(Math.round(rect.top), (lines.get(Math.round(rect.top)) || 0) + 1);
+    }
+    const counts = [...lines.values()];
+    const pre = document.querySelector('pre');
+    const table = document.querySelector('table');
+    return {
+      width: innerWidth, size: getComputedStyle(document.querySelector('.reader-body p')).fontSize, counts: counts.slice(0, -1),
+      underline: [...document.querySelectorAll('.reader-body a')].map((a) => getComputedStyle(a).textDecorationLine),
+      imgWidth: document.querySelector('.reader-body img').getBoundingClientRect().width, column: document.querySelector('.reader-article').getBoundingClientRect().width,
+      preScrolls: pre.scrollWidth > pre.clientWidth, tableScrolls: getComputedStyle(table).overflowX === 'auto', pageOverflow: document.documentElement.scrollWidth > innerWidth,
+    };
+  });
+  assert.equal(shape.size, '18px');
+  assert.ok(shape.counts.length >= 5, `several lines: ${shape.counts}`);
+  for (const count of shape.counts) assert.ok(count >= 60 && count <= 80, `${count} characters on a line of ${shape.width}px (${shape.counts})`);
+  assert.deepEqual(shape.underline, ['underline', 'underline']);
+  assert.ok(shape.imgWidth <= shape.column + 0.5, `image ${shape.imgWidth} in a column of ${shape.column}`);
+  assert.ok(shape.preScrolls && shape.tableScrolls && !shape.pageOverflow, `scrolling blocks: ${JSON.stringify(shape)}`);
+  await leave();
+});
+
 test('a page still loading or that does not answer gives unavailable and no navigation', { timeout: 240000 }, async () => {
   const id = (await active()).id;
   await g.ui.evaluate(([i, u]) => window.guppy.tabs.navigate(i, u), [id, base + '/slow']);

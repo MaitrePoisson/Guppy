@@ -30,6 +30,14 @@ const PAIRS = [
 const LAYERS = ['hover', 'pressed', 'selected'];
 const SURFACES = ['bg', 'surface', 'raised', 'private-bg'];
 
+const READER_COLORS = ['bg', 'text', 'text-2', 'link', 'link-visited', 'border', 'quote-bar', 'code-bg', 'focus'];
+const READER_PAIRS = [
+  ['reader-text', 'reader-bg', 4.5, 7], ['reader-text-2', 'reader-bg', 4.5, 7], ['reader-link', 'reader-bg', 4.5, 7], ['reader-link-visited', 'reader-bg', 4.5, 7],
+  ['reader-text', 'reader-code-bg', 4.5, 7], ['reader-link', 'reader-code-bg', 4.5, 7],
+  ['reader-focus', 'reader-bg', 3, 3], ['reader-border', 'reader-bg', 3, 3], ['reader-quote-bar', 'reader-bg', 3, 3],
+];
+const HIGH_BLOCK = /:root\[data-reader-contrast="high"\]\s*\{([^}]*)\}/;
+const LIGHT_HIGH_BLOCK = /:root\[data-theme="light"\]\[data-reader-contrast="high"\]\s*\{([^}]*)\}/;
 const DARK_BLOCK = /:root\s*\{([^}]*)\}/;
 const LIGHT_BLOCK = /:root\[data-theme="light"\]\s*\{([^}]*)\}/;
 
@@ -94,8 +102,41 @@ function themeErrors(tokens) {
   return errors;
 }
 
+function resolved(tokens, name, seen = []) {
+  const value = tokens[name];
+  const ref = /^var\(--gp-([a-z0-9-]+)\)$/.exec(value || '');
+  if (!ref) return value;
+  if (seen.includes(ref[1])) throw new Error(`token --gp-${name} refers to itself`);
+  return resolved(tokens, ref[1], [...seen, name]);
+}
+
+function readerErrors(css) {
+  const errors = [];
+  const high = parseBlock((HIGH_BLOCK.exec(css) || [])[1]);
+  const lightHigh = parseBlock((LIGHT_HIGH_BLOCK.exec(css) || [])[1]);
+  for (const [label, block] of [['dark', high], ['light', lightHigh]]) {
+    for (const name of READER_COLORS) if (!(`reader-${name}` in block)) errors.push(`reader ${label} high: --gp-reader-${name} is not defined`);
+  }
+  for (const theme of ['dark', 'light']) {
+    for (const contrastSet of ['normal', 'high']) {
+      const merged = { ...parseTokens(css, theme), ...(contrastSet === 'high' ? { ...high, ...(theme === 'light' ? lightHigh : {}) } : {}) };
+      const label = `reader ${theme} ${contrastSet}`;
+      try {
+        for (const [fg, bg, normal, strict] of READER_PAIRS) {
+          const minimum = contrastSet === 'high' ? strict : normal;
+          const ratio = contrast(parseColor(resolved(merged, fg)), parseColor(resolved(merged, bg)));
+          if (ratio < minimum) errors.push(`${label}: --gp-${fg} on --gp-${bg}: ${ratio.toFixed(2)} < ${minimum}`);
+        }
+      } catch (error) {
+        errors.push(`${label}: ${error.message}`);
+      }
+    }
+  }
+  return errors;
+}
+
 function contrastErrors(css) {
-  const errors = themeErrors(parseTokens(css));
+  const errors = [...themeErrors(parseTokens(css)), ...readerErrors(css)];
   const dark = parseTokens(css);
   const light = parseBlock((LIGHT_BLOCK.exec(css) || [])[1]);
   for (const name of Object.keys(dark)) {

@@ -121,3 +121,16 @@ test('docs/THEME.md lists every token and every component', () => {
   for (const selector of classes) if (!doc.includes(`\`${selector}\``)) missing.push(selector);
   assert.deepEqual(missing, []);
 });
+
+test('the reading set passes in dark, light, normal and high contrast, and a weak or missing value is reported', () => {
+  assert.deepEqual(contrastErrors(tokens), []);
+  assert.ok(contrastErrors(tokens.replace('--gp-reader-link: #8ecbff', '--gp-reader-link: #3a6a99')).some((e) => e.startsWith('reader dark high: --gp-reader-link on --gp-reader-bg')));
+  assert.ok(contrastErrors(tokens.replace('--gp-reader-text-2: #1a1a1a', '--gp-reader-text-2: #777777')).some((e) => e.startsWith('reader light high: --gp-reader-text-2')));
+  assert.ok(contrastErrors(tokens.replace('--gp-reader-focus: #ffd60a;', '')).includes('reader dark high: --gp-reader-focus is not defined'));
+  assert.ok(contrastErrors(tokens.replace('--gp-reader-link: var(--gp-accent)', '--gp-reader-link: var(--gp-reader-link)')).some((e) => /refers to itself/.test(e)));
+});
+
+test('the normal reading set only references existing tokens, so it follows the theme', () => {
+  const dark = parseTokens(tokens);
+  for (const name of ['bg', 'text', 'text-2', 'link', 'link-visited', 'border', 'quote-bar', 'code-bg', 'focus']) assert.match(dark[`reader-${name}`], /^var\(--gp-[a-z0-9-]+\)$/, name);
+});
