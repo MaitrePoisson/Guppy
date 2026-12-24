@@ -4,6 +4,8 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.15.0] - 2026-12-24
+
 ### Added
 - Settings: *Updates* now has a **Check now** button and a status line (checking, up to date with the time of the last check, update available, download progress, restart to update, installing, or the plain-words cause of a failure), in English and French. The button is disabled while a check, download or installation runs, and when updates are turned off (the line then reads "Updates are turned off").
 
