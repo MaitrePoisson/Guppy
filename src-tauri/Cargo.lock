@@ -1353,7 +1353,7 @@ dependencies = [
 
 [[package]]
 name = "guppy"
-version = "1.13.1"
+version = "1.13.2"
 dependencies = [
  "serde",
  "serde_json",

@@ -11,7 +11,7 @@
   <img alt="Tauri 2" src="https://img.shields.io/badge/Tauri-2-24c8db?logo=tauri&logoColor=white">
   <img alt="License: source-available, non-commercial" src="https://img.shields.io/badge/license-source--available-orange">
   <img alt="Platform: Windows" src="https://img.shields.io/badge/platform-Windows-0078d6">
-  <img alt="Version 1.13.1" src="https://img.shields.io/badge/version-1.13.1-2ea44f">
+  <img alt="Version 1.13.2" src="https://img.shields.io/badge/version-1.13.2-2ea44f">
 </p>
 
 ## About
