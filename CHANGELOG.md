@@ -4,6 +4,8 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.14.0] - 2026-12-24
+
 ### Changed
 - Updates: clicking *Restart to update* now shows *Installing…* (button disabled, announced to screen readers), a second click is ignored, and a failed install keeps the downloaded package and returns to *Restart to update* after the error so it can be tried again.
 
