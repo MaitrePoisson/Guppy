@@ -405,6 +405,7 @@ pub fn states(state: &AppState, window: u64) -> Vec<Value> {
                 "blocked": tab.blocked,
                 "inSplit": split.is_some_and(|s| s.has(tab.id)),
                 "reader": crate::reader::is_reader(&tab.url),
+                "error": is_error_page(&tab.url),
             })
         })
         .collect()

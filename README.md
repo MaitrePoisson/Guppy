@@ -153,6 +153,7 @@ The notes come from the matching `## [X.Y.Z]` section of `CHANGELOG.md`. Pushing
 | Show or hide the bookmarks bar | `Ctrl+Shift+B` |
 | History / bookmarks | `Ctrl+H` / `Ctrl+Shift+O` |
 | Command palette (tabs, bookmarks, history, actions) | `Ctrl+K` (`Esc` closes, `Ctrl+Enter` opens in a new tab) |
+| Reader view (article without clutter) | `Ctrl+Alt+R`, the book button of the toolbar, the ⋮ menu or the palette |
 | Split view (two tabs side by side) | `Ctrl+Shift+S` (also in the ⋮ menu and the tab menu) |
 | Find in page | `Ctrl+F` (`Enter` / `Shift+Enter` next / previous, `Esc` closes) |
 | Downloads | `Ctrl+J` |

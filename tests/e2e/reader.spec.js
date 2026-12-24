@@ -552,3 +552,46 @@ test('a page still loading or that does not answer gives unavailable and no navi
   const asked = Date.now();
   assert.ok(Array.isArray(await tabs()) && Date.now() - asked < 2000, 'the application answers while the page does not');
 });
+
+test('the toolbar button opens and leaves the reading view, follows the page and the language, and announces when it cannot', { timeout: 240000 }, async () => {
+  await g.ui.evaluate((u) => window.guppy.tabs.create(u), base + '/article-noisy.html');
+  const id = await until(async () => { const t = await active(); return t.title === 'The tidal garden | Example Daily' && !t.loading ? t.id : null; }, 'fresh tab loaded (the previous one is hung on purpose)');
+  const button = () => g.ui.evaluate(() => { const b = document.getElementById('reader'); return { disabled: b.disabled, pressed: b.getAttribute('aria-pressed'), title: b.title, label: b.getAttribute('aria-label') }; });
+  assert.deepEqual(await until(async () => { const b = await button(); return b.disabled ? null : b; }, 'button enabled on a web page'), { disabled: false, pressed: 'false', title: 'Reader view', label: 'Reader view' });
+
+  const order = await g.ui.evaluate(() => [...document.querySelectorAll('#toolbar button:not([hidden]):not(:disabled)')].map((b) => b.id));
+  assert.ok(order.indexOf('star') < order.indexOf('reader') && order.indexOf('reader') < order.indexOf('menu'), `keyboard order follows the bar: ${order}`);
+  await g.ui.evaluate(() => document.getElementById('reader').focus());
+  assert.equal(await g.ui.evaluate(() => document.activeElement.id), 'reader');
+  await g.ui.keyboard.press('Enter');
+  await until(async () => reading(id), 'the button opens the reading view');
+  assert.deepEqual(await until(async () => { const b = await button(); return b.pressed === 'true' ? b : null; }, 'pressed in the reading view'), { disabled: false, pressed: 'true', title: 'Exit reader view', label: 'Exit reader view' });
+
+  await invoke('settings_set', { patch: { language: 'fr' } });
+  await until(async () => (await button()).title === 'Quitter le mode lecture', 'French label while reading');
+  await g.ui.click('#reader');
+  await until(async () => !(await reading(id)), 'the button leaves the reading view');
+  assert.deepEqual(await until(async () => { const b = await button(); return b.pressed === 'false' ? b : null; }, 'released'), { disabled: false, pressed: 'false', title: 'Mode lecture', label: 'Mode lecture' });
+  await invoke('settings_set', { patch: { language: 'en' } });
+  await until(async () => (await button()).title === 'Reader view', 'English again');
+
+  await g.screenshot('toolbar-reader', g.ui);
+
+  await invoke('nav_go', { id, input: 'guppy://home' });
+  await until(async () => (await active()).url === 'guppy://home' && !(await active()).loading, 'home');
+  assert.equal((await button()).disabled, true, 'disabled on the home page');
+  await invoke('nav_go', { id, input: 'http://127.0.0.1:1/' });
+  await until(async () => g.pages().some((p) => p.url().includes('guppy.localhost/error')) && !(await active()).loading, 'error page');
+  assert.equal((await button()).disabled, true, 'disabled on an error page, whose shown address is a web one');
+
+  await g.ui.evaluate(([i, u]) => window.guppy.tabs.navigate(i, u), [id, base + '/slow']);
+  await until(async () => { const t = await active(); return t.url === base + '/slow' && t.loading; }, 'slow page loading');
+  const status = () => g.ui.evaluate(() => { const s = document.getElementById('reader-live'); return { role: s.getAttribute('role'), text: s.textContent }; });
+  assert.deepEqual(await status(), { role: 'status', text: '' });
+  await until(async () => !(await button()).disabled, 'button enabled while loading');
+  await g.ui.click('#reader');
+  assert.deepEqual(await until(async () => { const s = await status(); return s.text ? s : null; }, 'the unavailable announcement'), { role: 'status', text: 'Reader view unavailable on this page' });
+  assert.equal(await reading(id), false);
+  await until(async () => (await status()).text === '', 'the announcement goes away', 8000);
+  await g.ui.evaluate((i) => window.guppy.tabs.close(i), id);
+});

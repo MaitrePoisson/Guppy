@@ -161,6 +161,13 @@ function syncStar() {
 const badge = $('blocked'), badgeCount = badge.querySelector('span');
 let adblockOn = true, adblockAllow = [];
 const refreshAdblock = () => window.guppy.adblock.state().then((s) => { adblockOn = s.enabled; adblockAllow = s.allowlist; syncBadge(); }, () => {});
+function syncReader() {
+  const button = $('reader'), on = !!active?.reader;
+  button.disabled = !on && (!/^https?:/i.test(active?.url || '') || !!active?.error);
+  button.ariaPressed = String(on);
+  button.title = button.ariaLabel = on ? tr('toolbar.readerExit', 'Exit reader view') : tr('toolbar.reader', 'Reader view');
+}
+
 function syncBadge() {
   const url = active?.url || '', n = active?.blocked || 0;
   badge.hidden = !/^https?:/i.test(url);
@@ -214,6 +221,7 @@ const onTabs = (list) => {
   if (!editing) omnibox.value = active?.url || '';
   syncToolbar();
   syncStar();
+  syncReader();
   syncBadge();
   syncLock();
   if (active?.id !== prev?.id || active?.url !== prev?.url) refreshAdblock();
@@ -221,6 +229,15 @@ const onTabs = (list) => {
 
 for (const name of ['back', 'forward', 'home']) $(name).onclick = () => active && window.guppy.tabs.action(active.id, name);
 $('star').onclick = () => active && window.guppy.bookmarks.toggle();
+const readerLive = $('reader-live');
+let readerTimer = 0;
+$('reader').onclick = async () => {
+  const { state } = await window.guppy.reader.toggle().catch(() => ({ state: 'unavailable' }));
+  if (state !== 'unavailable') return;
+  readerLive.textContent = tr('reader.unavailable', 'Reader view unavailable on this page');
+  clearTimeout(readerTimer);
+  readerTimer = setTimeout(() => { readerLive.textContent = ''; }, 4000);
+};
 $('reload').onclick = () => active && window.guppy.tabs.action(active.id, active.loading ? 'stop' : 'reload');
 $('menu').onclick = () => {
   const r = $('menu').getBoundingClientRect();
@@ -331,6 +348,7 @@ function applyLanguage({ lang, messages }) {
   for (const b of tabsEl.querySelectorAll('.close')) labelClose(b);
   syncToolbar();
   syncStar();
+  syncReader();
   syncBadge();
   syncLock();
   syncUpdate();
