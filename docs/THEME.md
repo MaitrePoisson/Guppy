@@ -79,7 +79,7 @@ Space, shape, depth and motion:
 | `--gp-split-active` | Strip segment of the active pane (split view) |
 | `--gp-split-idle` | Strip segment of the other pane (split view) |
 
-Reading view (`guppy://reader`). The normal set only references the tokens above, so it follows the theme; the high-contrast set (`data-reader-contrast="high"` on `<html>`, in both themes) has its own near-black and near-white values, and its text pairs reach 7:1.
+Reading view (`guppy://reader`). The normal set only references the tokens above, so it follows the theme; the high-contrast set (`data-reader-contrast="high"` on `<html>`, in both themes) has its own values (white on black in the dark theme, black on white in the light one, saturated links), and its text pairs reach 7:1. `check-theme` checks text, secondary text and links on the background (and on the code background) at 4.5:1 in the normal sets and 7:1 in the high-contrast sets, in both themes; `reader.css` uses only `var(--gp-*)`. The size is the only token set by the page (`reader.js`); the user's choice is described in [READER.md](READER.md).
 
 | Token | Use |
 |---|---|

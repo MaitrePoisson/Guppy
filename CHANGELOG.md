@@ -4,6 +4,9 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+- Reader view guide: `docs/READER.md` describes the gestures, the reading size and contrast settings, the behaviour on each kind of page and the limits (heuristic extraction, no reading aloud, no automatic mode, pages without an article, images loaded from their own sites, content kept in memory only); the README, the manual test list and the contributor layout now mention it.
+
 ## [1.13.1] - 2026-12-24
 
 ### Changed
