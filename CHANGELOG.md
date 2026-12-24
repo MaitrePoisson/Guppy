@@ -4,6 +4,8 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.13.3] - 2026-12-24
+
 ### Fixed
 - Reader view: the real article title is kept when the page heading sits outside the text block, right-to-left pages are laid out right to left, and an address that does not name a web page no longer traps the tab (Exit goes to the home page).
 
