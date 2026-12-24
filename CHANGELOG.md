@@ -4,6 +4,8 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.15.1] - 2026-12-24
+
 ### Changed
 - Docs: `docs/UPDATES.md` now has a reference for the update states, error kinds, delays, retry rules, the manual check, what a rollback can and cannot do on Windows, what is not protected and why the update is built this way; the README, the contributing guide and the test guide point to the `updater/` folder and list the manual update checks.
 
