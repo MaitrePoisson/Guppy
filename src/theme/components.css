@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 Maître Poisson. */
 /* All rights reserved except under the conditions of the LICENSE file. */
 * { box-sizing: border-box; }
+:root { accent-color: var(--gp-accent); }
 :focus-visible { outline: var(--gp-focus-width) solid var(--gp-accent); outline-offset: var(--gp-focus-offset); }
 :disabled, [aria-disabled="true"] { opacity: var(--gp-disabled-opacity); cursor: default; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -9,9 +10,11 @@
   display: inline-flex; align-items: center; justify-content: center; gap: var(--gp-space-2);
   height: var(--gp-control-md); padding: 0 var(--gp-space-4); border: 1px solid transparent; border-radius: var(--gp-radius-pill);
   font: inherit; font-size: var(--gp-text-sm); font-weight: var(--gp-weight-strong); line-height: 1; text-decoration: none; white-space: nowrap;
-  cursor: pointer; user-select: none; transition: background-color var(--gp-duration) var(--gp-ease), border-color var(--gp-duration) var(--gp-ease);
+  cursor: pointer; user-select: none; transition: background-color var(--gp-duration) var(--gp-ease), border-color var(--gp-duration) var(--gp-ease), box-shadow var(--gp-duration) var(--gp-ease), transform var(--gp-duration) var(--gp-ease);
 }
-.btn { background: var(--gp-raised); color: var(--gp-text); border-color: var(--gp-border); }
+.btn, .btn-primary, .btn-danger { border: 1.5px solid var(--gp-ink); border-radius: var(--gp-radius-fin); box-shadow: var(--gp-shadow-sticker); }
+.btn:active:not(:disabled):not([aria-disabled="true"]), .btn-primary:active:not(:disabled):not([aria-disabled="true"]), .btn-danger:active:not(:disabled):not([aria-disabled="true"]) { box-shadow: none; transform: translate(2px, 2px); }
+.btn { background: var(--gp-raised); color: var(--gp-text); }
 .btn:hover:not(:disabled):not([aria-disabled="true"]) { background-image: linear-gradient(var(--gp-hover), var(--gp-hover)); }
 .btn:active:not(:disabled):not([aria-disabled="true"]) { background-image: linear-gradient(var(--gp-pressed), var(--gp-pressed)); }
 .btn-primary { background: var(--gp-accent); color: var(--gp-on-accent); }
@@ -57,7 +60,7 @@ select.field { padding-right: var(--gp-space-2); cursor: pointer; }
 .check-row:has(.check:focus-visible) { border-radius: var(--gp-radius-sm); outline: var(--gp-focus-width) solid var(--gp-accent); outline-offset: var(--gp-focus-offset); }
 .check-row .check:focus-visible { outline: none; }
 
-.card { padding: var(--gp-space-4) var(--gp-space-5); border: 1px solid var(--gp-border); border-radius: var(--gp-radius-md); background: var(--gp-surface); }
+.card { padding: var(--gp-space-4) var(--gp-space-5); border: 1px solid var(--gp-border); border-radius: var(--gp-radius-fin); background: var(--gp-surface); }
 .card:hover:is(a, button, [tabindex]) { background: var(--gp-raised); }
 .card:active:is(a, button, [tabindex]) { background: var(--gp-pressed); }
 .card-title { margin: 0 0 var(--gp-space-1); font-size: var(--gp-text-lg); font-weight: var(--gp-weight-strong); }
@@ -75,6 +78,7 @@ select.field { padding-right: var(--gp-space-2); cursor: pointer; }
 .table tbody tr:active { background: var(--gp-pressed); }
 .table tbody tr[aria-selected="true"] { background: var(--gp-selected); }
 
+.scales { background-image: var(--gp-scales); }
 .badge { display: inline-flex; align-items: center; padding: 0 var(--gp-space-2); border: 1px solid var(--gp-border-strong); border-radius: var(--gp-radius-pill); background: var(--gp-raised); color: var(--gp-text); font-size: var(--gp-text-xs); font-weight: var(--gp-weight-strong); line-height: 20px; }
 
 .dialog { padding: var(--gp-space-5); border: 1px solid var(--gp-border-strong); border-radius: var(--gp-radius-md); background: var(--gp-raised); color: var(--gp-text); box-shadow: var(--gp-shadow-float); }
@@ -97,7 +101,7 @@ select.field { padding-right: var(--gp-space-2); cursor: pointer; }
 }
 
 @media (forced-colors: active) {
-  .btn, .btn-primary, .btn-secondary, .btn-danger, .btn-ghost, .btn-icon, .field, .card, .badge, .dialog { border: 1px solid ButtonText; }
+  .btn, .btn-primary, .btn-secondary, .btn-danger, .btn-ghost, .btn-icon, .field, .card, .badge, .dialog { border: 1px solid ButtonText; box-shadow: none; }
   .btn:disabled, .btn-primary:disabled, .btn-secondary:disabled, .btn-danger:disabled, .btn-ghost:disabled, .btn-icon:disabled, .field:disabled { border-color: GrayText; }
   .list-row[aria-selected="true"], .btn-icon[aria-pressed="true"] { outline: 2px solid Highlight; }
   :focus-visible, .check-row:has(.check:focus-visible) { outline: var(--gp-focus-width) solid Highlight; }

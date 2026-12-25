@@ -25,6 +25,8 @@ const PAIRS = [
   ['accent', 'bg', 3, 'focus ring'],
   ['split-bar', 'bg', 3, 'split bar'], ['split-bar-hover', 'bg', 3, 'split bar'], ['split-active', 'bg', 3, 'split strip'], ['split-idle', 'bg', 3, 'split strip'],
   ['text', 'private-bg', 4.5], ['text-2', 'private-bg', 4.5], ['accent', 'private-bg', 4.5], ['danger', 'private-bg', 4.5],
+  ['ink', 'bg', 3, 'sticker border'], ['ink', 'surface', 3, 'sticker border'], ['ink', 'raised', 3, 'sticker border'],
+  ['coral', 'bg', 3, 'tab marker'], ['coral', 'surface', 3, 'tab marker'], ['coral', 'raised', 3, 'tab marker'], ['on-sun', 'sun', 4.5],
   ['on-private', 'private-badge', 4.5], ['border-strong', 'private-bg', 3], ['accent', 'private-bg', 3, 'focus ring'],
 ];
 const LAYERS = ['hover', 'pressed', 'selected'];
@@ -78,6 +80,19 @@ function contrast(foreground, background) {
   return (a + 0.05) / (b + 0.05);
 }
 
+const SCALES_MAX_OPACITY = 0.08;
+const SCALED = ['text', 'text-2', 'accent'];
+const SCALED_COMPONENTS = ['border-strong', 'ink', 'coral'];
+
+function scalesInk(tokens) {
+  const svg = decodeURIComponent(tokens.scales || '');
+  const stroke = /stroke='#([0-9a-f]{6})'/i.exec(svg);
+  const opacity = /stroke-opacity='([\d.]+)'/.exec(svg);
+  if (!stroke || !opacity) throw new Error('--gp-scales needs a stroke color and a stroke-opacity');
+  if (+opacity[1] >= SCALES_MAX_OPACITY) throw new Error(`--gp-scales opacity ${opacity[1]} must stay under ${SCALES_MAX_OPACITY}`);
+  return { ...parseColor(`#${stroke[1]}`), a: +opacity[1] };
+}
+
 function themeErrors(tokens) {
   const color = (name) => {
     if (!(name in tokens)) throw new Error(`token --gp-${name} missing`);
@@ -89,6 +104,12 @@ function themeErrors(tokens) {
     if (ratio < minimum) errors.push(`${label}: ${ratio.toFixed(2)} < ${minimum}`);
   };
   try {
+    const ink = scalesInk(tokens);
+    for (const surface of ['bg', 'surface', 'raised']) {
+      const worst = over(ink, color(surface));
+      for (const name of SCALED) check(`--gp-${name} on --gp-${surface} under --gp-scales`, color(name), worst, 4.5);
+      for (const name of SCALED_COMPONENTS) check(`--gp-${name} on --gp-${surface} under --gp-scales`, color(name), worst, 3);
+    }
     for (const [fg, bg, minimum, note] of PAIRS) check(`--gp-${fg} on --gp-${bg}${note ? ` (${note})` : ''}`, color(fg), color(bg), minimum);
     for (const surface of SURFACES) {
       for (const layer of LAYERS) {
@@ -140,16 +161,21 @@ function contrastErrors(css) {
   const light = parseTokens(css);
   const dark = parseBlock((DARK_BLOCK.exec(css) || [])[1]);
   for (const name of Object.keys(light)) {
-    const isColor = /^(#|rgba?\()/i.test(light[name]) || name === 'shadow-raised' || name === 'shadow-float';
+    const isColor = /^(#|rgba?\()/i.test(light[name]) || name.startsWith('shadow-') || name === 'scales';
     if (isColor && !(name in dark)) errors.push(`dark: --gp-${name} is not redefined`);
   }
   errors.push(...themeErrors(parseTokens(css, 'dark')).map((e) => `dark: ${e}`));
   return errors;
 }
 
+const FONT_FACE = /@font-face\s*\{[^{}]*\}/g;
+const KEYFRAMES = /@keyframes\s+[\w-]+\s*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g;
+
 function declarations(css) {
   const blocks = [];
-  let rest = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  let rest = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(FONT_FACE, '');
+  for (const frames of rest.match(KEYFRAMES) || []) if (COLOR.test(frames)) blocks.push(`color: ${frames.match(COLOR)[0]}`);
+  rest = rest.replace(KEYFRAMES, '');
   const inner = /\{([^{}]*)\}/;
   for (let match = inner.exec(rest); match; match = inner.exec(rest)) {
     blocks.push(match[1]);

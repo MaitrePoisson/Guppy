@@ -4,8 +4,8 @@ use crate::state::AppState;
 use tauri::webview::{Color, WebviewBuilder};
 use tauri::{AppHandle, Manager, Wry};
 
-const DARK_BG: Color = Color(17, 20, 26, 255);
-const LIGHT_BG: Color = Color(246, 247, 249, 255);
+const DARK_BG: Color = Color(15, 27, 45, 255);
+const LIGHT_BG: Color = Color(251, 246, 236, 255);
 
 pub fn background(theme: &str) -> Color {
     if theme == "dark" { DARK_BG } else { LIGHT_BG }
@@ -43,8 +43,8 @@ mod tests {
     #[test]
     fn the_native_background_matches_the_theme_tokens() {
         let tokens = include_str!("../../src/theme/tokens.css");
-        assert!(tokens.contains("--gp-bg: #f6f7f9"));
-        assert!(tokens.contains("--gp-bg: #11141a"));
+        assert!(tokens.contains("--gp-bg: #fbf6ec"));
+        assert!(tokens.contains("--gp-bg: #0f1b2d"));
         assert_eq!(background("dark"), DARK_BG);
         assert_eq!(background("light"), LIGHT_BG);
         assert_eq!(background("anything else"), LIGHT_BG);

@@ -34,12 +34,36 @@ test('the dark theme redefines every color token and the light root matches the 
   const native = /LIGHT_BG: Color = Color\((\d+), (\d+), (\d+)/.exec(fs.readFileSync(path.join(root, 'src-tauri/src/theme.rs'), 'utf8'));
   const { r, g, b } = parseColor(light.bg);
   assert.deepEqual([r, g, b], native.slice(1).map(Number));
-  assert.equal(light.bg, '#f6f7f9');
+  assert.equal(light.bg, '#fbf6ec');
+  assert.equal(dark.bg, '#0f1b2d');
+  const nativeDark = /DARK_BG: Color = Color\((\d+), (\d+), (\d+)/.exec(fs.readFileSync(path.join(root, 'src-tauri/src/theme.rs'), 'utf8'));
+  const darkColor = parseColor(dark.bg);
+  assert.deepEqual([darkColor.r, darkColor.g, darkColor.b], nativeDark.slice(1).map(Number));
 });
 
 test('a weak dark color or a forgotten dark token is reported', () => {
-  assert.ok(contrastErrors(tokens.replace(/--gp-text-2:\s*#b0bac7/i, '--gp-text-2: #4a5160')).some((e) => e.startsWith('dark: --gp-text-2 on --gp-bg')));
+  assert.ok(contrastErrors(tokens.replace(/--gp-text-2:\s*#b4c0d2/i, '--gp-text-2: #4a5160')).some((e) => e.startsWith('dark: --gp-text-2 on --gp-bg')));
   assert.ok(contrastErrors(tokens.replace(/\n  --gp-success: #86efac;/, '')).some((e) => e === 'dark: --gp-success is not redefined'));
+});
+
+test('the scale pattern stays under 8 % and a text over it is checked at full coverage', () => {
+  assert.deepEqual(contrastErrors(tokens.replace(/stroke-opacity='0\.07'/g, "stroke-opacity='0.12'")).filter((e) => /scales/.test(e)).slice(0, 1), ['--gp-scales opacity 0.12 must stay under 0.08']);
+  assert.ok(contrastErrors(tokens.replace(/\n  --gp-scales: [^\n]*/, '\n')).some((e) => /^dark: --gp-scales is not redefined|scales/.test(e)));
+  for (const theme of ['light', 'dark']) assert.match(parseTokens(tokens, theme).scales, /^url\("data:image\/svg\+xml,/);
+});
+
+test('the Lagon shapes exist: fin radius, sticker shadow and the sun and coral accents', () => {
+  const light = parseTokens(tokens);
+  assert.match(light['radius-fin'], /^\d+px \d+px \d+px \d+px$/);
+  assert.match(light['shadow-sticker'], /^2px 2px 0 var\(--gp-ink\)$/);
+  assert.notEqual(light.coral, parseTokens(tokens, 'dark').coral);
+  assert.ok(contrastErrors(tokens.replace('--gp-coral: #d9482b', '--gp-coral: #f0b0a0')).some((e) => e.startsWith('--gp-coral on --gp-bg')));
+});
+
+test('font-face blocks are exempt and keyframes may not hold a raw color', () => {
+  assert.deepEqual(rawValues('a.css', "@font-face { font-family: X; src: url(x.woff2); unicode-range: U+0000-00FF; }"), []);
+  assert.deepEqual(rawValues('a.css', '@keyframes pop { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; } }'), []);
+  assert.equal(rawValues('a.css', '@keyframes pop { from { color: #fff; } to { color: var(--gp-text); } }').length, 1);
 });
 
 test('a missing token is reported', () => {

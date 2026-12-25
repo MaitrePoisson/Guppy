@@ -2,11 +2,15 @@
 
 Every page and window of Guppy (the interface, the `guppy://` pages, the sign-in, permission and find windows) is drawn from one set of **tokens** (`src/theme/tokens.css`) and one set of **components** (`src/theme/components.css`). A page adds only its own layout on top of them.
 
-There are two themes, **light** (the default) and **dark**. Light is defined in `:root`, so a page the bridge never reaches is light; dark is the block `:root[data-theme="dark"]` after it in `tokens.css`, which redefines every color token (surfaces, text, accent, danger, success, private window, the hover, pressed and selected layers, the two shadows) and sets `color-scheme: dark` (`:root` sets `color-scheme: light`, so native fields, boxes, lists and scrollbars are light by default). Nothing reads `prefers-color-scheme`: the system theme never changes the interface. A profile that never chose a theme (no `themeChosen` in `settings.json`, which only a `theme` patch sets) is light whatever a former version stored. Sizes, type, space, radii and motion are shared. The bridge sets `data-theme` on `<html>` from the `theme` setting (see M232 in the architecture); a page that does nothing is light. The `:root` `--gp-bg` (`#f6f7f9`) must stay equal to `LIGHT_BG` in `src-tauri/src/theme.rs`, the native background shown before a page paints; a unit test compares them. The forced-colors rule is the same in both themes. In the light theme (every theme but dark) the address field of the interface gets the strong border (`styles.css`), because its fill alone does not stand out from the toolbar. `tests/e2e/theme.spec.js` computes the contrast (text 4.5:1, control borders and focus ring 3:1) and the horizontal overflow of every surface at 360, 600 and 1100 px in the light theme. Pages link the sheets in this order: `tokens.css`, `components.css`, then their own sheet (the small windows use `../theme/tokens.css`). `npm run ui:build` copies the theme into the built interface.
+There are two themes, **light** (the default) and **dark**. Light is defined in `:root`, so a page the bridge never reaches is light; dark is the block `:root[data-theme="dark"]` after it in `tokens.css`, which redefines every color token (surfaces, text, accent, danger, success, private window, the hover, pressed and selected layers, the two shadows) and sets `color-scheme: dark` (`:root` sets `color-scheme: light`, so native fields, boxes, lists and scrollbars are light by default). Nothing reads `prefers-color-scheme`: the system theme never changes the interface. A profile that never chose a theme (no `themeChosen` in `settings.json`, which only a `theme` patch sets) is light whatever a former version stored. Sizes, type, space, radii and motion are shared. The bridge sets `data-theme` on `<html>` from the `theme` setting (see M232 in the architecture); a page that does nothing is light. The `:root` `--gp-bg` (`#fbf6ec`, the dark one is `#0f1b2d`) must stay equal to `LIGHT_BG` in `src-tauri/src/theme.rs`, the native background shown before a page paints; a unit test compares them. The forced-colors rule is the same in both themes. In the light theme (every theme but dark) the address field of the interface gets the strong border (`styles.css`), because its fill alone does not stand out from the toolbar. `tests/e2e/theme.spec.js` computes the contrast (text 4.5:1, control borders and focus ring 3:1) and the horizontal overflow of every surface at 360, 600 and 1100 px in the light theme. Pages link the sheets in this order: `tokens.css`, `components.css`, then their own sheet (the small windows use `../theme/tokens.css`). `npm run ui:build` copies the theme into the built interface.
+
+**Text on the pattern.** `check-theme` computes the worst case: the pattern color at its own opacity over the whole surface (`--gp-bg`, `--gp-surface`, `--gp-raised`), in both themes. Text and secondary text and the accent must stay at 4.5:1 and the control border, the ink and the coral at 3:1 on top of it, and the opacity must stay under 8 %.
+
+**Shapes.** Sticker buttons (`.btn`, `.btn-primary`, `.btn-danger`) have a 1.5 px `--gp-ink` outline, `--gp-shadow-sticker` and `--gp-radius-fin`; on press the shadow goes and the button moves 2 px (`transform`). Secondary, ghost and icon buttons stay flat. The native controls (checkboxes, radios, scrollbars, fields) are light or dark with the theme (`color-scheme`) and take `--gp-accent` (`accent-color`).
 
 ## Rule: no raw value
 
-Outside `tokens.css`, a stylesheet or an inline style never writes a color, a radius or a shadow, and never uses a variable that does not start with `--gp-`. Write `var(--gp-accent)`, not `#2dd4bf`. Spacing, sizes and fonts also come from the tokens.
+Outside `tokens.css`, a stylesheet or an inline style never writes a color, a radius or a shadow, and never uses a variable that does not start with `--gp-` (`@font-face` blocks are ignored, and `@keyframes` blocks may not hold a raw color). Write `var(--gp-accent)`, not `#2dd4bf`. Spacing, sizes and fonts also come from the tokens.
 
 `node tools/check-theme.js` enforces it on every CSS and HTML file of the repository (a new file is checked at once) and checks the contrast of the token pairs (text 4.5:1, borders and focus ring 3:1) for both themes, and that the light block redefines every color token. It runs as `node tools/check-theme.js` with the unit tests of `tests/unit/theme.test.js`, and `tests/e2e/theme.spec.js` compares the rendered styles of every component across pages.
 
@@ -29,6 +33,10 @@ Colors (surfaces, from the darkest):
 | `--gp-danger-bg` | Destructive button |
 | `--gp-on-danger` | Text on the destructive button |
 | `--gp-success` | Success text |
+| `--gp-ink` | Outline and offset shadow of the sticker buttons (3:1 on every surface) |
+| `--gp-coral` | Decoration and active-tab marker, never the only carrier of meaning (3:1 on every surface) |
+| `--gp-sun` | Highlight and "new" dot background |
+| `--gp-on-sun` | Text on the sun color (4.5:1) |
 | `--gp-private-bg` | Tab bar of a private window |
 | `--gp-private-badge` | Background of the "Private" label |
 | `--gp-on-private` | Text of the "Private" label |
@@ -64,9 +72,12 @@ Space, shape, depth and motion:
 | `--gp-space-1`, `--gp-space-2`, `--gp-space-3`, `--gp-space-4`, `--gp-space-5`, `--gp-space-6`, `--gp-space-7` | 4, 8, 12, 16, 24, 32, 48 px |
 | `--gp-radius-sm` | Small corners (6 px) |
 | `--gp-radius-md` | Cards and dialogs (10 px) |
-| `--gp-radius-pill` | Buttons, fields, badges |
+| `--gp-radius-pill` | Fields, badges, secondary and icon buttons |
+| `--gp-radius-fin` | "Fin" corners (large radius, small one at the bottom left): cards and sticker buttons |
 | `--gp-shadow-raised` | Menus, hovered cards |
 | `--gp-shadow-float` | Floating windows |
+| `--gp-shadow-sticker` | Solid 2 px offset shadow of the sticker buttons; it flattens when pressed |
+| `--gp-scales` | Scale pattern (overlapping circles) as an SVG `data:` image, under 8 % opacity, defined in both themes; use it through `.scales` (the page needs `img-src data:`) |
 | `--gp-duration` | Transition length |
 | `--gp-ease` | Transition curve |
 | `--gp-focus-width` | Focus ring thickness |
@@ -103,10 +114,10 @@ Each component has the same look, hover, pressed, focus and disabled states ever
 
 | Class | What it is |
 |---|---|
-| `.btn` | Default button on a raised background |
-| `.btn-primary` | The one main action of a view (accent) |
+| `.btn` | Default button on a raised background (sticker: ink outline, offset shadow, fin corners) |
+| `.btn-primary` | The one main action of a view (accent, sticker) |
 | `.btn-secondary` | Outlined button |
-| `.btn-danger` | Destructive action |
+| `.btn-danger` | Destructive action (sticker) |
 | `.btn-ghost` | Button with no background until hovered |
 | `.btn-icon` | Round icon button; `aria-pressed="true"` shows it as toggled |
 | `.btn-sm` | Compact size of any button |
@@ -114,7 +125,8 @@ Each component has the same look, hover, pressed, focus and disabled states ever
 | `.field-sm` | Compact field |
 | `.check` | Checkbox |
 | `.check-row` | A checkbox with its label, as one clickable row |
-| `.card` | Surface that groups content |
+| `.card` | Surface that groups content (fin corners) |
+| `.scales` | Puts the scale pattern on any surface |
 | `.card-title` | Title of a card |
 | `.list-row` | Row of a list; `aria-selected="true"` selects it |
 | `.table` | Table with a quiet header |

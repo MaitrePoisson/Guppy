@@ -529,13 +529,13 @@ test('French and light theme: texts, tab menu, divider label, strip and divider 
     const light = await look(t.g.ui);
     assert.equal(light.theme, 'light');
     assert.deepEqual(light.segments, [rgb(light.tokens['--gp-split-active']), rgb(light.tokens['--gp-split-idle'])]);
-    assert.equal(light.tokens['--gp-split-active'], '#08564f');
+    assert.equal(light.tokens['--gp-split-active'], '#08605a');
     await t.g.screenshot('split-light');
 
     const bar = await until(async () => t.g.pages().find((p) => p.url().includes('split.html')), 'divider page');
     assert.equal(await bar.evaluate(() => document.documentElement.dataset.theme), 'light');
     assert.equal(await bar.evaluate(() => document.getElementById('bar').getAttribute('aria-label')), FR['split.resize']);
-    assert.equal(rgb((await look(bar)).tokens['--gp-split-bar']), rgb('#667284'));
+    assert.equal(rgb((await look(bar)).tokens['--gp-split-bar']), rgb('#6d6a5f'));
 
     await t.g.ui.evaluate((i) => window.guppy.tabs.menu(i, 40, 20), t.b.id);
     const open = await until(async () => (await t.invoke('test_context_menu'))?.entries, 'the menu of a tab of the view');
