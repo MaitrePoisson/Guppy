@@ -52,7 +52,7 @@ function build() {
   for (const f of FILES) fs.copyFileSync(path.join(root, f), path.join(out, f));
   for (const d of DIRS) copyDir(path.join(root, d), path.join(out, d));
   for (const dir of [out, path.join(out, 'src', 'internal')]) fs.copyFileSync(path.join(root, 'tauri-bridge.js'), path.join(dir, 'tauri-bridge.js'));
-  for (const f of fs.readdirSync(path.join(root, 'src/theme')).filter((n) => n.endsWith('.css'))) fs.copyFileSync(path.join(root, 'src/theme', f), path.join(out, 'src', 'internal', f));
+  for (const f of fs.readdirSync(path.join(root, 'src/theme')).filter((n) => n.endsWith('.css') || n === 'icons.svg')) fs.copyFileSync(path.join(root, 'src/theme', f), path.join(out, 'src', 'internal', f));
   for (const f of fs.readdirSync(path.join(root, 'src/theme/fonts')).filter((n) => n.endsWith('.woff2'))) for (const dir of ['theme', 'internal']) fs.copyFileSync(path.join(root, 'src/theme/fonts', f), path.join(out, 'src', dir, f));
   listHtml(out).forEach(patchHtml);
   listHtml(out).forEach(checkLinks);

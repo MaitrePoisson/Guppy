@@ -237,6 +237,7 @@ mod tests {
         assert_eq!(route("/tauri-bridge.js"), Route::Asset("tauri-bridge.js".into()));
         assert_eq!(route("/fraunces.woff2"), Route::Asset("fraunces.woff2".into()));
         assert_eq!(route("/figtree.woff2"), Route::Asset("figtree.woff2".into()));
+        assert_eq!(route("/icons.svg"), Route::Asset("icons.svg".into()));
     }
 
     #[test]
@@ -258,6 +259,7 @@ mod tests {
         assert_eq!(mime_for("a.svg"), "image/svg+xml");
         assert_eq!(mime_for("a.png"), "image/png");
         assert_eq!(mime_for("a.woff2"), "font/woff2");
+        assert_eq!(mime_for("icons.svg"), "image/svg+xml");
         assert_eq!(mime_for("a.bin"), "application/octet-stream");
     }
 

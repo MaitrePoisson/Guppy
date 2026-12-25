@@ -118,6 +118,40 @@ test('theme: the two embedded fonts load on the window, a guppy page and a small
   }
 });
 
+test('theme: the icon sprite draws through <use> on the window, a guppy page and a small window with no CSP violation', { timeout: 240000 }, async () => {
+  const server = http.createServer((request, response) => { response.setHeader('content-type', 'text/html'); response.end('<!doctype html><title>Probe</title><p>probe</p>'); });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const g = await launchApp({ language: 'en' });
+  try {
+    await g.ui.evaluate((u) => window.guppy.tabs.create(u), `http://127.0.0.1:${server.address().port}/`);
+    await sleep(700);
+    assert.equal(await g.ui.evaluate(() => window.__TAURI__.core.invoke('test_shortcut', { chord: 'ctrl+f' })), true);
+    const find = await until(() => g.pages().find((p) => p.url().includes('find.html')), 'find bar');
+    const home = await g.page('guppy.localhost/home');
+    const sprites = { window: 'src/theme/icons.svg', home: 'icons.svg', find: '../theme/icons.svg' };
+    for (const [name, page] of Object.entries({ window: g.ui, home, find })) {
+      await page.evaluate(() => { window.__csp = []; document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI)); });
+      await page.evaluate((href) => {
+        const box = document.createElement('div');
+        box.id = 'icon-probe';
+        box.style.cssText = 'position:fixed;left:8px;top:8px;z-index:99999;display:flex;gap:8px;background:#fff;padding:8px;color:#000';
+        box.innerHTML = `<svg id="probe-a" width="64" height="64"><use href="${href}#i-shield"/></svg><svg id="probe-b" width="64" height="64"><use href="${href}#i-nothing"/></svg>`;
+        document.body.append(box);
+      }, sprites[name]);
+      await sleep(600);
+      const [drawn, empty] = await page.evaluate(() => ['probe-a', 'probe-b'].map((id) => Math.round(document.getElementById(id).getBBox().width)));
+      assert.ok(drawn > 10 && empty === 0, `${name}: the shield is drawn (${drawn}, ${empty})`);
+      const seen = await page.evaluate(() => ({ violations: window.__csp, entries: performance.getEntriesByType('resource').filter((e) => /icons\.svg/.test(e.name)).map((e) => new URL(e.name).origin) }));
+      assert.deepEqual(seen.violations, [], name);
+      for (const origin of seen.entries) assert.equal(origin, await page.evaluate(() => location.origin), name);
+    }
+  } finally {
+    await g.close();
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
 function auditInPage(widthLabel) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 1;
