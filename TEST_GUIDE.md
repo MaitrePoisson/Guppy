@@ -172,3 +172,6 @@ Automated: `cargo test updater`, `npm run test:e2e` (`update-ui`, `update-failur
 
 ## Electron leftovers
 105. Kept leftovers: `node --test tests/unit/legacy-leftovers.test.js` fails as soon as `build/` (output of `tools/make-icons.js`, compared by `tests/unit/icons.test.js`) or `tools/build-electron-baseline.js` (called by `tools/baseline.js`) loses its last user; `docs/MIGRATION.md` explains why they are kept. `docs/measurements.json` must be unchanged (`git diff` empty).
+
+## Continuous integration
+106. CI: push a branch or open a pull request: the *CI* workflow shows one entry per check (unit tests, no comments, copyright headers, theme, English only, commit messages) and fails when one of them fails. Locally: `node --test tests/unit/ci-workflow.test.js` checks that `.github/workflows/ci.yml` runs the unit tests and the five scripts of `tools/` by their real path; `node tools/check-commits.js` needs the full history.

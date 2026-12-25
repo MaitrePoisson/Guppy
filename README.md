@@ -130,6 +130,8 @@ cargo test --manifest-path src-tauri/Cargo.toml                 # Rust unit test
 
 The end-to-end tests build the application with the `e2e` feature (test commands that never exist in a release build) the first time they run. A manual checklist is in [TEST_GUIDE.md](TEST_GUIDE.md).
 
+On every push and pull request, `.github/workflows/ci.yml` runs the unit tests and the `tools/check-no-comments.js`, `check-headers.js`, `check-theme.js`, `check-english.js` and `check-commits.js` checks, one job entry each; the workflow fails as soon as one exits with an error. The commit check fetches the whole history. Runs superseded by a newer push on the same branch are cancelled.
+
 ### Publishing a release
 
 Every finished milestone is pushed as a release (see [CONTRIBUTING.md](CONTRIBUTING.md#a-release-at-every-milestone)); `npm run release:bump -- X.Y.Z` sets the version first.

@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: ${{ matrix.name }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Unit tests
+            run: npm test
+          - name: No comments (check-no-comments.js)
+            run: node tools/check-no-comments.js
+          - name: Copyright headers (check-headers.js)
+            run: node tools/check-headers.js
+          - name: Theme (check-theme.js)
+            run: node tools/check-theme.js
+          - name: English only (check-english.js)
+            run: node tools/check-english.js
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install the dependencies
+        run: npm ci
+
+      - name: ${{ matrix.name }}
+        run: ${{ matrix.run }}
+
+  commits:
+    name: Commit messages (check-commits.js)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Check the commit messages
+        run: node tools/check-commits.js
