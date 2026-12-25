@@ -299,10 +299,10 @@ Without flattering: the weight is the clear win, but Guppy does not embed a brow
 
 ```
 src-tauri/     Rust back end (Tauri 2, WebView2)
-  src/         tabs.rs (tabs, one webview each) · windows.rs (window registry) · commands.rs (commands called by the pages) · nav.rs · url.rs (omnibox)
+  src/         tabs/ (tabs, one webview each) · windows.rs (window registry) · commands.rs (commands called by the pages) · nav.rs · url.rs (omnibox)
                bookmarks.rs · bookmarks_io.rs (Netscape HTML) · history.rs · settings.rs · storage.rs (atomic JSON, migration) · state.rs
                downloads.rs · auth.rs (HTTP login) · find.rs · palette.rs · updater/ (state machine, failures, plugin feed) · discard.rs (sleeping tabs) · protocol.rs (guppy://)
-               security.rs · adblock.rs (ad and tracker filter) · context_menu.rs · shortcuts.rs · webview2.rs (WebView2 calls) · i18n.rs · e2e.rs (test build only)
+               security.rs · adblock.rs (ad and tracker filter) · context_menu.rs · shortcuts.rs · webview2/ (WebView2 calls) · i18n.rs · e2e.rs (test build only)
   filters/     the built-in filter lists (guppy-filters.txt, hosts.txt)
   capabilities/  what each webview may call · commands.txt (the list of commands, checked by cargo test)
   nsis/        installer hooks (replacing an Electron install)
