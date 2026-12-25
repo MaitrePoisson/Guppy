@@ -1,27 +1,40 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
+mod failure;
+mod history;
+mod lockdown;
+mod script;
+
+pub use failure::{forget_tab, load_error, note_download_nav};
+use failure::{note_failure, take_download_nav, take_failure, CONNECTION_ABORTED};
+pub use history::{back_past_error, back_to, previous_entry, refresh, run, Op};
+use history::{go_before, push_favicon, push_history, record};
+#[cfg(feature = "e2e")]
+pub use lockdown::lock_down_state;
+pub use lockdown::{lock_down, memory_target};
+pub use script::{execute_script, retry, watch_wheel, DENIED_QUERIES, HIDE_TAURI, READY_ATTEMPTS, READY_WAIT, WHEEL_ZOOM};
+use script::{on_main, text, NEXT_ID};
 use crate::adblock::Kind;
 use crate::security;
 use crate::tabs;
 use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::collections::{BTreeMap, HashMap};
-use std::sync::Mutex;
+use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use tauri::{AppHandle, Manager, Webview};
 use crate::permissions::Decision;
 use crate::state::AppState;
 use webview2_com::take_pwstr;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2, ICoreWebView2Deferral, ICoreWebView2DownloadOperation, ICoreWebView2PermissionRequestedEventArgs, ICoreWebView2PermissionRequestedEventArgs3, ICoreWebView2Environment15, ICoreWebView2Find, ICoreWebView2_28, ICoreWebView2NavigationCompletedEventArgs2, ICoreWebView2Settings3, ICoreWebView2Settings4, ICoreWebView2_10, ICoreWebView2_11, ICoreWebView2_13, ICoreWebView2_15, ICoreWebView2Profile2, COREWEBVIEW2_BROWSING_DATA_KINDS, COREWEBVIEW2_BROWSING_DATA_KINDS_CACHE_STORAGE, COREWEBVIEW2_BROWSING_DATA_KINDS_DISK_CACHE, ICoreWebView2_19, COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_IMAGE, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL, ICoreWebView2_4, ICoreWebView2_2, COREWEBVIEW2_WEB_RESOURCE_CONTEXT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST,
+    ICoreWebView2, ICoreWebView2Deferral, ICoreWebView2DownloadOperation, ICoreWebView2PermissionRequestedEventArgs, ICoreWebView2PermissionRequestedEventArgs3, ICoreWebView2Environment15, ICoreWebView2Find, ICoreWebView2_28, ICoreWebView2NavigationCompletedEventArgs2, ICoreWebView2_10, ICoreWebView2_11, ICoreWebView2_13, ICoreWebView2_15, ICoreWebView2Profile2, COREWEBVIEW2_BROWSING_DATA_KINDS, COREWEBVIEW2_BROWSING_DATA_KINDS_CACHE_STORAGE, COREWEBVIEW2_BROWSING_DATA_KINDS_DISK_CACHE, COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_IMAGE, ICoreWebView2_4, ICoreWebView2_2, COREWEBVIEW2_WEB_RESOURCE_CONTEXT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST,
     COREWEBVIEW2_PERMISSION_STATE_ALLOW, COREWEBVIEW2_PERMISSION_STATE_DENY, COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED,
 };
 use webview2_com::{
     AcceleratorKeyPressedEventHandler, ClearBrowsingDataCompletedHandler, ContextMenuRequestedEventHandler, FocusChangedEventHandler, FindActiveMatchIndexChangedEventHandler, FindMatchCountChangedEventHandler, FindStartCompletedHandler, CallDevToolsProtocolMethodCompletedHandler, BasicAuthenticationRequestedEventHandler, ContainsFullScreenElementChangedEventHandler, DevToolsProtocolEventReceivedEventHandler, DownloadStartingEventHandler,
-    ExecuteScriptCompletedHandler, FaviconChangedEventHandler, HistoryChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler, PermissionRequestedEventHandler,
+    FaviconChangedEventHandler, HistoryChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler, PermissionRequestedEventHandler,
     ProcessFailedEventHandler, SourceChangedEventHandler, WebResourceRequestedEventHandler,
 };
 use windows::Win32::Foundation::{HWND, POINT};
@@ -33,233 +46,32 @@ use windows::Win32::UI::WindowsAndMessaging::{SetWindowPos, HWND_TOP, SWP_NOACTI
 use windows::Win32::System::Com::IStream;
 use windows_core::{w, Interface, BOOL, HSTRING, PWSTR};
 
-const OPERATION_CANCELED: i32 = 14;
-const VALID_AUTHENTICATION_CREDENTIALS_REQUIRED: i32 = 17;
 
-pub fn error_code(status: i32) -> Option<&'static str> {
-    match status {
-        OPERATION_CANCELED | VALID_AUTHENTICATION_CREDENTIALS_REQUIRED => None,
-        1 => Some("net::ERR_CERT_COMMON_NAME_INVALID"),
-        2 => Some("net::ERR_CERT_DATE_INVALID"),
-        3 => Some("net::ERR_BAD_SSL_CLIENT_AUTH_CERT"),
-        4 => Some("net::ERR_CERT_REVOKED"),
-        5 => Some("net::ERR_CERT_INVALID"),
-        6 => Some("net::ERR_ADDRESS_UNREACHABLE"),
-        7 => Some("net::ERR_CONNECTION_TIMED_OUT"),
-        8 => Some("net::ERR_INVALID_HTTP_RESPONSE"),
-        9 => Some("net::ERR_CONNECTION_ABORTED"),
-        10 => Some("net::ERR_CONNECTION_RESET"),
-        11 => Some("net::ERR_INTERNET_DISCONNECTED"),
-        0 | 12 => Some("net::ERR_CONNECTION_REFUSED"),
-        13 => Some("net::ERR_NAME_NOT_RESOLVED"),
-        15 => Some("net::ERR_TOO_MANY_REDIRECTS"),
-        16 => Some("net::ERR_UNEXPECTED"),
-        18 => Some("net::ERR_PROXY_AUTH_REQUESTED"),
-        _ => Some("net::ERR_FAILED"),
-    }
-}
 
-static FAILURES: Mutex<BTreeMap<u64, String>> = Mutex::new(BTreeMap::new());
-static DOWNLOAD_NAVS: Mutex<std::collections::BTreeSet<u64>> = Mutex::new(std::collections::BTreeSet::new());
 
-pub fn note_download_nav(id: u64) {
-    DOWNLOAD_NAVS.lock().unwrap_or_else(|e| e.into_inner()).insert(id);
-}
 
-pub fn forget_tab(id: u64) {
-    take_failure(id);
-    take_download_nav(id);
-}
 
-fn take_download_nav(id: u64) -> bool {
-    DOWNLOAD_NAVS.lock().unwrap_or_else(|e| e.into_inner()).remove(&id)
-}
 
-pub fn failure_text(json: &str) -> Option<String> {
-    let event: Value = serde_json::from_str(json).ok()?;
-    let text = event["errorText"].as_str()?;
-    (event["type"] == "Document" && text.starts_with("net::") && !text.contains("ERR_ABORTED")).then(|| text.to_string())
-}
 
-fn note_failure(id: u64, json: &str) {
-    if let Some(text) = failure_text(json) {
-        FAILURES.lock().unwrap_or_else(|e| e.into_inner()).insert(id, text);
-    }
-}
 
-fn take_failure(id: u64) -> Option<String> {
-    FAILURES.lock().unwrap_or_else(|e| e.into_inner()).remove(&id)
-}
 
-pub fn load_error(success: bool, status: i32, http_status: i32) -> Option<&'static str> {
-    if success || http_status >= 400 {
-        None
-    } else {
-        error_code(status)
-    }
-}
 
-fn favicon(core: &ICoreWebView2) -> Option<String> {
-    let core = core.cast::<ICoreWebView2_15>().ok()?;
-    let mut uri = PWSTR::null();
-    unsafe { core.FaviconUri(&mut uri) }.ok()?;
-    Some(take_pwstr(uri)).filter(|u| !u.is_empty())
-}
 
-fn history(core: &ICoreWebView2) -> (bool, bool) {
-    let (mut back, mut forward) = (BOOL(0), BOOL(0));
-    unsafe {
-        let _ = core.CanGoBack(&mut back);
-        let _ = core.CanGoForward(&mut forward);
-    }
-    (back.as_bool(), forward.as_bool())
-}
 
-fn push_history(app: &AppHandle, id: u64, core: &ICoreWebView2) {
-    let (back, forward) = history(core);
-    tabs::update(app, id, |tab| {
-        tab.can_go_back = back;
-        tab.can_go_forward = forward;
-    });
-}
 
-fn push_title(app: &AppHandle, id: u64, core: &ICoreWebView2) {
-    if let Some(title) = text(|v| unsafe { core.DocumentTitle(v) }).filter(|t| !t.is_empty()) {
-        tabs::update(app, id, |tab| {
-            if tab.title.is_none() {
-                tab.title = Some(title);
-            }
-        });
-    }
-}
 
-fn push_favicon(app: &AppHandle, id: u64, core: &ICoreWebView2) {
-    let icon = favicon(core);
-    tabs::update(app, id, |tab| tab.favicon = icon);
-}
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Op {
-    Back,
-    Forward,
-    Reload,
-    HardReload,
-    Stop,
-}
 
-pub fn run(webview: &Webview, op: Op) {
-    let _ = webview.with_webview(move |platform| unsafe {
-        let Ok(core) = platform.controller().CoreWebView2() else { return };
-        let _ = match op {
-            Op::Back => core.GoBack(),
-            Op::Forward => core.GoForward(),
-            Op::Reload => core.Reload(),
-            Op::Stop => core.Stop(),
-            Op::HardReload => {
-                let done = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(())));
-                core.CallDevToolsProtocolMethod(w!("Page.reload"), w!("{\"ignoreCache\":true}"), &done)
-            }
-        };
-    });
-}
 
-pub fn memory_target(webview: &Webview, low: bool) {
-    let _ = webview.with_webview(move |platform| unsafe {
-        let Ok(core) = platform.controller().CoreWebView2() else { return };
-        let Ok(core) = core.cast::<ICoreWebView2_19>() else { return };
-        let _ = core.SetMemoryUsageTargetLevel(if low { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL });
-    });
-}
 
-pub fn previous_entry(history: &serde_json::Value, failed: &str) -> Option<i64> {
-    let current = history["currentIndex"].as_u64()? as usize;
-    history["entries"].as_array()?[..current.min(history["entries"].as_array()?.len())]
-        .iter()
-        .rev()
-        .find(|entry| {
-            let url = crate::protocol::from_webview_url(entry["url"].as_str().unwrap_or_default());
-            url != failed && tabs::shown_url(&url) == url
-        })
-        .and_then(|entry| entry["id"].as_i64())
-}
 
-unsafe fn go_before(core: &ICoreWebView2, pick: impl FnOnce(&serde_json::Value) -> Option<i64> + 'static, otherwise: impl FnOnce() + 'static) {
-    let next = core.clone();
-    let read = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |_, json| {
-        let history: serde_json::Value = serde_json::from_str(&json).unwrap_or_default();
-        if let Some(id) = pick(&history) {
-            let params = windows_core::HSTRING::from(format!("{{\"entryId\":{id}}}"));
-            let done = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(())));
-            let _ = next.CallDevToolsProtocolMethod(w!("Page.navigateToHistoryEntry"), &params, &done);
-        } else {
-            otherwise();
-        }
-        Ok(())
-    }));
-    let _ = core.CallDevToolsProtocolMethod(w!("Page.getNavigationHistory"), w!("{}"), &read);
-}
 
-pub fn back_past_error(webview: &Webview, failed: String) {
-    let _ = webview.with_webview(move |platform| unsafe {
-        if let Ok(core) = platform.controller().CoreWebView2() {
-            go_before(&core, move |history| previous_entry(history, &failed), || {});
-        }
-    });
-}
 
-pub fn back_to(webview: &Webview, origin: String, otherwise: impl FnOnce() + Send + 'static) {
-    let _ = webview.with_webview(move |platform| unsafe {
-        match platform.controller().CoreWebView2() {
-            Ok(core) => go_before(&core, move |history| entry_before(history, &origin), otherwise),
-            Err(_) => otherwise(),
-        }
-    });
-}
 
-pub fn entry_before(history: &serde_json::Value, url: &str) -> Option<i64> {
-    let entries = history["entries"].as_array()?;
-    let current = history["currentIndex"].as_u64()? as usize;
-    let before = entries.get(current.checked_sub(1)?)?;
-    (crate::protocol::from_webview_url(before["url"].as_str()?) == url).then(|| before["id"].as_i64()).flatten()
-}
 
-pub fn execute_script(webview: &Webview, script: &'static str) -> std::sync::mpsc::Receiver<Option<String>> {
-    let (sender, receiver) = std::sync::mpsc::channel();
-    let _ = webview.with_webview(move |platform| unsafe {
-        let Ok(core) = platform.controller().CoreWebView2() else { return };
-        let answer = sender.clone();
-        let done = ExecuteScriptCompletedHandler::create(Box::new(move |error, result| {
-            let _ = answer.send(error.ok().map(|_| result));
-            Ok(())
-        }));
-        if core.ExecuteScript(&HSTRING::from(script), &done).is_err() {
-            let _ = sender.send(None);
-        }
-    });
-    receiver
-}
 
-fn text(read: impl FnOnce(&mut PWSTR) -> windows_core::Result<()>) -> Option<String> {
-    let mut value = PWSTR::null();
-    read(&mut value).ok()?;
-    Some(take_pwstr(value))
-}
 
-pub fn refresh(webview: &Webview, app: AppHandle, id: u64) {
-    let _ = webview.with_webview(move |platform| {
-        if let Ok(core) = unsafe { platform.controller().CoreWebView2() } {
-            push_history(&app, id, &core);
-            push_title(&app, id, &core);
-            push_favicon(&app, id, &core);
-        }
-    });
-}
 
-fn record(app: &AppHandle, id: u64, core: &ICoreWebView2) {
-    let Some(url) = text(|v| unsafe { core.Source(v) }) else { return };
-    let title = text(|v| unsafe { core.DocumentTitle(v) });
-    tabs::visited(app, id, &crate::protocol::from_webview_url(&url), title.as_deref());
-}
 
 pub fn permission_name(kind: i32) -> &'static str {
     match kind {
@@ -279,7 +91,6 @@ pub fn permission_name(kind: i32) -> &'static str {
     }
 }
 
-pub const DENIED_QUERIES: &str = "(()=>{const query=Permissions.prototype.query;Permissions.prototype.query=function(descriptor){return query.call(this,descriptor).then((status)=>{if(descriptor&&descriptor.name==='clipboard-read')Object.defineProperty(status,'state',{value:'denied'});return status;});};})();";
 
 pub fn release_permissions(app: &AppHandle, resolved: Vec<(u64, bool)>) {
     let _ = app.run_on_main_thread(move || {
@@ -330,121 +141,14 @@ fn watch_permissions(core: &ICoreWebView2, app: AppHandle, tab: Option<u64>) {
     }
 }
 
-pub const HIDE_TAURI: &str = "(()=>{if(location.hostname!=='guppy.localhost')delete window.__TAURI__;})();";
 
-pub const WHEEL_ZOOM: &str = "(()=>{const M='guppy-zoom:';const send=(d)=>{if(typeof window.guppyZoom==='function')window.guppyZoom(JSON.stringify({guppyZoom:d}));else if(parent!==window)parent.postMessage(M+d,'*');};let sum=0,sign=0,last=-1e9;addEventListener('wheel',(e)=>{if(!e.isTrusted||!e.ctrlKey||!e.deltaY)return;e.preventDefault();const d=e.deltaY<0?1:-1;if(d!==sign||e.timeStamp-last>300){sum=0;sign=d;send(d);}else{sum+=Math.abs(e.deltaY)*(e.deltaMode===1?33:1);if(sum>=90){sum=0;send(d);}}last=e.timeStamp;},{capture:true,passive:false});addEventListener('message',(e)=>{if(e.source&&e.source!==window&&e.source.parent===window&&typeof e.data==='string'&&(e.data===M+'1'||e.data===M+'-1'))send(Number(e.data.slice(M.length)));});})();";
 
-pub fn watch_wheel<F>(webview: &Webview, handle: F)
-where
-    F: Fn(i32) + Send + 'static,
-{
-    let _ = webview.with_webview(move |platform| unsafe {
-        let Ok(core) = platform.controller().CoreWebView2() else { return };
-        let done = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(())));
-        let _ = core.CallDevToolsProtocolMethod(w!("Runtime.addBinding"), w!("{\"name\":\"guppyZoom\"}"), &done);
-        let enabled = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(())));
-        let _ = core.CallDevToolsProtocolMethod(w!("Runtime.enable"), w!("{}"), &enabled);
-        if let Ok(receiver) = core.GetDevToolsProtocolEventReceiver(w!("Runtime.bindingCalled")) {
-            let _ = receiver.add_DevToolsProtocolEventReceived(
-                &DevToolsProtocolEventReceivedEventHandler::create(Box::new(move |_, args| {
-                    let call = args.and_then(|a| text(|v| a.ParameterObjectAsJson(v))).and_then(|json| serde_json::from_str::<Value>(&json).ok());
-                    let called = call.as_ref().filter(|c| c["name"] == "guppyZoom").and_then(|c| c["payload"].as_str());
-                    if let Some(dir) = called.and_then(security::wheel_direction) {
-                        handle(dir);
-                    }
-                    Ok(())
-                })),
-                &mut Default::default(),
-            );
-        }
-    });
-}
 
-pub const READY_ATTEMPTS: u32 = 50;
-pub const READY_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
-const AUTOFILL_PASSES: u32 = 40;
-const AUTOFILL_WAIT: std::time::Duration = std::time::Duration::from_millis(250);
 
-pub fn retry(attempts: u32, wait: std::time::Duration, mut attempt: impl FnMut() -> bool) -> bool {
-    for turn in 0..attempts {
-        if attempt() {
-            return true;
-        }
-        if turn + 1 < attempts {
-            std::thread::sleep(wait);
-        }
-    }
-    false
-}
 
-fn apply_lock_down(platform: &tauri::webview::PlatformWebview, tab: Option<u64>, app: AppHandle) -> bool {
-    unsafe {
-        let Ok(core) = platform.controller().CoreWebView2() else { return false };
-        if let Ok(settings) = core.Settings() {
-            let _ = settings.SetIsStatusBarEnabled(false);
-            let _ = settings.SetIsZoomControlEnabled(false);
-            if tab.is_some() {
-                if let Ok(settings) = settings.cast::<ICoreWebView2Settings3>() {
-                    let _ = settings.SetAreBrowserAcceleratorKeysEnabled(false);
-                }
-            }
-        }
-        watch_permissions(&core, app, tab);
-    }
-    true
-}
 
-fn disable_autofill(platform: &tauri::webview::PlatformWebview) -> bool {
-    unsafe {
-        let Ok(core) = platform.controller().CoreWebView2() else { return false };
-        let Ok(settings) = core.Settings().and_then(|s| s.cast::<ICoreWebView2Settings4>()) else { return false };
-        let set = settings.SetIsGeneralAutofillEnabled(false).is_ok() & settings.SetIsPasswordAutosaveEnabled(false).is_ok();
-        let mut general = BOOL(1);
-        let mut password = BOOL(1);
-        let read = settings.IsGeneralAutofillEnabled(&mut general).is_ok() & settings.IsPasswordAutosaveEnabled(&mut password).is_ok();
-        set && read && !general.as_bool() && !password.as_bool()
-    }
-}
 
-pub fn lock_down(webview: &Webview, tab: Option<u64>) {
-    let webview = webview.clone();
-    std::thread::spawn(move || {
-        let app = webview.app_handle().clone();
-        let applied = retry(READY_ATTEMPTS, READY_WAIT, || {
-            let app = app.clone();
-            on_main(&webview, move |platform| apply_lock_down(platform, tab, app)).unwrap_or(false)
-        });
-        if !applied {
-            eprintln!("lock_down: {} never became ready, its settings were not applied", webview.label());
-        }
-        for _ in 0..AUTOFILL_PASSES {
-            on_main(&webview, disable_autofill);
-            std::thread::sleep(AUTOFILL_WAIT);
-        }
-    });
-}
 
-#[cfg(feature = "e2e")]
-pub fn lock_down_state(webview: &Webview) -> Option<Value> {
-    on_main(webview, |platform| unsafe {
-        let settings = platform.controller().CoreWebView2().ok()?.Settings().ok()?;
-        let read = |get: &dyn Fn(&mut BOOL) -> windows_core::Result<()>| {
-            let mut value = BOOL(1);
-            get(&mut value).ok().map(|_| value.as_bool())
-        };
-        let accelerators = settings.cast::<ICoreWebView2Settings3>().ok()?;
-        let autofill = settings.cast::<ICoreWebView2Settings4>().ok()?;
-        Some(json!({
-            "contextMenus": read(&|v| settings.AreDefaultContextMenusEnabled(v)),
-            "statusBar": read(&|v| settings.IsStatusBarEnabled(v)),
-            "zoomControl": read(&|v| settings.IsZoomControlEnabled(v)),
-            "acceleratorKeys": read(&|v| accelerators.AreBrowserAcceleratorKeysEnabled(v)),
-            "autofill": read(&|v| autofill.IsGeneralAutofillEnabled(v)),
-            "passwordAutosave": read(&|v| autofill.IsPasswordAutosaveEnabled(v)),
-        }))
-    })
-    .flatten()
-}
 
 pub fn attach(webview: &Webview, app: AppHandle, id: u64) {
     let focused = app.clone();
@@ -620,9 +324,7 @@ pub fn attach(webview: &Webview, app: AppHandle, id: u64) {
     });
 }
 
-const CONNECTION_ABORTED: i32 = 9;
 
-static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
 thread_local! {
     static DOWNLOADS: RefCell<HashMap<u64, ICoreWebView2DownloadOperation>> = RefCell::default();
@@ -630,15 +332,6 @@ thread_local! {
     static HELD: RefCell<HashMap<u64, Vec<(ICoreWebView2PermissionRequestedEventArgs, ICoreWebView2Deferral)>>> = RefCell::default();
 }
 
-fn on_main<T: Send + 'static>(webview: &Webview, work: impl FnOnce(&tauri::webview::PlatformWebview) -> T + Send + 'static) -> Option<T> {
-    let (sender, receiver) = std::sync::mpsc::channel();
-    webview
-        .with_webview(move |platform| {
-            let _ = sender.send(work(&platform));
-        })
-        .ok()?;
-    receiver.recv_timeout(std::time::Duration::from_secs(5)).ok()
-}
 
 fn search_counts(find: &ICoreWebView2Find) -> Option<(i32, i32)> {
     let (mut active, mut matches) = (0, 0);
@@ -1229,22 +922,6 @@ mod tests {
         assert!(!is_subframe("http://ads.test/frame", "", &top));
     }
 
-    #[test]
-    fn retry_waits_for_the_webview_then_gives_up() {
-        let none = std::time::Duration::ZERO;
-        let mut calls = 0;
-        assert!(super::retry(5, none, || {
-            calls += 1;
-            calls == 3
-        }));
-        assert_eq!(calls, 3);
-        let mut calls = 0;
-        assert!(!super::retry(4, none, || {
-            calls += 1;
-            false
-        }));
-        assert_eq!(calls, 4);
-    }
 
     use super::*;
 
@@ -1280,75 +957,9 @@ mod tests {
         assert_eq!(chord_name(0x11, true, false, false), None);
     }
 
-    #[test]
-    fn http_statuses_and_cancellations_are_not_load_errors() {
-        assert_eq!(load_error(false, 0, 404), None);
-        assert_eq!(load_error(false, 0, 503), None);
-        assert_eq!(load_error(true, 0, 200), None);
-        assert_eq!(load_error(false, 14, 0), None);
-        assert_eq!(load_error(false, 0, 0), Some("net::ERR_CONNECTION_REFUSED"));
-        assert_eq!(load_error(false, 13, 0), Some("net::ERR_NAME_NOT_RESOLVED"));
-        assert_eq!(load_error(false, 16, 0), Some("net::ERR_UNEXPECTED"));
-        assert_eq!(load_error(false, 2, 0), Some("net::ERR_CERT_DATE_INVALID"));
-        assert_eq!(load_error(false, 4, 0), Some("net::ERR_CERT_REVOKED"));
-        assert_eq!(load_error(false, 99, 0), Some("net::ERR_FAILED"));
-    }
 
-    #[test]
-    fn the_browser_reported_failure_of_a_document_gives_its_exact_code() {
-        let event = |kind: &str, text: &str| format!("{{\"type\":\"{kind}\",\"errorText\":\"{text}\"}}");
-        assert_eq!(failure_text(&event("Document", "net::ERR_SSL_PROTOCOL_ERROR")).as_deref(), Some("net::ERR_SSL_PROTOCOL_ERROR"));
-        assert_eq!(failure_text(&event("Image", "net::ERR_CONNECTION_REFUSED")), None);
-        assert_eq!(failure_text(&event("Document", "net::ERR_ABORTED")), None);
-        assert_eq!(failure_text(&event("Document", "boom")), None);
-        assert_eq!(failure_text("not json"), None);
-    }
 
-    #[test]
-    fn web_errors_map_to_chromium_codes() {
-        assert_eq!(error_code(13), Some("net::ERR_NAME_NOT_RESOLVED"));
-        assert_eq!(error_code(12), Some("net::ERR_CONNECTION_REFUSED"));
-        assert_eq!(error_code(1), Some("net::ERR_CERT_COMMON_NAME_INVALID"));
-        assert_eq!(error_code(7), Some("net::ERR_CONNECTION_TIMED_OUT"));
-        assert_eq!(error_code(0), Some("net::ERR_CONNECTION_REFUSED"));
-        assert_eq!(error_code(16), Some("net::ERR_UNEXPECTED"));
-        assert_eq!(error_code(99), Some("net::ERR_FAILED"));
-    }
 
-    #[test]
-    fn back_from_an_error_page_skips_the_failed_entry_and_older_error_pages() {
-        let history = serde_json::json!({"currentIndex": 3, "entries": [
-            {"id": 9, "url": "http://guppy.localhost/home"},
-            {"id": 11, "url": "http://a.org/"},
-            {"id": 14, "url": "http://b.org/x"},
-            {"id": 15, "url": "http://guppy.localhost/error?u=http%3A%2F%2Fb.org%2Fx&d=net"}
-        ]});
-        assert_eq!(previous_entry(&history, "http://b.org/x"), Some(11));
-        let older = serde_json::json!({"currentIndex": 2, "entries": [
-            {"id": 1, "url": "http://guppy.localhost/error?u=http%3A%2F%2Fb.org%2Fx&d=net"},
-            {"id": 2, "url": "http://b.org/x"},
-            {"id": 3, "url": "http://guppy.localhost/error?u=http%3A%2F%2Fb.org%2Fx&d=net"}
-        ]});
-        assert_eq!(previous_entry(&older, "http://b.org/x"), None);
-        assert_eq!(previous_entry(&serde_json::json!({}), "x"), None);
-    }
 
-    #[test]
-    fn entry_before_only_matches_the_entry_just_behind() {
-        let history = serde_json::json!({ "currentIndex": 2, "entries": [
-            { "id": 5, "url": "http://a.org/" },
-            { "id": 6, "url": "http://b.org/x" },
-            { "id": 7, "url": "http://guppy.localhost/reader?u=http%3A%2F%2Fb.org%2Fx" },
-        ] });
-        assert_eq!(entry_before(&history, "http://b.org/x"), Some(6));
-        assert_eq!(entry_before(&history, "http://a.org/"), None);
-        let first = serde_json::json!({ "currentIndex": 0, "entries": [{ "id": 1, "url": "http://b.org/x" }] });
-        assert_eq!(entry_before(&first, "http://b.org/x"), None);
-        assert_eq!(entry_before(&serde_json::json!({}), "http://b.org/x"), None);
-    }
 
-    #[test]
-    fn a_cancelled_navigation_is_not_an_error() {
-        assert_eq!(error_code(14), None);
-    }
 }
