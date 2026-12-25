@@ -2,11 +2,12 @@
 // All rights reserved except under the conditions of the LICENSE file.
 let msgs = {};
 const tr = (key, fallback) => msgs[key] ?? fallback;
+const icon = (name, size) => `<svg width="${size}" height="${size}" aria-hidden="true"><use href="src/theme/icons.svg#i-${name}"/></svg>`;
 const tabbar = document.getElementById('tabbar');
 const tabsEl = Object.assign(document.createElement('div'), { id: 'tabs' });
 tabsEl.addEventListener('wheel', (e) => { tabsEl.scrollLeft += e.deltaY || e.deltaX; }, { passive: true });
 const newBtn = Object.assign(document.createElement('button'), { id: 'newtab', className: 'btn-icon btn-sm', title: 'New tab', ariaLabel: 'New tab' });
-newBtn.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+newBtn.innerHTML = icon('plus', 14);
 newBtn.onclick = () => window.guppy.tabs.create();
 const privateBadge = Object.assign(document.createElement('span'), { id: 'private-badge', hidden: true, textContent: 'Private' });
 tabbar.append(tabsEl, newBtn, privateBadge);
@@ -15,7 +16,7 @@ window.guppy.private.state().then((on) => {
   privateBadge.hidden = !on;
 });
 
-const CLOSE_SVG = '<svg viewBox="0 0 16 16" width="10" height="10"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+const CLOSE_SVG = icon('close', 12);
 const els = new Map();
 const SPLIT_BAR = 6;
 const SPLIT_MIN = 200;
@@ -131,8 +132,8 @@ function render(list) {
   });
 }
 
-const RELOAD_SVG = '<svg viewBox="0 0 16 16" width="16" height="16"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.5v3h-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const STOP_SVG = CLOSE_SVG.replace('width="10" height="10"', 'width="16" height="16"');
+const RELOAD_SVG = icon('reload', 16);
+const STOP_SVG = icon('close', 16);
 const $ = (id) => document.getElementById(id);
 const omnibox = $('omnibox');
 let active = null;
@@ -154,6 +155,7 @@ function syncStar() {
   const star = $('star'), on = !!active?.bookmarked;
   star.disabled = !/^https?:/i.test(active?.url || '');
   star.classList.toggle('on', on);
+  star.querySelector('use').setAttribute('href', `src/theme/icons.svg#i-${on ? 'starfill' : 'star'}`);
   star.ariaPressed = String(on);
   star.title = star.ariaLabel = on ? tr('toolbar.bookmarkRemove', 'Remove from bookmarks') : tr('toolbar.bookmarkAdd', 'Add to bookmarks');
 }
@@ -260,8 +262,8 @@ omnibox.addEventListener('keydown', (e) => {
 });
 
 const bar = $('bookmarks-bar'), items = $('bm-items'), more = $('bm-more');
-const FOLDER_SVG = '<svg viewBox="0 0 16 16" width="14" height="14"><path d="M2 4.5h4l1.5 1.5H14v6.5H2z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
-const PAGE_SVG = '<svg viewBox="0 0 16 16" width="14" height="14"><path d="M8 1.8l1.9 4 4.3.5-3.2 3 .9 4.3L8 11.4l-3.9 2.2.9-4.3-3.2-3 4.3-.5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+const FOLDER_SVG = icon('folder', 14);
+const PAGE_SVG = icon('star', 14);
 let barNodes = [];
 
 function fitBar() {

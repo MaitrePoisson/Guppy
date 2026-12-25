@@ -16,7 +16,9 @@ window.guppyInternal.bookmarks.list().then((items) => {
     a.title = b.url;
     const ico = document.createElement('div');
     ico.className = 'ico';
-    ico.textContent = ((b.title || '').match(/[\p{L}\p{N}]/u) || ['★'])[0].toUpperCase();
+    const letter = (b.title || '').match(/[\p{L}\p{N}]/u);
+    if (letter) ico.textContent = letter[0].toUpperCase();
+    else ico.innerHTML = '<svg width="20" height="20" aria-hidden="true"><use href="icons.svg#i-star"/></svg>';
     const t = document.createElement('div');
     t.className = 't';
     t.textContent = b.title;

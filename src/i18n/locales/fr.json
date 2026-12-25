@@ -135,7 +135,7 @@
   "settings.engine.title": "Moteur de recherche",
   "settings.engine.hint": "Utilisé par la barre d'adresse et la page d'accueil.",
   "settings.home.title": "Page d'accueil",
-  "settings.home.hint": "Ouverte par le bouton ⌂ et dans chaque nouvel onglet. « guppy://home » ou une adresse http(s).",
+  "settings.home.hint": "Ouverte par le bouton Accueil et dans chaque nouvel onglet. « guppy://home » ou une adresse http(s).",
   "settings.save": "Enregistrer",
   "settings.default": "Par défaut",
   "settings.startup.title": "Au démarrage",

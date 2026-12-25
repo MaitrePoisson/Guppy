@@ -25,5 +25,5 @@ with tempfile.TemporaryDirectory() as tmp:
     (Path(tmp) / "icons.svg").write_text(sprite, encoding="utf-8")
     (Path(tmp) / "sheet.html").write_text(html, encoding="utf-8")
     out.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run([EDGE[0], "--headless", "--disable-gpu", "--allow-file-access-from-files", f"--user-data-dir={tmp}/p", "--window-size=1060,330", f"--screenshot={out}", (Path(tmp) / "sheet.html").as_uri()], check=True, timeout=90, capture_output=True)
+    subprocess.run([EDGE[0], "--headless", "--disable-gpu", "--allow-file-access-from-files", f"--user-data-dir={tmp}/p", "--window-size=1060,520", f"--screenshot={out}", (Path(tmp) / "sheet.html").as_uri()], check=True, timeout=90, capture_output=True)
 print(out, len(ids), "icons")

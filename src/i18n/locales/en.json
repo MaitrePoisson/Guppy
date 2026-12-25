@@ -135,7 +135,7 @@
   "settings.engine.title": "Search engine",
   "settings.engine.hint": "Used by the address bar and the home page.",
   "settings.home.title": "Home page",
-  "settings.home.hint": "Opened by the ⌂ button and in every new tab. \"guppy://home\" or an http(s) address.",
+  "settings.home.hint": "Opened by the Home button and in every new tab. \"guppy://home\" or an http(s) address.",
   "settings.save": "Save",
   "settings.default": "Default",
   "settings.startup.title": "On startup",

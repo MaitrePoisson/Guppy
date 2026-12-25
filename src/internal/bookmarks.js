@@ -28,12 +28,14 @@ async function run(call) {
 }
 const move = (id, parentId, index) => run(() => api.move(id, parentId, index));
 
+const icon = (name, size = 16) => `<svg width="${size}" height="${size}" aria-hidden="true"><use href="icons.svg#i-${name}"/></svg>`;
+
 function button(n, act, glyph, key, onclick, cls = 'btn-icon btn-sm act') {
   const b = document.createElement('button');
   b.type = 'button';
   b.className = cls;
   b.dataset.act = act;
-  b.textContent = glyph;
+  if (cls.includes('act')) b.innerHTML = icon(glyph); else b.textContent = glyph;
   b.title = b.ariaLabel = `${t(key)}: ${n.title}`;
   b.addEventListener('click', onclick);
   return b;
@@ -120,15 +122,15 @@ function actions(n, flat) {
   const sibs = siblingsOf(n.id);
   const at = sibs.indexOf(n);
   const parentId = find(n.id).parent?.id ?? null;
-  box.append(button(n, 'rename', '✎', 'bookmarks.rename', () => startEdit(n, 'rename')));
+  box.append(button(n, 'rename', 'edit', 'bookmarks.rename', () => startEdit(n, 'rename')));
   if (!flat) {
-    const up = button(n, 'up', '↑', 'bookmarks.moveUp', () => { refocus = { id: n.id, act: 'up' }; move(n.id, parentId, at - 1); });
-    const down = button(n, 'down', '↓', 'bookmarks.moveDown', () => { refocus = { id: n.id, act: 'down' }; move(n.id, parentId, at + 1); });
+    const up = button(n, 'up', 'up', 'bookmarks.moveUp', () => { refocus = { id: n.id, act: 'up' }; move(n.id, parentId, at - 1); });
+    const down = button(n, 'down', 'down', 'bookmarks.moveDown', () => { refocus = { id: n.id, act: 'down' }; move(n.id, parentId, at + 1); });
     up.disabled = at === 0;
     down.disabled = at === sibs.length - 1;
-    box.append(up, down, button(n, 'moveTo', '⤷', 'bookmarks.moveTo', () => startEdit(n, 'moveTo')));
+    box.append(up, down, button(n, 'moveTo', 'moveto', 'bookmarks.moveTo', () => startEdit(n, 'moveTo')));
   }
-  const del = button(n, 'delete', '×', n.type === 'folder' ? 'bookmarks.removeFolder' : 'bookmarks.remove', () => {
+  const del = button(n, 'delete', 'close', n.type === 'folder' ? 'bookmarks.removeFolder' : 'bookmarks.remove', () => {
     if (n.type === 'folder' && countIn(n)) startEdit(n, 'confirm'); else run(() => api.remove(n.id));
   });
   del.title = del.ariaLabel = `${t(n.type === 'folder' ? 'bookmarks.removeFolder' : 'bookmarks.remove')}: ${n.title}`;
@@ -152,7 +154,7 @@ function node(n, level, flat) {
     t1.className = 'btn-icon btn-sm twisty';
     t1.dataset.act = 'toggle';
     if (folder) {
-      t1.textContent = collapsed.has(n.id) ? '▸' : '▾';
+      t1.innerHTML = icon(collapsed.has(n.id) ? 'right' : 'down', 14);
       t1.title = t1.ariaLabel = `${t(collapsed.has(n.id) ? 'bookmarks.expand' : 'bookmarks.collapse')}: ${n.title}`;
       t1.addEventListener('click', () => { collapsed.has(n.id) ? collapsed.delete(n.id) : collapsed.add(n.id); refocus = { id: n.id, act: 'toggle' }; render(); });
     } else { t1.disabled = true; t1.classList.add('blank'); t1.setAttribute('aria-hidden', 'true'); }
@@ -163,7 +165,7 @@ function node(n, level, flat) {
     row.addEventListener('dragover', (e) => { const d = dropAt(n, row, e); if (d) { e.preventDefault(); mark(row, d.where); } else clearMarks(); });
     row.addEventListener('drop', (e) => { const d = dropAt(n, row, e); clearMarks(); if (d) { e.preventDefault(); const id = drag; drag = null; move(id, d.parentId, d.index); } });
   }
-  if (folder) { const ic = document.createElement('span'); ic.className = 'ico'; ic.setAttribute('aria-hidden', 'true'); ic.textContent = '📁'; row.append(ic); }
+  if (folder) { const ic = document.createElement('span'); ic.className = 'ico'; ic.setAttribute('aria-hidden', 'true'); ic.innerHTML = icon('folder', 16); row.append(ic); }
   row.append(titleCell(n), actions(n, flat));
   li.append(row);
   if (folder && !flat) {
