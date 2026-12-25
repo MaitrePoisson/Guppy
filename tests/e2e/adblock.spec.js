@@ -210,8 +210,8 @@ test('adblock: each tab has its own exact counter, reset by a navigation but not
     const first = await a.open(a.hosts.page + '/', 'All');
     const second = await a.open(a.hosts.page + '/one', 'One');
     await until(async () => (await a.count(first.id)) === 4 && (await a.count(second.id)) === 1, 'one counter per tab');
-    const listed = (await a.tabs()).filter((t) => [first.id, second.id].includes(t.id)).map((t) => [t.id, t.blocked]);
-    assert.deepEqual(listed.sort(), [[first.id, 4], [second.id, 1]].sort());
+    const listed = () => a.tabs().then((all) => all.filter((t) => [first.id, second.id].includes(t.id)).map((t) => [t.id, t.blocked]).sort());
+    await until(async () => JSON.stringify(await listed()) === JSON.stringify([[first.id, 4], [second.id, 1]].sort()), 'the tab list publishes both counters');
 
     await a.go(first.id, a.hosts.page + '/#section');
     await until(async () => (await a.tabs()).find((t) => t.id === first.id).url.endsWith('#section'), 'fragment navigation done');
