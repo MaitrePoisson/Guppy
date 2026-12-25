@@ -19,5 +19,3 @@ a { color: var(--gp-accent); }
 .guppy .gup-eye { fill: var(--gp-surface); }
 .guppy .gup-pupil { fill: var(--gp-ink); stroke: none; }
 .guppy .gup-bubble { fill: none; stroke: var(--gp-accent); stroke-width: 1.5; }
-@media (prefers-reduced-motion: no-preference) { .guppy { animation: gup-float 4s ease-in-out infinite alternate; } }
-@keyframes gup-float { to { transform: translateY(-5px); } }

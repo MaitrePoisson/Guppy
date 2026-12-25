@@ -335,3 +335,70 @@ test('theme: every surface is readable and fits 360, 600 and 1100 px in the ligh
   }
   assert.deepEqual(failures, [], failures.join('\n'));
 });
+
+test('theme: entrance animations are short and compositor-only, nothing runs forever but the loading spinner, and reduced motion cuts every duration to 0.01 ms', { timeout: 240000 }, async () => {
+  const server = http.createServer((request, response) => { response.setHeader('content-type', 'text/html'); response.end('<!doctype html><title>Probe</title><p>probe</p>'); });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const g = await launchApp({ language: 'en' });
+  const scan = (page) => page.evaluate(() => {
+    const seconds = (list) => list.split(',').map((v) => (v.trim().endsWith('ms') ? parseFloat(v) / 1000 : parseFloat(v)));
+    const names = new Set();
+    const out = { names: [], long: [], infinite: [], inline: document.querySelectorAll('[style]').length, keyframes: [] };
+    for (const sheet of document.styleSheets) for (const rule of sheet.cssRules) if (rule.type === CSSRule.KEYFRAMES_RULE) {
+      const props = new Set();
+      for (const frame of rule.cssRules) for (const p of frame.style) props.add(p);
+      out.keyframes.push(rule.name + ':' + [...props].sort().join('+'));
+    }
+    for (const el of document.querySelectorAll('*')) for (const pseudo of [null, '::before', '::after']) {
+      const s = getComputedStyle(el, pseudo);
+      const sel = el.tagName.toLowerCase() + '.' + el.className;
+      if (s.animationName !== 'none') { s.animationName.split(',').forEach((n) => names.add(n.trim())); if (s.animationIterationCount.includes('infinite')) out.infinite.push(sel); }
+      const longest = Math.max(...seconds(s.animationDuration), ...seconds(s.transitionDuration), 0);
+      if (longest > 0.2) out.long.push(sel + ' ' + longest);
+      out.max = Math.max(out.max || 0, longest);
+    }
+    out.names = [...names];
+    return out;
+  });
+  try {
+    await g.ui.evaluate(() => window.guppy.tabs.create('guppy://settings'));
+    const settings = await until(() => g.pages().find((p) => p.url().includes('guppy.localhost/settings')), 'settings page');
+    await g.ui.evaluate((u) => window.guppy.tabs.create(u), `http://127.0.0.1:${server.address().port}/`);
+    await until(() => g.ui.evaluate(() => !document.getElementById('star').disabled), 'star enabled');
+    await g.ui.evaluate(() => window.guppy.bookmarks.toggle());
+    await until(() => g.ui.evaluate(() => document.getElementById('star').classList.contains('on')), 'bookmarked');
+    const home = await g.page('guppy.localhost/home');
+    await home.reload();
+    await until(() => home.evaluate(() => document.querySelector('.fav')), 'bookmark card on the home page');
+    assert.equal(await g.ui.evaluate(() => window.__TAURI__.core.invoke('test_shortcut', { chord: 'ctrl+f' })), true);
+    const find = await until(() => g.pages().find((p) => p.url().includes('find.html')), 'find bar');
+    const pages = { window: g.ui, home, settings, find };
+
+    const seen = {};
+    for (const [name, page] of Object.entries(pages)) {
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      seen[name] = await scan(page);
+      assert.deepEqual(seen[name].long.filter((s) => !/spinner/.test(s)), [], `${name}: nothing runs longer than 200 ms`);
+      assert.equal(seen[name].inline, 0, `${name}: no generated style attribute`);
+      assert.deepEqual(seen[name].infinite.filter((s) => !/spinner/.test(s)), [], `${name}: only the spinner is endless`);
+      for (const frames of seen[name].keyframes) assert.match(frames, /^[\w-]+:((transform|opacity)\+?)+$/, `${name}: compositor properties only`);
+    }
+    assert.ok(seen.window.names.includes('gp-tab-in'), 'a new tab opens with gp-tab-in');
+    assert.ok(seen.window.names.includes('gp-swim'), 'the bookmarked star swims');
+    assert.ok(seen.home.names.includes('gp-rise') && seen.settings.names.includes('gp-rise'), 'cards rise');
+
+    const press = await g.ui.evaluate(() => { const s = getComputedStyle(document.getElementById('newtab')); return s.transitionProperty + '|' + s.transitionDuration; });
+    assert.match(press, /transform/);
+
+    for (const [name, page] of Object.entries(pages)) {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      const reduced = await until(async () => { const r = await scan(page); return r.max <= 0.00001 ? r : null; }, `${name}: reduced motion applied`, 5000);
+      assert.ok(reduced.max <= 0.00001, `${name}: ${reduced.max}`);
+      await page.emulateMedia({ reducedMotion: null });
+    }
+  } finally {
+    await g.close();
+    server.closeAllConnections();
+    server.close();
+  }
+});

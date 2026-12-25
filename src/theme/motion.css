@@ -1,0 +1,13 @@
+/* Copyright (c) 2026 Maître Poisson. */
+/* All rights reserved except under the conditions of the LICENSE file. */
+@keyframes gp-rise { from { opacity: 0; transform: translateY(6px); } }
+@keyframes gp-tab-in { from { opacity: 0; transform: scaleX(0.6); } }
+@keyframes gp-swim { 40% { transform: translateX(3px) rotate(14deg); } 70% { transform: translateX(-2px) rotate(-8deg); } }
+
+.card, .fav { animation: gp-rise var(--gp-duration-enter) var(--gp-ease) backwards; }
+.tab { transform-origin: left center; animation: gp-tab-in var(--gp-duration-enter) var(--gp-ease) backwards; }
+#star.on svg { animation: gp-swim var(--gp-duration-enter) var(--gp-ease); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; transition-delay: 0s !important; }
+}

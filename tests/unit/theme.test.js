@@ -119,23 +119,33 @@ test('old variable names are reported and the three pages link the shared sheets
   assert.deepEqual(rawValues('x.css', 'a { color: var(--gp-text); }'), []);
   for (const page of ['home', 'welcome', 'private', 'error']) {
     const html = fs.readFileSync(path.join(root, `src/internal/${page}.html`), 'utf8');
-    assert.deepEqual([...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1]), ['tokens.css', 'fonts.css', 'components.css', 'internal.css', `${page}.css`], page);
+    assert.deepEqual([...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1]), ['tokens.css', 'fonts.css', 'components.css', 'motion.css', 'internal.css', `${page}.css`], page);
     assert.deepEqual(rawValues(`${page}.html`, html), []);
   }
-  assert.deepEqual([...fs.readFileSync(path.join(root, 'src/internal/settings.html'), 'utf8').matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1]), ['tokens.css', 'fonts.css', 'components.css', 'internal.css', 'settings.css']);
+  assert.deepEqual([...fs.readFileSync(path.join(root, 'src/internal/settings.html'), 'utf8').matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1]), ['tokens.css', 'fonts.css', 'components.css', 'motion.css', 'internal.css', 'settings.css']);
   for (const [page, sheet] of [['bookmarks', 'bookmarks'], ['history', 'bookmarks'], ['downloads', 'downloads']]) {
     const html = fs.readFileSync(path.join(root, `src/internal/${page}.html`), 'utf8');
-    assert.deepEqual([...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1]), ['tokens.css', 'fonts.css', 'components.css', 'internal.css', `${sheet}.css`], page);
+    assert.deepEqual([...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1]), ['tokens.css', 'fonts.css', 'components.css', 'motion.css', 'internal.css', `${sheet}.css`], page);
     assert.deepEqual(rawValues(`${page}.html`, html), []);
   }
   assert.ok(!fs.existsSync(path.join(root, 'src/internal/legacy.css')));
   for (const [page, sheet] of [['auth', 'auth'], ['find', 'find'], ['permission', 'auth']]) {
     const html = fs.readFileSync(path.join(root, `src/${page}/${page}.html`), 'utf8');
     const links = [...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1]);
-    assert.deepEqual(links, ['../theme/tokens.css', '../theme/fonts.css', '../theme/components.css', `${page === 'permission' ? '../auth/' : ''}${sheet}.css`], page);
+    assert.deepEqual(links, ['../theme/tokens.css', '../theme/fonts.css', '../theme/components.css', '../theme/motion.css', `${page === 'permission' ? '../auth/' : ''}${sheet}.css`], page);
     assert.deepEqual(rawValues(`${page}.html`, html), []);
   }
   assert.match(components, /\.btn-icon\[aria-pressed="true"\][^}]*--gp-selected/);
+});
+
+test('motion.css animates transform and opacity only, within 200 ms, and is cut by reduced motion', () => {
+  const css = fs.readFileSync(path.join(root, 'src/theme/motion.css'), 'utf8');
+  assert.deepEqual(rawValues('motion.css', css), []);
+  const duration = parseTokens(tokens)['duration-enter'];
+  assert.ok(parseFloat(duration) <= 200 && /ms$/.test(duration), duration);
+  for (const frames of css.match(/@keyframes[^\n]*/g)) assert.ok(!/(?:left|top|width|height|margin|color|background)\s*:/.test(frames), frames);
+  assert.ok(!/infinite|style=/.test(css));
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)[\s\S]*animation-duration: 0\.01ms !important[\s\S]*transition-duration: 0\.01ms !important/);
 });
 
 test('docs/THEME.md lists every token and every component', () => {
