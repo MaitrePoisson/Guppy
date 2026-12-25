@@ -10,9 +10,16 @@ html, body {
 }
 body { display: flex; flex-direction: column; }
 .row { background: var(--gp-surface); flex: none; }
-#tabbar { height: 36px; display: flex; align-items: flex-end; padding: var(--gp-space-1) 6px 0; gap: 2px; background: var(--gp-raised) var(--gp-scales); border-bottom: 1px solid var(--gp-border); }
-#private-badge { margin-left: auto; margin-bottom: 5px; flex: none; padding: 0 var(--gp-space-2); border-radius: var(--gp-radius-pill); background: var(--gp-private-badge); color: var(--gp-on-private); font-size: var(--gp-text-xs); font-weight: var(--gp-weight-strong); line-height: 18px; }
+#tabbar { height: 36px; display: flex; align-items: flex-end; padding: var(--gp-space-1) 0 0 6px; gap: 2px; background: var(--gp-raised) var(--gp-scales); border-bottom: 1px solid var(--gp-border); }
+#private-badge { margin-left: var(--gp-space-1); margin-bottom: 5px; flex: none; padding: 0 var(--gp-space-2); border-radius: var(--gp-radius-pill); background: var(--gp-private-badge); color: var(--gp-on-private); font-size: var(--gp-text-xs); font-weight: var(--gp-weight-strong); line-height: 18px; }
 #private-badge[hidden] { display: none; }
+#drag-zone { flex: 1 0 48px; align-self: stretch; margin-top: calc(-1 * var(--gp-space-1)); }
+#window-controls { display: flex; flex: none; align-self: stretch; margin-top: calc(-1 * var(--gp-space-1)); margin-bottom: -1px; }
+.frame-btn { width: 46px; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--gp-text); display: grid; place-items: center; cursor: default; }
+.frame-btn:hover { background: var(--gp-hover); }
+.frame-btn:active { background: var(--gp-pressed); }
+.frame-btn:focus-visible { outline-offset: -2px; }
+#win-close:hover, #win-close:active { background: var(--gp-danger-bg); color: var(--gp-on-danger); }
 html[data-private="true"] #tabbar { background: var(--gp-private-bg) var(--gp-scales); border-bottom-color: var(--gp-private-badge); }
 #tabs { display: flex; gap: 2px; min-width: 0; flex: 0 1 auto; align-items: flex-end; height: 100%; overflow: hidden; }
 .tab {
@@ -95,6 +102,7 @@ html[data-private="true"] #tabbar { background: var(--gp-private-bg) var(--gp-sc
 
 @media (forced-colors: active) {
   .tab, .bm { border: 1px solid ButtonText; }
+  .frame-btn:hover, #win-close:hover { background: Highlight; color: HighlightText; }
   #split-strip span { background: CanvasText; forced-color-adjust: none; }
   #split-strip span.active { background: Highlight; }
 }

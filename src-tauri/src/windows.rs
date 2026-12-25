@@ -248,7 +248,7 @@ fn work_at(app: &AppHandle, x: f64, y: f64) -> Option<Area> {
 }
 
 pub fn open(app: &AppHandle, id: u64, wish: Option<Wish>) -> tauri::Result<()> {
-    let builder = WindowBuilder::new(app, labels::win(id)).title("Guppy").min_inner_size(600.0, 400.0).background_color(crate::theme::background(&crate::theme::current(app)));
+    let builder = WindowBuilder::new(app, labels::win(id)).title("Guppy").decorations(false).min_inner_size(600.0, 400.0).background_color(crate::theme::background(&crate::theme::current(app)));
     let builder = match &wish {
         Some(wish) => {
             let spot = place_window(wish.x, wish.y, wish.work, DEFAULT_SIZE);

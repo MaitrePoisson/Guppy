@@ -5,6 +5,7 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 ## [Unreleased]
 
 ### Changed
+- Window: the native title bar is gone; the tab bar reaches the top of the window and holds minimize, maximize/restore and close buttons at its right edge (the cross turns red on hover, all labelled in English and French), and its empty zone (at least 48 px, after `+` and the Private label) moves the window and maximizes or restores it on a double click.
 - CI: `.github/workflows/ci.yml` runs the unit tests and the five repository checks (`check-no-comments`, `check-headers`, `check-theme`, `check-english`, `check-commits`) on every push and pull request, with read-only permissions, cached dependencies and cancellation of superseded runs; `tests/unit/ci-workflow.test.js` guards it. `release.yml` is unchanged.
 - Documentation: `docs/MIGRATION.md` explains why `build/` and `tools/build-electron-baseline.js` are kept, and a unit test warns when either loses its last user.
 - Appearance: the light theme is now the default, whatever the system setting (a profile that never chose a theme moves to light once); the dark theme stays a choice in the settings and the palette. Native fields, scroll bars and lists follow the theme.
