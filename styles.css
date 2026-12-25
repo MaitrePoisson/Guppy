@@ -22,7 +22,8 @@ html[data-private="true"] #tabbar { background: var(--gp-private-bg) var(--gp-sc
   color: var(--gp-text-2); font-size: var(--gp-text-xs); cursor: default; user-select: none;
   transition: background-color var(--gp-duration) var(--gp-ease), color var(--gp-duration) var(--gp-ease);
 }
-.tab:hover { background-color: var(--gp-hover); color: var(--gp-text); }
+.tab:not(.active) { border-inline-end: 1px solid var(--gp-border); }
+.tab:hover { background-color: var(--gp-selected); color: var(--gp-text); }
 .tab:active { background-color: var(--gp-pressed); }
 .tab.active {
   background-color: var(--gp-surface); color: var(--gp-text); font-weight: var(--gp-weight-strong);
@@ -36,7 +37,7 @@ html[data-private="true"] #tabbar { background: var(--gp-private-bg) var(--gp-sc
 #split-strip span { background: var(--gp-split-idle); align-self: end; height: 1px; }
 #split-strip span.active { background: var(--gp-split-active); height: 3px; }
 .tab.dragging { opacity: 0.4; }
-.tab.discarded:not(.active) { opacity: 0.7; font-style: italic; }
+.tab.discarded:not(.active) .title { text-decoration: underline dotted; text-underline-offset: 3px; }
 .tab.drop-before::before, .tab.drop-after::after { content: ''; position: absolute; top: var(--gp-space-1); bottom: 0; width: 3px; border-radius: var(--gp-radius-pill); background: var(--gp-accent); }
 .tab.drop-before::before { left: 0; }
 .tab.drop-after::after { right: 0; }
@@ -61,7 +62,6 @@ html[data-private="true"] #tabbar { background: var(--gp-private-bg) var(--gp-sc
 #toolbar .nav { background: var(--gp-raised); border: 1.5px solid var(--gp-border); }
 #toolbar .nav:hover:not(:disabled) { background: var(--gp-sun); border-color: var(--gp-ink); color: var(--gp-on-sun); }
 #toolbar .nav:active:not(:disabled) { background: var(--gp-sun); transform: translate(1px, 1px); }
-.nav:disabled { color: var(--gp-text-2); }
 #omnibox { flex: 1; min-width: 0; margin-left: var(--gp-space-1); padding: 0 14px; border-color: var(--gp-border-strong); background: var(--gp-bg); font-size: var(--gp-text-sm); }
 :where(:root:not([data-theme="dark"])) #omnibox { border-color: var(--gp-ink); }
 #omnibox { border-width: 1.5px; }
@@ -83,7 +83,7 @@ html[data-private="true"] #tabbar { background: var(--gp-private-bg) var(--gp-sc
 .bm { border-width: 0; height: calc(var(--gp-control-sm) - var(--gp-space-2)); max-width: 180px; flex: none; gap: 6px; padding: 0 var(--gp-space-2); border-radius: var(--gp-radius-pill); font-size: var(--gp-text-xs); font-weight: var(--gp-weight-normal); }
 .bm[hidden] { display: none; }
 .bm svg { flex: none; color: var(--gp-text-2); }
-.bm span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bm span { line-height: 1.3; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #content { flex: 1; background: var(--gp-bg); }
 #blocked { width: 46px; flex: none; gap: var(--gp-space-1); margin-left: var(--gp-space-1); padding: 0; color: var(--gp-accent); font-size: var(--gp-text-xs); font-weight: var(--gp-weight-normal); font-variant-numeric: tabular-nums; }
 #blocked[hidden] { display: none; }
@@ -92,3 +92,9 @@ html[data-private="true"] #tabbar { background: var(--gp-private-bg) var(--gp-sc
 #update[hidden] { display: none; }
 #update[aria-disabled="true"] { opacity: 1; }
 #update.error { color: var(--gp-danger); border-color: var(--gp-danger); }
+
+@media (forced-colors: active) {
+  .tab, .bm { border: 1px solid ButtonText; }
+  #split-strip span { background: CanvasText; forced-color-adjust: none; }
+  #split-strip span.active { background: Highlight; }
+}

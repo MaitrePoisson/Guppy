@@ -6,7 +6,7 @@ There are two themes, **light** (the default) and **dark**. Light is defined in 
 
 **Text on the pattern.** `check-theme` computes the worst case: the pattern color at its own opacity over the whole surface (`--gp-bg`, `--gp-surface`, `--gp-raised`), in both themes. Text and secondary text and the accent must stay at 4.5:1 and the control border, the ink and the coral at 3:1 on top of it, and the opacity must stay under 8 %.
 
-**Shapes.** Sticker buttons (`.btn`, `.btn-primary`, `.btn-danger`) have a 1.5 px `--gp-ink` outline, `--gp-shadow-sticker` and `--gp-radius-fin`; on press the shadow goes and the button moves 2 px (`transform`). Secondary, ghost and icon buttons stay flat. The native controls (checkboxes, radios, scrollbars, fields) are light or dark with the theme (`color-scheme`) and take `--gp-accent` (`accent-color`).
+**Shapes.** Sticker buttons (`.btn`, `.btn-primary`, `.btn-danger`) have a 1.5 px `--gp-ink` outline, `--gp-shadow-sticker` and `--gp-radius-fin-sm`; on press the shadow goes and the button moves 2 px (`transform`). Secondary, ghost and icon buttons stay flat. The native controls (checkboxes, radios, scrollbars, fields) are light or dark with the theme (`color-scheme`) and take `--gp-accent` (`accent-color`).
 
 ## Rule: no raw value
 
@@ -46,6 +46,7 @@ States (translucent layers drawn over any surface):
 | Token | Use |
 |---|---|
 | `--gp-hover` | Pointer over a control |
+| `--gp-hover-solid` | Pointer over a filled button (teal, red): a darker layer, because a lighter one hardly shows on the dark theme accent |
 | `--gp-pressed` | Control being pressed |
 | `--gp-selected` | Selected row, toggled icon button |
 | `--gp-disabled-opacity` | Opacity of a disabled control |
@@ -72,9 +73,10 @@ Space, shape, depth and motion:
 |---|---|
 | `--gp-space-1`, `--gp-space-2`, `--gp-space-3`, `--gp-space-4`, `--gp-space-5`, `--gp-space-6`, `--gp-space-7` | 4, 8, 12, 16, 24, 32, 48 px |
 | `--gp-radius-sm` | Small corners (6 px) |
-| `--gp-radius-md` | Cards and dialogs (10 px) |
+| `--gp-radius-md` | Tabs, code blocks and list rows (10 px) |
 | `--gp-radius-pill` | Fields, badges, secondary and icon buttons |
-| `--gp-radius-fin` | "Fin" corners (large radius, small one at the bottom left): cards and sticker buttons |
+| `--gp-radius-fin` | "Fin" corners (large radius, small one at the bottom left): cards, dialogs and welcome choices |
+| `--gp-radius-fin-sm` | The same corners at button scale (10 px and 3 px): sticker buttons, which a large radius would turn into pills |
 | `--gp-shadow-raised` | Menus, hovered cards |
 | `--gp-shadow-float` | Floating windows |
 | `--gp-shadow-sticker` | Solid 2 px offset shadow of the sticker buttons; it flattens when pressed |

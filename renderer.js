@@ -377,7 +377,7 @@ function drawStrip() {
   strip.children[1].classList.toggle('active', view.active === view.right);
 }
 const onSplit = (s) => { view = s; drawStrip(); };
-window.addEventListener('resize', () => window.guppy.split.state().then(onSplit));
+window.addEventListener('resize', () => { window.guppy.split.state().then(onSplit); tabsEl.querySelector('.tab.active')?.scrollIntoView({ inline: 'nearest' }); });
 window.guppy.split.onUpdate(onSplit);
 window.guppy.split.state().then(onSplit);
 window.guppy.tabs.onUpdate(onTabs);

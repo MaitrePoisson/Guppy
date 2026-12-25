@@ -5,3 +5,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--gp-bg)
 .bar::before { content: ""; position: absolute; top: 0; bottom: 0; left: 2px; width: 2px; background: var(--gp-split-bar); transition: background var(--gp-duration) var(--gp-ease); }
 .bar:hover::before, .bar.dragging::before { background: var(--gp-split-bar-hover); }
 @media (prefers-reduced-motion: reduce) { .bar::before { transition: none; } }
+@media (forced-colors: active) {
+  .bar::before { background: CanvasText; forced-color-adjust: none; }
+  .bar:hover::before, .bar.dragging::before { background: Highlight; }
+}

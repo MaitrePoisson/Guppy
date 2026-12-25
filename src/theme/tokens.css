@@ -25,7 +25,8 @@
   --gp-hover: rgba(0, 0, 0, 0.06);
   --gp-pressed: rgba(0, 0, 0, 0.12);
   --gp-selected: rgba(8, 96, 90, 0.14);
-  --gp-disabled-opacity: 0.45;
+  --gp-disabled-opacity: 0.7;
+  --gp-hover-solid: rgba(0, 0, 0, 0.16);
 
   --gp-font: "Figtree", system-ui, "Segoe UI", sans-serif;
   --gp-font-display: "Fraunces", Georgia, "Times New Roman", serif;
@@ -51,6 +52,7 @@
   --gp-radius-md: 10px;
   --gp-radius-pill: 999px;
   --gp-radius-fin: 18px 18px 18px 4px;
+  --gp-radius-fin-sm: 10px 10px 10px 3px;
 
   --gp-shadow-raised: 0 2px 8px rgba(20, 35, 58, 0.12);
   --gp-shadow-float: 0 8px 24px rgba(20, 35, 58, 0.2);
@@ -116,6 +118,7 @@
   --gp-paper: #0f1b2d;
   --gp-hover: rgba(255, 255, 255, 0.08);
   --gp-pressed: rgba(255, 255, 255, 0.14);
+  --gp-hover-solid: rgba(0, 0, 0, 0.16);
   --gp-selected: rgba(94, 224, 207, 0.16);
   --gp-shadow-raised: 0 2px 8px rgba(0, 0, 0, 0.35);
   --gp-shadow-float: 0 8px 24px rgba(0, 0, 0, 0.5);
