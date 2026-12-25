@@ -264,6 +264,27 @@ test('three-dot menu: entries in the language, same actions as the shortcuts, co
     assert.equal(await page.evaluate(() => document.querySelector('[role=menu]').getAttribute('aria-label')), 'Application menu');
     assert.match(await page.evaluate(() => document.body.innerText), /Hide Bookmarks Bar/);
     await g.screenshot('menu-overlay', page);
+    const look = await page.evaluate(() => {
+      const rows = [...document.querySelectorAll('.group > .item, .zoom')].map((n) => Math.round(n.getBoundingClientRect().height));
+      const icons = [...document.querySelectorAll('.item > .ico, .zoom .name > .ico')].map((n) => Math.round(n.getBoundingClientRect().width) + 'x' + Math.round(n.getBoundingClientRect().height));
+      const card = document.getElementById('menu');
+      return { rows, icons, groups: document.querySelectorAll('.group').length, accel: getComputedStyle(document.querySelector('.accel')).color, text: getComputedStyle(document.body).color, zoom: document.querySelectorAll('.zoom [role=menuitem]').length, overflow: card.scrollHeight > card.clientHeight || card.scrollWidth > card.clientWidth ? [card.scrollHeight, card.clientHeight, card.scrollWidth, card.clientWidth].join() : false };
+    });
+    assert.equal(new Set(look.rows).size, 1, 'every row has the same height');
+    assert.equal(look.icons.length, 15 + 1, 'an icon per entry and one for the Zoom name');
+    assert.equal(new Set(look.icons).size, 1, 'icons share one size');
+    assert.equal(look.groups, 4);
+    assert.equal(look.zoom, 3);
+    assert.notEqual(look.accel, look.text, 'shortcuts are greyed');
+    assert.equal(look.overflow, false, 'nothing overflows in English');
+    const focused = () => page.evaluate(() => document.activeElement.dataset.id || document.activeElement.id);
+    for (const [key, id] of [['ArrowDown', 'newTab'], ['ArrowUp', 'settings'], ['Home', 'newTab'], ['End', 'settings'], ['Tab', 'newTab'], ['Shift+Tab', 'settings'], ['d', 'downloads'], ['d', 'devtools'], ['h', 'bookmarksBar'], ['h', 'history']]) {
+      await page.keyboard.press(key);
+      assert.equal(await focused(), id, `${key} focuses ${id}`);
+    }
+    await page.evaluate(() => document.querySelector('[data-id=zoomOut]').focus());
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await focused(), 'zoomReset', 'Right moves inside the Zoom row');
     const state = await t.invoke('test_state');
     const box = state.webviews.find((w) => w.label === 'menu-1');
     const button = await g.ui.evaluate(() => { const r = document.getElementById('menu').getBoundingClientRect(); return { right: r.right, bottom: r.bottom }; });
