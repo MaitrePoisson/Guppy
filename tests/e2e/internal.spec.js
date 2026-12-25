@@ -37,7 +37,10 @@ test('internal guppy:// pages: home, limited API, served files, validated openUr
     };
     const inPage = async (part, code) => {
       await g.page(part);
-      return g.pages().filter((p) => p.url().includes(part)).at(-1).evaluate(code);
+      const found = g.pages().filter((p) => p.url().includes(part));
+      const shown = [];
+      for (const p of found) if (await p.evaluate('document.visibilityState === "visible"').catch(() => false)) shown.push(p);
+      return (shown.at(-1) || found.at(-1)).evaluate(code);
     };
 
     await until(async () => (await act())?.title === 'Home', 'home loaded');

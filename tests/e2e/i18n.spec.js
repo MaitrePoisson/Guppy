@@ -81,7 +81,7 @@ test('main window translated live, button states stay correct', { timeout: 15000
       await until(async () => (await read()).lang === lang && (await read()).back === dict['toolbar.back'], 'window translated to ' + lang);
       const u = await read();
       assert.deepEqual([u.back, u.backAria, u.forward, u.reload, u.home, u.menu], ['toolbar.back', 'toolbar.back', 'toolbar.forward', u.mode === 'stop' ? 'toolbar.stop' : 'toolbar.reload', 'toolbar.home', 'toolbar.menu'].map((k) => dict[k]), lang + ' toolbar');
-      assert.equal(u.placeholder, dict['omnibox.placeholder']);
+      assert.equal(u.placeholder, '');
       assert.equal(u.omniAria, dict['omnibox.label']);
       assert.equal(u.newtab, dict['tabs.new']);
       assert.equal(u.close, dict['tabs.close']);

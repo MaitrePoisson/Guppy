@@ -213,7 +213,9 @@ badge.onclick = () => {
   window.guppy.adblock.menu(active.id, Math.round(r.left), Math.round(r.bottom)).catch(() => {});
 };
 
-function restoreOmnibox() { omnibox.value = active?.url || ''; editing = false; }
+const HOME_URL = 'guppy://home';
+const shownAddress = () => (!active || active.url === HOME_URL ? '' : active.url || '');
+function restoreOmnibox() { omnibox.value = shownAddress(); editing = false; }
 
 const onTabs = (list) => {
   if (drag) { pending = list; return; }
@@ -221,7 +223,7 @@ const onTabs = (list) => {
   render(list);
   active = list.find((t) => t.active) || null;
   if (active?.id !== prev?.id) editing = false;
-  if (!editing) omnibox.value = active?.url || '';
+  if (!editing) omnibox.value = shownAddress();
   syncToolbar();
   syncStar();
   syncReader();
