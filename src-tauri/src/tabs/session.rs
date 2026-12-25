@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
 use super::fullscreen::{HTML_FULLSCREEN, UI_HIDDEN};
-use super::{activate, create, BLOCK_UPDATES, WELCOME};
+use super::events::BLOCK_UPDATES;
+use super::{activate, create, WELCOME};
 use crate::state::AppState;
 use serde_json::{json, Value};
 use std::sync::atomic::Ordering;

@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
 use super::fullscreen::{page_covers_window, release_closed_fullscreen, UI_HIDDEN};
-use super::{emit_split, shown_split, tab_label};
+use super::split_view::{emit_split, shown_split};
+use super::tab_label;
 use crate::labels;
 use crate::split;
 use crate::state::AppState;

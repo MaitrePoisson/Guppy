@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
 use super::address::{display_title, is_same_document, shown_url};
-use super::{emit_split, states, update};
+use super::split_view::emit_split;
+use super::{states, update};
 use crate::labels;
 use crate::security;
 use crate::state::AppState;
