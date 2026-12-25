@@ -373,7 +373,7 @@ fn rebuild(app: &AppHandle, tab: u64, from: u64, to: u64) -> Result<u64, String>
 
 pub fn emit_state(app: &AppHandle, id: u64) {
     if let Some(window) = app.get_window(&labels::win(id)) {
-        let _ = app.emit_to(labels::ui(id), "window:state", serde_json::json!({ "maximized": window.is_maximized().unwrap_or(false) }));
+        let _ = app.emit_to(labels::ui(id), "window:state", serde_json::json!({ "maximized": window.is_maximized().unwrap_or(false), "fullscreen": window.is_fullscreen().unwrap_or(false) }));
     }
 }
 

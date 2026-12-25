@@ -70,7 +70,7 @@
           'frame.minimize': ['frame_minimize'],
           'frame.toggleMaximize': ['frame_toggle_maximize'],
           'frame.close': ['frame_close'],
-          'frame.startDrag': ['frame_start_drag'],
+          'frame.startDrag': ['frame_start_drag', 'edge?'],
           'frame.state': ['frame_state'],
           'private.state': ['private_state'],
           'tabs.list': ['tabs_list'],

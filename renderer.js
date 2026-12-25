@@ -17,6 +17,12 @@ dragZone.addEventListener('mousedown', (e) => {
   if (e.detail === 2) window.guppy.frame.toggleMaximize();
   else if (e.detail === 1) window.guppy.frame.startDrag();
 });
+for (const edge of ['North', 'NorthWest', 'NorthEast', 'West', 'East']) {
+  const strip = Object.assign(document.createElement('div'), { className: 'resize-edge' });
+  strip.dataset.edge = edge;
+  strip.addEventListener('mousedown', (e) => { if (e.button === 0) { e.preventDefault(); window.guppy.frame.startDrag(edge); } });
+  document.body.append(strip);
+}
 const controls = Object.assign(document.createElement('div'), { id: 'window-controls' });
 const frameBtn = (id, name, action) => {
   const b = Object.assign(document.createElement('button'), { id, className: 'frame-btn', type: 'button' });
@@ -30,7 +36,9 @@ const closeBtn = frameBtn('win-close', 'close', () => window.guppy.frame.close()
 minBtn.innerHTML = icon('minimize', 14);
 closeBtn.innerHTML = icon('close', 14);
 let maximized = false;
+let fullscreen = false;
 const syncMaximize = () => {
+  document.documentElement.dataset.fixed = String(maximized || fullscreen);
   const key = maximized ? 'restore' : 'maximize';
   maxBtn.innerHTML = icon(key, 14);
   maxBtn.title = maxBtn.ariaLabel = maximized ? tr('window.restore', 'Restore') : tr('window.maximize', 'Maximize');
@@ -40,8 +48,9 @@ const syncFrame = () => {
   closeBtn.title = closeBtn.ariaLabel = tr('window.close', 'Close window');
   syncMaximize();
 };
-const onFrame = window.guppy.frame.onState((s) => { maximized = s.maximized; syncMaximize(); });
-onFrame.ready.then(() => window.guppy.frame.state()).then((s) => { maximized = s.maximized; syncMaximize(); });
+const takeState = (s) => { maximized = s.maximized; fullscreen = s.fullscreen; syncMaximize(); };
+const onFrame = window.guppy.frame.onState(takeState);
+onFrame.ready.then(() => window.guppy.frame.state()).then(takeState);
 syncFrame();
 tabbar.append(tabsEl, newBtn, privateBadge, dragZone, controls);
 window.guppy.private.state().then((on) => {

@@ -276,10 +276,14 @@
       },
       {
         "path": "frame.startDrag",
-        "params": [],
+        "params": [
+          "edge"
+        ],
         "channel": "frame:startDrag",
         "kind": "invoke",
-        "nullable": []
+        "nullable": [
+          "edge"
+        ]
       },
       {
         "path": "frame.state",

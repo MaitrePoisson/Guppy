@@ -480,14 +480,19 @@ pub fn frame_close(app: AppHandle, webview: Webview) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn frame_start_drag(app: AppHandle, webview: Webview) -> Result<(), String> {
-    own_frame(&app, &webview)?.start_dragging().map_err(|e| e.to_string())
+pub fn frame_start_drag(app: AppHandle, webview: Webview, edge: Option<String>) -> Result<(), String> {
+    let window = own_frame(&app, &webview)?;
+    match edge {
+        None => window.start_dragging(),
+        Some(edge) => window.start_resize_dragging(serde_json::from_value(Value::String(edge)).map_err(|e| e.to_string())?),
+    }
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub fn frame_state(app: AppHandle, webview: Webview) -> Result<Value, String> {
     let window = own_frame(&app, &webview)?;
-    Ok(serde_json::json!({ "maximized": window.is_maximized().map_err(|e| e.to_string())? }))
+    Ok(serde_json::json!({ "maximized": window.is_maximized().map_err(|e| e.to_string())?, "fullscreen": window.is_fullscreen().map_err(|e| e.to_string())? }))
 }
 
 #[tauri::command]

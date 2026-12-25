@@ -43,8 +43,8 @@ test('frame commands act on the calling window only, close takes the normal path
 
     assert.equal(await invokeIn(g.ui, 'test_shortcut', { chord: 'ctrl+n', window: 1 }), true);
     const b = await until(() => uiPage(2), 'window 2 interface');
-    assert.deepEqual(await frame(g.ui), { maximized: false });
-    assert.deepEqual(await frame(b), { maximized: false });
+    assert.deepEqual(await frame(g.ui), { maximized: false, fullscreen: false });
+    assert.deepEqual(await frame(b), { maximized: false, fullscreen: false });
 
     await b.evaluate(() => {
       window.__states = [];
@@ -53,14 +53,14 @@ test('frame commands act on the calling window only, close takes the normal path
     await b.evaluate(() => window.guppy.frame.toggleMaximize());
     await until(async () => (await frame(b)).maximized, 'window 2 maximized');
     await until(() => b.evaluate(() => window.__states.includes(true)), 'window:state tells the maximized window');
-    assert.deepEqual(await frame(g.ui), { maximized: false }, 'window 1 did not follow');
+    assert.deepEqual(await frame(g.ui), { maximized: false, fullscreen: false }, 'window 1 did not follow');
     assert.equal((await state()).outer.width < (await state('win-2')).outer.width, true, 'only window 2 grew');
     await b.evaluate(() => window.guppy.frame.toggleMaximize());
     await until(async () => !(await frame(b)).maximized, 'window 2 restored');
     await until(() => b.evaluate(() => window.__states.at(-1) === false), 'window:state tells the restored window');
 
     await b.evaluate(() => window.guppy.frame.minimize());
-    assert.deepEqual(await frame(g.ui), { maximized: false });
+    assert.deepEqual(await frame(g.ui), { maximized: false, fullscreen: false });
     assert.ok((await labels()).includes('ui-1'), 'window 1 untouched by the minimize of window 2');
     await invokeIn(g.ui, 'test_window', { action: 'unmaximize', window: 'win-2' });
 
@@ -83,7 +83,7 @@ test('frame commands act on the calling window only, close takes the normal path
     await b.evaluate(() => window.guppy.frame.close()).catch(() => {});
     await until(async () => !(await labels()).includes('ui-2'), 'window 2 closed by frame.close');
     assert.ok((await labels()).includes('ui-1'));
-    assert.deepEqual(await frame(g.ui), { maximized: false });
+    assert.deepEqual(await frame(g.ui), { maximized: false, fullscreen: false });
   } finally {
     await g.close();
     srv.close();
