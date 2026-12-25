@@ -169,3 +169,6 @@ Automated: `cargo test updater`, `npm run test:e2e` (`update-ui`, `update-failur
 ## Code split checks
 103. Same behavior as before the split: open, close and reopen tabs (`Ctrl+T`, `Ctrl+W`, `Ctrl+Shift+T`), drag a tab to another window, turn split view on (`Ctrl+Shift+S`), search a page (`Ctrl+F`), start a download, open a page that asks for a login, load a dead address and come back, enter HTML full screen (a video), use a private window: everything works exactly as in 1.15.3.
 104. Module size: `node --test tests/unit/module-size.test.js` fails if a file of `src-tauri/src/tabs/` or `src-tauri/src/webview2/` reaches 20 KB, or if `tabs.rs` or `webview2.rs` comes back next to its folder.
+
+## Electron leftovers
+105. Kept leftovers: `node --test tests/unit/legacy-leftovers.test.js` fails as soon as `build/` (output of `tools/make-icons.js`, compared by `tests/unit/icons.test.js`) or `tools/build-electron-baseline.js` (called by `tools/baseline.js`) loses its last user; `docs/MIGRATION.md` explains why they are kept. `docs/measurements.json` must be unchanged (`git diff` empty).

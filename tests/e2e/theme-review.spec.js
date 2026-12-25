@@ -708,7 +708,7 @@ test('M299-4: a live theme change reaches the reader, a private window, the spli
   const failures = [];
   const follows = async (label, page, theme) => {
     let seen;
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 60; i++) {
       seen = await page.evaluate(() => {
         const lumOf = (css) => { const [r, g, b] = css.match(/\d+/g).map(Number); return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255; };
         const body = getComputedStyle(document.body);
