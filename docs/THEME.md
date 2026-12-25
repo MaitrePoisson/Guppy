@@ -95,7 +95,8 @@ Reading view (`guppy://reader`). The normal set only references the tokens above
 
 | Token | Use |
 |---|---|
-| `--gp-reader-bg` | Background of the reading view |
+| `--gp-paper` | Warm paper colour of the reading view in the light theme (the page background in the dark one) |
+| `--gp-reader-bg` | Background of the reading view, the paper colour by default |
 | `--gp-reader-text` | Article text |
 | `--gp-reader-text-2` | Secondary text: byline, captions, quotations |
 | `--gp-reader-link` | Links (always underlined) |
@@ -104,7 +105,7 @@ Reading view (`guppy://reader`). The normal set only references the tokens above
 | `--gp-reader-quote-bar` | Bar at the start of a quotation |
 | `--gp-reader-code-bg` | Background of code |
 | `--gp-reader-focus` | Focus ring in the reading view |
-| `--gp-reader-measure` | Width of the text column (60ch) |
+| `--gp-reader-measure` | Width of the text column (52ch) |
 | `--gp-reader-leading` | Line height of the article (1.7) |
 | `--gp-reader-size` | Font size of the article (18 px, set by the page) |
 | `--gp-reader-margin` | Side margin of the page |

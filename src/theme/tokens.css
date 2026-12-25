@@ -69,7 +69,8 @@
   --gp-split-active: #08605a;
   --gp-split-idle: #6d6a5f;
 
-  --gp-reader-bg: var(--gp-bg);
+  --gp-paper: #fffaf0;
+  --gp-reader-bg: var(--gp-paper);
   --gp-reader-text: var(--gp-text);
   --gp-reader-text-2: var(--gp-text-2);
   --gp-reader-link: var(--gp-accent);
@@ -78,7 +79,7 @@
   --gp-reader-quote-bar: var(--gp-border-strong);
   --gp-reader-code-bg: var(--gp-raised);
   --gp-reader-focus: var(--gp-accent);
-  --gp-reader-measure: 60ch;
+  --gp-reader-measure: 52ch;
   --gp-reader-leading: 1.7;
   --gp-reader-size: 18px;
   --gp-reader-margin: var(--gp-space-5);
@@ -111,6 +112,7 @@
   --gp-split-bar-hover: #5ee0cf;
   --gp-split-active: #5ee0cf;
   --gp-split-idle: #7385a0;
+  --gp-paper: #0f1b2d;
   --gp-hover: rgba(255, 255, 255, 0.08);
   --gp-pressed: rgba(255, 255, 255, 0.14);
   --gp-selected: rgba(94, 224, 207, 0.16);

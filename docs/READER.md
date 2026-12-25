@@ -14,7 +14,7 @@
 
 - The title, then a line with the author, the site and the date when the page gives them, in the language of the page.
 - The body: headings, paragraphs, lists, quotations, code, tables, figures with captions and images. Code and wide tables scroll sideways inside the column; images never exceed it.
-- A column of about 60 characters (`60ch`) with a line height of 1.7, centred, with a margin that shrinks on narrow windows. It stays readable from 360 px to 1100 px and beyond.
+- A column of about 70 characters (`52ch`, the Figtree body font is narrow for its digit width) with a line height of 1.7, centred, with a margin that shrinks on narrow windows. It stays readable from 360 px to 1100 px and beyond.
 - A toolbar at the top, kept in view while you scroll, with **Exit reader view**, `A-`, the size, `A+` and the contrast choice. The keyboard reaches them before the links of the article, the arrow keys move inside the contrast choice, and the article takes the focus when the view opens.
 
 ## Settings
