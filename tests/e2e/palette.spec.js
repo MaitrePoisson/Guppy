@@ -62,7 +62,7 @@ async function start({ settings = {}, history, bookmarks, env } = {}) {
 }
 
 test('Ctrl+K opens a centred card with the field focused, Escape and Ctrl+K close it and give the focus back to the page', { timeout: 240000 }, async () => {
-  const t = await start();
+  const t = await start({ settings: { theme: 'dark', themeChosen: true } });
   try {
     assert.equal(t.overlays().length, 0);
     assert.equal(await t.invoke('test_shortcut', { chord: 'ctrl+k' }), true);
@@ -319,7 +319,7 @@ test('the palette lists tabs, bookmarks, history and actions in groups, filters 
     assert.deepEqual(all.groups[0].items, [['Palette', t.url]]);
     assert.deepEqual(titles(all, 'Bookmarks').sort(), ['Cafe favoris', 'Guppy site'], 'folders are not listed');
     assert.equal(titles(all, 'History').length, 6, 'six at most');
-    assert.deepEqual(all.groups[3].items.map((i) => i[0]), ['New private window', 'Put background tabs to sleep', 'Switch to light theme', 'Clear the cache', 'Reader view']);
+    assert.deepEqual(all.groups[3].items.map((i) => i[0]), ['New private window', 'Put background tabs to sleep', 'Switch to dark theme', 'Clear the cache', 'Reader view']);
     assert.deepEqual([all.role, all.expanded, all.controls, all.listRole, all.emptyRole, all.empty], ['combobox', 'true', 'list', 'listbox', 'status', '']);
     assert.equal(all.selected, 0, 'the first result is selected');
     assert.equal(all.selectedCount, 1);
@@ -393,7 +393,7 @@ test('the palette speaks French: group titles, actions found by their French wor
     const all = await showing(page, (v) => v.groups.length === 4, 'four groups');
     assert.deepEqual(all.groups.map((g) => g.label), ['Onglets', 'Favoris', 'Historique', 'Actions']);
     assert.equal(await page.evaluate(() => document.documentElement.lang), 'fr');
-    assert.deepEqual(all.groups[3].items.map((i) => i[0]), ['Nouvelle fen\u00eatre priv\u00e9e', 'Mettre l\u0065s onglets en arri\u00e8re-plan en veille', 'Passer au th\u00e8me clair', 'Vider le cache', 'Mode lecture']);
+    assert.deepEqual(all.groups[3].items.map((i) => i[0]), ['Nouvelle fen\u00eatre priv\u00e9e', 'Mettre l\u0065s onglets en arri\u00e8re-plan en veille', 'Passer au th\u00e8me sombre', 'Vider le cache', 'Mode lecture']);
     for (const text of ['fenetre privee', 'incognito', 'NAVIGATION PRIV\u00c9E']) {
       await type(page, text);
       const found = await showing(page, (v) => titles(v, 'Actions').length > 0, `action for ${text}`);
@@ -636,7 +636,7 @@ test('"Put background tabs to sleep" sleeps only the inactive tabs of its own wi
 });
 
 test('the theme action switches dark and light everywhere at once, names the theme it leads to, is saved and survives a restart', { timeout: 420000 }, async () => {
-  const t = await start();
+  const t = await start({ settings: { theme: 'dark', themeChosen: true } });
   let again;
   try {
     await t.invoke('test_shortcut', { chord: 'ctrl+n' });

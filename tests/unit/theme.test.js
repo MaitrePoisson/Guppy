@@ -18,17 +18,18 @@ test('the shipped tokens pass every contrast pair', () => {
 });
 
 test('a weak secondary text color is reported with its pair', () => {
-  const weak = tokens.replace(/--gp-text-2:\s*#[0-9a-f]{6}/i, '--gp-text-2: #4a5160');
+  const weak = tokens.replace(/--gp-text-2:\s*#[0-9a-f]{6}/i, '--gp-text-2: #b0b8c4');
   assert.ok(contrastErrors(weak).some((e) => e.startsWith('--gp-text-2 on --gp-bg')));
 });
 
-test('the light theme redefines every color token and matches the native background', () => {
-  const dark = parseTokens(tokens);
-  const light = parseTokens(tokens, 'light');
-  const colors = Object.keys(dark).filter((n) => /^(#|rgba?\()/.test(dark[n]) || n.startsWith('shadow-'));
-  const block = /:root\[data-theme="light"\]\s*\{([^}]*)\}/.exec(tokens)[1];
+test('the dark theme redefines every color token and the light root matches the native background', () => {
+  const light = parseTokens(tokens);
+  const dark = parseTokens(tokens, 'dark');
+  const colors = Object.keys(light).filter((n) => /^(#|rgba?\()/.test(light[n]) || n.startsWith('shadow-'));
+  const block = /:root\[data-theme="dark"\]\s*\{([^}]*)\}/.exec(tokens)[1];
   for (const name of colors) assert.ok(block.includes(`--gp-${name}:`), name);
-  assert.ok(/color-scheme:\s*light/.test(block));
+  assert.ok(/color-scheme:\s*dark/.test(block));
+  assert.ok(/color-scheme:\s*light/.test(/:root\s*\{([^}]*)\}/.exec(tokens)[1]));
   assert.notEqual(light.bg, dark.bg);
   const native = /LIGHT_BG: Color = Color\((\d+), (\d+), (\d+)/.exec(fs.readFileSync(path.join(root, 'src-tauri/src/theme.rs'), 'utf8'));
   const { r, g, b } = parseColor(light.bg);
@@ -36,9 +37,9 @@ test('the light theme redefines every color token and matches the native backgro
   assert.equal(light.bg, '#f6f7f9');
 });
 
-test('a weak light color or a forgotten light token is reported', () => {
-  assert.ok(contrastErrors(tokens.replace(/--gp-text-2:\s*#4a5565/i, '--gp-text-2: #a0a8b4')).some((e) => e.startsWith('light: --gp-text-2 on --gp-bg')));
-  assert.ok(contrastErrors(tokens.replace(/\n  --gp-success: #166534;/, '')).some((e) => e === 'light: --gp-success is not redefined'));
+test('a weak dark color or a forgotten dark token is reported', () => {
+  assert.ok(contrastErrors(tokens.replace(/--gp-text-2:\s*#b0bac7/i, '--gp-text-2: #4a5160')).some((e) => e.startsWith('dark: --gp-text-2 on --gp-bg')));
+  assert.ok(contrastErrors(tokens.replace(/\n  --gp-success: #86efac;/, '')).some((e) => e === 'dark: --gp-success is not redefined'));
 });
 
 test('a missing token is reported', () => {

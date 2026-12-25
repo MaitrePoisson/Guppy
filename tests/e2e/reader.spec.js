@@ -293,7 +293,7 @@ const LAYOUT = (port) => `<h2>SECOND-LEVEL</h2><p>${LONG}</p><p>See <a href="htt
 const PROBES = { bg: 'background-color', text: 'color', 'text-2': 'color', link: 'color', border: 'border-top-color', 'quote-bar': 'border-top-color', 'code-bg': 'background-color', focus: 'outline-color' };
 const readColors = (page, theme, contrast) => page.evaluate(({ theme, contrast, probes }) => {
   const root = document.documentElement;
-  if (theme === 'light') root.setAttribute('data-theme', 'light'); else root.removeAttribute('data-theme');
+  root.setAttribute('data-theme', theme);
   if (contrast === 'high') root.setAttribute('data-reader-contrast', 'high'); else root.removeAttribute('data-reader-contrast');
   const probe = document.createElement('i');
   document.body.append(probe);
@@ -339,7 +339,7 @@ test('the reading view takes its colors from the reading tokens in both themes a
     if (theme === 'light' && contrast === 'normal') await g.screenshot('reader-light', page);
   }
   assert.equal(seenSets.size, 4, 'four distinct sets of colors');
-  await readColors(page, 'dark', 'normal');
+  await readColors(page, 'light', 'normal');
 
   const shape = await page.evaluate(() => {
     const longText = document.querySelector('.reader-body p').firstChild;
@@ -422,7 +422,7 @@ test('the size and the contrast change live by steps of two, are announced, are 
   await page.evaluate(() => document.querySelector('[data-contrast=high]').click());
   await until(async () => (await prefsOf(page)).contrast === 'high', 'high contrast');
   now = await prefsOf(page);
-  assert.deepEqual([now.checked, now.tabbable, now.bg, now.text, now.status], [['false', 'true'], [-1, 0], 'rgb(0, 0, 0)', 'rgb(255, 255, 255)', 'Text size 16 px. Contrast: High.']);
+  assert.deepEqual([now.checked, now.tabbable, now.bg, now.text, now.status], [['false', 'true'], [-1, 0], 'rgb(255, 255, 255)', 'rgb(0, 0, 0)', 'Text size 16 px. Contrast: High.']);
   await until(async () => (await settings()).readerContrast === 'high', 'saved high');
   await sleep(500);
   await g.screenshot('reader-high', page);
@@ -442,7 +442,7 @@ test('the size and the contrast change live by steps of two, are announced, are 
     return null;
   }, 'second reading view drawn');
   now = await prefsOf(view);
-  assert.deepEqual([now.px, now.contrast, now.bg], ['16px', 'high', 'rgb(0, 0, 0)'], 'a new view starts from the saved values');
+  assert.deepEqual([now.px, now.contrast, now.bg], ['16px', 'high', 'rgb(255, 255, 255)'], 'a new view starts from the saved values');
   await page.evaluate(() => document.getElementById('larger').click());
   await until(async () => (await prefsOf(view)).px === '18px', 'the second view follows the size');
   await page.evaluate(() => document.querySelector('[data-contrast=normal]').click());

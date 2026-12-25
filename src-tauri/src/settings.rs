@@ -6,7 +6,7 @@ use serde_json::{json, Map, Value};
 
 pub const ENGINES: [&str; 2] = ["duckduckgo", "google"];
 pub const LANGUAGES: [&str; 2] = ["en", "fr"];
-pub const THEMES: [&str; 2] = ["dark", "light"];
+pub const THEMES: [&str; 2] = ["light", "dark"];
 pub const HOME: &str = "guppy://home";
 pub const MAX_DISCARD_MINUTES: i64 = 1440;
 pub const DEFAULT_DISCARD_MINUTES: i64 = 30;
@@ -25,6 +25,7 @@ pub struct Settings {
     pub auto_update: bool,
     pub language: Option<String>,
     pub theme: String,
+    pub theme_chosen: bool,
     pub discard_after_minutes: i64,
     pub adblock_enabled: bool,
     pub adblock_allowlist: Vec<String>,
@@ -42,6 +43,7 @@ impl Default for Settings {
             auto_update: true,
             language: None,
             theme: THEMES[0].into(),
+            theme_chosen: false,
             discard_after_minutes: DEFAULT_DISCARD_MINUTES,
             adblock_enabled: true,
             adblock_allowlist: Vec::new(),
@@ -139,6 +141,10 @@ pub fn from_value(stored: &Value) -> Settings {
             apply(&mut out, key, v);
         }
     }
+    out.theme_chosen = stored.get("themeChosen").and_then(Value::as_bool).unwrap_or(false);
+    if !out.theme_chosen {
+        out.theme = THEMES[0].into();
+    }
     out
 }
 
@@ -175,6 +181,7 @@ impl SettingsStore {
                 for (key, v) in patch {
                     apply(&mut next, key, v);
                 }
+                next.theme_chosen |= patch.contains_key("theme");
                 let value = serde_json::to_value(&next).unwrap_or_else(|_| json!({}));
                 (Some(value), next)
             })
@@ -273,24 +280,33 @@ mod tests {
     #[test]
     fn theme_is_dark_by_default_valid_values_accepted_invalid_refused_and_persisted() {
         let (s, file) = make(None);
-        assert_eq!(s.get().theme, "dark");
-        assert_eq!(s.set(&json!({"theme": "light"})).unwrap().theme, "light");
+        assert_eq!(s.get().theme, "light");
+        assert!(!s.get().theme_chosen);
+        assert_eq!(s.set(&json!({"theme": "dark"})).unwrap().theme, "dark");
+        assert!(s.get().theme_chosen);
         for bad in [json!("xx"), json!(""), json!(null), json!(5)] {
             assert_eq!(s.set(&json!({"theme": bad})).unwrap_err(), "invalid value for theme");
         }
-        assert_eq!(s.get().theme, "light");
-        assert_eq!(SettingsStore::new(JsonStore::new(&file, json!({}))).get().theme, "light");
+        assert_eq!(s.get().theme, "dark");
+        assert_eq!(SettingsStore::new(JsonStore::new(&file, json!({}))).get().theme, "dark");
     }
 
     #[test]
-    fn an_invalid_or_corrupt_stored_theme_gives_dark_and_keeps_other_settings() {
-        let (s, _) = make(Some(json!({"theme": "neon", "searchEngine": "google"})));
-        assert_eq!((s.get().theme.as_str(), s.get().search_engine.as_str()), ("dark", "google"));
-        let (s, _) = make(Some(json!({"theme": "light"})));
+    fn an_invalid_or_corrupt_stored_theme_gives_light_and_keeps_other_settings() {
+        let (s, _) = make(Some(json!({"theme": "neon", "themeChosen": true, "searchEngine": "google"})));
+        assert_eq!((s.get().theme.as_str(), s.get().search_engine.as_str()), ("light", "google"));
+        let (s, _) = make(Some(json!({"theme": "dark", "themeChosen": true})));
+        assert_eq!(s.get().theme, "dark");
+        let (s, _) = make(Some(json!({"theme": "dark"})));
         assert_eq!(s.get().theme, "light");
+        let (s, _) = make(Some(json!({"theme": "dark", "searchEngine": "google"})));
+        assert_eq!(s.set(&json!({"searchEngine": "duckduckgo"})).unwrap().theme, "light");
+        assert_eq!(s.set(&json!({"language": "fr"})).unwrap().theme_chosen, false);
+        assert_eq!(s.set(&json!({"theme": "light"})).unwrap().theme_chosen, true);
+        assert!(s.set(&json!({"themeChosen": true})).is_err());
         let file = tmp().join("s.json");
         fs::write(&file, "{\"theme\": \"lig").unwrap();
-        assert_eq!(SettingsStore::new(JsonStore::new(&file, json!({}))).get().theme, "dark");
+        assert_eq!(SettingsStore::new(JsonStore::new(&file, json!({}))).get().theme, "light");
     }
 
     #[test]
@@ -369,7 +385,7 @@ mod tests {
         let v = serde_json::to_value(base()).unwrap();
         assert_eq!(
             v,
-            json!({"searchEngine": "duckduckgo", "homepage": "guppy://home", "restoreTabs": true, "bookmarksBar": false, "autoUpdate": true, "language": null, "theme": "dark", "discardAfterMinutes": 30, "adblockEnabled": true, "adblockAllowlist": [], "readerFontSize": 18, "readerContrast": "normal"})
+            json!({"searchEngine": "duckduckgo", "homepage": "guppy://home", "restoreTabs": true, "bookmarksBar": false, "autoUpdate": true, "language": null, "theme": "light", "themeChosen": false, "discardAfterMinutes": 30, "adblockEnabled": true, "adblockAllowlist": [], "readerFontSize": 18, "readerContrast": "normal"})
         );
     }
 

@@ -234,7 +234,7 @@ fn tab_candidates(list: &[tabs::Tab], active: Option<u64>, language: &str) -> Ve
 }
 
 pub fn other_theme(theme: &str) -> &'static str {
-    if theme == "light" { "dark" } else { "light" }
+    if theme == "dark" { "light" } else { "dark" }
 }
 
 fn action_candidates(language: &str, theme: &str) -> Vec<Candidate> {
@@ -732,7 +732,7 @@ mod tests {
     #[test]
     fn the_theme_action_names_the_theme_it_leads_to() {
         let title = |lang, theme| action_candidates(lang, theme).into_iter().find(|c| c.id == "toggle-theme").unwrap().title;
-        assert_eq!((other_theme("dark"), other_theme("light"), other_theme("?")), ("light", "dark", "light"));
+        assert_eq!((other_theme("dark"), other_theme("light"), other_theme("?")), ("light", "dark", "dark"));
         assert_eq!((title("en", "dark").as_str(), title("en", "light").as_str()), ("Switch to light theme", "Switch to dark theme"));
         assert_eq!(title("fr", "dark"), "Passer au th\u{e8}me clair");
     }

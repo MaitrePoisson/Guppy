@@ -489,7 +489,7 @@ const look = (page) => page.evaluate(() => {
 });
 
 test('dark theme captures: the view, a drag in progress and the narrow window', { timeout: 300000 }, async () => {
-  const t = await start();
+  const t = await start(undefined, { theme: 'dark', themeChosen: true });
   try {
     assert.equal(await t.invoke('test_shortcut', { chord: 'ctrl+shift+s' }), true);
     await viewShown(t);

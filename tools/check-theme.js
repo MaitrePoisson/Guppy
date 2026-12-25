@@ -37,9 +37,9 @@ const READER_PAIRS = [
   ['reader-focus', 'reader-bg', 3, 3], ['reader-border', 'reader-bg', 3, 3], ['reader-quote-bar', 'reader-bg', 3, 3],
 ];
 const HIGH_BLOCK = /:root\[data-reader-contrast="high"\]\s*\{([^}]*)\}/;
-const LIGHT_HIGH_BLOCK = /:root\[data-theme="light"\]\[data-reader-contrast="high"\]\s*\{([^}]*)\}/;
-const DARK_BLOCK = /:root\s*\{([^}]*)\}/;
-const LIGHT_BLOCK = /:root\[data-theme="light"\]\s*\{([^}]*)\}/;
+const DARK_HIGH_BLOCK = /:root\[data-theme="dark"\]\[data-reader-contrast="high"\]\s*\{([^}]*)\}/;
+const LIGHT_BLOCK = /:root\s*\{([^}]*)\}/;
+const DARK_BLOCK = /:root\[data-theme="dark"\]\s*\{([^}]*)\}/;
 
 function parseBlock(block) {
   const tokens = {};
@@ -47,9 +47,9 @@ function parseBlock(block) {
   return tokens;
 }
 
-function parseTokens(css, theme = 'dark') {
-  const dark = parseBlock((DARK_BLOCK.exec(css) || [])[1]);
-  return theme === 'light' ? { ...dark, ...parseBlock((LIGHT_BLOCK.exec(css) || [])[1]) } : dark;
+function parseTokens(css, theme = 'light') {
+  const light = parseBlock((LIGHT_BLOCK.exec(css) || [])[1]);
+  return theme === 'dark' ? { ...light, ...parseBlock((DARK_BLOCK.exec(css) || [])[1]) } : light;
 }
 
 function parseColor(value) {
@@ -113,13 +113,13 @@ function resolved(tokens, name, seen = []) {
 function readerErrors(css) {
   const errors = [];
   const high = parseBlock((HIGH_BLOCK.exec(css) || [])[1]);
-  const lightHigh = parseBlock((LIGHT_HIGH_BLOCK.exec(css) || [])[1]);
-  for (const [label, block] of [['dark', high], ['light', lightHigh]]) {
+  const darkHigh = parseBlock((DARK_HIGH_BLOCK.exec(css) || [])[1]);
+  for (const [label, block] of [['light', high], ['dark', darkHigh]]) {
     for (const name of READER_COLORS) if (!(`reader-${name}` in block)) errors.push(`reader ${label} high: --gp-reader-${name} is not defined`);
   }
-  for (const theme of ['dark', 'light']) {
+  for (const theme of ['light', 'dark']) {
     for (const contrastSet of ['normal', 'high']) {
-      const merged = { ...parseTokens(css, theme), ...(contrastSet === 'high' ? { ...high, ...(theme === 'light' ? lightHigh : {}) } : {}) };
+      const merged = { ...parseTokens(css, theme), ...(contrastSet === 'high' ? { ...high, ...(theme === 'dark' ? darkHigh : {}) } : {}) };
       const label = `reader ${theme} ${contrastSet}`;
       try {
         for (const [fg, bg, normal, strict] of READER_PAIRS) {
@@ -137,13 +137,13 @@ function readerErrors(css) {
 
 function contrastErrors(css) {
   const errors = [...themeErrors(parseTokens(css)), ...readerErrors(css)];
-  const dark = parseTokens(css);
-  const light = parseBlock((LIGHT_BLOCK.exec(css) || [])[1]);
-  for (const name of Object.keys(dark)) {
-    const isColor = /^(#|rgba?\()/i.test(dark[name]) || name === 'shadow-raised' || name === 'shadow-float';
-    if (isColor && !(name in light)) errors.push(`light: --gp-${name} is not redefined`);
+  const light = parseTokens(css);
+  const dark = parseBlock((DARK_BLOCK.exec(css) || [])[1]);
+  for (const name of Object.keys(light)) {
+    const isColor = /^(#|rgba?\()/i.test(light[name]) || name === 'shadow-raised' || name === 'shadow-float';
+    if (isColor && !(name in dark)) errors.push(`dark: --gp-${name} is not redefined`);
   }
-  errors.push(...themeErrors(parseTokens(css, 'light')).map((e) => `light: ${e}`));
+  errors.push(...themeErrors(parseTokens(css, 'dark')).map((e) => `dark: ${e}`));
   return errors;
 }
 

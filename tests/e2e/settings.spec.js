@@ -95,7 +95,7 @@ test('settings: engine, home page, language, restore, auto update, settings:chan
     await g.close();
 
     g = await launchApp({ userDataDir: dir });
-    assert.deepEqual(await g.ui.evaluate(() => window.guppy.settings.get()), { searchEngine: 'google', homepage: site, restoreTabs: false, bookmarksBar: true, autoUpdate: false, language: 'fr', theme: 'dark', discardAfterMinutes: 30, adblockEnabled: true, adblockAllowlist: [], readerFontSize: 18, readerContrast: 'normal' });
+    assert.deepEqual(await g.ui.evaluate(() => window.guppy.settings.get()), { searchEngine: 'google', homepage: site, restoreTabs: false, bookmarksBar: true, autoUpdate: false, language: 'fr', theme: 'light', themeChosen: false, discardAfterMinutes: 30, adblockEnabled: true, adblockAllowlist: [], readerFontSize: 18, readerContrast: 'normal' });
     await until(async () => (await act())?.title === 'My home', 'persistent home at startup');
   } finally {
     await g.close();
@@ -173,14 +173,15 @@ test('settings: the Appearance choice saves the theme and applies it live, in Fr
     const themeOf = (p) => p.evaluate(() => document.documentElement.dataset.theme);
     await until(() => page.evaluate('document.title === "Param\u00e8tres"'), 'French page');
     assert.equal(await text('[data-i18n="settings.theme.title"]'), 'Apparence');
-    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('input[name=theme]')].map((r) => r.parentElement.textContent.trim())), ['Sombre', 'Clair']);
-    assert.equal(await page.evaluate('document.querySelector("input[name=theme]:checked").value'), 'dark');
-    await page.evaluate('document.querySelector("input[name=theme][value=light]").click()');
-    await until(async () => (await themeOf(page)) === 'light' && (await themeOf(g.ui)) === 'light', 'light applied live to the page and the window');
-    assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')).theme, 'light');
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('input[name=theme]')].map((r) => r.parentElement.textContent.trim())), ['Clair', 'Sombre']);
     assert.equal(await page.evaluate('document.querySelector("input[name=theme]:checked").value'), 'light');
     await page.evaluate('document.querySelector("input[name=theme][value=dark]").click()');
-    await until(async () => (await themeOf(page)) === 'dark' && (await themeOf(g.ui)) === 'dark', 'dark again');
+    await until(async () => (await themeOf(page)) === 'dark' && (await themeOf(g.ui)) === 'dark', 'dark applied live to the page and the window');
+    const saved = JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8'));
+    assert.deepEqual([saved.theme, saved.themeChosen], ['dark', true]);
+    assert.equal(await page.evaluate('document.querySelector("input[name=theme]:checked").value'), 'dark');
+    await page.evaluate('document.querySelector("input[name=theme][value=light]").click()');
+    await until(async () => (await themeOf(page)) === 'light' && (await themeOf(g.ui)) === 'light', 'light again');
   } finally {
     await g.close();
     fs.rmSync(dir, { recursive: true, force: true });

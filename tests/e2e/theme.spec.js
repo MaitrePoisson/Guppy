@@ -26,31 +26,63 @@ test('theme: settings_set changes data-theme live on the interface and on an ope
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-theme-e2e-'));
   let g = await launchApp({ userDataDir: dir, language: 'en' });
   try {
-    assert.equal(await themeOf(g.ui), 'dark');
+    assert.equal(await themeOf(g.ui), 'light');
     await g.ui.evaluate(() => window.guppy.tabs.create('guppy://settings'));
     const page = await until(() => g.pages().find((p) => p.url().includes('guppy.localhost/settings')), 'settings page');
-    await until(async () => (await themeOf(page)) === 'dark', 'dark settings page');
+    await until(async () => (await themeOf(page)) === 'light', 'light settings page');
 
-    await g.ui.evaluate(() => window.guppy.settings.set({ theme: 'light' }));
-    await until(async () => (await themeOf(g.ui)) === 'light', 'interface turns light');
-    await until(async () => (await themeOf(page)) === 'light', 'settings page turns light');
-    assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')).theme, 'light');
+    await g.ui.evaluate(() => window.guppy.settings.set({ theme: 'dark' }));
+    await until(async () => (await themeOf(g.ui)) === 'dark', 'interface turns dark');
+    await until(async () => (await themeOf(page)) === 'dark', 'settings page turns dark');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')).theme, 'dark');
 
     await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { window.__themeAtDcl = document.documentElement.dataset.theme; }));
     await page.reload();
-    await until(async () => (await page.evaluate(() => window.__themeAtDcl)) === 'light', 'theme at DOMContentLoaded');
+    await until(async () => (await page.evaluate(() => window.__themeAtDcl)) === 'dark', 'theme at DOMContentLoaded');
     await g.close();
 
     g = await launchApp({ userDataDir: dir, language: 'en' });
-    assert.equal(await themeOf(g.ui), 'light');
+    assert.equal(await themeOf(g.ui), 'dark');
     await g.ui.evaluate(() => window.guppy.tabs.create('guppy://history'));
     const history = await until(() => g.pages().find((p) => p.url().includes('guppy.localhost/history')), 'history page');
-    await until(async () => (await themeOf(history)) === 'light', 'a new internal page opens light');
-    await g.ui.evaluate(() => window.guppy.settings.set({ theme: 'dark' }));
-    await until(async () => (await themeOf(g.ui)) === 'dark' && (await themeOf(history)) === 'dark', 'back to dark');
+    await until(async () => (await themeOf(history)) === 'dark', 'a new internal page opens dark');
+    await g.ui.evaluate(() => window.guppy.settings.set({ theme: 'light' }));
+    await until(async () => (await themeOf(g.ui)) === 'light' && (await themeOf(history)) === 'light', 'back to light');
   } finally {
     await g.close();
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('theme: a new profile is light even when the system asks for dark, on the window, a guppy page and a small window', { timeout: 240000 }, async () => {
+  const server = http.createServer((request, response) => { response.setHeader('content-type', 'text/html'); response.end('<!doctype html><title>Probe</title><p>probe</p>'); });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const g = await launchApp({ language: 'en' });
+  try {
+    const dark = async (page) => {
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
+      await sleep(200);
+      return page.evaluate(() => ({ asked: matchMedia('(prefers-color-scheme: dark)').matches, theme: document.documentElement.dataset.theme, scheme: getComputedStyle(document.documentElement).colorScheme, bg: getComputedStyle(document.body).backgroundColor }));
+    };
+    assert.equal(await g.ui.evaluate(() => window.__TAURI__.core.invoke('theme_get')), 'light');
+    await g.ui.evaluate((u) => window.guppy.tabs.create(u), `http://127.0.0.1:${server.address().port}/`);
+    await sleep(700);
+    assert.equal(await g.ui.evaluate(() => window.__TAURI__.core.invoke('test_shortcut', { chord: 'ctrl+f' })), true);
+    const find = await until(() => g.pages().find((p) => p.url().includes('find.html')), 'find bar');
+    const pages = { window: g.ui, home: await g.page('guppy.localhost/home'), find };
+    for (const [name, page] of Object.entries(pages)) {
+      const seen = await dark(page);
+      assert.deepEqual([seen.asked, seen.theme, seen.scheme], [true, 'light', 'light'], name);
+      const [r, gr, b] = seen.bg.match(/\d+/g).map(Number);
+      assert.ok(r + gr + b > 600 || seen.bg === 'rgba(0, 0, 0, 0)', `${name} background ${seen.bg}`);
+    }
+    const css = [fs.readFileSync(path.join(__dirname, '..', '..', 'styles.css'), 'utf8'), ...fs.readdirSync(path.join(__dirname, '..', '..', 'src', 'theme')).map((f) => fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'theme', f), 'utf8'))].join('\n');
+    assert.equal(/prefers-color-scheme/.test(css), false);
+  } finally {
+    await g.close();
+    server.closeAllConnections();
+    server.close();
   }
 });
 
