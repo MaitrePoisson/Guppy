@@ -36,7 +36,11 @@ elif command == "compare":
     a, b = Image.open(before).convert("RGB"), Image.open(after).convert("RGB")
     r, g, bl = ImageChops.difference(a, b).split()
     diff = ImageChops.lighter(ImageChops.lighter(r, g), bl).point(lambda v: 255 if v > 8 else 0)
-    share = 100 * diff.histogram()[255] / (a.width * a.height)
+    gray = Image.new("RGB", a.size, "#808080")
+    r2, g2, b2 = ImageChops.difference(a, gray).split()
+    r3, g3, b3 = ImageChops.difference(b, gray).split()
+    both = ImageChops.lighter(ImageChops.lighter(ImageChops.lighter(r2, g2), ImageChops.lighter(b2, r3)), ImageChops.lighter(g3, b3)).point(lambda v: 255 if v else 0)
+    share = 100 * ImageChops.multiply(diff, both).histogram()[255] / max(1, both.histogram()[255])
     ratio = 900 / a.width
     size = (900, round(a.height * ratio))
     board = Image.new("RGB", (1816, size[1] + 24), "#808080")
