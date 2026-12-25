@@ -15,8 +15,8 @@
   --gp-danger-bg: #b3261e;
   --gp-on-danger: #ffffff;
   --gp-success: #166534;
-  --gp-private-bg: #f0e8fa;
-  --gp-private-badge: #5b3fa8;
+  --gp-private-bg: #f3e8f0;
+  --gp-private-badge: #6b2d5c;
   --gp-on-private: #ffffff;
   --gp-coral: #d9482b;
   --gp-sun: #ffc94d;
@@ -101,9 +101,9 @@
   --gp-danger-bg: #b3261e;
   --gp-on-danger: #ffffff;
   --gp-success: #86efac;
-  --gp-private-bg: #1b1530;
-  --gp-private-badge: #3a2a66;
-  --gp-on-private: #efeaff;
+  --gp-private-bg: #2a1530;
+  --gp-private-badge: #5a2a50;
+  --gp-on-private: #fbeaf6;
   --gp-coral: #ff8a6b;
   --gp-sun: #ffd166;
   --gp-on-sun: #0f1b2d;

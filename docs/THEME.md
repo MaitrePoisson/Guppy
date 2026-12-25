@@ -37,7 +37,7 @@ Colors (surfaces, from the darkest):
 | `--gp-coral` | Decoration and active-tab marker, never the only carrier of meaning (3:1 on every surface) |
 | `--gp-sun` | Highlight and "new" dot background |
 | `--gp-on-sun` | Text on the sun color (4.5:1) |
-| `--gp-private-bg` | Tab bar of a private window |
+| `--gp-private-bg` | Tab bar of a private window (plum, under the scale pattern) |
 | `--gp-private-badge` | Background of the "Private" label |
 | `--gp-on-private` | Text of the "Private" label |
 
