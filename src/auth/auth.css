@@ -2,8 +2,8 @@
 /* All rights reserved except under the conditions of the LICENSE file. */
 html, body { margin: 0; height: 100%; background: var(--gp-raised); color: var(--gp-text); font-family: var(--gp-font); font-size: var(--gp-text-sm); line-height: var(--gp-leading); }
 .i18n-pending body { visibility: hidden; }
-form.dialog { overflow-y: auto; display: flex; flex-direction: column; gap: var(--gp-space-1); height: 100%; padding: var(--gp-space-3) var(--gp-space-5); border: 0; border-radius: 0; box-shadow: none; }
-.dialog-title { margin: 0 0 var(--gp-space-1); font-size: var(--gp-text-lg); overflow-wrap: anywhere; }
+form.dialog { overflow-y: auto; background: var(--gp-raised) var(--gp-scales); display: flex; flex-direction: column; gap: var(--gp-space-1); height: 100%; padding: var(--gp-space-3) var(--gp-space-5); border: 0; border-radius: 0; box-shadow: none; }
+.dialog-title { margin: 0 0 var(--gp-space-1); font-family: var(--gp-font-display); font-size: var(--gp-text-lg); overflow-wrap: anywhere; }
 .dialog > * { flex-shrink: 0; }
 .prompt { margin: 0; overflow-wrap: anywhere; }
 .realm { margin: 0 0 var(--gp-space-1); color: var(--gp-text-2); overflow-wrap: anywhere; max-height: 4.2em; overflow: hidden; }

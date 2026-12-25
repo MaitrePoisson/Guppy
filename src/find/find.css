@@ -2,7 +2,7 @@
 /* All rights reserved except under the conditions of the LICENSE file. */
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--gp-bg); color: var(--gp-text); font-family: var(--gp-font); font-size: var(--gp-text-sm); }
 .i18n-pending body { visibility: hidden; }
-.bar { display: flex; align-items: center; gap: var(--gp-space-1); height: 100%; padding: 0 var(--gp-space-2); border: 1px solid var(--gp-border-strong); border-radius: var(--gp-radius-md); }
+.bar { display: flex; align-items: center; gap: var(--gp-space-1); height: 100%; padding: 0 var(--gp-space-2); border: 1.5px solid var(--gp-ink); border-radius: var(--gp-radius-pill); background: var(--gp-raised); }
 .bar .field { flex: 1; min-width: 0; padding: 0 var(--gp-space-2); font-size: var(--gp-text-sm); }
 .bar .btn-icon { flex: none; }
 .toggle { font-size: var(--gp-text-xs); }

@@ -2,13 +2,13 @@
 /* All rights reserved except under the conditions of the LICENSE file. */
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--gp-bg); color: var(--gp-text); font-family: var(--gp-font); font-size: var(--gp-text-sm); }
 .i18n-pending body { visibility: hidden; }
-.card { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; gap: var(--gp-space-2); padding: var(--gp-space-2); border: 1px solid var(--gp-border-strong); border-radius: var(--gp-radius-md); }
+.card { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; gap: var(--gp-space-2); padding: var(--gp-space-2); border: 1.5px solid var(--gp-ink); border-radius: var(--gp-radius-fin); background: var(--gp-raised) var(--gp-scales); }
 .card .field { width: 100%; box-sizing: border-box; padding: 0 var(--gp-space-2); font-size: var(--gp-text-md, var(--gp-text-sm)); }
 .list { flex: 1; min-height: 0; overflow-y: auto; }
 .group + .group { margin-top: var(--gp-space-2); }
-.group-title { padding: var(--gp-space-1) var(--gp-space-2); color: var(--gp-text-2); font-size: var(--gp-text-xs); font-weight: var(--gp-weight-strong); }
-.row { display: flex; align-items: baseline; gap: var(--gp-space-3); padding: var(--gp-space-2); border-radius: var(--gp-radius-sm); cursor: pointer; }
-.row[aria-selected="true"] { background: var(--gp-selected); }
+.group-title { padding: var(--gp-space-1) var(--gp-space-2); font-family: var(--gp-font-display); color: var(--gp-text-2); font-size: var(--gp-text-xs); font-weight: var(--gp-weight-strong); }
+.row { display: flex; align-items: baseline; gap: var(--gp-space-3); padding: var(--gp-space-2); border-inline-start: 3px solid transparent; border-radius: var(--gp-radius-sm); cursor: pointer; }
+.row[aria-selected="true"] { background: var(--gp-selected); border-inline-start-color: var(--gp-coral); }
 .row .title { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row .sub { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--gp-text-2); font-size: var(--gp-text-xs); }
 .row[data-active="true"] .title { font-weight: var(--gp-weight-strong); }
