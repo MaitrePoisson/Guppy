@@ -9,6 +9,7 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 - Appearance: a new original identity, "Lagon": teal and coral palette, Fraunces and Figtree fonts embedded, a 16-icon sprite, a scale pattern, sticker buttons and fin-shaped cards, the same look on the window, the nine `guppy://` pages and the small windows. Texts, identifiers and behaviour are unchanged.
 - Appearance: the home and error pages show an original guppy illustration.
 - Appearance: discreet entrance animations (cards, new tab, button press), all cut off under reduced motion; the contrast of disabled controls, sleeping tabs and the high-contrast (forced colors) mode were reviewed.
+- Code: `tabs.rs` and `webview2.rs` are split into the `tabs/` (12 files) and `webview2/` (16 files) modules, one responsibility per file, none over 20 KB, with the public paths kept by re-exports; no change of behavior (same 499 unit tests, same end-to-end specs). `tests/unit/module-size.test.js` keeps the files small.
 
 ### Added
 - Docs: the "after" captures of the Lagon redesign (`docs/screenshots/after/`) and two before/after boards in the README; 88.5 % (light) and 99.5 % (dark) of the pixels of each contact sheet differ from the 1.15.2 sheets (`python tools/make-sheet.py compare`).

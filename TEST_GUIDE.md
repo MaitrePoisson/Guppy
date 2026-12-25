@@ -165,3 +165,7 @@ Automated: `cargo test updater`, `npm run test:e2e` (`update-ui`, `update-failur
 101. Dark: choose **Dark** in the settings: every window and page switches at once, text stays readable and every field keeps a visible border; choose **Light** again.
 102. Motion: cards fade in on the home page, a new tab fades in; with Windows "Show animations" off nothing moves (only the loading spinner of a tab turns). Automated: `node --test tests/e2e/theme.spec.js tests/e2e/theme-review.spec.js`, `node tools/check-theme.js`.
 
+
+## Code split checks
+103. Same behavior as before the split: open, close and reopen tabs (`Ctrl+T`, `Ctrl+W`, `Ctrl+Shift+T`), drag a tab to another window, turn split view on (`Ctrl+Shift+S`), search a page (`Ctrl+F`), start a download, open a page that asks for a login, load a dead address and come back, enter HTML full screen (a video), use a private window: everything works exactly as in 1.15.3.
+104. Module size: `node --test tests/unit/module-size.test.js` fails if a file of `src-tauri/src/tabs/` or `src-tauri/src/webview2/` reaches 20 KB, or if `tabs.rs` or `webview2.rs` comes back next to its folder.
