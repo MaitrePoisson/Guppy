@@ -1,7 +1,9 @@
 /* Copyright (c) 2026 Maître Poisson. */
 /* All rights reserved except under the conditions of the LICENSE file. */
 main > .card { margin-bottom: var(--gp-space-4); }
-.card .card-title { margin: 0 0 var(--gp-space-1); }
+.card .card-title { margin: 0 0 var(--gp-space-1); font-family: var(--gp-font-display); }
+.check-row { padding: var(--gp-space-2) var(--gp-space-2); margin: 0 calc(var(--gp-space-2) * -1); border-radius: var(--gp-radius-md); }
+.check-row:hover { background: var(--gp-raised); }
 .card h3 { margin: var(--gp-space-3) 0 var(--gp-space-2); font-size: var(--gp-text-sm); font-weight: var(--gp-weight-strong); }
 .card p { margin: 0 0 var(--gp-space-3); font-size: var(--gp-text-sm); }
 .opt { display: flex; align-items: center; gap: var(--gp-space-3); }
