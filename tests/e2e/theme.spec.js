@@ -77,8 +77,40 @@ test('theme: a new profile is light even when the system asks for dark, on the w
       const [r, gr, b] = seen.bg.match(/\d+/g).map(Number);
       assert.ok(r + gr + b > 600 || seen.bg === 'rgba(0, 0, 0, 0)', `${name} background ${seen.bg}`);
     }
-    const css = [fs.readFileSync(path.join(__dirname, '..', '..', 'styles.css'), 'utf8'), ...fs.readdirSync(path.join(__dirname, '..', '..', 'src', 'theme')).map((f) => fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'theme', f), 'utf8'))].join('\n');
+    const css = [fs.readFileSync(path.join(__dirname, '..', '..', 'styles.css'), 'utf8'), ...fs.readdirSync(path.join(__dirname, '..', '..', 'src', 'theme')).filter((f) => f.endsWith('.css')).map((f) => fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'theme', f), 'utf8'))].join('\n');
     assert.equal(/prefers-color-scheme/.test(css), false);
+  } finally {
+    await g.close();
+    server.closeAllConnections();
+    server.close();
+  }
+});
+
+test('theme: the two embedded fonts load on the window, a guppy page and a small window with no CSP violation and no network request', { timeout: 240000 }, async () => {
+  const server = http.createServer((request, response) => { response.setHeader('content-type', 'text/html'); response.end('<!doctype html><title>Probe</title><p>probe</p>'); });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const g = await launchApp({ language: 'en' });
+  try {
+    await g.ui.evaluate((u) => window.guppy.tabs.create(u), `http://127.0.0.1:${server.address().port}/`);
+    await sleep(700);
+    assert.equal(await g.ui.evaluate(() => window.__TAURI__.core.invoke('test_shortcut', { chord: 'ctrl+f' })), true);
+    const find = await until(() => g.pages().find((p) => p.url().includes('find.html')), 'find bar');
+    const home = await g.page('guppy.localhost/home');
+    const probe = async (page) => {
+      await page.evaluate(() => { window.__csp = []; document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI)); });
+      return page.evaluate(async () => {
+        const faces = await Promise.all(['Fraunces', 'Figtree'].map((f) => document.fonts.load(`16px "${f}"`)));
+        const fetched = performance.getEntriesByType('resource').filter((e) => /\.woff2/.test(e.name)).map((e) => new URL(e.name).origin);
+        return { loaded: faces.map((f) => f.length), checked: ['Fraunces', 'Figtree'].map((f) => document.fonts.check(`16px "${f}"`)), foreign: fetched.filter((o) => o !== location.origin), violations: window.__csp, stack: getComputedStyle(document.body).fontFamily };
+      });
+    };
+    for (const [name, page] of Object.entries({ window: g.ui, home, find })) {
+      const seen = await probe(page);
+      assert.deepEqual(seen.loaded, [1, 1], name);
+      assert.deepEqual(seen.checked, [true, true], name);
+      assert.deepEqual([seen.foreign, seen.violations], [[], []], name);
+      assert.match(seen.stack, /Figtree.*system-ui/, name);
+    }
   } finally {
     await g.close();
     server.closeAllConnections();

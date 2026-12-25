@@ -12,7 +12,7 @@ const WEBVIEW_PREFIX: &str = "http://guppy.localhost/";
 const UNKNOWN_PREFIX: &str = "http://guppy.localhost/~/";
 const INTERNAL_HOSTS: [&str; 2] = ["guppy.localhost", "tauri.localhost"];
 const ASSET_DIR: &str = "src/internal/";
-const EXTENSIONS: [&str; 5] = ["html", "js", "css", "svg", "png"];
+const EXTENSIONS: [&str; 6] = ["html", "js", "css", "svg", "png", "woff2"];
 const BLOCKED_DESTINATIONS: [&str; 4] = ["iframe", "frame", "embed", "object"];
 const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost; base-uri 'none'; frame-ancestors 'none'";
 const READER_CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: http: https:; connect-src 'self' ipc: http://ipc.localhost; base-uri 'none'; frame-ancestors 'none'";
@@ -90,6 +90,7 @@ pub fn mime_for(name: &str) -> &'static str {
         Some("css") => "text/css; charset=utf-8",
         Some("svg") => "image/svg+xml",
         Some("png") => "image/png",
+        Some("woff2") => "font/woff2",
         _ => "application/octet-stream",
     }
 }
@@ -234,6 +235,8 @@ mod tests {
             assert_eq!(route(&format!("/{name}")), Route::Asset(name.into()));
         }
         assert_eq!(route("/tauri-bridge.js"), Route::Asset("tauri-bridge.js".into()));
+        assert_eq!(route("/fraunces.woff2"), Route::Asset("fraunces.woff2".into()));
+        assert_eq!(route("/figtree.woff2"), Route::Asset("figtree.woff2".into()));
     }
 
     #[test]
@@ -254,6 +257,7 @@ mod tests {
         assert_eq!(mime_for("a.css"), "text/css; charset=utf-8");
         assert_eq!(mime_for("a.svg"), "image/svg+xml");
         assert_eq!(mime_for("a.png"), "image/png");
+        assert_eq!(mime_for("a.woff2"), "font/woff2");
         assert_eq!(mime_for("a.bin"), "application/octet-stream");
     }
 

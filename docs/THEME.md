@@ -54,7 +54,8 @@ Type:
 
 | Token | Use |
 |---|---|
-| `--gp-font` | Font stack |
+| `--gp-font` | Text font stack: Figtree (embedded), then `system-ui` if the file is missing |
+| `--gp-font-display` | Heading font stack: Fraunces (embedded), then Georgia and `serif` |
 | `--gp-text-xs` | 12 px: badges, table headings |
 | `--gp-text-sm` | 13 px: buttons, status |
 | `--gp-text-md` | 14 px: body, fields |
@@ -157,3 +158,7 @@ The images of the README (`docs/screenshots/`) are made by the real application:
 ## Capturing the interface
 
 `tests/e2e/theme-captures.spec.js` opens the window, the nine internal pages and the small windows in each theme and saves one PNG per surface under `CAPTURE_DIR` (default: the test output folder, in `captures/<CAPTURE_SET>/`). `docs/screenshots/before/` holds the set taken before the Lagon redesign, and `python tools/make-sheet.py shrink 96 <png...>` / `python tools/make-sheet.py sheet <out> <columns> <tile width> <png...>` reduce the files and build the contact sheets.
+
+## Fonts
+
+Fraunces (headings) and Figtree (text) are variable `woff2` files, latin subset, under the SIL Open Font License (`src/theme/fonts/`, licences next to them, credits in `docs/CREDITS.md`). `src/theme/fonts.css` declares them with flat `url()` (`font-display: swap`); the UI build copies the files next to the stylesheet, so the window and every `guppy://` page load them from their own origin (`font-src 'self'`, plus `img-src data:` in the small windows for the scale pattern).

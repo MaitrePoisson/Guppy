@@ -119,20 +119,20 @@ test('old variable names are reported and the three pages link the shared sheets
   assert.deepEqual(rawValues('x.css', 'a { color: var(--gp-text); }'), []);
   for (const page of ['home', 'welcome', 'private', 'error']) {
     const html = fs.readFileSync(path.join(root, `src/internal/${page}.html`), 'utf8');
-    assert.deepEqual([...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1]), ['tokens.css', 'components.css', 'internal.css', `${page}.css`], page);
+    assert.deepEqual([...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1]), ['tokens.css', 'fonts.css', 'components.css', 'internal.css', `${page}.css`], page);
     assert.deepEqual(rawValues(`${page}.html`, html), []);
   }
-  assert.deepEqual([...fs.readFileSync(path.join(root, 'src/internal/settings.html'), 'utf8').matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1]), ['tokens.css', 'components.css', 'internal.css', 'settings.css']);
+  assert.deepEqual([...fs.readFileSync(path.join(root, 'src/internal/settings.html'), 'utf8').matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1]), ['tokens.css', 'fonts.css', 'components.css', 'internal.css', 'settings.css']);
   for (const [page, sheet] of [['bookmarks', 'bookmarks'], ['history', 'bookmarks'], ['downloads', 'downloads']]) {
     const html = fs.readFileSync(path.join(root, `src/internal/${page}.html`), 'utf8');
-    assert.deepEqual([...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1]), ['tokens.css', 'components.css', 'internal.css', `${sheet}.css`], page);
+    assert.deepEqual([...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1]), ['tokens.css', 'fonts.css', 'components.css', 'internal.css', `${sheet}.css`], page);
     assert.deepEqual(rawValues(`${page}.html`, html), []);
   }
   assert.ok(!fs.existsSync(path.join(root, 'src/internal/legacy.css')));
   for (const [page, sheet] of [['auth', 'auth'], ['find', 'find'], ['permission', 'auth']]) {
     const html = fs.readFileSync(path.join(root, `src/${page}/${page}.html`), 'utf8');
     const links = [...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1]);
-    assert.deepEqual(links, ['../theme/tokens.css', '../theme/components.css', `${page === 'permission' ? '../auth/' : ''}${sheet}.css`], page);
+    assert.deepEqual(links, ['../theme/tokens.css', '../theme/fonts.css', '../theme/components.css', `${page === 'permission' ? '../auth/' : ''}${sheet}.css`], page);
     assert.deepEqual(rawValues(`${page}.html`, html), []);
   }
   assert.match(components, /\.btn-icon\[aria-pressed="true"\][^}]*--gp-selected/);
@@ -158,4 +158,18 @@ test('the reading set passes in dark, light, normal and high contrast, and a wea
 test('the normal reading set only references existing tokens, so it follows the theme', () => {
   const dark = parseTokens(tokens);
   for (const name of ['bg', 'text', 'text-2', 'link', 'link-visited', 'border', 'quote-bar', 'code-bg', 'focus']) assert.match(dark[`reader-${name}`], /^var\(--gp-[a-z0-9-]+\)$/, name);
+});
+
+test('fonts: two latin woff2 files under 250 KB with their OFL licences, flat url() in fonts.css, system-ui fallback in the stacks', () => {
+  const dir = path.join(root, 'src/theme/fonts');
+  const names = ['fraunces.woff2', 'figtree.woff2'];
+  const sizes = names.map((n) => fs.statSync(path.join(dir, n)).size);
+  assert.ok(sizes.every((s) => s > 5000) && sizes[0] + sizes[1] <= 250 * 1024, sizes.join(','));
+  for (const n of names) assert.equal(fs.readFileSync(path.join(dir, n)).subarray(0, 4).toString(), 'wOF2');
+  for (const n of ['LICENSE-Fraunces.txt', 'LICENSE-Figtree.txt']) assert.match(fs.readFileSync(path.join(dir, n), 'utf8'), /SIL OPEN FONT LICENSE Version 1\.1/i);
+  const css = fs.readFileSync(path.join(root, 'src/theme/fonts.css'), 'utf8');
+  assert.deepEqual([...css.matchAll(/url\("([^"]+)"\)/g)].map((m) => m[1]), names);
+  assert.equal((css.match(/font-display: swap/g) || []).length, 2);
+  assert.match(tokens, /--gp-font: "Figtree", system-ui/);
+  assert.match(tokens, /--gp-font-display: "Fraunces", Georgia/);
 });
