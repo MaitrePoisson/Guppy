@@ -79,7 +79,7 @@ impl Target {
 }
 
 fn item(lang: &str, id: &str, key: &str, enabled: bool) -> Entry {
-    Entry::Item { id: id.to_string(), label: i18n::translate(lang, key, &[]), accel: None, enabled, checked: None }
+    Entry::Item { id: id.to_string(), label: i18n::translate(lang, key, &[]), accel: None, enabled, checked: None, icon: None }
 }
 
 pub fn entries(lang: &str, page: Option<Page>, target: &Target) -> Vec<Entry> {
@@ -127,7 +127,7 @@ pub fn tab_entries(lang: &str, tab_count: usize, can_reopen: bool, in_split: boo
         item(lang, "tab.moveToNewWindow", "tabs.moveToNewWindow", true),
     ];
     if !others.is_empty() {
-        let items = others.iter().map(|(id, title)| Entry::Item { id: format!("{MOVE_TO_WINDOW}{id}"), label: bar_label(title), accel: None, enabled: true, checked: None });
+        let items = others.iter().map(|(id, title)| Entry::Item { id: format!("{MOVE_TO_WINDOW}{id}"), label: bar_label(title), accel: None, enabled: true, checked: None, icon: None });
         entries.push(Entry::Submenu { label: i18n::translate(lang, "tabs.moveToWindow", &[]), items: items.collect() });
     }
     entries
@@ -139,9 +139,9 @@ pub fn adblock_entries(lang: &str, blocked: u64, host: &str, allowed: bool) -> V
     let count = i18n::translate(lang, "adblock.menuCount", &[("n", &blocked.to_string())]);
     let key = if allowed { "adblock.menuEnable" } else { "adblock.menuDisable" };
     vec![
-        Entry::Item { id: "adblock:count".into(), label: count, accel: None, enabled: false, checked: None },
+        Entry::Item { id: "adblock:count".into(), label: count, accel: None, enabled: false, checked: None, icon: None },
         Entry::Separator,
-        Entry::Item { id: format!("{ADBLOCK_TOGGLE}{host}"), label: i18n::translate(lang, key, &[]), accel: None, enabled: true, checked: None },
+        Entry::Item { id: format!("{ADBLOCK_TOGGLE}{host}"), label: i18n::translate(lang, key, &[]), accel: None, enabled: true, checked: None, icon: None },
     ]
 }
 
@@ -168,7 +168,7 @@ fn parse_perm(id: &str) -> Option<Perm> {
 }
 
 fn plain(label: String, id: String, enabled: bool, checked: Option<bool>) -> Entry {
-    Entry::Item { id, label, accel: None, enabled, checked }
+    Entry::Item { id, label, accel: None, enabled, checked, icon: None }
 }
 
 pub fn permission_entries(lang: &str, host: Option<&str>, site: &Site) -> Vec<Entry> {
@@ -202,7 +202,7 @@ pub fn bookmark_entries(lang: &str, nodes: &[Value]) -> Vec<Entry> {
             let label = bar_label(n["title"].as_str().unwrap_or_default());
             match (n["type"].as_str(), n["children"].as_array()) {
                 (Some("folder"), Some(children)) => Entry::Submenu { label, items: bookmark_entries(lang, children) },
-                _ => Entry::Item { id: format!("bm:open:{}", n["id"].as_str().unwrap_or_default()), label, accel: None, enabled: true, checked: None },
+                _ => Entry::Item { id: format!("bm:open:{}", n["id"].as_str().unwrap_or_default()), label, accel: None, enabled: true, checked: None, icon: None },
             }
         })
         .collect()

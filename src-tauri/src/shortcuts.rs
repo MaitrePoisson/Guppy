@@ -129,37 +129,46 @@ async fn run(app: &AppHandle, window: u64, action: Action) -> Result<(), String>
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum Entry {
-    Item { id: String, label: String, accel: Option<&'static str>, enabled: bool, checked: Option<bool> },
+    Item {
+        id: String,
+        label: String,
+        accel: Option<&'static str>,
+        enabled: bool,
+        checked: Option<bool>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        icon: Option<&'static str>,
+    },
     Separator,
     Submenu { label: String, items: Vec<Entry> },
 }
 
-const ITEMS: &[(&str, &str, Option<&str>, Action)] = &[
-    ("newTab", "menu.newTab", Some("Ctrl+T"), Action::NewTab),
-    ("newWindow", "menu.newWindow", Some("Ctrl+N"), Action::NewWindow),
-    ("newPrivateWindow", "menu.newPrivateWindow", Some("Ctrl+Shift+N"), Action::NewPrivateWindow),
-    ("splitView", "menu.splitView", Some("Ctrl+Shift+S"), Action::SplitToggle),
-    ("reader", "menu.reader", Some("Ctrl+Alt+R"), Action::Reader),
-    ("bookmarksBar", "menu.bookmarksBarShow", Some("Ctrl+Shift+B"), Action::ToggleBookmarksBar),
-    ("bookmarks", "menu.bookmarks", Some("Ctrl+Shift+O"), Action::OpenInternal("bookmarks")),
-    ("history", "menu.history", Some("Ctrl+H"), Action::OpenInternal("history")),
-    ("downloads", "menu.downloads", Some("Ctrl+J"), Action::OpenInternal("downloads")),
-    ("settings", "menu.settings", None, Action::OpenInternal("settings")),
-    ("zoomIn", "menu.zoomIn", Some("Ctrl+="), Action::Zoom(1)),
-    ("zoomOut", "menu.zoomOut", Some("Ctrl+-"), Action::Zoom(-1)),
-    ("zoomReset", "menu.zoomReset", Some("Ctrl+0"), Action::Zoom(0)),
-    ("fullscreen", "menu.fullscreen", Some("F11"), Action::Fullscreen),
-    ("devtools", "menu.devtools", Some("F12"), Action::Nav("devtools")),
+const ITEMS: &[(&str, &str, Option<&str>, &str, Action)] = &[
+    ("newTab", "menu.newTab", Some("Ctrl+T"), "new-tab", Action::NewTab),
+    ("newWindow", "menu.newWindow", Some("Ctrl+N"), "window", Action::NewWindow),
+    ("newPrivateWindow", "menu.newPrivateWindow", Some("Ctrl+Shift+N"), "private", Action::NewPrivateWindow),
+    ("splitView", "menu.splitView", Some("Ctrl+Shift+S"), "split", Action::SplitToggle),
+    ("reader", "menu.reader", Some("Ctrl+Alt+R"), "reader", Action::Reader),
+    ("bookmarksBar", "menu.bookmarksBarShow", Some("Ctrl+Shift+B"), "bookmarks-bar", Action::ToggleBookmarksBar),
+    ("bookmarks", "menu.bookmarks", Some("Ctrl+Shift+O"), "bookmarks", Action::OpenInternal("bookmarks")),
+    ("history", "menu.history", Some("Ctrl+H"), "history", Action::OpenInternal("history")),
+    ("downloads", "menu.downloads", Some("Ctrl+J"), "downloads", Action::OpenInternal("downloads")),
+    ("settings", "menu.settings", None, "settings", Action::OpenInternal("settings")),
+    ("zoomIn", "menu.zoomIn", Some("Ctrl+="), "zoom-in", Action::Zoom(1)),
+    ("zoomOut", "menu.zoomOut", Some("Ctrl+-"), "zoom-out", Action::Zoom(-1)),
+    ("zoomReset", "menu.zoomReset", Some("Ctrl+0"), "zoom-reset", Action::Zoom(0)),
+    ("fullscreen", "menu.fullscreen", Some("F11"), "fullscreen", Action::Fullscreen),
+    ("devtools", "menu.devtools", Some("F12"), "devtools", Action::Nav("devtools")),
 ];
 
 fn item(lang: &str, id: &str, bar: bool) -> Entry {
-    let &(id, key, accel, _) = ITEMS.iter().find(|i| i.0 == id).expect("known menu item");
+    let &(id, key, accel, icon, _) = ITEMS.iter().find(|i| i.0 == id).expect("known menu item");
     let key = if id == "bookmarksBar" && bar { "menu.bookmarksBarHide" } else { key };
-    Entry::Item { id: id.to_string(), label: i18n::translate(lang, key, &[]), accel, enabled: true, checked: None }
+    Entry::Item { id: id.to_string(), label: i18n::translate(lang, key, &[]), accel, enabled: true, checked: None, icon: Some(icon) }
 }
 
 pub fn menu_entries(lang: &str, bar: bool) -> Vec<Entry> {
     let one = |id| item(lang, id, bar);
+    let zoom = Entry::Submenu { label: i18n::translate(lang, "menu.zoom", &[]), items: vec![one("zoomOut"), one("zoomReset"), one("zoomIn")] };
     vec![
         one("newTab"),
         one("newWindow"),
@@ -168,14 +177,15 @@ pub fn menu_entries(lang: &str, bar: bool) -> Vec<Entry> {
         one("splitView"),
         one("reader"),
         one("bookmarksBar"),
+        zoom,
+        one("fullscreen"),
+        Entry::Separator,
         one("bookmarks"),
         one("history"),
         one("downloads"),
-        one("settings"),
         Entry::Separator,
-        Entry::Submenu { label: i18n::translate(lang, "menu.zoom", &[]), items: vec![one("zoomIn"), one("zoomOut"), one("zoomReset")] },
-        one("fullscreen"),
         one("devtools"),
+        one("settings"),
     ]
 }
 
@@ -216,7 +226,7 @@ pub fn popup_menu(app: &AppHandle, window: Window, x: f64, y: f64) -> Result<(),
 }
 
 pub fn on_menu(app: &AppHandle, window: Option<u64>, id: &str) -> bool {
-    let Some(&(_, _, _, action)) = ITEMS.iter().find(|i| i.0 == id) else { return false };
+    let Some(&(_, _, _, _, action)) = ITEMS.iter().find(|i| i.0 == id) else { return false };
     let popped = *MENU_WINDOW.lock().unwrap_or_else(|e| e.into_inner());
     spawn(app, window.or(popped).unwrap_or_else(|| tabs::window_for(app, None)), action);
     true
@@ -292,11 +302,74 @@ mod tests {
 
     #[test]
     fn each_menu_entry_does_what_its_shortcut_does() {
-        for (id, _, accel, action) in ITEMS {
+        for (id, _, accel, _, action) in ITEMS {
             if let Some(accel) = accel {
                 assert_eq!(lookup(&accel_chord(accel)), Some(*action), "{id} and {accel} differ");
             }
         }
+    }
+
+    fn ids(entries: &[Entry]) -> Vec<String> {
+        entries
+            .iter()
+            .flat_map(|e| match e {
+                Entry::Item { id, .. } => vec![id.clone()],
+                Entry::Submenu { items, .. } => ids(items),
+                Entry::Separator => vec![],
+            })
+            .collect()
+    }
+
+    #[test]
+    fn menu_has_every_item_once_in_four_groups_with_an_icon_each() {
+        let entries = menu_entries("en", false);
+        let all = ids(&entries);
+        let mut sorted = all.clone();
+        sorted.sort();
+        sorted.dedup();
+        assert_eq!(sorted.len(), all.len(), "an id is repeated");
+        let mut expected: Vec<_> = ITEMS.iter().map(|i| i.0.to_string()).collect();
+        expected.sort();
+        assert_eq!(sorted, expected);
+        assert_eq!(all.len(), 15);
+        let groups: Vec<Vec<String>> = entries.split(|e| *e == Entry::Separator).map(ids).collect();
+        assert_eq!(groups.len(), 4);
+        assert!(groups.iter().all(|g| !g.is_empty()), "an empty group");
+        assert_eq!(groups[0], ["newTab", "newWindow", "newPrivateWindow"]);
+        assert_eq!(groups[1], ["splitView", "reader", "bookmarksBar", "zoomOut", "zoomReset", "zoomIn", "fullscreen"]);
+        assert_eq!(groups[2], ["bookmarks", "history", "downloads"]);
+        assert_eq!(groups[3], ["devtools", "settings"]);
+        assert!(matches!(entries.last(), Some(Entry::Item { id, .. }) if id == "settings"));
+        let zooms: Vec<_> = entries.iter().filter(|e| matches!(e, Entry::Submenu { .. })).collect();
+        assert_eq!(zooms.len(), 1, "the zoom row is the only submenu");
+        fn icons(entries: &[Entry], out: &mut Vec<&'static str>) {
+            for e in entries {
+                match e {
+                    Entry::Item { icon, id, .. } => out.push(icon.unwrap_or_else(|| panic!("{id} has no icon"))),
+                    Entry::Submenu { items, .. } => icons(items, out),
+                    Entry::Separator => {}
+                }
+            }
+        }
+        let mut names = vec![];
+        icons(&entries, &mut names);
+        names.sort();
+        names.dedup();
+        assert_eq!(names.len(), 15, "an icon is shared");
+    }
+
+    #[test]
+    fn menu_accelerators_stay_unique_and_bound() {
+        let mut seen = HashSet::new();
+        for e in menu_entries("en", true) {
+            for item in match e { Entry::Submenu { items, .. } => items, e => vec![e] } {
+                if let Entry::Item { id, accel: Some(a), .. } = item {
+                    assert!(seen.insert(a), "{id}: {a} is shared");
+                    assert!(TABLE.iter().any(|(c, _)| *c == accel_chord(a)), "{id}: {a} is not a bound chord");
+                }
+            }
+        }
+        assert_eq!(seen.len(), 14);
     }
 
     #[test]
