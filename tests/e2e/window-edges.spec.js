@@ -45,8 +45,8 @@ test('the borderless window resizes by every edge and corner, the top one from t
     const w = await g.ui.evaluate(() => innerWidth);
     const pressed = await g.ui.evaluate(() => { window.__edges = []; window.guppy.frame.startDrag = (edge) => { window.__edges.push(edge); }; return true; });
     assert.ok(pressed);
-    const spots = { NorthWest: [2, 2], North: [w / 2, 2], NorthEast: [w - 3, 2], West: [2, 50], East: [w - 3, 50] };
-    const cursors = { NorthWest: 'nwse-resize', North: 'ns-resize', NorthEast: 'nesw-resize', West: 'ew-resize', East: 'ew-resize' };
+    const spots = { NorthWest: [2, 2], North: [w / 2, 2], West: [2, 50], East: [w - 3, 50] };
+    const cursors = { NorthWest: 'nwse-resize', North: 'ns-resize', West: 'ew-resize', East: 'ew-resize' };
     for (const [edge, [x, y]] of Object.entries(spots)) {
       assert.equal(await g.ui.evaluate(([px, py]) => { const el = document.elementFromPoint(px, py); return el.dataset.edge + ' ' + getComputedStyle(el).cursor; }, [x, y]), `${edge} ${cursors[edge]}`, `2 px from the edge at ${x},${y}`);
       await g.ui.mouse.move(x, y);
@@ -54,6 +54,7 @@ test('the borderless window resizes by every edge and corner, the top one from t
       await g.ui.mouse.up();
     }
     assert.deepEqual(await g.ui.evaluate(() => window.__edges), Object.keys(spots), 'a press on each strip asks for its own direction');
+    assert.equal(await g.ui.evaluate((px) => document.elementFromPoint(px, 1).closest('#win-close')?.id, w - 1), 'win-close', 'the top right corner belongs to the cross, not to a resize strip');
     await g.ui.evaluate(() => { window.__edges.length = 0; });
     const tab = await g.ui.evaluate(() => { const r = document.querySelector('#tabs .tab').getBoundingClientRect(); return [r.left + r.width / 2, r.top + 4]; });
     await g.ui.mouse.click(tab[0], tab[1]);

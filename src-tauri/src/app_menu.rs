@@ -112,11 +112,17 @@ pub fn open(app: &AppHandle, window: u64, right: f64, bottom: f64) -> Result<(),
     if !state.app_menu.begin(window) {
         return Ok(());
     }
-    let area = menu_area(size.width, size.height, right, bottom);
+    let (area, mine) = (menu_area(size.width, size.height, right, bottom), state.app_menu.epoch(window));
     let builder = theme::style(app, WebviewBuilder::new(&label, WebviewUrl::App(PAGE.into())));
     if let Err(error) = frame.add_child(builder, LogicalPosition::new(area.x, area.y), LogicalSize::new(area.width, area.height)) {
         state.app_menu.end(window, false);
         return Err(error.to_string());
+    }
+    if state.app_menu.epoch(window) != mine {
+        if let Some(webview) = app.get_webview(&label).filter(|_| !state.app_menu.is_open(window)) {
+            let _ = webview.close();
+        }
+        return Ok(());
     }
     if let Some(webview) = app.get_webview(&label) {
         let _ = webview.set_bounds(Rect { position: LogicalPosition::new(area.x, area.y).into(), size: LogicalSize::new(area.width, area.height).into() });
@@ -160,10 +166,10 @@ pub fn ready(app: &AppHandle, window: u64) {
     let _ = app.emit_to(labels::menu(window), "menu:focus", ());
 }
 
-pub fn entries(app: &AppHandle) -> Value {
+pub fn entries(app: &AppHandle, window: u64) -> Value {
     let state = app.state::<AppState>();
     let (language, bar) = (state.language(), state.settings.get().bookmarks_bar);
-    json!({ "language": language, "entries": shortcuts::menu_entries(language, bar) })
+    json!({ "language": language, "private": state.windows().is_private(window), "entries": shortcuts::menu_entries(language, bar) })
 }
 
 pub fn run(app: &AppHandle, window: u64, id: &str) -> Result<(), String> {

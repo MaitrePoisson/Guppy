@@ -54,7 +54,8 @@ const zoomRow = (entry) => {
   return row;
 };
 
-const render = ({ entries }) => {
+const render = ({ entries, private: isPrivate }) => {
+  document.documentElement.dataset.private = String(!!isPrivate);
   list.replaceChildren();
   let group = el('div', 'group');
   group.setAttribute('role', 'group');

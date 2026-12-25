@@ -512,8 +512,8 @@ pub async fn menu_ready(app: AppHandle, webview: Webview) -> Result<(), String> 
 
 #[tauri::command]
 pub async fn menu_entries(app: AppHandle, webview: Webview) -> Result<Value, String> {
-    caller_window(&app.state::<AppState>(), &webview)?;
-    Ok(crate::app_menu::entries(&app))
+    let window = caller_window(&app.state::<AppState>(), &webview)?;
+    Ok(crate::app_menu::entries(&app, window))
 }
 
 #[tauri::command]

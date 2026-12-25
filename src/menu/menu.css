@@ -3,6 +3,9 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--gp-bg); color: var(--gp-text); font-family: var(--gp-font); font-size: var(--gp-text-sm); }
 .i18n-pending body { visibility: hidden; }
 .card { box-sizing: border-box; height: 100%; overflow-y: auto; padding: var(--gp-space-1); border: 1.5px solid var(--gp-ink); border-radius: var(--gp-radius-fin); background: var(--gp-raised) var(--gp-scales); outline: none; }
+html[data-private="true"] .card { background: var(--gp-private-bg) var(--gp-scales); border-color: var(--gp-private-badge); }
+.card { scroll-padding-block: var(--gp-space-1); }
+@media (max-height: 460px) { .item { height: 28px; } .zoom { height: 28px; } }
 .group + .group { margin-top: var(--gp-space-1); padding-top: var(--gp-space-1); border-top: 1px solid var(--gp-border); }
 .item { display: flex; align-items: center; gap: var(--gp-space-3); width: 100%; height: 32px; box-sizing: border-box; padding: 0 var(--gp-space-2); border: 0; border-radius: var(--gp-radius-sm); background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
 .item:hover:not(:disabled) { background: var(--gp-hover); }

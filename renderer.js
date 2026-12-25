@@ -255,8 +255,7 @@ badge.onclick = () => {
   window.guppy.adblock.menu(active.id, Math.round(r.left), Math.round(r.bottom)).catch(() => {});
 };
 
-const HOME_URL = 'guppy://home';
-const shownAddress = () => (!active || active.url === HOME_URL ? '' : active.url || '');
+const shownAddress = () => (!active || /^guppy:\/\/home\/?([?#]|$)/.test(active.url) ? '' : active.url || '');
 function restoreOmnibox() { omnibox.value = shownAddress(); editing = false; }
 
 const onTabs = (list) => {

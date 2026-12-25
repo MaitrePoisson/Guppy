@@ -21,7 +21,7 @@ html[data-fixed="true"] .resize-edge { display: none; }
 .resize-edge[data-edge="NorthWest"] { top: 0; left: 0; width: 6px; height: 6px; cursor: nwse-resize; }
 .resize-edge[data-edge="NorthEast"] { top: 0; right: 0; width: 6px; height: 6px; cursor: nesw-resize; }
 #drag-zone { flex: 1 0 48px; align-self: stretch; margin-top: calc(-1 * var(--gp-space-1)); }
-#window-controls { display: flex; flex: none; align-self: stretch; margin-top: calc(-1 * var(--gp-space-1)); margin-bottom: -1px; }
+#window-controls { position: relative; z-index: 60; display: flex; flex: none; align-self: stretch; margin-top: calc(-1 * var(--gp-space-1)); margin-bottom: -1px; }
 .frame-btn { width: 46px; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--gp-text); display: grid; place-items: center; cursor: default; }
 .frame-btn:hover { background: var(--gp-hover); }
 .frame-btn:active { background: var(--gp-pressed); }
