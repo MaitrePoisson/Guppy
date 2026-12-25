@@ -77,6 +77,16 @@ Every webview (tabs, `ui`, `find`, the authentication dialog) handles `ContextMe
 
 `node tools/build-electron-baseline.js` rebuilds the published Electron 1.2.0 from the `v1.2.0` tag in a temporary git worktree and keeps `GuppySetup.exe`, `latest.yml`, `win-unpacked/` and `manifest.json` (version, commit, sha256) in `guppy-baseline/1.2.0/` in the tools folder (the `TOOLS` environment variable, `%USERPROFILE%\.guppy-tools` by default), outside the repository. A second run answers "already up to date" without rebuilding. The update-bridge tests and the before/after measurements use this folder, so they keep working once Electron is removed from the repository. The build is unsigned and never touches `%APPDATA%\Guppy`. If the tag cannot be built, the script falls back to a copy of the current `dist/` and marks `manifest.json` with `"fallback": "dist"`. To rebuild from scratch, delete `$TOOLS/guppy-baseline/1.2.0/` and run the script again (several minutes: `npm ci` and `electron-builder` run in `$TOOLS/guppy-baseline/work`, which is removed afterwards). `tools/baseline.js` (`ensureBaseline`) runs it when that folder is missing; `tools/test-installer.js` (Electron and bridge parts) and `tools/test-update-bridge.js` take the Electron 1.2.0 installer from there, never from `dist/`, so they no longer depend on the current Electron packaging.
 
+## Electron leftovers: what is kept and why
+
+Checked with `git grep` over the code, `package.json`, the CI workflows, the documentation, the README and the tests. Nothing was archived or removed, because nothing was proven unused.
+
+- `build/` (`icon.svg`, `icon.png`, `icon.ico`) is the output of `node tools/make-icons.js`; `tests/unit/icons.test.js` compares `build/icon.png` with the generated image. It is the source of the application icon, not a build output of the old base. Kept.
+- `tools/build-electron-baseline.js` is required by `tools/baseline.js`, which `tools/measure.js`, `tools/test-installer.js bridge` and `tools/test-update-bridge.js` use. They are still needed while a 1.2.0 installation can upgrade. Kept; the removal condition is stated in [Final state](#final-state-130) (once no 1.2.0 install is expected, remove the baseline and bridge tools together).
+- `docs/measurements.json` is written only by `tools/measure.js` and read by `tests/unit/doc-measurements.test.js`; it is left as it is.
+
+`tests/unit/legacy-leftovers.test.js` fails as soon as `build/` or `tools/build-electron-baseline.js` loses its last user, which is the signal to archive or remove it with its section here.
+
 ## Installer: replacing an Electron installation
 
 `npm run installer` builds the Tauri NSIS installer (`src-tauri/tauri.conf.json`, `bundle.windows.nsis`: current user, French, WebView2 bootstrapper embedded, product name `Guppy`, main binary `Guppy.exe`) and copies it to `dist-tauri/GuppySetup.exe`; `npm run deliver` also fills `deliverable/`: `GuppySetup.exe`, `Guppy-win-x64.zip` (the production `Guppy.exe`, signed when the signing variables are set, plus a portable `README.txt`; the data stays in `%APPDATA%\org.guppy.browser` like the installed version) and, only when a minisign signature of the installer exists, `latest.json` and `latest.yml`.

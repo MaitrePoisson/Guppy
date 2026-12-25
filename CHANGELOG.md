@@ -5,6 +5,7 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 ## [Unreleased]
 
 ### Changed
+- Documentation: `docs/MIGRATION.md` explains why `build/` and `tools/build-electron-baseline.js` are kept, and a unit test warns when either loses its last user.
 - Appearance: the light theme is now the default, whatever the system setting (a profile that never chose a theme moves to light once); the dark theme stays a choice in the settings and the palette. Native fields, scroll bars and lists follow the theme.
 - Appearance: a new original identity, "Lagon": teal and coral palette, Fraunces and Figtree fonts embedded, a 16-icon sprite, a scale pattern, sticker buttons and fin-shaped cards, the same look on the window, the nine `guppy://` pages and the small windows. Texts, identifiers and behaviour are unchanged.
 - Appearance: the home and error pages show an original guppy illustration.

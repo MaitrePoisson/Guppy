@@ -22,6 +22,7 @@ const ALLOWED = new Set([
   'tools/check-no-electron.js',
   'tests/unit/check-no-electron.test.js',
   'tests/unit/doc-measurements.test.js',
+  'tests/unit/legacy-leftovers.test.js',
   'tests/e2e/polish.spec.js',
   'src-tauri/nsis/hooks.nsh'
 ]);
