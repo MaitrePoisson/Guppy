@@ -40,7 +40,7 @@ Guppy is a small desktop web browser for Windows: tabs, a smart address bar (URL
 - **Languages** — English and French, chosen at first launch and changeable at any time (see [Language](#language)).
 - **Zoom per site** — each site keeps its own zoom level (30 to 500 %), set with `Ctrl+=`, `Ctrl+-`, `Ctrl+0` or `Ctrl` + mouse wheel, and applied again on the next visit, even after a restart (see [Zoom per site](#zoom-per-site)).
 - **Session restore** — open tabs come back at the next launch (can be turned off).
-- **Dark and light themes** — dark by default; the light theme is chosen in the settings or from the command palette and applies at once to every window (see [docs/THEME.md](docs/THEME.md)).
+- **Light and dark themes** — light by default whatever the system setting (a profile that never chose keeps the light look); the dark theme is chosen in the settings or from the command palette and applies at once to every window. The "Lagon" identity is original: teal and coral palette, Fraunces and Figtree fonts embedded, a 16-icon sprite, scale pattern, fin-shaped cards, a guppy illustration on the home and error pages, discreet entrance animations that stop under reduced motion (see [docs/THEME.md](docs/THEME.md)).
 - **Error page** — an unreachable address (DNS, refused connection, certificate) shows `guppy://error` with a retry button.
 - **Context menu** — links, images, copy/paste, back/reload, inspect.
 - **Security** — web pages cannot call the back end, filtered popups, navigations and permissions (see [Project structure](#project-structure)).

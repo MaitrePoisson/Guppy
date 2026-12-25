@@ -4,6 +4,12 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Changed
+- Appearance: the light theme is now the default, whatever the system setting (a profile that never chose a theme moves to light once); the dark theme stays a choice in the settings and the palette. Native fields, scroll bars and lists follow the theme.
+- Appearance: a new original identity, "Lagon": teal and coral palette, Fraunces and Figtree fonts embedded, a 16-icon sprite, a scale pattern, sticker buttons and fin-shaped cards, the same look on the window, the nine `guppy://` pages and the small windows. Texts, identifiers and behaviour are unchanged.
+- Appearance: the home and error pages show an original guppy illustration.
+- Appearance: discreet entrance animations (cards, new tab, button press), all cut off under reduced motion; the contrast of disabled controls, sleeping tabs and the high-contrast (forced colors) mode were reviewed.
+
 ### Added
 - Docs: the "after" captures of the Lagon redesign (`docs/screenshots/after/`) and two before/after boards in the README; 88.5 % (light) and 99.5 % (dark) of the pixels of each contact sheet differ from the 1.15.2 sheets (`python tools/make-sheet.py compare`).
 - Tests: the contrast and overflow audit now covers both themes and also the welcome page, the reading view and the command palette.

@@ -101,7 +101,7 @@
 54. Limits (expected): `www.example.org` and `example.org` are two sites; a frame of another site follows its page's zoom; no zoom indicator and no list of stored sites. Automated: `cargo test --manifest-path src-tauri/Cargo.toml zoom` and `node --test tests/e2e/zoom.spec.js` (16 end-to-end tests).
 
 ## Visual review
-55. Look: open `guppy://home`, `guppy://bookmarks`, `guppy://history`, `guppy://downloads` and `guppy://settings`. Same dark surfaces, same rounded buttons and fields, same title size and column width on every page; nothing cut off, no stray light or default-gray control.
+55. Look: open `guppy://home`, `guppy://bookmarks`, `guppy://history`, `guppy://downloads` and `guppy://settings`. Same light surfaces (cream background, scale pattern), same sticker buttons with an ink outline and offset shadow, same fin-shaped cards and fields, same title size and column width on every page; nothing cut off, no stray light or default-gray control.
 56. States: on each page tab through the controls (a teal ring around the focused one, never cut off), hover and press a button and a row (a lighter layer), disable one (dimmed, arrow cursor). Open a sign-in, a permission and a find window: same buttons, fields and ring.
 57. Narrow: shrink the window to 600×400 and back to about 360 px wide on the settings, downloads and permissions pages: no horizontal scroll, buttons stay at least 32 px high, long titles wrap or are cut with an ellipsis.
 58. Accessibility: turn on Windows contrast themes (Alt+Left Shift+Print Screen) and "Show animations" off: text stays readable, controls keep a border, focus stays visible, nothing animates.
@@ -158,3 +158,10 @@ Automated: `cargo test updater`, `npm run test:e2e` (`update-ui`, `update-failur
 96. Option turned off: untick *Check for updates automatically* during a download: the button disappears at once, the status line reads *Updates are turned off*, **Check now** is disabled; tick it again: a check starts within a second.
 97. Several windows: open a second and a private window: they all show the same button and percentage, and a window opened during the download shows the current state at once.
 98. Language: change the language while an error is shown: the tooltip, the announcement and the Settings status line change language, with the raw detail kept on the second line.
+
+## Lagon redesign checks
+99. First launch: delete the profile folder (`%APPDATA%\org.guppy.browser`) with Windows set to dark mode and start Guppy: the window, the home page and the settings are **light** (cream background, teal and coral accents), the native fields and scroll bars too. Compare with `docs/screenshots/before-after-light.png`: the difference is obvious.
+100. Identity: the home and error pages show the guppy illustration; titles are in the serif font (Fraunces), the rest in Figtree; tabs, toolbar and bookmarks bar use the same icons, no raw emoji or default control anywhere on the nine `guppy://` pages and the small windows (sign-in, permission, find, palette, split).
+101. Dark: choose **Dark** in the settings: every window and page switches at once, text stays readable and every field keeps a visible border; choose **Light** again.
+102. Motion: cards fade in on the home page, a new tab fades in; with Windows "Show animations" off nothing moves (only the loading spinner of a tab turns). Automated: `node --test tests/e2e/theme.spec.js tests/e2e/theme-review.spec.js`, `node tools/check-theme.js`.
+
