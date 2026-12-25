@@ -14,10 +14,22 @@
 </head>
 <body>
   <main>
+      <svg class="guppy" viewBox="0 0 160 100" width="140" height="88" aria-hidden="true">
+        <circle class="gup-bubble" cx="9" cy="30" r="3.5"/><circle class="gup-bubble" cx="17" cy="16" r="2.2"/>
+        <path class="gup-tail" d="M96 50C118 20 146 8 154 18C148 36 150 64 154 82C146 92 118 80 96 50z"/>
+        <path class="gup-ray" d="M102 50 148 22M102 50 152 50M102 50 148 78"/>
+        <path class="gup-fin" d="M52 32C60 14 78 12 88 24C76 26 66 30 62 38z"/>
+        <path class="gup-fin" d="M58 66C60 80 72 84 80 80C74 74 72 70 70 64z"/>
+        <path class="gup-body" d="M12 52C16 34 40 26 64 30C82 33 96 42 100 50C96 58 82 68 62 70C36 72 14 68 12 52z"/>
+        <path class="gup-ray" d="M44 38C50 46 50 56 44 64M60 44q6 6 0 12M74 46q6 4 0 8"/>
+        <circle class="gup-eye" cx="28" cy="46" r="5.5"/><circle class="gup-pupil" cx="27" cy="46" r="2.6"/>
+      </svg>
     <h1 data-i18n="error.heading">This page can't be displayed</h1>
-    <p class="muted" id="url"></p>
-    <p id="reason"></p>
-    <p><button id="retry" class="btn-primary" type="button" data-i18n="error.retry">Retry</button></p>
+    <div class="card">
+      <p class="muted" id="url"></p>
+      <p id="reason"></p>
+      <p><button id="retry" class="btn-primary" type="button" data-i18n="error.retry">Retry</button></p>
+    </div>
   </main>
   <script src="i18n.js"></script>
   <script src="error.js"></script>

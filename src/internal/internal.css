@@ -1,12 +1,23 @@
 /* Copyright (c) 2026 Maître Poisson. */
 /* All rights reserved except under the conditions of the LICENSE file. */
 .i18n-pending body { visibility: hidden; }
-body { margin: 0; min-height: 100vh; background: var(--gp-bg); color: var(--gp-text); font-family: var(--gp-font); font-size: var(--gp-text-md); line-height: var(--gp-leading); }
+body { margin: 0; min-height: 100vh; background: var(--gp-bg) var(--gp-scales); color: var(--gp-text); font-family: var(--gp-font); font-size: var(--gp-text-md); line-height: var(--gp-leading); }
 main { max-width: var(--gp-page-width); margin: 0 auto; padding: 12vh var(--gp-space-5) var(--gp-space-7); }
-h1 { margin: 0 0 var(--gp-space-4); font-size: var(--gp-text-xl); font-weight: var(--gp-weight-strong); }
+h1 { margin: 0 0 var(--gp-space-4); font-family: var(--gp-font-display); font-size: var(--gp-text-xl); font-weight: var(--gp-weight-strong); }
 a { color: var(--gp-accent); }
 .muted { color: var(--gp-text-2); }
 .brand { display: flex; flex-direction: column; align-items: center; gap: var(--gp-space-2); margin-bottom: var(--gp-space-5); }
 .brand h1 { margin: 0; font-size: var(--gp-text-2xl); }
-.brand-body { fill: var(--gp-accent); }
-.brand-eye { fill: var(--gp-bg); }
+.guppy { display: block; margin: 0 auto var(--gp-space-3); overflow: visible; }
+.guppy path, .guppy circle { stroke: var(--gp-ink); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.guppy .gup-body { fill: var(--gp-accent); }
+.guppy .gup-tail { fill: var(--gp-coral); }
+.guppy .gup-fin { fill: var(--gp-sun); }
+.guppy .gup-ray { fill: none; stroke-opacity: 0.55; stroke-width: 1.5; }
+.guppy .gup-ray { stroke: var(--gp-on-accent); }
+.guppy .gup-tail + .gup-ray { stroke: var(--gp-ink); }
+.guppy .gup-eye { fill: var(--gp-surface); }
+.guppy .gup-pupil { fill: var(--gp-ink); stroke: none; }
+.guppy .gup-bubble { fill: none; stroke: var(--gp-accent); stroke-width: 1.5; }
+@media (prefers-reduced-motion: no-preference) { .guppy { animation: gup-float 4s ease-in-out infinite alternate; } }
+@keyframes gup-float { to { transform: translateY(-5px); } }
