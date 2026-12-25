@@ -4,6 +4,8 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.16.0] - 2026-12-25
+
 ### Changed
 - Menu and window: the menu follows the private window's colours, shrinks its rows in a short window, and no longer stays on screen after two quick clicks on its button; the cross also works at the very corner of the window; an address like `guppy://home?x=1` leaves the address bar empty too.
 - Menu: the ⋮ button now opens an overlay of the app's own (a `menu-N` view, drawn like the command palette) instead of the native menu: it sits under the button on its right edge and never leaves the window; a second click, `Esc` (focus returns to the button), a click elsewhere or in the page, a tab change, a resize or closing the window close it; it is alone with the palette and the find bar; each entry runs the same action as before. Each entry has an icon of the same size and stroke, shortcuts sit greyed on the right, the Zoom row has its three buttons, and the keyboard works as in a system menu: Up/Down, Home/End, Tab (trapped), letters, Enter or Space, Left/Right inside the Zoom row.
