@@ -254,6 +254,50 @@
         "nullable": []
       },
       {
+        "path": "frame.minimize",
+        "params": [],
+        "channel": "frame:minimize",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "frame.toggleMaximize",
+        "params": [],
+        "channel": "frame:toggleMaximize",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "frame.close",
+        "params": [],
+        "channel": "frame:close",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "frame.startDrag",
+        "params": [],
+        "channel": "frame:startDrag",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "frame.state",
+        "params": [],
+        "channel": "frame:state",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "frame.onState",
+        "params": [
+          "cb"
+        ],
+        "channel": "window:state",
+        "kind": "on",
+        "nullable": []
+      },
+      {
         "path": "private.state",
         "params": [],
         "channel": "private:state",

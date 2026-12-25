@@ -8,7 +8,7 @@ use crate::{auth, downloads, find, private, shortcuts, webview2};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tauri::webview::WebviewBuilder;
-use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, WebviewUrl, WindowBuilder};
+use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl, WindowBuilder};
 
 pub const DEFAULT_SIZE: (f64, f64) = (1200.0, 800.0);
 const CASCADE: f64 = 32.0;
@@ -369,6 +369,12 @@ fn rebuild(app: &AppHandle, tab: u64, from: u64, to: u64) -> Result<u64, String>
         let _ = window.set_focus();
     }
     Ok(to)
+}
+
+pub fn emit_state(app: &AppHandle, id: u64) {
+    if let Some(window) = app.get_window(&labels::win(id)) {
+        let _ = app.emit_to(labels::ui(id), "window:state", serde_json::json!({ "maximized": window.is_maximized().unwrap_or(false) }));
+    }
 }
 
 pub fn closing(app: &AppHandle, id: u64) {

@@ -52,6 +52,11 @@ update_get page
 update_check page
 update_install ui
 window_id ui
+frame_minimize ui
+frame_toggle_maximize ui
+frame_close ui
+frame_start_drag ui
+frame_state ui
 private_state ui
 menu_popup ui
 tabs_menu ui

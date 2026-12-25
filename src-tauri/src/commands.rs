@@ -455,6 +455,41 @@ pub fn window_id(state: State<AppState>, webview: Webview) -> Result<u64, String
     caller_window(&state, &webview)
 }
 
+fn own_frame(app: &AppHandle, webview: &Webview) -> Result<tauri::Window, String> {
+    let id = caller_window(&app.state::<AppState>(), webview)?;
+    if webview.label() != crate::labels::ui(id) {
+        return Err("frame commands come from the window's own interface".into());
+    }
+    app.get_window(&crate::labels::win(id)).ok_or_else(|| "no such window".into())
+}
+
+#[tauri::command]
+pub fn frame_minimize(app: AppHandle, webview: Webview) -> Result<(), String> {
+    own_frame(&app, &webview)?.minimize().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn frame_toggle_maximize(app: AppHandle, webview: Webview) -> Result<(), String> {
+    let window = own_frame(&app, &webview)?;
+    if window.is_maximized().map_err(|e| e.to_string())? { window.unmaximize() } else { window.maximize() }.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn frame_close(app: AppHandle, webview: Webview) -> Result<(), String> {
+    own_frame(&app, &webview)?.close().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn frame_start_drag(app: AppHandle, webview: Webview) -> Result<(), String> {
+    own_frame(&app, &webview)?.start_dragging().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn frame_state(app: AppHandle, webview: Webview) -> Result<Value, String> {
+    let window = own_frame(&app, &webview)?;
+    Ok(serde_json::json!({ "maximized": window.is_maximized().map_err(|e| e.to_string())? }))
+}
+
 #[tauri::command]
 pub async fn menu_popup(app: AppHandle, window: Window, x: f64, y: f64) -> Result<(), String> {
     crate::shortcuts::popup_menu(&app, window, x, y)

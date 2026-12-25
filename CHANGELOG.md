@@ -14,6 +14,7 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 - Code: `tabs.rs` and `webview2.rs` are split into the `tabs/` (12 files) and `webview2/` (16 files) modules, one responsibility per file, none over 20 KB, with the public paths kept by re-exports; no change of behavior (same 499 unit tests, same end-to-end specs). `tests/unit/module-size.test.js` keeps the files small.
 
 ### Added
+- Window: `window.guppy.frame` (`minimize`, `toggleMaximize`, `close`, `startDrag`, `state`, `onState`) lets a window's own interface drive its window; each command acts on the calling window only, `close` takes the usual close path and a web page is refused.
 - Docs: the "after" captures of the Lagon redesign (`docs/screenshots/after/`) and two before/after boards in the README; 88.5 % (light) and 99.5 % (dark) of the pixels of each contact sheet differ from the 1.15.2 sheets (`python tools/make-sheet.py compare`).
 - Tests: the contrast and overflow audit now covers both themes and also the welcome page, the reading view and the command palette.
 

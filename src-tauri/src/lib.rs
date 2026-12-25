@@ -115,7 +115,10 @@ pub fn run() {
         let Some(id) = labels::window_number(window.label()) else { return };
         let app = window.app_handle();
         match event {
-            WindowEvent::Resized(_) => tabs::resized(app, id),
+            WindowEvent::Resized(_) => {
+                tabs::resized(app, id);
+                windows::emit_state(app, id);
+            }
             WindowEvent::Focused(true) => app.state::<state::AppState>().windows().set_focus(id),
             WindowEvent::CloseRequested { .. } => windows::closing(app, id),
             WindowEvent::Destroyed => windows::closed(app, id),
@@ -169,6 +172,11 @@ pub fn run() {
         commands::update_check,
         commands::update_install,
         commands::window_id,
+        commands::frame_minimize,
+        commands::frame_toggle_maximize,
+        commands::frame_close,
+        commands::frame_start_drag,
+        commands::frame_state,
         commands::private_state,
         commands::nav_open_url,
         commands::downloads_list,
@@ -282,6 +290,11 @@ pub fn run() {
         commands::update_check,
         commands::update_install,
         commands::window_id,
+        commands::frame_minimize,
+        commands::frame_toggle_maximize,
+        commands::frame_close,
+        commands::frame_start_drag,
+        commands::frame_state,
         commands::private_state,
         commands::nav_open_url,
         commands::downloads_list,
