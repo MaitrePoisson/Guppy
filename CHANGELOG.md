@@ -4,6 +4,13 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+- Docs: the "after" captures of the Lagon redesign (`docs/screenshots/after/`) and two before/after boards in the README; 89 % (light) and 100 % (dark) of the pixels differ from the 1.15.2 captures (`python tools/make-sheet.py share <theme> <png...>`).
+- Tests: the contrast and overflow audit now covers both themes and also the welcome page, the reading view and the command palette.
+
+### Fixed
+- Interface: the address field has a visible border in the dark theme (its fill alone did not stand out from the toolbar).
+
 ## [1.15.3] - 2026-12-24
 
 ### Added

@@ -54,6 +54,12 @@ Guppy is a small desktop web browser for Windows: tabs, a smart address bar (URL
 | ![Guppy: the history page](docs/screenshots/history.png) | ![Guppy: the settings page](docs/screenshots/settings.png) |
 | History, grouped by day | Settings (`guppy://settings`) |
 
+Before and after the Lagon redesign (every capture of version 1.15.2 beside the same surface today, light then dark; the sets are in `docs/screenshots/before/` and `docs/screenshots/after/`):
+
+![Before and after, light theme](docs/screenshots/before-after-light.png)
+
+![Before and after, dark theme](docs/screenshots/before-after-dark.png)
+
 The pictures come from the real application (`node tools/capture-readme.js`); the look is described in [docs/THEME.md](docs/THEME.md).
 
 ## Installation

@@ -228,10 +228,10 @@ function auditInPage(widthLabel) {
   return { theme: root.dataset.theme, bad, width: widthLabel };
 }
 
-test('theme: every surface is readable and fits 360, 600 and 1100 px in the light theme', { timeout: 420000 }, async () => {
+for (const theme of ['light', 'dark']) test(`theme: every surface is readable and fits 360, 600 and 1100 px in the ${theme} theme`, { timeout: 480000 }, async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-theme-all-'));
   const now = Date.now();
-  fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ theme: 'light', bookmarksBar: true }));
+  fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ theme, themeChosen: true, bookmarksBar: true }));
   fs.writeFileSync(path.join(dir, 'bookmarks.json'), JSON.stringify([
     { id: 'b1', type: 'bookmark', title: 'Guppy docs', url: 'https://example.test/docs', parentId: null, addedAt: 1 },
     { id: 'f1', type: 'folder', title: 'Reading', parentId: null, addedAt: 2 },
@@ -249,17 +249,17 @@ test('theme: every surface is readable and fits 360, 600 and 1100 px in the ligh
   const server = http.createServer((request, response) => {
     if (request.url === '/auth') {
       if (request.headers.authorization) { response.setHeader('content-type', 'text/html'); return response.end(html('signed in')); }
-      response.writeHead(401, { 'www-authenticate': 'Basic realm="Light Realm"' });
+      response.writeHead(401, { 'www-authenticate': 'Basic realm="Guppy Realm"' });
       return response.end();
     }
     response.setHeader('content-type', 'text/html; charset=utf-8');
-    response.end(html('<p>probe</p>'));
+    response.end(request.url.startsWith('/article') ? html(`<article><h1>Keeping guppies</h1>${'<p>The guppy is a small, lively freshwater fish that adapts to many conditions. Keepers value it for its bright tail and its steady temperament. </p>'.repeat(12)}</article>`) : html('<p>probe</p>'));
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
   const g = await launchApp({ userDataDir: dir, language: 'en' });
   const failures = [];
-  const shot = (name, page) => g.screenshot('theme-light-' + name, page);
+  const shot = (name, page) => g.screenshot(`theme-${theme}-${name}`, page);
   const audit = async (name, page, { shoot = true, widths = [360, 600, 1100] } = {}) => {
     if (shoot) await shot(name, page).catch((e) => failures.push(`${name}: screenshot failed (${e.message.split('\n')[0]})`));
     const cdp = await page.context().newCDPSession(page);
@@ -268,7 +268,7 @@ test('theme: every surface is readable and fits 360, 600 and 1100 px in the ligh
         await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 700, deviceScaleFactor: 1, mobile: false });
         await sleep(300);
         const result = await page.evaluate(auditInPage, width);
-        if (result.theme !== 'light') failures.push(`${name}@${width}: data-theme is ${result.theme}`);
+        if (result.theme !== theme) failures.push(`${name}@${width}: data-theme is ${result.theme}`);
         for (const line of result.bad) failures.push(`${name}@${width}: ${line}`);
       }
     } finally {
@@ -295,6 +295,10 @@ test('theme: every surface is readable and fits 360, 600 and 1100 px in the ligh
     await audit('find', find);
     await find.keyboard.press('Escape');
 
+    assert.equal(await g.ui.evaluate(() => window.__TAURI__.core.invoke('test_shortcut', { chord: 'ctrl+k' })), true);
+    await audit('palette', await until(() => g.pages().find((p) => p.url().includes('palette.html')), 'palette'));
+    await g.ui.evaluate(() => window.__TAURI__.core.invoke('test_shortcut', { chord: 'ctrl+k' }));
+
     const ask = probe.evaluate(`navigator.mediaDevices.getUserMedia({ video: true }).then(() => 'stream', (e) => e.name)`);
     const prompt = await until(() => g.pages().find((p) => p.url().includes('permission.html')), 'permission prompt');
     await sleep(500);
@@ -309,8 +313,16 @@ test('theme: every surface is readable and fits 360, 600 and 1100 px in the ligh
     await audit('auth', dialog);
     await dialog.evaluate(() => document.getElementById('cancel')?.click());
 
+    await audit('welcome', await open('guppy://welcome', 'guppy.localhost/welcome'));
+
     await g.ui.evaluate((u) => window.guppy.tabs.create(u), 'http://127.0.0.1:1/');
     await audit('error', await until(() => g.pages().find((p) => p.url().includes('guppy.localhost/error')), 'error page'));
+
+    await g.ui.evaluate((u) => window.guppy.tabs.create(u), base + '/article');
+    await until(() => g.pages().find((p) => p.url() === base + '/article'), 'article page');
+    await sleep(700);
+    assert.equal(await g.ui.evaluate(() => window.__TAURI__.core.invoke('test_shortcut', { chord: 'ctrl+alt+r' })), true);
+    await audit('reader', await until(() => g.pages().find((p) => p.url().includes('guppy.localhost/reader')), 'reader page'));
 
     await audit('interface', g.ui);
     await g.ui.focus('#omnibox');

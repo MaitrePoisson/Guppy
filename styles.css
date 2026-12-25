@@ -62,7 +62,7 @@ html[data-private="true"] #tabbar { background: var(--gp-private-bg) var(--gp-sc
 #toolbar .nav:hover:not(:disabled) { background: var(--gp-sun); border-color: var(--gp-ink); color: var(--gp-on-sun); }
 #toolbar .nav:active:not(:disabled) { background: var(--gp-sun); transform: translate(1px, 1px); }
 .nav:disabled { color: var(--gp-text-2); }
-#omnibox { flex: 1; min-width: 0; margin-left: var(--gp-space-1); padding: 0 14px; border-color: transparent; background: var(--gp-bg); font-size: var(--gp-text-sm); }
+#omnibox { flex: 1; min-width: 0; margin-left: var(--gp-space-1); padding: 0 14px; border-color: var(--gp-border-strong); background: var(--gp-bg); font-size: var(--gp-text-sm); }
 :where(:root:not([data-theme="dark"])) #omnibox { border-color: var(--gp-ink); }
 #omnibox { border-width: 1.5px; }
 #omnibox:hover:not(:disabled) { border-color: var(--gp-border); }
