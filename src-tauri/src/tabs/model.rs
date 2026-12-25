@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
 use super::address::{shown_url, tidy_url, PRIVATE, WELCOME};
-use super::restorable;
+use super::session::restorable;
 use crate::split::Split;
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};

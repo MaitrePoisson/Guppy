@@ -1,10 +1,19 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
 mod address;
+mod fullscreen;
+mod layout;
 mod model;
+mod session;
 
 pub use address::{display_title, error_url, id_of_label, is_error_page, is_same_document, new_tab_url, shown_url, start_url, tab_label, tidy_url, WELCOME};
+pub use fullscreen::set_html_fullscreen;
+use fullscreen::page_covers_window;
+pub use layout::{areas, exclusive, resized, sync, sync_all, Area, UI_HEIGHT};
+#[cfg(feature = "e2e")]
+pub use layout::SYNC_PASSES;
 pub use model::{Tab, TabList};
+pub use session::{open_session, save_session, window_closed};
 use crate::i18n::translate;
 use crate::labels;
 use crate::protocol::{from_webview_url, to_webview_url};
@@ -13,57 +22,10 @@ use crate::split::{self, Panes, Split};
 use crate::state::AppState;
 use crate::webview2;
 use serde_json::{json, Value};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Instant;
 use tauri::webview::{NewWindowResponse, PageLoadEvent, WebviewBuilder};
-use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, WebviewUrl};
-
-pub const UI_HEIGHT: f64 = 80.0;
-pub const BOOKMARKS_BAR_HEIGHT: f64 = 32.0;
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Area {
-    pub x: f64,
-    pub y: f64,
-    pub width: f64,
-    pub height: f64,
-}
-
-pub fn chrome_height(bookmarks_bar: bool) -> f64 {
-    if bookmarks_bar {
-        UI_HEIGHT + BOOKMARKS_BAR_HEIGHT
-    } else {
-        UI_HEIGHT
-    }
-}
-
-pub fn layout(width: f64, height: f64, chrome: f64) -> (Area, Area) {
-    let ui = Area { x: 0.0, y: 0.0, width, height: chrome.min(height) };
-    let page = Area { x: 0.0, y: ui.height, width, height: (height - chrome).max(0.0) };
-    (ui, page)
-}
-
-fn restorable(url: &str) -> bool {
-    !url.is_empty() && !["guppy://home", WELCOME, "guppy://downloads"].contains(&url)
-}
-
-pub fn saved_session(saved: &Value) -> (Vec<String>, Option<usize>) {
-    let urls: Vec<String> = saved
-        .get("urls")
-        .and_then(Value::as_array)
-        .map(|list| {
-            list.iter()
-                .filter_map(Value::as_str)
-                .filter(|u| u.len() <= 2048 && ["http:", "https:", "file:", "guppy:"].iter().any(|p| u.to_ascii_lowercase().starts_with(p)))
-                .take(50)
-                .map(String::from)
-                .collect()
-        })
-        .unwrap_or_default();
-    let active = saved.get("active").and_then(Value::as_u64).map(|i| i as usize).filter(|i| *i < urls.len());
-    (urls, active)
-}
+use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl};
 
 pub fn window_title(state: &AppState, window: u64) -> String {
     let windows = state.windows();
@@ -302,56 +264,8 @@ pub fn toggle_bookmark(state: &AppState, window: u64) -> Result<bool, String> {
     state.bookmarks.toggle(&url, Some(&title))
 }
 
-static OPERATIONS: Mutex<()> = Mutex::new(());
 static RETIRED: Mutex<Vec<u64>> = Mutex::new(Vec::new());
 static BLOCK_UPDATES: Mutex<Option<std::collections::HashMap<u64, crate::adblock::Coalescer>>> = Mutex::new(None);
-static HTML_FULLSCREEN: AtomicU64 = AtomicU64::new(0);
-static WINDOW_WAS_FULLSCREEN: AtomicBool = AtomicBool::new(false);
-pub static SYNC_PASSES: AtomicU64 = AtomicU64::new(0);
-static UI_HIDDEN: Mutex<Vec<u64>> = Mutex::new(Vec::new());
-
-pub fn covers_window(fullscreen: u64, active: Option<u64>) -> bool {
-    fullscreen != 0 && active == Some(fullscreen)
-}
-
-fn page_covers_window(app: &AppHandle, window: u64) -> bool {
-    let active = app.state::<AppState>().windows().active(window);
-    covers_window(HTML_FULLSCREEN.load(Ordering::SeqCst), active)
-}
-
-pub fn set_html_fullscreen(app: &AppHandle, tab: u64, on: bool) {
-    let Ok(owner) = window_of_tab(app, tab) else { return };
-    let Some(window) = app.get_window(&labels::win(owner)) else { return };
-    let current = HTML_FULLSCREEN.load(Ordering::SeqCst);
-    if on {
-        pane_focused(app, tab);
-        if current == 0 {
-            WINDOW_WAS_FULLSCREEN.store(window.is_fullscreen().unwrap_or(false), Ordering::SeqCst);
-        }
-        HTML_FULLSCREEN.store(tab, Ordering::SeqCst);
-        crate::palette::close(app, owner);
-        let _ = window.set_fullscreen(true);
-    } else if current == tab {
-        HTML_FULLSCREEN.store(0, Ordering::SeqCst);
-        let _ = window.set_fullscreen(WINDOW_WAS_FULLSCREEN.load(Ordering::SeqCst));
-    }
-    sync(app, owner);
-}
-
-fn release_closed_fullscreen(app: &AppHandle, window: u64) {
-    let current = HTML_FULLSCREEN.load(Ordering::SeqCst);
-    if current != 0 && !app.state::<AppState>().windows().all_tab_ids().contains(&current) {
-        HTML_FULLSCREEN.store(0, Ordering::SeqCst);
-        if let Some(window) = app.get_window(&labels::win(window)) {
-            let _ = window.set_fullscreen(WINDOW_WAS_FULLSCREEN.load(Ordering::SeqCst));
-        }
-    }
-}
-
-pub fn exclusive<T>(work: impl FnOnce() -> T) -> T {
-    let _turn = OPERATIONS.lock().unwrap_or_else(|e| e.into_inner());
-    work()
-}
 
 pub fn orphans<'a>(labels: impl IntoIterator<Item = &'a String>, ids: &[u64]) -> Vec<String> {
     labels.into_iter().filter(|l| id_of_label(l).is_some_and(|id| !ids.contains(&id))).cloned().collect()
@@ -366,79 +280,6 @@ pub fn reconcile(app: &AppHandle) {
             let _ = webview.close();
         }
     }
-}
-
-fn rect(area: Area) -> Rect {
-    Rect {
-        position: LogicalPosition::new(area.x, area.y).into(),
-        size: LogicalSize::new(area.width, area.height).into(),
-    }
-}
-
-pub fn areas(app: &AppHandle, id: u64) -> Option<(Area, Area)> {
-    let window = app.get_window(&labels::win(id))?;
-    let size = window.inner_size().ok()?.to_logical::<f64>(window.scale_factor().ok()?);
-    let chrome = if page_covers_window(app, id) {
-        0.0
-    } else {
-        let split = app.state::<AppState>().windows().split(id).is_some() && split::fits(size.width);
-        chrome_height(app.state::<AppState>().settings.get().bookmarks_bar) + if split { split::STRIP } else { 0.0 }
-    };
-    Some(layout(size.width, size.height, chrome))
-}
-
-pub fn sync_all(app: &AppHandle) {
-    let windows: Vec<u64> = app.state::<AppState>().windows().all().iter().map(|w| w.id).collect();
-    for window in windows {
-        sync(app, window);
-    }
-}
-
-pub fn sync(app: &AppHandle, window: u64) {
-    let Some((ui, page)) = areas(app, window) else { return };
-    SYNC_PASSES.fetch_add(1, Ordering::Relaxed);
-    let (ids, active) = {
-        let state = app.state::<AppState>();
-        let windows = state.windows();
-        (windows.ids(window), windows.active(window))
-    };
-    release_closed_fullscreen(app, window);
-    if let Some(webview) = app.get_webview(&labels::ui(window)) {
-        let _ = webview.set_bounds(rect(ui));
-        let hidden = ui.height == 0.0;
-        let mut hiding = UI_HIDDEN.lock().unwrap_or_else(|e| e.into_inner());
-        if hiding.contains(&window) != hidden {
-            hiding.retain(|w| *w != window);
-            if hidden {
-                hiding.push(window);
-            }
-            let _ = if hidden { webview.hide() } else { webview.show() };
-        }
-    }
-    let view = shown_split(app, window, page);
-    let mut shown: Vec<(u64, Area)> = match view {
-        Some((s, p)) => vec![(s.left, p.left), (s.right, p.right)],
-        None => active.map(|id| (id, page)).into_iter().collect(),
-    };
-    shown.sort_by(|a, b| a.1.width.total_cmp(&b.1.width));
-    for id in &ids {
-        if !shown.iter().any(|(s, _)| s == id) {
-            if let Some(webview) = app.get_webview(&tab_label(*id)) {
-                let _ = webview.hide();
-                crate::webview2::memory_target(&webview, true);
-            }
-        }
-    }
-    for (id, area) in shown {
-        let Some(webview) = app.get_webview(&tab_label(id)) else { continue };
-        crate::webview2::memory_target(&webview, false);
-        let _ = webview.set_bounds(rect(area));
-        let _ = webview.show();
-    }
-    let open = app.state::<AppState>().windows().split(window).is_some();
-    split::place_bar(app, window, view.map(|(_, p)| p.bar), open);
-    crate::find::layout(app, window);
-    crate::palette::layout(app, window);
 }
 
 fn shown_split(app: &AppHandle, window: u64, page: Area) -> Option<(Split, Panes)> {
@@ -582,61 +423,8 @@ pub fn emit_update(app: &AppHandle, id: u64) {
     emit_split(app, id);
 }
 
-pub fn resized(app: &AppHandle, window: u64) {
-    sync(app, window);
-    emit_split(app, window);
-}
-
 fn emit_split(app: &AppHandle, id: u64) {
     let _ = app.emit_to(labels::ui(id), "split:update", split_info(app, id));
-}
-
-pub fn save_session(app: &AppHandle, window: Option<u64>) {
-    let state = app.state::<AppState>();
-    let data = if state.settings.get().restore_tabs {
-        let windows = state.windows();
-        match windows.session_window(window).and_then(|id| windows.get(id)) {
-            Some(w) => w.tabs.snapshot(),
-            None => return,
-        }
-    } else {
-        json!({})
-    };
-    if state.session.read() != data {
-        let _ = state.session.write(&data);
-    }
-}
-
-pub fn window_closed(app: &AppHandle, window: u64, tabs: &[u64]) {
-    let state = app.state::<AppState>();
-    let mut updates = BLOCK_UPDATES.lock().unwrap_or_else(|e| e.into_inner());
-    for tab in tabs {
-        state.adblock.forget(*tab);
-        state.reader.forget(*tab);
-        if let Some(m) = updates.as_mut() {
-            m.remove(tab);
-        }
-    }
-    drop(updates);
-    UI_HIDDEN.lock().unwrap_or_else(|e| e.into_inner()).retain(|w| *w != window);
-    if tabs.contains(&HTML_FULLSCREEN.load(Ordering::SeqCst)) {
-        HTML_FULLSCREEN.store(0, Ordering::SeqCst);
-    }
-}
-
-pub fn open_session(app: &AppHandle) {
-    let state = app.state::<AppState>();
-    let (urls, active) = if state.settings.get().restore_tabs { saved_session(&state.session.read()) } else { (Vec::new(), None) };
-    let window = state.windows().current();
-    let ids: Vec<u64> = urls.into_iter().filter_map(|url| create(app, window, Some(url)).ok()).collect();
-    if let Some(id) = active.and_then(|i| ids.get(i)) {
-        let _ = activate(app, *id);
-    }
-    if state.settings.get().language.is_none() {
-        let _ = create(app, window, Some(WELCOME.into()));
-    } else if ids.is_empty() {
-        let _ = create(app, window, None);
-    }
 }
 
 pub fn create(app: &AppHandle, window: u64, input: Option<String>) -> Result<u64, String> {
@@ -982,42 +770,4 @@ mod tests {
         assert_eq!(nth_id(&ids, 0), None);
         assert_eq!(nth_id(&[], 9), None);
     }
-
-    #[test]
-    fn the_page_fills_the_window_under_the_interface() {
-        let (ui, page) = layout(1200.0, 800.0, chrome_height(false));
-        assert_eq!(ui, Area { x: 0.0, y: 0.0, width: 1200.0, height: 80.0 });
-        assert_eq!(page, Area { x: 0.0, y: 80.0, width: 1200.0, height: 720.0 });
-        let (ui, page) = layout(900.0, 600.0, chrome_height(true));
-        assert_eq!((ui.height, page.y, page.height), (112.0, 112.0, 488.0));
-    }
-
-    #[test]
-    fn a_window_smaller_than_the_interface_leaves_no_page() {
-        let (ui, page) = layout(480.0, 50.0, chrome_height(true));
-        assert_eq!((ui.height, page.y, page.height), (50.0, 50.0, 0.0));
-    }
-
-    #[test]
-    fn only_the_fullscreen_tab_covers_the_window_while_it_is_active() {
-        assert!(covers_window(3, Some(3)));
-        assert!(!covers_window(3, Some(2)));
-        assert!(!covers_window(0, Some(3)));
-        assert!(!covers_window(3, None));
-    }
-
-    #[test]
-    fn a_saved_session_is_rechecked_before_it_is_reopened() {
-        let long = format!("https://x.example/{}", "a".repeat(2048));
-        let saved = json!({ "urls": ["https://a.example", 4, "javascript:alert(1)", "ftp://x", long, "GUPPY://settings", "file:///c:/x"], "active": 2 });
-        let (urls, active) = saved_session(&saved);
-        assert_eq!(urls, ["https://a.example", "GUPPY://settings", "file:///c:/x"]);
-        assert_eq!(active, Some(2));
-        assert_eq!(saved_session(&json!({ "urls": ["https://a.example"], "active": 5 })).1, None);
-        assert_eq!(saved_session(&json!({ "urls": ["https://a.example"], "active": -1 })).1, None);
-        assert_eq!(saved_session(&json!({})), (Vec::new(), None));
-        let many: Vec<String> = (0..80).map(|i| format!("https://a.example/{i}")).collect();
-        assert_eq!(saved_session(&json!({ "urls": many })).0.len(), 50);
-    }
-
 }
