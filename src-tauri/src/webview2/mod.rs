@@ -1,9 +1,21 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
+mod auth;
+mod downloads;
 mod failure;
+mod find;
 mod history;
 mod lockdown;
+mod permissions;
+mod requests;
 mod script;
+
+pub use auth::{challenge_field, watch_auth};
+pub use downloads::{control_download, watch_downloads};
+pub use find::{find_start, find_step, find_stop};
+pub use permissions::{permission_name, release_permissions};
+use permissions::watch_permissions;
+pub use requests::{clear_cache, watch_requests};
 
 pub use failure::{forget_tab, load_error, note_download_nav};
 use failure::{note_failure, take_download_nav, take_failure, CONNECTION_ABORTED};
@@ -13,142 +25,21 @@ use history::{go_before, push_favicon, push_history, record};
 pub use lockdown::lock_down_state;
 pub use lockdown::{lock_down, memory_target};
 pub use script::{execute_script, retry, watch_wheel, DENIED_QUERIES, HIDE_TAURI, READY_ATTEMPTS, READY_WAIT, WHEEL_ZOOM};
-use script::{on_main, text, NEXT_ID};
-use crate::adblock::Kind;
-use crate::security;
+use script::{on_main, text};
 use crate::tabs;
-use serde_json::{json, Value};
-use std::cell::RefCell;
 use std::rc::Rc;
-use std::collections::HashMap;
-use std::path::PathBuf;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use tauri::{AppHandle, Manager, Webview};
-use crate::permissions::Decision;
-use crate::state::AppState;
+use tauri::{AppHandle, Webview};
 use webview2_com::take_pwstr;
-use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2, ICoreWebView2Deferral, ICoreWebView2DownloadOperation, ICoreWebView2PermissionRequestedEventArgs, ICoreWebView2PermissionRequestedEventArgs3, ICoreWebView2Environment15, ICoreWebView2Find, ICoreWebView2_28, ICoreWebView2NavigationCompletedEventArgs2, ICoreWebView2_10, ICoreWebView2_11, ICoreWebView2_13, ICoreWebView2_15, ICoreWebView2Profile2, COREWEBVIEW2_BROWSING_DATA_KINDS, COREWEBVIEW2_BROWSING_DATA_KINDS_CACHE_STORAGE, COREWEBVIEW2_BROWSING_DATA_KINDS_DISK_CACHE, COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_IMAGE, ICoreWebView2_4, ICoreWebView2_2, COREWEBVIEW2_WEB_RESOURCE_CONTEXT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST,
-    COREWEBVIEW2_PERMISSION_STATE_ALLOW, COREWEBVIEW2_PERMISSION_STATE_DENY, COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED,
-};
-use webview2_com::{
-    AcceleratorKeyPressedEventHandler, ClearBrowsingDataCompletedHandler, ContextMenuRequestedEventHandler, FocusChangedEventHandler, FindActiveMatchIndexChangedEventHandler, FindMatchCountChangedEventHandler, FindStartCompletedHandler, CallDevToolsProtocolMethodCompletedHandler, BasicAuthenticationRequestedEventHandler, ContainsFullScreenElementChangedEventHandler, DevToolsProtocolEventReceivedEventHandler, DownloadStartingEventHandler,
-    FaviconChangedEventHandler, HistoryChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler, PermissionRequestedEventHandler,
-    ProcessFailedEventHandler, SourceChangedEventHandler, WebResourceRequestedEventHandler,
-};
+use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2NavigationCompletedEventArgs2, ICoreWebView2_11, ICoreWebView2_15, COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_IMAGE, COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED};
+use webview2_com::{AcceleratorKeyPressedEventHandler, ContextMenuRequestedEventHandler, FocusChangedEventHandler, CallDevToolsProtocolMethodCompletedHandler, ContainsFullScreenElementChangedEventHandler, DevToolsProtocolEventReceivedEventHandler, FaviconChangedEventHandler, HistoryChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler, ProcessFailedEventHandler, SourceChangedEventHandler};
 use windows::Win32::Foundation::{HWND, POINT};
 use std::cell::Cell;
 use windows::Win32::UI::Input::KeyboardAndMouse::GetFocus;
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, GetKeyboardLayout, MapVirtualKeyExW, ToUnicodeEx, HKL, MAPVK_VK_TO_VSC, VK_CONTROL, VK_MENU, VK_SHIFT};
 use windows::Win32::UI::WindowsAndMessaging::IsChild;
 use windows::Win32::UI::WindowsAndMessaging::{SetWindowPos, HWND_TOP, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE};
-use windows::Win32::System::Com::IStream;
-use windows_core::{w, Interface, BOOL, HSTRING, PWSTR};
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-pub fn permission_name(kind: i32) -> &'static str {
-    match kind {
-        1 => "microphone",
-        2 => "camera",
-        3 => "geolocation",
-        4 => "notifications",
-        5 => "sensors",
-        6 => "clipboard-read",
-        7 => "multiple-downloads",
-        8 => "file-system",
-        9 => "autoplay",
-        10 => "local-fonts",
-        11 => "midi-sysex",
-        12 => "window-management",
-        _ => "unknown",
-    }
-}
-
-
-pub fn release_permissions(app: &AppHandle, resolved: Vec<(u64, bool)>) {
-    let _ = app.run_on_main_thread(move || {
-        for (id, allow) in resolved {
-            for (args, deferral) in HELD.with(|held| held.borrow_mut().remove(&id)).unwrap_or_default() {
-                unsafe {
-                    let _ = args.SetState(if allow { COREWEBVIEW2_PERMISSION_STATE_ALLOW } else { COREWEBVIEW2_PERMISSION_STATE_DENY });
-                    let _ = deferral.Complete();
-                }
-            }
-        }
-    });
-}
-
-fn hold_permission(id: u64, args: &ICoreWebView2PermissionRequestedEventArgs) -> windows_core::Result<()> {
-    let deferral = unsafe { args.GetDeferral()? };
-    HELD.with(|held| held.borrow_mut().entry(id).or_default().push((args.clone(), deferral)));
-    Ok(())
-}
-
-fn watch_permissions(core: &ICoreWebView2, app: AppHandle, tab: Option<u64>) {
-    let source = core.clone();
-    unsafe {
-        let _ = core.add_PermissionRequested(
-            &PermissionRequestedEventHandler::create(Box::new(move |_, args| {
-                let Some(args) = args else { return Ok(()) };
-                let mut kind = Default::default();
-                args.PermissionKind(&mut kind)?;
-                let uri = text(|v| args.Uri(v)).unwrap_or_default();
-                let tab_url = text(|v| source.Source(v)).unwrap_or_default();
-                let decision = app.state::<AppState>().decide_permission(tab, kind.0, &uri, &tab_url);
-                if crate::permissions::Kind::from_webview2(kind.0).is_some() {
-                    if let Ok(args) = args.cast::<ICoreWebView2PermissionRequestedEventArgs3>() {
-                        let _ = args.SetSavesInProfile(false);
-                    }
-                }
-                if let (Decision::Ask(kind, host), Some(tab)) = (&decision, tab) {
-                    if let Some(id) = crate::prompt::ask(&app, tab, host, *kind) {
-                        if hold_permission(id, &args).is_ok() {
-                            return Ok(());
-                        }
-                    }
-                }
-                args.SetState(if decision == Decision::Allow { COREWEBVIEW2_PERMISSION_STATE_ALLOW } else { COREWEBVIEW2_PERMISSION_STATE_DENY })
-            })),
-            &mut Default::default(),
-        );
-    }
-}
-
-
-
-
-
-
-
-
-
+use windows_core::{w, Interface, BOOL, PWSTR};
 
 pub fn attach(webview: &Webview, app: AppHandle, id: u64) {
     let focused = app.clone();
@@ -322,346 +213,6 @@ pub fn attach(webview: &Webview, app: AppHandle, id: u64) {
             );
         }
     });
-}
-
-
-
-thread_local! {
-    static DOWNLOADS: RefCell<HashMap<u64, ICoreWebView2DownloadOperation>> = RefCell::default();
-    static SEARCH: RefCell<Option<(ICoreWebView2Find, i64, i64)>> = RefCell::default();
-    static HELD: RefCell<HashMap<u64, Vec<(ICoreWebView2PermissionRequestedEventArgs, ICoreWebView2Deferral)>>> = RefCell::default();
-}
-
-
-fn search_counts(find: &ICoreWebView2Find) -> Option<(i32, i32)> {
-    let (mut active, mut matches) = (0, 0);
-    unsafe {
-        find.ActiveMatchIndex(&mut active).ok()?;
-        find.MatchCount(&mut matches).ok()?;
-    }
-    Some((active, matches))
-}
-
-fn end_search() {
-    if let Some((find, active, count)) = SEARCH.with(|search| search.borrow_mut().take()) {
-        unsafe {
-            let _ = find.remove_ActiveMatchIndexChanged(active);
-            let _ = find.remove_MatchCountChanged(count);
-            let _ = find.Stop();
-        }
-    }
-}
-
-pub fn find_start<S>(webview: &Webview, query: String, match_case: bool, sink: S)
-where
-    S: Fn(i32, i32) + Send + Sync + 'static,
-{
-    let sink = Arc::new(sink);
-    let _ = webview.with_webview(move |platform| unsafe {
-        end_search();
-        let Ok(core) = platform.controller().CoreWebView2() else { return };
-        let Ok(find) = core.cast::<ICoreWebView2_28>().and_then(|core| core.Find()) else { return };
-        let Ok(options) = platform.environment().cast::<ICoreWebView2Environment15>().and_then(|env| env.CreateFindOptions()) else { return };
-        let _ = options.SetFindTerm(&HSTRING::from(query.as_str()));
-        let _ = options.SetIsCaseSensitive(match_case);
-        let _ = options.SetShouldHighlightAllMatches(true);
-        let _ = options.SetSuppressDefaultFindDialog(true);
-        let report = move |find: &Option<ICoreWebView2Find>, sink: &Arc<S>| {
-            if let Some((active, matches)) = find.as_ref().and_then(search_counts) {
-                sink(active, matches);
-            }
-        };
-        let (mut active, mut count) = (0, 0);
-        let on_active = sink.clone();
-        let _ = find.add_ActiveMatchIndexChanged(
-            &FindActiveMatchIndexChangedEventHandler::create(Box::new(move |sender, _| {
-                report(&sender, &on_active);
-                Ok(())
-            })),
-            &mut active,
-        );
-        let on_count = sink.clone();
-        let _ = find.add_MatchCountChanged(
-            &FindMatchCountChangedEventHandler::create(Box::new(move |sender, _| {
-                report(&sender, &on_count);
-                Ok(())
-            })),
-            &mut count,
-        );
-        let started = find.clone();
-        let done = FindStartCompletedHandler::create(Box::new(move |_| {
-            report(&Some(started.clone()), &sink);
-            Ok(())
-        }));
-        let _ = find.Start(&options, &done);
-        SEARCH.with(|search| *search.borrow_mut() = Some((find, active, count)));
-    });
-}
-
-pub fn find_step(webview: &Webview, forward: bool) {
-    let _ = webview.with_webview(move |_| {
-        SEARCH.with(|search| {
-            if let Some((find, _, _)) = search.borrow().as_ref() {
-                let _ = unsafe { if forward { find.FindNext() } else { find.FindPrevious() } };
-            }
-        });
-    });
-}
-
-pub fn find_stop(_webview: &Webview) {
-    let _ = _webview.with_webview(|_| end_search());
-}
-
-fn download_state(operation: &ICoreWebView2DownloadOperation) -> (&'static str, bool, String) {
-    let mut state = Default::default();
-    let mut resumable = BOOL(0);
-    unsafe {
-        let _ = operation.State(&mut state);
-        let _ = operation.CanResume(&mut resumable);
-    }
-    let path = text(|v| unsafe { operation.ResultFilePath(v) }).unwrap_or_default();
-    let name = match state.0 {
-        0 => "progressing",
-        1 => "interrupted",
-        _ => "completed",
-    };
-    (name, resumable.as_bool(), path)
-}
-
-fn download_counts(operation: &ICoreWebView2DownloadOperation) -> (i64, i64) {
-    let (mut received, mut total) = (0i64, 0i64);
-    unsafe {
-        let _ = operation.BytesReceived(&mut received);
-        let _ = operation.TotalBytesToReceive(&mut total);
-    }
-    (received, total)
-}
-
-fn poll_download(webview: Webview, id: u64, sink: Arc<impl Fn(Value) + Send + Sync + 'static>) {
-    std::thread::spawn(move || {
-        let (mut last_received, mut last_state) = (-1i64, String::new());
-        loop {
-            std::thread::sleep(std::time::Duration::from_millis(150));
-            let read = on_main(&webview, move |_| {
-                DOWNLOADS.with(|all| all.borrow().get(&id).map(|operation| (download_state(operation), download_counts(operation))))
-            });
-            let Some(Some(((state, resumable, path), (received, total)))) = read else {
-                sink(json!({"event": "state", "id": id, "state": "interrupted", "canResume": false, "path": "", "received": last_received.max(0), "total": 0}));
-                return;
-            };
-            if received != last_received {
-                last_received = received;
-                sink(json!({"event": "progress", "id": id, "received": received, "total": total}));
-            }
-            let key = format!("{state}{resumable}");
-            if key != last_state {
-                last_state = key;
-                sink(json!({"event": "state", "id": id, "state": state, "canResume": resumable, "path": path, "received": received, "total": total}));
-            }
-            if state == "completed" || (state == "interrupted" && !resumable) {
-                on_main(&webview, move |_| {
-                    DOWNLOADS.with(|all| all.borrow_mut().remove(&id));
-                });
-                return;
-            }
-        }
-    });
-}
-
-pub fn watch_downloads<D, S>(webview: &Webview, destination: D, sink: S) -> Result<(), String>
-where
-    D: Fn(&str, &str, &str) -> PathBuf + Send + Sync + 'static,
-    S: Fn(Value) + Send + Sync + 'static,
-{
-    let (destination, sink) = (Arc::new(destination), Arc::new(sink));
-    let webview = webview.clone();
-    let owner = webview.clone();
-    on_main(&owner, move |platform| unsafe {
-        let core = platform.controller().CoreWebView2().map_err(|e| e.to_string())?;
-        let core = core.cast::<ICoreWebView2_4>().map_err(|e| e.to_string())?;
-        core.add_DownloadStarting(
-            &DownloadStartingEventHandler::create(Box::new(move |_, args| {
-                let Some(args) = args else { return Ok(()) };
-                let failed = sink.clone();
-                let started = (|| -> windows_core::Result<()> {
-                let operation = args.DownloadOperation()?;
-                let url = text(|v| operation.Uri(v)).unwrap_or_default();
-                let mime = text(|v| operation.MimeType(v)).unwrap_or_default();
-                let suggested = text(|v| args.ResultFilePath(v)).unwrap_or_default();
-                let name = std::path::Path::new(&suggested).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                let disposition = text(|v| operation.ContentDisposition(v)).unwrap_or_default();
-                let path = destination(&url, &disposition, &name);
-                args.SetResultFilePath(&HSTRING::from(path.to_string_lossy().as_ref()))?;
-                args.SetHandled(true)?;
-                let id = NEXT_ID.fetch_add(1, Ordering::SeqCst);
-                DOWNLOADS.with(|all| all.borrow_mut().insert(id, operation.clone()));
-                let (_, total) = download_counts(&operation);
-                sink(json!({"event": "started", "id": id, "url": url, "mime": mime, "total": total, "path": path.to_string_lossy()}));
-                poll_download(webview.clone(), id, sink.clone());
-                Ok(())
-                })();
-                if let Err(error) = started {
-                    failed(json!({"event": "error", "message": error.to_string()}));
-                }
-                Ok(())
-            })),
-            &mut Default::default(),
-        )
-        .map(|_| ())
-        .map_err(|e| e.to_string())
-    })
-    .ok_or("webview unavailable")?
-}
-
-pub fn control_download(webview: &Webview, id: u64, action: &'static str) -> Option<bool> {
-    on_main(webview, move |_| {
-        let operation = DOWNLOADS.with(|all| all.borrow().get(&id).cloned())?;
-        unsafe {
-            match action {
-                "cancel" => operation.Cancel(),
-                "pause" => operation.Pause(),
-                _ => operation.Resume(),
-            }
-        }
-        .ok()
-        .map(|_| true)
-    })
-    .flatten()
-}
-
-pub type Credentials = (String, String);
-
-pub fn watch_auth<R>(webview: &Webview, resolve: R)
-where
-    R: Fn(&str, &str) -> Option<Credentials> + Send + Sync + 'static,
-{
-    let _ = webview.with_webview(move |platform| unsafe {
-        let Ok(core) = platform.controller().CoreWebView2() else { return };
-        let Ok(core) = core.cast::<ICoreWebView2_10>() else { return };
-        let _ = core.add_BasicAuthenticationRequested(
-            &BasicAuthenticationRequestedEventHandler::create(Box::new(move |_, args| {
-                let Some(args) = args else { return Ok(()) };
-                let uri = text(|v| args.Uri(v)).unwrap_or_default();
-                let challenge = text(|v| args.Challenge(v)).unwrap_or_default();
-                match resolve(&uri, &challenge) {
-                    Some((user, password)) => {
-                        let response = args.Response()?;
-                        response.SetUserName(&HSTRING::from(user.as_str()))?;
-                        response.SetPassword(&HSTRING::from(password.as_str()))
-                    }
-                    None => args.SetCancel(true),
-                }
-            })),
-            &mut Default::default(),
-        );
-    });
-}
-
-pub fn kind_of(context: COREWEBVIEW2_WEB_RESOURCE_CONTEXT, subframe: bool) -> Kind {
-    match context {
-        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT if subframe => Kind::Subdocument,
-        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT => Kind::Document,
-        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT => Kind::Script,
-        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE => Kind::Image,
-        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET => Kind::Stylesheet,
-        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST | COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH => Kind::Xhr,
-        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA => Kind::Media,
-        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT => Kind::Font,
-        _ => Kind::Other,
-    }
-}
-
-pub fn is_subframe(url: &str, referer: &str, main_navigations: &[String]) -> bool {
-    !referer.is_empty() && !main_navigations.iter().any(|nav| nav == url)
-}
-
-pub fn watch_requests<D>(webview: &Webview, decide: D)
-where
-    D: Fn(&str, Kind) -> bool + Send + Sync + 'static,
-{
-    let _ = webview.with_webview(move |platform| unsafe {
-        let Ok(core) = platform.controller().CoreWebView2() else { return };
-        let Ok(environment) = core.cast::<ICoreWebView2_2>().and_then(|core| core.Environment()) else { return };
-        if core.AddWebResourceRequestedFilter(w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL).is_err() {
-            return;
-        }
-        let navigations = Rc::new(RefCell::new(Vec::<String>::new()));
-        let seen = navigations.clone();
-        let _ = core.add_NavigationStarting(
-            &NavigationStartingEventHandler::create(Box::new(move |_, args| {
-                let Some(uri) = args.and_then(|args| text(|v| args.Uri(v))) else { return Ok(()) };
-                let mut seen = seen.borrow_mut();
-                if seen.len() >= 8 {
-                    seen.remove(0);
-                }
-                seen.push(uri);
-                Ok(())
-            })),
-            &mut Default::default(),
-        );
-        let _ = core.add_WebResourceRequested(
-            &WebResourceRequestedEventHandler::create(Box::new(move |sender, args| {
-                let (Some(core), Some(args)) = (sender, args) else { return Ok(()) };
-                let Ok(request) = args.Request() else { return Ok(()) };
-                let mut context = COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL;
-                let _ = args.ResourceContext(&mut context);
-                let url = text(|v| request.Uri(v)).unwrap_or_default();
-                let referer = request.Headers().ok().and_then(|headers| text(|v| headers.GetHeader(w!("Referer"), v))).unwrap_or_default();
-                let subframe = context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT && is_subframe(&url, &referer, &navigations.borrow());
-                let kind = kind_of(context, subframe);
-                if kind == Kind::Document {
-                    return Ok(());
-                }
-                let source = text(|v| core.Source(v)).unwrap_or_default();
-                let from_reader = crate::reader::is_reader(&crate::protocol::from_webview_url(&source)) && security::is_filterable_source(&url);
-                if !(security::is_filterable_source(&source) || from_reader) || !decide(&url, kind) {
-                    return Ok(());
-                }
-                if let Ok(response) = environment.CreateWebResourceResponse(None::<&IStream>, 403, w!("Blocked"), w!("")) {
-                    let _ = args.SetResponse(&response);
-                }
-                Ok(())
-            })),
-            &mut Default::default(),
-        );
-    });
-}
-
-pub async fn clear_cache(webview: &Webview) -> Result<(), String> {
-    let (tx, mut rx) = tauri::async_runtime::channel::<Result<(), String>>(1);
-    let failed = tx.clone();
-    webview
-        .with_webview(move |platform| unsafe {
-            let started = platform
-                .controller()
-                .CoreWebView2()
-                .and_then(|core| core.cast::<ICoreWebView2_13>())
-                .and_then(|core| core.Profile())
-                .and_then(|profile| profile.cast::<ICoreWebView2Profile2>())
-                .and_then(|profile| {
-                    let kinds = COREWEBVIEW2_BROWSING_DATA_KINDS(COREWEBVIEW2_BROWSING_DATA_KINDS_DISK_CACHE.0 | COREWEBVIEW2_BROWSING_DATA_KINDS_CACHE_STORAGE.0);
-                    let done = ClearBrowsingDataCompletedHandler::create(Box::new(move |result| {
-                        let _ = tx.try_send(result.map_err(|e| e.to_string()));
-                        Ok(())
-                    }));
-                    profile.ClearBrowsingData(kinds, &done)
-                });
-            if let Err(e) = started {
-                let _ = failed.try_send(Err(e.to_string()));
-            }
-        })
-        .map_err(|e| e.to_string())?;
-    rx.recv().await.unwrap_or_else(|| Err("cache clearing was cancelled".into()))
-}
-
-pub fn challenge_field(challenge: &str, name: &str) -> Option<String> {
-    let lower = challenge.to_ascii_lowercase();
-    let start = lower.find(&format!("{name}="))? + name.len() + 1;
-    let rest = &challenge[start..];
-    match rest.strip_prefix('"') {
-        Some(quoted) => quoted.split('"').next().map(str::to_string),
-        None => Some(rest.split([',', ' ']).next().unwrap_or_default().to_string()),
-    }
 }
 
 pub fn watch_fullscreen<F>(webview: &Webview, changed: F)
@@ -883,69 +434,7 @@ pub fn has_focus(webview: &Webview) -> Option<bool> {
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn resource_contexts_map_to_filter_kinds() {
-        use webview2_com::Microsoft::Web::WebView2::Win32::*;
-        let cases = [
-            (COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT, Kind::Document),
-            (COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT, Kind::Script),
-            (COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE, Kind::Image),
-            (COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET, Kind::Stylesheet),
-            (COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST, Kind::Xhr),
-            (COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH, Kind::Xhr),
-            (COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA, Kind::Media),
-            (COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT, Kind::Font),
-            (COREWEBVIEW2_WEB_RESOURCE_CONTEXT_OTHER, Kind::Other),
-            (COREWEBVIEW2_WEB_RESOURCE_CONTEXT_PING, Kind::Other),
-            (COREWEBVIEW2_WEB_RESOURCE_CONTEXT_WEBSOCKET, Kind::Other),
-            (COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, Kind::Other),
-        ];
-        for (context, kind) in cases {
-            assert_eq!(kind_of(context, false), kind, "{context:?}");
-        }
-    }
-
-    #[test]
-    fn a_document_is_a_subdocument_only_for_a_frame() {
-        let document = COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT;
-        assert_eq!(kind_of(document, true), Kind::Subdocument);
-        assert_eq!(kind_of(document, false), Kind::Document);
-        assert_eq!(kind_of(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT, true), Kind::Script);
-    }
-
-    #[test]
-    fn frames_are_told_from_top_navigations_by_referer() {
-        let top = vec!["http://a.test/".to_string()];
-        assert!(!is_subframe("http://a.test/", "", &top));
-        assert!(!is_subframe("http://a.test/", "http://b.test/", &top));
-        assert!(is_subframe("http://ads.test/frame", "http://a.test/", &top));
-        assert!(!is_subframe("http://ads.test/frame", "", &top));
-    }
-
-
     use super::*;
-
-    #[test]
-    fn a_challenge_gives_its_scheme_and_realm() {
-        let basic = "Basic realm=\"Guppy Test Realm\"";
-        assert_eq!(challenge_field(basic, "realm").as_deref(), Some("Guppy Test Realm"));
-        let digest = "Digest realm=\"Zone, privee\", qop=\"auth\", nonce=\"abc\", algorithm=MD5";
-        assert_eq!(challenge_field(digest, "realm").as_deref(), Some("Zone, privee"));
-        assert_eq!(challenge_field(digest, "algorithm").as_deref(), Some("MD5"));
-        assert_eq!(challenge_field("Negotiate", "realm"), None);
-    }
-
-    #[test]
-    fn every_webview2_permission_kind_is_named_and_only_downloads_are_allowed() {
-        for kind in 0..=13 {
-            let name = permission_name(kind);
-            assert!(!name.is_empty());
-            assert_eq!(crate::security::is_permission_allowed(name), kind == 7, "{kind} {name}");
-        }
-        assert_eq!(permission_name(3), "geolocation");
-        assert_eq!(permission_name(6), "clipboard-read");
-        assert_eq!(permission_name(99), "unknown");
-    }
 
     #[test]
     fn keys_are_named_with_their_modifiers() {
@@ -956,10 +445,4 @@ mod tests {
         assert_eq!(chord_name(0xBB, true, false, false).as_deref(), Some("ctrl+plus"));
         assert_eq!(chord_name(0x11, true, false, false), None);
     }
-
-
-
-
-
-
 }

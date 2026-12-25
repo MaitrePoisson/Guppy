@@ -98,7 +98,7 @@ test('Ctrl+F opens the bar, the counter reads n of N, Enter and Shift+Enter loop
 
     await typeIn(bar, 'guppy');
     await t.counts(bar, '1 of 3');
-    await bar.keyboard.press('Escape');
+    await bar.keyboard.press('Escape').catch(() => {});
     await until(async () => !t.bar(), 'bar closed');
     assert.equal(await t.webview('find-1'), undefined);
     assert.equal(await t.invoke('test_has_focus', { label: 'tab-' + t.id }), true, 'the page gets the focus back');
@@ -168,7 +168,7 @@ test('Match case changes the count and restarts the search; the choice survives 
     await t.counts(bar, '1 of 1');
     await typeIn(bar, 'x');
     await t.counts(bar, '0 of 0');
-    await bar.keyboard.press('Escape');
+    await bar.keyboard.press('Escape').catch(() => {});
     await closedBar(t);
     bar = await openBar(t);
     assert.equal(await pressed(), 'true', 'the option is kept while the window lives');
