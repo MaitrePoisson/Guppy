@@ -1,12 +1,15 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
 mod address;
+mod events;
 mod fullscreen;
 mod layout;
 mod model;
 mod session;
+mod status;
+mod switch;
 
-pub use address::{display_title, error_url, id_of_label, is_error_page, is_same_document, new_tab_url, shown_url, start_url, tab_label, tidy_url, WELCOME};
+pub use address::{display_title, id_of_label, is_error_page, new_tab_url, shown_url, start_url, tab_label, tidy_url, WELCOME};
 pub use fullscreen::set_html_fullscreen;
 use fullscreen::page_covers_window;
 pub use layout::{areas, exclusive, resized, sync, sync_all, Area, UI_HEIGHT};
@@ -14,7 +17,11 @@ pub use layout::{areas, exclusive, resized, sync, sync_all, Area, UI_HEIGHT};
 pub use layout::SYNC_PASSES;
 pub use model::{Tab, TabList};
 pub use session::{open_session, save_session, window_closed};
-use crate::i18n::translate;
+pub use events::{emit_update, emit_update_all, navigation_started};
+use events::{blocked_changed, BLOCK_UPDATES};
+pub use status::{apply_zoom, crashed, is_superseded, load_failed, mark_stopped, reconcile, reopen, states, supersede, take_stopped, trust, untrust, update, visited, window_for, window_of_tab};
+use status::{allow_navigation, RETIRED};
+pub use switch::{close_active, cycle, cycled, move_to, nth, open_internal, shift, toggle_bookmark};
 use crate::labels;
 use crate::protocol::{from_webview_url, to_webview_url};
 use crate::security;
@@ -22,265 +29,8 @@ use crate::split::{self, Panes, Split};
 use crate::state::AppState;
 use crate::webview2;
 use serde_json::{json, Value};
-use std::sync::Mutex;
-use std::time::Instant;
 use tauri::webview::{NewWindowResponse, PageLoadEvent, WebviewBuilder};
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl};
-
-pub fn window_title(state: &AppState, window: u64) -> String {
-    let windows = state.windows();
-    let language = state.language();
-    let title = match windows.active(window).and_then(|id| windows.tab(id)) {
-        Some(tab) => format!("{} - Guppy", display_title(&tab.url, &shown_url(&tab.url), tab.title.as_deref(), language)),
-        None => "Guppy".into(),
-    };
-    if windows.is_private(window) {
-        format!("{title} \u{2014} {}", translate(language, "private.title", &[]))
-    } else {
-        title
-    }
-}
-
-pub fn states(state: &AppState, window: u64) -> Vec<Value> {
-    let windows = state.windows();
-    let active = windows.active(window);
-    let language = state.language();
-    let split = windows.split(window);
-    windows.get(window).map_or(&[][..], |w| w.tabs.tabs())
-        .iter()
-        .map(|tab| {
-            let shown = shown_url(&tab.url);
-            json!({
-                "id": tab.id,
-                "title": display_title(&tab.url, &shown, tab.title.as_deref(), language),
-                "url": shown,
-                "favicon": tab.favicon,
-                "loading": tab.loading,
-                "canGoBack": tab.can_go_back,
-                "canGoForward": tab.can_go_forward,
-                "active": active == Some(tab.id),
-                "bookmarked": state.bookmarks.has(&shown),
-                "discarded": tab.discarded,
-                "blocked": tab.blocked,
-                "inSplit": split.is_some_and(|s| s.has(tab.id)),
-                "reader": crate::reader::is_reader(&tab.url),
-                "error": is_error_page(&tab.url),
-            })
-        })
-        .collect()
-}
-
-pub fn update(app: &AppHandle, id: u64, change: impl FnOnce(&mut Tab)) {
-    let owner = app.state::<AppState>().windows().update_tab(id, change);
-    if let Some(window) = owner {
-        emit_update(app, window);
-    }
-}
-
-pub fn window_for(app: &AppHandle, tab: Option<u64>) -> u64 {
-    let state = app.state::<AppState>();
-    let windows = state.windows();
-    tab.and_then(|t| windows.owner_of_tab(t)).unwrap_or_else(|| windows.current())
-}
-
-pub fn window_of_tab(app: &AppHandle, id: u64) -> Result<u64, String> {
-    app.state::<AppState>().windows().owner_of_tab(id).ok_or_else(|| format!("Unknown tab: {id}"))
-}
-
-pub fn load_failed(app: &AppHandle, id: u64, code: &str) {
-    let state = app.state::<AppState>();
-    let failed = state.windows().tab(id).and_then(|t| t.nav_url.clone());
-    let Some(target) = failed.and_then(|f| error_url(&f, code)) else { return };
-    let Some(webview) = app.get_webview(&tab_label(id)) else { return };
-    if let Ok(parsed) = to_webview_url(&target).parse() {
-        trust(app, id);
-        let _ = webview.navigate(parsed);
-    }
-}
-
-pub fn trust(app: &AppHandle, id: u64) {
-    app.state::<AppState>().windows().update_tab(id, |tab| tab.trusted = true);
-}
-
-fn allow_navigation(app: &AppHandle, id: u64, target: &str) -> security::Verdict {
-    let target = from_webview_url(target);
-    let state = app.state::<AppState>();
-    let (mut trusted, mut from) = (false, String::new());
-    state.windows().update_tab(id, |tab| {
-        trusted = std::mem::take(&mut tab.trusted);
-        from = tab.url.clone();
-    });
-    if trusted {
-        if security::is_navigation_allowed(&target, true) { security::Verdict::Allow } else { security::Verdict::Block }
-    } else {
-        security::page_navigation(&target, &from)
-    }
-}
-
-pub fn crashed(app: &AppHandle, id: u64) {
-    let shown = {
-        let state = app.state::<AppState>();
-        let windows = state.windows();
-        windows.tab(id).filter(|t| !t.discarded).map(|t| shown_url(&t.url))
-    };
-    let Some(shown) = shown else { return };
-    let target = error_url(&shown, "crashed").unwrap_or(shown);
-    let Some(webview) = app.get_webview(&tab_label(id)) else { return };
-    if let Ok(parsed) = to_webview_url(&target).parse() {
-        trust(app, id);
-        let _ = webview.navigate(parsed);
-    }
-}
-
-pub fn mark_stopped(app: &AppHandle, id: u64) {
-    app.state::<AppState>().windows().update_tab(id, |tab| tab.stopped = tab.loading);
-}
-
-pub fn take_stopped(app: &AppHandle, id: u64, blocked: bool) -> Option<String> {
-    let mut failed = None;
-    app.state::<AppState>().windows().update_tab(id, |tab| {
-        if std::mem::take(&mut tab.stopped) || blocked {
-            failed = Some(tab.nav_url.clone().unwrap_or_default());
-        }
-    });
-    failed
-}
-
-pub fn supersede(app: &AppHandle, id: u64) {
-    app.state::<AppState>().windows().update_tab(id, |tab| {
-        if tab.loading {
-            tab.superseded = tab.nav_id;
-        }
-    });
-}
-
-pub fn is_superseded(app: &AppHandle, id: u64, nav: u64) -> bool {
-    app.state::<AppState>().windows().tab(id).is_some_and(|tab| tab.superseded != 0 && tab.superseded == nav)
-}
-
-pub fn untrust(app: &AppHandle, id: u64) {
-    app.state::<AppState>().windows().update_tab(id, |tab| tab.trusted = false);
-}
-
-pub fn visited(app: &AppHandle, tab: u64, url: &str, title: Option<&str>) {
-    let state = app.state::<AppState>();
-    let private = state.windows().is_private_tab(tab);
-    if !private && state.history.record(url, title, crate::history::now_ms()) {
-        let _ = app.emit("history:changed", ());
-    }
-}
-
-pub fn apply_zoom(app: &AppHandle, webview: &tauri::Webview, id: u64) {
-    let state = app.state::<AppState>();
-    let (url, session) = state.windows().tab(id).map_or((String::new(), crate::zoom::DEFAULT), |t| (t.url.clone(), t.zoom));
-    let percent = if crate::permissions::site_key(&url).is_some() { state.zoom_level(state.private_window_of_tab(id), &url) } else { session };
-    let _ = webview.set_zoom(crate::zoom::factor(percent));
-}
-
-pub fn reopen(app: &AppHandle, window: u64) -> Result<Option<u64>, String> {
-    let url = app.state::<AppState>().windows().list(window).and_then(|list| list.reopen());
-    url.map(|url| create(app, window, Some(url))).transpose()
-}
-
-pub fn cycled(ids: &[u64], active: Option<u64>, dir: i32) -> Option<u64> {
-    let at = ids.iter().position(|id| Some(*id) == active)? as i64;
-    let len = ids.len() as i64;
-    ids.get((at + i64::from(dir.signum())).rem_euclid(len) as usize).copied()
-}
-
-pub fn nth_id(ids: &[u64], n: usize) -> Option<u64> {
-    if n == 9 {
-        ids.last().copied()
-    } else {
-        ids.get(n.checked_sub(1)?).copied()
-    }
-}
-
-pub fn close_active(app: &AppHandle, window: u64) -> Result<(), String> {
-    let active = app.state::<AppState>().windows().active(window);
-    active.map_or(Ok(()), |id| close(app, id))
-}
-
-pub fn cycle(app: &AppHandle, window: u64, dir: i32) -> Result<(), String> {
-    let (ids, active) = {
-        let state = app.state::<AppState>();
-        let windows = state.windows();
-        (windows.ids(window), windows.active(window))
-    };
-    cycled(&ids, active, dir).map_or(Ok(()), |id| activate(app, id))
-}
-
-pub fn shift(app: &AppHandle, window: u64, dir: i32) -> Result<(), String> {
-    let state = app.state::<AppState>();
-    {
-        let mut windows = state.windows();
-        let list = windows.list(window).ok_or("no such window")?;
-        let (ids, Some(active)) = (list.ids(), list.active()) else { return Ok(()) };
-        let at = ids.iter().position(|id| *id == active).unwrap_or_default() as i64;
-        let to = at + i64::from(dir.signum());
-        if !(0..ids.len() as i64).contains(&to) {
-            return Ok(());
-        }
-        list.reorder(active, to as usize)?;
-    }
-    emit_update(app, window);
-    Ok(())
-}
-
-pub fn move_to(app: &AppHandle, window: u64, id: u64, index: i64) -> Result<(), String> {
-    let state = app.state::<AppState>();
-    {
-        let mut windows = state.windows();
-        let list = windows.list(window).ok_or("no such window")?;
-        list.reorder(id, index.max(0) as usize)?;
-    }
-    emit_update(app, window);
-    Ok(())
-}
-
-pub fn nth(app: &AppHandle, window: u64, n: usize) -> Result<(), String> {
-    let ids = app.state::<AppState>().windows().ids(window);
-    nth_id(&ids, n).map_or(Ok(()), |id| activate(app, id))
-}
-
-pub fn open_internal(app: &AppHandle, window: u64, name: &str) -> Result<(), String> {
-    let url = format!("guppy://{name}");
-    let state = app.state::<AppState>();
-    let existing = state.windows().get(window).and_then(|w| w.tabs.tabs().iter().find(|t| t.url == url).map(|t| t.id));
-    match existing {
-        Some(id) => activate(app, id),
-        None => create(app, window, Some(url)).map(|_| ()),
-    }
-}
-
-pub fn toggle_bookmark(state: &AppState, window: u64) -> Result<bool, String> {
-    let (url, title) = {
-        let windows = state.windows();
-        let tab = windows.active(window).and_then(|id| windows.tab(id)).ok_or("no active tab")?;
-        let shown = shown_url(&tab.url);
-        let title = display_title(&tab.url, &shown, tab.title.as_deref(), state.language());
-        (shown, title)
-    };
-    state.bookmarks.toggle(&url, Some(&title))
-}
-
-static RETIRED: Mutex<Vec<u64>> = Mutex::new(Vec::new());
-static BLOCK_UPDATES: Mutex<Option<std::collections::HashMap<u64, crate::adblock::Coalescer>>> = Mutex::new(None);
-
-pub fn orphans<'a>(labels: impl IntoIterator<Item = &'a String>, ids: &[u64]) -> Vec<String> {
-    labels.into_iter().filter(|l| id_of_label(l).is_some_and(|id| !ids.contains(&id))).cloned().collect()
-}
-
-pub fn reconcile(app: &AppHandle) {
-    let mut ids = app.state::<AppState>().windows().all_tab_ids();
-    ids.extend(RETIRED.lock().unwrap_or_else(|e| e.into_inner()).iter());
-    let webviews = app.webviews();
-    for label in orphans(webviews.keys(), &ids) {
-        if let Some(webview) = webviews.get(&label) {
-            let _ = webview.close();
-        }
-    }
-}
 
 fn shown_split(app: &AppHandle, window: u64, page: Area) -> Option<(Split, Panes)> {
     let split = app.state::<AppState>().windows().split(window)?;
@@ -405,22 +155,6 @@ pub fn pane_focused(app: &AppHandle, tab: u64) {
         crate::palette::tab_changed(app, window);
         emit_update(app, window);
     }
-}
-
-pub fn emit_update_all(app: &AppHandle) {
-    let windows: Vec<u64> = app.state::<AppState>().windows().all().iter().map(|w| w.id).collect();
-    for window in windows {
-        emit_update(app, window);
-    }
-}
-
-pub fn emit_update(app: &AppHandle, id: u64) {
-    let state = app.state::<AppState>();
-    if let Some(window) = app.get_window(&labels::win(id)) {
-        let _ = window.set_title(&window_title(&state, id));
-    }
-    let _ = app.emit_to(labels::ui(id), "tabs:update", states(&state, id));
-    emit_split(app, id);
 }
 
 fn emit_split(app: &AppHandle, id: u64) {
@@ -559,37 +293,6 @@ fn build(app: &AppHandle, owner: u64, id: u64, target: tauri::Url) -> Result<(),
         webview2::attach(&webview, app.clone(), id);
     }
     Ok(())
-}
-
-fn blocked_changed(app: &AppHandle, id: u64) {
-    let offered = BLOCK_UPDATES.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).entry(id).or_default().offer(Instant::now());
-    match offered {
-        crate::adblock::Emit::Now => publish_blocked(app, id),
-        crate::adblock::Emit::After(wait) => {
-            let app = app.clone();
-            std::thread::spawn(move || {
-                std::thread::sleep(wait);
-                if let Some(c) = BLOCK_UPDATES.lock().unwrap_or_else(|e| e.into_inner()).as_mut().and_then(|m| m.get_mut(&id)) {
-                    c.flushed(Instant::now());
-                }
-                publish_blocked(&app, id);
-            });
-        }
-        crate::adblock::Emit::Wait => {}
-    }
-}
-
-fn publish_blocked(app: &AppHandle, id: u64) {
-    let count = app.state::<AppState>().adblock.count(id);
-    update(app, id, |tab| tab.blocked = count);
-}
-
-pub fn navigation_started(app: &AppHandle, id: u64, current: &str, target: &str) {
-    if is_same_document(current, target) || !security::is_navigation_allowed(target, true) {
-        return;
-    }
-    app.state::<AppState>().adblock.reset(id);
-    update(app, id, |tab| tab.blocked = 0);
 }
 
 fn revive(app: &AppHandle, id: u64) -> Result<(), String> {
@@ -736,38 +439,4 @@ fn activate_now(app: &AppHandle, id: u64) -> Result<(), String> {
     }
     emit_update(app, window);
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_tab_webviews_without_a_listed_tab_are_orphans() {
-        let labels: Vec<String> = ["main", "tab-x", "tab-1", "tab-2", "tab-7"].iter().map(|l| l.to_string()).collect();
-        assert_eq!(orphans(&labels, &[2]), vec!["tab-1".to_string(), "tab-7".to_string()]);
-        assert!(orphans(&labels, &[1, 2, 7]).is_empty());
-        assert!(orphans(&labels, &[]).len() == 3);
-    }
-
-    #[test]
-    fn cycling_wraps_around_both_ways() {
-        assert_eq!(cycled(&[1, 2, 3], Some(1), 1), Some(2));
-        assert_eq!(cycled(&[1, 2, 3], Some(3), 1), Some(1));
-        assert_eq!(cycled(&[1, 2, 3], Some(1), -1), Some(3));
-        assert_eq!(cycled(&[7], Some(7), 1), Some(7));
-        assert_eq!(cycled(&[1, 2], None, 1), None);
-        assert_eq!(cycled(&[], None, 1), None);
-    }
-
-    #[test]
-    fn the_nth_tab_is_chosen_and_nine_is_the_last() {
-        let ids = [4, 5, 6];
-        assert_eq!(nth_id(&ids, 1), Some(4));
-        assert_eq!(nth_id(&ids, 3), Some(6));
-        assert_eq!(nth_id(&ids, 4), None);
-        assert_eq!(nth_id(&ids, 9), Some(6));
-        assert_eq!(nth_id(&ids, 0), None);
-        assert_eq!(nth_id(&[], 9), None);
-    }
 }
