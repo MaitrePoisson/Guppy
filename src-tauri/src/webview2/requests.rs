@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
-use super::script::text;
+use super::main_thread::text;
 use crate::adblock::Kind;
 use crate::security;
 use std::cell::RefCell;
@@ -23,7 +23,7 @@ use webview2_com::{ClearBrowsingDataCompletedHandler, NavigationStartingEventHan
 use windows::Win32::System::Com::IStream;
 use windows_core::{w, Interface};
 
-pub fn kind_of(context: COREWEBVIEW2_WEB_RESOURCE_CONTEXT, subframe: bool) -> Kind {
+pub(super) fn kind_of(context: COREWEBVIEW2_WEB_RESOURCE_CONTEXT, subframe: bool) -> Kind {
     match context {
         COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT if subframe => Kind::Subdocument,
         COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT => Kind::Document,
@@ -37,7 +37,7 @@ pub fn kind_of(context: COREWEBVIEW2_WEB_RESOURCE_CONTEXT, subframe: bool) -> Ki
     }
 }
 
-pub fn is_subframe(url: &str, referer: &str, main_navigations: &[String]) -> bool {
+pub(super) fn is_subframe(url: &str, referer: &str, main_navigations: &[String]) -> bool {
     !referer.is_empty() && !main_navigations.iter().any(|nav| nav == url)
 }
 

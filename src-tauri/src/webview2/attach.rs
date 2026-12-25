@@ -3,7 +3,7 @@
 use super::failure::{load_error, note_failure, take_download_nav, take_failure, CONNECTION_ABORTED};
 use super::focus::watch_got_focus;
 use super::history::{go_before, previous_entry, push_favicon, push_history, record};
-use super::script::text;
+use super::main_thread::text;
 use crate::tabs;
 use tauri::{AppHandle, Webview};
 use webview2_com::take_pwstr;

@@ -1,12 +1,11 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
+use super::main_thread::text;
 use crate::security;
 use serde_json::Value;
-use std::sync::atomic::AtomicU64;
 use tauri::Webview;
-use webview2_com::take_pwstr;
 use webview2_com::{CallDevToolsProtocolMethodCompletedHandler, DevToolsProtocolEventReceivedEventHandler, ExecuteScriptCompletedHandler};
-use windows_core::{w, HSTRING, PWSTR};
+use windows_core::{w, HSTRING};
 
 
 pub fn execute_script(webview: &Webview, script: &'static str) -> std::sync::mpsc::Receiver<Option<String>> {
@@ -23,12 +22,6 @@ pub fn execute_script(webview: &Webview, script: &'static str) -> std::sync::mps
         }
     });
     receiver
-}
-
-pub(super) fn text(read: impl FnOnce(&mut PWSTR) -> windows_core::Result<()>) -> Option<String> {
-    let mut value = PWSTR::null();
-    read(&mut value).ok()?;
-    Some(take_pwstr(value))
 }
 
 pub const DENIED_QUERIES: &str = "(()=>{const query=Permissions.prototype.query;Permissions.prototype.query=function(descriptor){return query.call(this,descriptor).then((status)=>{if(descriptor&&descriptor.name==='clipboard-read')Object.defineProperty(status,'state',{value:'denied'});return status;});};})();";
@@ -61,52 +54,4 @@ where
             );
         }
     });
-}
-
-pub const READY_ATTEMPTS: u32 = 50;
-
-pub const READY_WAIT: std::time::Duration = std::time::Duration::from_millis(100);
-
-pub fn retry(attempts: u32, wait: std::time::Duration, mut attempt: impl FnMut() -> bool) -> bool {
-    for turn in 0..attempts {
-        if attempt() {
-            return true;
-        }
-        if turn + 1 < attempts {
-            std::thread::sleep(wait);
-        }
-    }
-    false
-}
-
-pub(super) static NEXT_ID: AtomicU64 = AtomicU64::new(1);
-
-pub(super) fn on_main<T: Send + 'static>(webview: &Webview, work: impl FnOnce(&tauri::webview::PlatformWebview) -> T + Send + 'static) -> Option<T> {
-    let (sender, receiver) = std::sync::mpsc::channel();
-    webview
-        .with_webview(move |platform| {
-            let _ = sender.send(work(&platform));
-        })
-        .ok()?;
-    receiver.recv_timeout(std::time::Duration::from_secs(5)).ok()
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn retry_waits_for_the_webview_then_gives_up() {
-        let none = std::time::Duration::ZERO;
-        let mut calls = 0;
-        assert!(super::retry(5, none, || {
-            calls += 1;
-            calls == 3
-        }));
-        assert_eq!(calls, 3);
-        let mut calls = 0;
-        assert!(!super::retry(4, none, || {
-            calls += 1;
-            false
-        }));
-        assert_eq!(calls, 4);
-    }
 }

@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
-use super::script::on_main;
+use super::main_thread::on_main;
 use std::cell::Cell;
 use std::rc::Rc;
 use tauri::Webview;

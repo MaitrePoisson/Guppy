@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
-use super::fullscreen::{page_covers_window, release_closed_fullscreen, UI_HIDDEN};
+use super::fullscreen::{page_covers_window, release_closed_fullscreen};
 use super::split_view::{emit_split, shown_split};
 use super::tab_label;
 use crate::labels;
@@ -12,7 +12,7 @@ use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, Rect};
 
 pub const UI_HEIGHT: f64 = 80.0;
 
-pub const BOOKMARKS_BAR_HEIGHT: f64 = 32.0;
+pub(super) const BOOKMARKS_BAR_HEIGHT: f64 = 32.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Area {
@@ -22,7 +22,7 @@ pub struct Area {
     pub height: f64,
 }
 
-pub fn chrome_height(bookmarks_bar: bool) -> f64 {
+pub(super) fn chrome_height(bookmarks_bar: bool) -> f64 {
     if bookmarks_bar {
         UI_HEIGHT + BOOKMARKS_BAR_HEIGHT
     } else {
@@ -30,13 +30,19 @@ pub fn chrome_height(bookmarks_bar: bool) -> f64 {
     }
 }
 
-pub fn layout(width: f64, height: f64, chrome: f64) -> (Area, Area) {
+pub(super) fn layout(width: f64, height: f64, chrome: f64) -> (Area, Area) {
     let ui = Area { x: 0.0, y: 0.0, width, height: chrome.min(height) };
     let page = Area { x: 0.0, y: ui.height, width, height: (height - chrome).max(0.0) };
     (ui, page)
 }
 
 static OPERATIONS: Mutex<()> = Mutex::new(());
+
+static UI_HIDDEN: Mutex<Vec<u64>> = Mutex::new(Vec::new());
+
+pub(super) fn forget_hidden(window: u64) {
+    UI_HIDDEN.lock().unwrap_or_else(|e| e.into_inner()).retain(|w| *w != window);
+}
 
 pub static SYNC_PASSES: AtomicU64 = AtomicU64::new(0);
 

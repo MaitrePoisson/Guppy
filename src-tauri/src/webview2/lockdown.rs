@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
 use super::permissions::watch_permissions;
-use super::script::{on_main, retry, READY_ATTEMPTS, READY_WAIT};
+use super::main_thread::{on_main, retry, READY_ATTEMPTS, READY_WAIT};
 use tauri::{AppHandle, Manager, Webview};
 use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2Settings3, ICoreWebView2Settings4, ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL};
 use windows_core::{Interface, BOOL};

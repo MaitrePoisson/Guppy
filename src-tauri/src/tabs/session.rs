@@ -1,18 +1,18 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
-use super::fullscreen::{HTML_FULLSCREEN, UI_HIDDEN};
-use super::events::BLOCK_UPDATES;
+use super::events::forget_blocked;
+use super::fullscreen::release_if_tab_in;
+use super::layout::forget_hidden;
 use super::{activate, create, WELCOME};
 use crate::state::AppState;
 use serde_json::{json, Value};
-use std::sync::atomic::Ordering;
 use tauri::{AppHandle, Manager};
 
 pub(super) fn restorable(url: &str) -> bool {
     !url.is_empty() && !["guppy://home", WELCOME, "guppy://downloads"].contains(&url)
 }
 
-pub fn saved_session(saved: &Value) -> (Vec<String>, Option<usize>) {
+pub(super) fn saved_session(saved: &Value) -> (Vec<String>, Option<usize>) {
     let urls: Vec<String> = saved
         .get("urls")
         .and_then(Value::as_array)
@@ -47,19 +47,13 @@ pub fn save_session(app: &AppHandle, window: Option<u64>) {
 
 pub fn window_closed(app: &AppHandle, window: u64, tabs: &[u64]) {
     let state = app.state::<AppState>();
-    let mut updates = BLOCK_UPDATES.lock().unwrap_or_else(|e| e.into_inner());
     for tab in tabs {
         state.adblock.forget(*tab);
         state.reader.forget(*tab);
-        if let Some(m) = updates.as_mut() {
-            m.remove(tab);
-        }
     }
-    drop(updates);
-    UI_HIDDEN.lock().unwrap_or_else(|e| e.into_inner()).retain(|w| *w != window);
-    if tabs.contains(&HTML_FULLSCREEN.load(Ordering::SeqCst)) {
-        HTML_FULLSCREEN.store(0, Ordering::SeqCst);
-    }
+    forget_blocked(tabs);
+    forget_hidden(window);
+    release_if_tab_in(tabs);
 }
 
 pub fn open_session(app: &AppHandle) {

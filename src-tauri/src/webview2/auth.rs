@@ -1,12 +1,12 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
-use super::script::text;
+use super::main_thread::text;
 use tauri::Webview;
 use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_10;
 use webview2_com::BasicAuthenticationRequestedEventHandler;
 use windows_core::{Interface, HSTRING};
 
-pub type Credentials = (String, String);
+pub(super) type Credentials = (String, String);
 
 pub fn watch_auth<R>(webview: &Webview, resolve: R)
 where

@@ -11,7 +11,7 @@ pub fn cycled(ids: &[u64], active: Option<u64>, dir: i32) -> Option<u64> {
     ids.get((at + i64::from(dir.signum())).rem_euclid(len) as usize).copied()
 }
 
-pub fn nth_id(ids: &[u64], n: usize) -> Option<u64> {
+pub(super) fn nth_id(ids: &[u64], n: usize) -> Option<u64> {
     if n == 9 {
         ids.last().copied()
     } else {

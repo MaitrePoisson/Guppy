@@ -152,7 +152,7 @@ pub fn reopen(app: &AppHandle, window: u64) -> Result<Option<u64>, String> {
 
 pub(super) static RETIRED: Mutex<Vec<u64>> = Mutex::new(Vec::new());
 
-pub fn orphans<'a>(labels: impl IntoIterator<Item = &'a String>, ids: &[u64]) -> Vec<String> {
+pub(super) fn orphans<'a>(labels: impl IntoIterator<Item = &'a String>, ids: &[u64]) -> Vec<String> {
     labels.into_iter().filter(|l| id_of_label(l).is_some_and(|id| !ids.contains(&id))).cloned().collect()
 }
 

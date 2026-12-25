@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
-use super::script::text;
+use super::main_thread::text;
 use crate::tabs;
 use tauri::{AppHandle, Webview};
 use webview2_com::take_pwstr;
@@ -73,7 +73,7 @@ pub fn run(webview: &Webview, op: Op) {
     });
 }
 
-pub fn previous_entry(history: &serde_json::Value, failed: &str) -> Option<i64> {
+pub(super) fn previous_entry(history: &serde_json::Value, failed: &str) -> Option<i64> {
     let current = history["currentIndex"].as_u64()? as usize;
     history["entries"].as_array()?[..current.min(history["entries"].as_array()?.len())]
         .iter()
@@ -118,7 +118,7 @@ pub fn back_to(webview: &Webview, origin: String, otherwise: impl FnOnce() + Sen
     });
 }
 
-pub fn entry_before(history: &serde_json::Value, url: &str) -> Option<i64> {
+pub(super) fn entry_before(history: &serde_json::Value, url: &str) -> Option<i64> {
     let entries = history["entries"].as_array()?;
     let current = history["currentIndex"].as_u64()? as usize;
     let before = entries.get(current.checked_sub(1)?)?;

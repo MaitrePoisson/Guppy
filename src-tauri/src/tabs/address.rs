@@ -4,7 +4,7 @@ use crate::i18n::translate;
 use crate::url::resolve_input;
 
 pub const WELCOME: &str = "guppy://welcome";
-pub const PRIVATE: &str = "guppy://private";
+pub(super) const PRIVATE: &str = "guppy://private";
 
 pub fn id_of_label(label: &str) -> Option<u64> {
     label.strip_prefix("tab-")?.parse().ok()
@@ -21,7 +21,7 @@ pub fn start_url(input: Option<&str>, engine: &str, homepage: &str) -> String {
         .unwrap_or_else(|| homepage.to_string())
 }
 
-pub fn new_tab_url(private: bool, input: Option<&str>, engine: &str, homepage: &str) -> String {
+pub(super) fn new_tab_url(private: bool, input: Option<&str>, engine: &str, homepage: &str) -> String {
     match (private, input) {
         (true, None) => PRIVATE.into(),
         _ => start_url(input, engine, homepage),
@@ -63,7 +63,7 @@ pub fn display_title(url: &str, shown: &str, title: Option<&str>, language: &str
     }
 }
 
-pub fn error_url(failed: &str, code: &str) -> Option<String> {
+pub(super) fn error_url(failed: &str, code: &str) -> Option<String> {
     let lower = failed.to_ascii_lowercase();
     if !["http:", "https:", "file:"].iter().any(|p| lower.starts_with(p)) {
         return None;
@@ -72,7 +72,7 @@ pub fn error_url(failed: &str, code: &str) -> Option<String> {
     Some(format!("guppy://error?{query}"))
 }
 
-pub fn is_same_document(current: &str, target: &str) -> bool {
+pub(super) fn is_same_document(current: &str, target: &str) -> bool {
     current != target && current.split('#').next() == target.split('#').next()
 }
 

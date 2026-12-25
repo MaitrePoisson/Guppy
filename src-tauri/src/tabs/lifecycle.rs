@@ -2,7 +2,7 @@
 // All rights reserved except under the conditions of the LICENSE file.
 use super::address::tab_label;
 use super::build::{build, create_now};
-use super::events::BLOCK_UPDATES;
+use super::events::forget_blocked;
 use super::status::{trust, update, RETIRED};
 use super::{emit_update, exclusive, reconcile, sync, window_of_tab};
 use crate::labels;
@@ -69,9 +69,7 @@ fn leave(app: &AppHandle, id: u64, destroy: bool) -> Result<(), String> {
     crate::webview2::forget_tab(id);
     app.state::<AppState>().adblock.forget(id);
     app.state::<AppState>().reader.forget(id);
-    if let Some(m) = BLOCK_UPDATES.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
-        m.remove(&id);
-    }
+    forget_blocked(&[id]);
     if let Some(webview) = app.get_webview(&tab_label(id)) {
         let _ = if destroy { webview.close() } else { webview.hide() };
     }

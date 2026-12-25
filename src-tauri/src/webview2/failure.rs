@@ -9,7 +9,7 @@ const OPERATION_CANCELED: i32 = 14;
 
 const VALID_AUTHENTICATION_CREDENTIALS_REQUIRED: i32 = 17;
 
-pub fn error_code(status: i32) -> Option<&'static str> {
+pub(super) fn error_code(status: i32) -> Option<&'static str> {
     match status {
         OPERATION_CANCELED | VALID_AUTHENTICATION_CREDENTIALS_REQUIRED => None,
         1 => Some("net::ERR_CERT_COMMON_NAME_INVALID"),
@@ -49,7 +49,7 @@ pub(super) fn take_download_nav(id: u64) -> bool {
     DOWNLOAD_NAVS.lock().unwrap_or_else(|e| e.into_inner()).remove(&id)
 }
 
-pub fn failure_text(json: &str) -> Option<String> {
+pub(super) fn failure_text(json: &str) -> Option<String> {
     let event: Value = serde_json::from_str(json).ok()?;
     let text = event["errorText"].as_str()?;
     (event["type"] == "Document" && text.starts_with("net::") && !text.contains("ERR_ABORTED")).then(|| text.to_string())
@@ -65,7 +65,7 @@ pub(super) fn take_failure(id: u64) -> Option<String> {
     FAILURES.lock().unwrap_or_else(|e| e.into_inner()).remove(&id)
 }
 
-pub fn load_error(success: bool, status: i32, http_status: i32) -> Option<&'static str> {
+pub(super) fn load_error(success: bool, status: i32, http_status: i32) -> Option<&'static str> {
     if success || http_status >= 400 {
         None
     } else {

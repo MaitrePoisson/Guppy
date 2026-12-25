@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
-use super::script::{on_main, retry, READY_ATTEMPTS, READY_WAIT};
+use super::main_thread::{on_main, retry, READY_ATTEMPTS, READY_WAIT};
 use std::sync::Arc;
 use tauri::Webview;
 use webview2_com::ContainsFullScreenElementChangedEventHandler;

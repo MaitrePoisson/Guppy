@@ -11,7 +11,7 @@ use std::sync::Mutex;
 use std::time::Instant;
 use tauri::{AppHandle, Emitter, Manager};
 
-pub fn window_title(state: &AppState, window: u64) -> String {
+pub(super) fn window_title(state: &AppState, window: u64) -> String {
     let windows = state.windows();
     let language = state.language();
     let title = match windows.active(window).and_then(|id| windows.tab(id)) {
@@ -25,7 +25,15 @@ pub fn window_title(state: &AppState, window: u64) -> String {
     }
 }
 
-pub(super) static BLOCK_UPDATES: Mutex<Option<std::collections::HashMap<u64, crate::adblock::Coalescer>>> = Mutex::new(None);
+static BLOCK_UPDATES: Mutex<Option<std::collections::HashMap<u64, crate::adblock::Coalescer>>> = Mutex::new(None);
+
+pub(super) fn forget_blocked(tabs: &[u64]) {
+    if let Some(m) = BLOCK_UPDATES.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        for tab in tabs {
+            m.remove(tab);
+        }
+    }
+}
 
 pub fn emit_update_all(app: &AppHandle) {
     let windows: Vec<u64> = app.state::<AppState>().windows().all().iter().map(|w| w.id).collect();

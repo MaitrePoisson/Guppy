@@ -4,16 +4,13 @@ use super::{pane_focused, sync, window_of_tab};
 use crate::labels;
 use crate::state::AppState;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Mutex;
 use tauri::{AppHandle, Manager};
 
-pub(super) static HTML_FULLSCREEN: AtomicU64 = AtomicU64::new(0);
+static HTML_FULLSCREEN: AtomicU64 = AtomicU64::new(0);
 
 static WINDOW_WAS_FULLSCREEN: AtomicBool = AtomicBool::new(false);
 
-pub(super) static UI_HIDDEN: Mutex<Vec<u64>> = Mutex::new(Vec::new());
-
-pub fn covers_window(fullscreen: u64, active: Option<u64>) -> bool {
+pub(super) fn covers_window(fullscreen: u64, active: Option<u64>) -> bool {
     fullscreen != 0 && active == Some(fullscreen)
 }
 
@@ -39,6 +36,12 @@ pub fn set_html_fullscreen(app: &AppHandle, tab: u64, on: bool) {
         let _ = window.set_fullscreen(WINDOW_WAS_FULLSCREEN.load(Ordering::SeqCst));
     }
     sync(app, owner);
+}
+
+pub(super) fn release_if_tab_in(tabs: &[u64]) {
+    if tabs.contains(&HTML_FULLSCREEN.load(Ordering::SeqCst)) {
+        HTML_FULLSCREEN.store(0, Ordering::SeqCst);
+    }
 }
 
 pub(super) fn release_closed_fullscreen(app: &AppHandle, window: u64) {

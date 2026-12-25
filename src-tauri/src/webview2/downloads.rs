@@ -1,16 +1,18 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
-use super::script::{on_main, text, NEXT_ID};
+use super::main_thread::{on_main, text};
 use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use tauri::Webview;
 use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2DownloadOperation, ICoreWebView2_4};
 use webview2_com::DownloadStartingEventHandler;
 use windows_core::{Interface, BOOL, HSTRING};
+
+static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
 thread_local! {
     static DOWNLOADS: RefCell<HashMap<u64, ICoreWebView2DownloadOperation>> = RefCell::default();
