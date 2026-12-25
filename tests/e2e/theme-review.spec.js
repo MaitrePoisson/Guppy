@@ -187,6 +187,7 @@ const LIB = '(' + function () {
 async function surveyPage(page, label, failures, { states = true, disabled = 4.5, notes = [] } = {}) {
   await page.evaluate(LIB);
   await page.mouse.move(2, 2);
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect.getComputedTiming().endTime !== Infinity).map((a) => a.finished.catch(() => {}))));
   for (const line of await page.evaluate((m) => window.__rv.contrast('default', m), disabled)) (line.includes('(disabled)') ? notes : failures).push(`${label}: ${line}`);
   if (!states) return;
   const count = await page.evaluate(() => window.__rv.targets());
