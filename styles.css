@@ -108,7 +108,7 @@ html[data-private="true"] #tabbar { background: var(--gp-private-bg) var(--gp-sc
 #update.error { color: var(--gp-danger); border-color: var(--gp-danger); }
 
 @media (forced-colors: active) {
-  .tab, .bm { border: 1px solid ButtonText; }
+  .tab, .bm, .frame-btn { border: 1px solid ButtonText; }
   .frame-btn:hover, #win-close:hover { background: Highlight; color: HighlightText; }
   #split-strip span { background: CanvasText; forced-color-adjust: none; }
   #split-strip span.active { background: Highlight; }
