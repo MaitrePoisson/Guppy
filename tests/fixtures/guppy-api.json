@@ -189,12 +189,12 @@
         "nullable": []
       },
       {
-        "path": "ui.popupMenu",
+        "path": "ui.menuToggle",
         "params": [
-          "x",
-          "y"
+          "right",
+          "bottom"
         ],
-        "channel": "menu:popup",
+        "channel": "menu:toggle",
         "kind": "invoke",
         "nullable": []
       },
@@ -213,6 +213,15 @@
           "cb"
         ],
         "channel": "ui:focus-omnibox",
+        "kind": "on",
+        "nullable": []
+      },
+      {
+        "path": "ui.onFocusMenu",
+        "params": [
+          "cb"
+        ],
+        "channel": "ui:focus-menu",
         "kind": "on",
         "nullable": []
       },
@@ -989,6 +998,64 @@
           "cb"
         ],
         "channel": "palette:focus",
+        "kind": "on",
+        "nullable": []
+      }
+    ]
+  },
+  "menu": {
+    "guppyInternal": [
+      {
+        "path": "i18n.get",
+        "params": [],
+        "channel": "menu:i18n",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "i18n.onChange",
+        "params": [
+          "cb"
+        ],
+        "channel": "i18n:changed",
+        "kind": "on",
+        "nullable": []
+      }
+    ],
+    "guppyMenu": [
+      {
+        "path": "entries",
+        "params": [],
+        "channel": "menu:entries",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "run",
+        "params": [
+          "id"
+        ],
+        "channel": "menu:run",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "close",
+        "params": [
+          "toButton"
+        ],
+        "channel": "menu:close",
+        "kind": "invoke",
+        "nullable": [
+          "toButton"
+        ]
+      },
+      {
+        "path": "onFocus",
+        "params": [
+          "cb"
+        ],
+        "channel": "menu:focus",
         "kind": "on",
         "nullable": []
       }

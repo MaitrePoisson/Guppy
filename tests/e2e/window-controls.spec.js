@@ -141,7 +141,7 @@ test('light theme in French and a private window keep the controls and the Priva
   try {
     const m = await g.ui.evaluate(MEASURE);
     assertLayout(m, 'light');
-    assert.deepEqual(m.labels, ['Réduire', 'Agrandir', 'Fermer la fenêtre']);
+    assert.deepEqual(m.labels, ['R\u00e9duire', 'Agrandir', 'Fermer la fen\u00eatre']);
     await g.screenshot('window-controls-light');
 
     assert.equal(await invokeIn(g.ui, 'test_private_window'), 2);
@@ -150,7 +150,7 @@ test('light theme in French and a private window keep the controls and the Priva
     const p = await secret.evaluate(MEASURE);
     assertLayout(p, 'private');
     assert.ok(p.badge.right <= p.drag.left);
-    assert.deepEqual(p.labels, ['Réduire', 'Agrandir', 'Fermer la fenêtre']);
+    assert.deepEqual(p.labels, ['R\u00e9duire', 'Agrandir', 'Fermer la fen\u00eatre']);
     const outer = await invokeIn(g.ui, 'test_state', { window: 'win-2' });
     assertNoFrame(outer, 'private');
     await g.screenshot('window-controls-private', secret);

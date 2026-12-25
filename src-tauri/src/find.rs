@@ -121,6 +121,7 @@ pub fn open(app: &AppHandle, window: u64) -> Result<(), String> {
     let state = app.state::<AppState>();
     let label = labels::find(window);
     crate::palette::close(app, window);
+    crate::app_menu::close(app, window);
     if state.find.is_open(window) {
         if let Some(webview) = app.get_webview(&label) {
             let _ = webview.set_focus();

@@ -12,7 +12,7 @@ use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEINPUT, MOUSE_EVENT_FLAGS, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CONTROL, VK_F5, VK_MENU, VK_SHIFT,
 };
-use windows::Win32::UI::WindowsAndMessaging::{ChildWindowFromPointEx, EndMenu, SetCursorPos, SetForegroundWindow, CWP_SKIPINVISIBLE};
+use windows::Win32::UI::WindowsAndMessaging::{ChildWindowFromPointEx, SetCursorPos, SetForegroundWindow, CWP_SKIPINVISIBLE};
 
 static LOG: Mutex<Vec<Value>> = Mutex::new(Vec::new());
 
@@ -199,14 +199,17 @@ pub fn test_menu(app: AppHandle) -> Value {
 
 #[tauri::command]
 pub fn test_menu_pick(app: AppHandle, id: String, window: Option<u64>) -> bool {
-    crate::shortcuts::on_menu(&app, window, &id)
+    crate::app_menu::run(&app, window.unwrap_or_else(|| tabs::window_for(&app, None)), &id).is_ok()
 }
 
 #[tauri::command]
-pub fn test_menu_close(app: AppHandle) {
-    let _ = app.run_on_main_thread(|| unsafe {
-        let _ = EndMenu();
-    });
+pub fn test_menu_close(app: AppHandle, window: Option<u64>) {
+    crate::app_menu::close(&app, window.unwrap_or_else(|| tabs::window_for(&app, None)));
+}
+
+#[tauri::command]
+pub fn test_menu_is_open(app: AppHandle, window: Option<u64>) -> bool {
+    app.state::<AppState>().app_menu.is_open(window.unwrap_or_else(|| tabs::window_for(&app, None)))
 }
 
 #[tauri::command]

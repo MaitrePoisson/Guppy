@@ -1,0 +1,16 @@
+/* Copyright (c) 2026 Maître Poisson. */
+/* All rights reserved except under the conditions of the LICENSE file. */
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--gp-bg); color: var(--gp-text); font-family: var(--gp-font); font-size: var(--gp-text-sm); }
+.i18n-pending body { visibility: hidden; }
+.card { box-sizing: border-box; height: 100%; overflow-y: auto; padding: var(--gp-space-1); border: 1.5px solid var(--gp-ink); border-radius: var(--gp-radius-fin); background: var(--gp-raised) var(--gp-scales); outline: none; }
+.group + .group { margin-top: var(--gp-space-1); padding-top: var(--gp-space-1); border-top: 1px solid var(--gp-border, var(--gp-text-2)); }
+.item { display: flex; align-items: center; gap: var(--gp-space-3); width: 100%; box-sizing: border-box; padding: var(--gp-space-2); border: 0; border-radius: var(--gp-radius-sm); background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.item:hover, .item:focus-visible { background: var(--gp-selected); }
+.item .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item .accel { flex: none; color: var(--gp-text-2); font-size: var(--gp-text-xs); }
+.zoom { display: flex; align-items: center; gap: var(--gp-space-1); padding-inline-end: var(--gp-space-1); }
+.zoom .name { flex: 1; padding: var(--gp-space-2); }
+.zoom .item { width: auto; justify-content: center; min-width: 32px; }
+@media (forced-colors: active) {
+  .item:hover, .item:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
+}

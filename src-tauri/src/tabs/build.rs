@@ -36,6 +36,7 @@ pub(super) fn create_now(app: &AppHandle, window: u64, input: Option<String>) ->
     }
     crate::find::tab_changed(app, window, id);
     crate::palette::tab_changed(app, window);
+    crate::app_menu::tab_changed(app, window);
     sync(app, window);
     emit_update(app, window);
     Ok(id)

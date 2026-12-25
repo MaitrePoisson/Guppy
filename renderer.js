@@ -288,8 +288,9 @@ $('reader').onclick = async () => {
 $('reload').onclick = () => active && window.guppy.tabs.action(active.id, active.loading ? 'stop' : 'reload');
 $('menu').onclick = () => {
   const r = $('menu').getBoundingClientRect();
-  window.guppy.ui.popupMenu(Math.round(r.left), Math.round(r.bottom));
+  window.guppy.ui.menuToggle(Math.round(r.right), Math.round(r.bottom)).catch(() => {});
 };
+window.guppy.ui.onFocusMenu(() => $('menu').focus());
 window.guppy.ui.onFocusOmnibox(() => { omnibox.focus(); omnibox.select(); });
 omnibox.addEventListener('focus', () => omnibox.select());
 omnibox.addEventListener('input', () => { editing = true; });

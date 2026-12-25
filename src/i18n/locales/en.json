@@ -39,6 +39,7 @@
   "omnibox.label": "Address bar",
   "menu.bookmarks": "Bookmarks",
   "menu.zoom": "Zoom",
+  "menu.label": "Application menu",
   "menu.newTab": "New Tab",
   "menu.newWindow": "New Window",
   "menu.newPrivateWindow": "New Private Window",

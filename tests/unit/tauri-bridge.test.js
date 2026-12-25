@@ -11,10 +11,11 @@ const COMMAND_EXCEPTIONS = {
   'internal:openUrl': 'nav_open_url',
   'find:i18n': 'i18n_get',
   'palette:i18n': 'i18n_get',
+  'menu:i18n': 'i18n_get',
   'split:i18n': 'i18n_get',
 };
 
-const NO_PAYLOAD = ['permissions:changed', 'bookmarks:changed', 'ui:focus-omnibox', 'downloads:changed', 'history:changed', 'find:focus', 'palette:focus'];
+const NO_PAYLOAD = ['permissions:changed', 'bookmarks:changed', 'ui:focus-omnibox', 'downloads:changed', 'history:changed', 'find:focus', 'palette:focus', 'menu:focus', 'ui:focus-menu'];
 
 const SURFACES = [
   { kind: 'ui', location: { protocol: 'http:', hostname: 'tauri.localhost', pathname: '/index.html' } },
@@ -24,6 +25,7 @@ const SURFACES = [
   { kind: 'permission', location: { protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/permission/permission.html' } },
   { kind: 'split', location: { protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/split/split.html' } },
   { kind: 'palette', location: { protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/palette/palette.html' } },
+  { kind: 'menu', location: { protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/menu/menu.html' } },
 ];
 
 const expectedCommand = (channel) => COMMAND_EXCEPTIONS[channel]
@@ -115,12 +117,13 @@ test('bridge: page picks the surface from its location', () => {
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/index.html' }), 'ui');
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/find/find.html' }), 'find');
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/palette/palette.html' }), 'palette');
+  assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/menu/menu.html' }), 'menu');
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/split/split.html' }), 'split');
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/auth/auth.html' }), 'auth');
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/permission/permission.html' }), 'permission');
   assert.strictEqual(pick({ protocol: 'guppy:', hostname: 'history', pathname: '/' }), 'internal');
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'guppy.localhost', pathname: '/home.html' }), 'internal');
-  assert.deepStrictEqual(Object.keys(CHANNELS).sort(), ['auth', 'find', 'internal', 'palette', 'permission', 'split', 'ui']);
+  assert.deepStrictEqual(Object.keys(CHANNELS).sort(), ['auth', 'find', 'internal', 'menu', 'palette', 'permission', 'split', 'ui']);
 });
 
 test('bridge: data-theme on <html> follows theme_get and theme:changed, on every surface', async () => {

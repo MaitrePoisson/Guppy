@@ -39,6 +39,7 @@
   "omnibox.label": "Barre d'adresse",
   "menu.bookmarks": "Favoris",
   "menu.zoom": "Zoom",
+  "menu.label": "Menu de l'application",
   "menu.newTab": "Nouvel onglet",
   "menu.newWindow": "Nouvelle fenêtre",
   "menu.newPrivateWindow": "Nouvelle fenêtre privée",

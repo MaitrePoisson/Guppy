@@ -415,6 +415,7 @@ pub fn open(app: &AppHandle, window: u64) -> Result<(), String> {
     let label = labels::palette(window);
     let frame = app.get_window(&labels::win(window)).ok_or("no such window")?;
     crate::find::close(app, window);
+    crate::app_menu::close(app, window);
     let from_ui = app.get_webview(&labels::ui(window)).and_then(|ui| webview2::has_focus(&ui)).unwrap_or(false);
     if !state.palette.begin(window, from_ui) {
         if let Some(webview) = app.get_webview(&label) {

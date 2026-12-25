@@ -6,6 +6,7 @@
     "ui-*",
     "find-*",
     "palette-*",
+    "menu-*",
     "split-*"
   ],
   "permissions": [
@@ -71,7 +72,11 @@
     "allow-frame-start-drag",
     "allow-frame-state",
     "allow-private-state",
-    "allow-menu-popup",
+    "allow-menu-toggle",
+    "allow-menu-ready",
+    "allow-menu-entries",
+    "allow-menu-run",
+    "allow-menu-close",
     "allow-tabs-menu",
     "allow-find-search",
     "allow-find-match-case",

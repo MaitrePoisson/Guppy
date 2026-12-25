@@ -132,6 +132,7 @@ pub fn pane_focused(app: &AppHandle, tab: u64) {
     if switched {
         crate::find::tab_changed(app, window, tab);
         crate::palette::tab_changed(app, window);
+        crate::app_menu::tab_changed(app, window);
         emit_update(app, window);
     }
 }

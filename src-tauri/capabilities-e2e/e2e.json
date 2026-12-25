@@ -24,6 +24,7 @@
     "allow-test-menu",
     "allow-test-menu-pick",
     "allow-test-menu-close",
+    "allow-test-menu-is-open",
     "allow-test-context-menu",
     "allow-test-context-pick",
     "allow-test-downloads",

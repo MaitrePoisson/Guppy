@@ -250,16 +250,86 @@ test('three-dot menu: entries in the language, same actions as the shortcuts, co
     await t.invoke('settings_set', { patch: { language: 'en', bookmarksBar: true } });
     await until(async () => labels(await t.invoke('test_menu')).includes('Hide Bookmarks Bar'), 'entry follows the bar state');
 
-    await assert.rejects(g.ui.evaluate(() => window.guppy.ui.popupMenu(-1, 0)), /invalid coordinates/);
-    await assert.rejects(g.ui.evaluate(() => window.guppy.ui.popupMenu(0, 1e9)));
+    await assert.rejects(g.ui.evaluate(() => window.guppy.ui.menuToggle(-1, 0)), /invalid coordinates/);
+    await assert.rejects(g.ui.evaluate(() => window.guppy.ui.menuToggle(0, 1e9)));
 
-    const popped = g.ui.evaluate(() => { const r = document.getElementById('menu').getBoundingClientRect(); return window.guppy.ui.popupMenu(Math.round(r.left), Math.round(r.bottom)); });
-    await sleep(700);
+    const overlay = () => g.pages().find((p) => p.url().includes('menu.html'));
+    const toggle = () => g.ui.evaluate(() => document.getElementById('menu').click());
+    const opened = () => until(async () => (await t.invoke('test_menu_is_open')) && overlay(), 'menu overlay open');
+    const closed = (label) => until(async () => !(await t.invoke('test_menu_is_open')) && !overlay(), label);
+
+    await toggle();
+    const page = await opened();
+    await until(() => page.evaluate(() => document.querySelectorAll('[role=menuitem]').length === 15), 'fifteen entries drawn');
+    assert.equal(await page.evaluate(() => document.querySelector('[role=menu]').getAttribute('aria-label')), 'Application menu');
+    assert.match(await page.evaluate(() => document.body.innerText), /Hide Bookmarks Bar/);
+    await g.screenshot('menu-overlay', page);
+    const state = await t.invoke('test_state');
+    const box = state.webviews.find((w) => w.label === 'menu-1');
+    const button = await g.ui.evaluate(() => { const r = document.getElementById('menu').getBoundingClientRect(); return { right: r.right, bottom: r.bottom }; });
+    assert.ok(Math.abs((box.x + box.width) / state.scale - button.right) <= 1.5, 'right edge on the button');
+    assert.ok(box.y / state.scale >= button.bottom && box.y / state.scale - button.bottom <= 8, 'just under the button');
+    assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= state.mainSize.width + 1 && box.y + box.height <= state.mainSize.height + 1, 'inside the window');
+    await toggle();
+    await closed('a second click closes it');
+
+    await toggle();
+    await opened();
     await t.invoke('test_menu_close');
-    await popped;
+    await closed('closed by the host');
+
+    await toggle();
+    const escaped = await opened();
+    await until(() => escaped.evaluate(() => document.activeElement.id === 'menu'), 'menu focused');
+    await escaped.keyboard.press('Escape');
+    await closed('Escape closes it');
+    await until(() => g.ui.evaluate(() => document.activeElement.id === 'menu'), 'Escape gives the focus back to the button');
+
+    await toggle();
+    await opened();
+    await t.invoke('test_focus', { label: `tab-${(await t.active()).id}` });
+    await closed('a focus taken by the page closes it');
+    await sleep(500);
+
+    for (const [chord, name] of [['ctrl+k', 'palette.html'], ['ctrl+f', 'find.html']]) {
+      await toggle();
+      await opened();
+      await t.press(chord);
+      await until(async () => !(await t.invoke('test_menu_is_open')) && g.pages().some((p) => p.url().includes(name)), `${chord} closes the menu and opens its own overlay`);
+      await toggle();
+      await opened();
+      assert.equal(g.pages().some((p) => p.url().includes(name)), false, `the menu closes ${name}`);
+      await toggle();
+      await closed('closed again');
+    }
+
+    await toggle();
+    await opened();
+    await t.press('ctrl+t');
+    await closed('a new tab closes it');
+    await until(async () => (await t.list()).length === 2, 'tab created');
+    await toggle();
+    await opened();
+    await t.press('ctrl+1');
+    await closed('a tab change closes it');
+    await t.press('ctrl+w');
+    await until(async () => (await t.list()).length === 1, 'tab closed');
+
+    await toggle();
+    await opened();
+    await t.invoke('test_window', { action: 'size', width: 700, height: 500 });
+    await closed('a resize closes it');
+    await toggle();
+    const small = await opened();
+    const tight = (await t.invoke('test_state')).webviews.find((w) => w.label === 'menu-1');
+    const inner = await t.invoke('test_state');
+    assert.ok(tight.x >= 0 && tight.x + tight.width <= inner.mainSize.width + 1 && tight.y + tight.height <= inner.mainSize.height + 1, 'inside a small window');
+    await small.evaluate(() => document.querySelector('[data-id=newTab]').click());
+    await closed('an entry closes it');
+    await until(async () => (await t.list()).length === 2, 'the New Tab entry ran its action');
 
     await t.invoke('test_menu_pick', { id: 'newTab' });
-    await until(async () => (await t.list()).length === 2, 'New tab entry');
+    await until(async () => (await t.list()).length === 3, 'New tab entry');
     for (const [id, url] of [['history', 'guppy://history'], ['downloads', 'guppy://downloads'], ['bookmarks', 'guppy://bookmarks'], ['settings', 'guppy://settings']]) {
       await t.invoke('test_menu_pick', { id });
       await until(async () => (await t.active()).url === url, `${id} entry`);

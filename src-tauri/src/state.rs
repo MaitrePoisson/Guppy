@@ -4,6 +4,7 @@ use crate::adblock::Adblock;
 use crate::auth::Auth;
 use crate::bookmarks::Bookmarks;
 use crate::downloads::Downloads;
+use crate::app_menu::AppMenu;
 use crate::find::Find;
 use crate::palette::Palette;
 use crate::reader::Reader;
@@ -34,6 +35,7 @@ pub struct AppState {
     pub auth: Auth,
     pub find: Find,
     pub palette: Palette,
+    pub app_menu: AppMenu,
     pub adblock: Adblock,
     pub permissions: Permissions,
     pub zoom: Zoom,
@@ -76,6 +78,7 @@ impl AppState {
             auth: Auth::default(),
             find: Find::default(),
             palette: Palette::default(),
+            app_menu: AppMenu::default(),
             adblock,
             permissions: Permissions::new(JsonStore::new(dir.join("permissions.json"), json!({}))),
             zoom: Zoom::new(JsonStore::new(dir.join("zoom.json"), json!({}))),

@@ -3,9 +3,8 @@
 use crate::state::AppState;
 use crate::{commands, i18n, labels, nav, tabs, webview2};
 use serde::Serialize;
-use std::sync::Mutex;
-use tauri::menu::{CheckMenuItem, ContextMenu, Menu, MenuItem, PredefinedMenuItem, Submenu};
-use tauri::{AppHandle, Emitter, LogicalPosition, Manager, Webview, Window};
+use tauri::menu::{CheckMenuItem, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::{AppHandle, Emitter, Manager, Webview};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Action {
@@ -207,28 +206,13 @@ pub fn native_item(app: &AppHandle, entry: &Entry) -> Result<Box<dyn tauri::menu
     })
 }
 
-pub fn build_menu(app: &AppHandle) -> Result<Menu<tauri::Wry>, String> {
-    let state = app.state::<AppState>();
-    let entries = menu_entries(state.language(), state.settings.get().bookmarks_bar);
-    let built = entries.iter().map(|e| native_item(app, e)).collect::<Result<Vec<_>, _>>()?;
-    let refs: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> = built.iter().map(|b| b.as_ref()).collect();
-    Menu::with_items(app, &refs).map_err(|e| e.to_string())
-}
-
-static MENU_WINDOW: Mutex<Option<u64>> = Mutex::new(None);
-
-pub fn popup_menu(app: &AppHandle, window: Window, x: f64, y: f64) -> Result<(), String> {
-    if !(x.is_finite() && y.is_finite() && (0.0..=20000.0).contains(&x) && (0.0..=20000.0).contains(&y)) {
-        return Err("invalid coordinates".into());
-    }
-    *MENU_WINDOW.lock().unwrap_or_else(|e| e.into_inner()) = labels::window_number(window.label());
-    build_menu(app)?.popup_at(window, LogicalPosition::new(x, y)).map_err(|e| e.to_string())
+pub fn is_menu_item(id: &str) -> bool {
+    ITEMS.iter().any(|i| i.0 == id)
 }
 
 pub fn on_menu(app: &AppHandle, window: Option<u64>, id: &str) -> bool {
     let Some(&(_, _, _, _, action)) = ITEMS.iter().find(|i| i.0 == id) else { return false };
-    let popped = *MENU_WINDOW.lock().unwrap_or_else(|e| e.into_inner());
-    spawn(app, window.or(popped).unwrap_or_else(|| tabs::window_for(app, None)), action);
+    spawn(app, window.unwrap_or_else(|| tabs::window_for(app, None)), action);
     true
 }
 

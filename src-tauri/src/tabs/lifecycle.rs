@@ -66,6 +66,7 @@ fn leave(app: &AppHandle, id: u64, destroy: bool) -> Result<(), String> {
     crate::prompt::closed(app, id);
     crate::find::tab_closed(app, id);
     crate::palette::tab_changed(app, window);
+    crate::app_menu::tab_changed(app, window);
     crate::webview2::forget_tab(id);
     app.state::<AppState>().adblock.forget(id);
     app.state::<AppState>().reader.forget(id);
@@ -117,12 +118,14 @@ fn transfer_now(app: &AppHandle, id: u64, to: u64, index: Option<usize>) -> Resu
             revive(app, active)?;
             crate::find::tab_changed(app, from, active);
             crate::palette::tab_changed(app, from);
+            crate::app_menu::tab_changed(app, from);
         }
         sync(app, from);
         emit_update(app, from);
     }
     crate::find::tab_changed(app, to, id);
     crate::palette::tab_changed(app, to);
+    crate::app_menu::tab_changed(app, to);
     revive(app, id)?;
     sync(app, to);
     if let Some(webview) = webview.or_else(|| app.get_webview(&tab_label(id))) {
@@ -145,6 +148,7 @@ pub(super) fn activate_now(app: &AppHandle, id: u64) -> Result<(), String> {
     app.state::<AppState>().windows().list(window).ok_or("no such window")?.activate(id)?;
     crate::find::tab_changed(app, window, id);
     crate::palette::tab_changed(app, window);
+    crate::app_menu::tab_changed(app, window);
     revive(app, id)?;
     sync(app, window);
     if let Some(webview) = app.get_webview(&tab_label(id)) {

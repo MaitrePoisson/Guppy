@@ -62,7 +62,7 @@
           'bookmarks.folderMenu': ['bookmarks_folder_menu', 'id', 'x', 'y'],
           'bookmarks.itemMenu': ['bookmarks_item_menu', 'id', 'x', 'y'],
           'bookmarks.overflowMenu': ['bookmarks_overflow_menu', 'ids', 'x', 'y'],
-          'ui.popupMenu': ['menu_popup', 'x', 'y'],
+          'ui.menuToggle': ['menu_toggle', 'right', 'bottom'],
           'update.get': ['update_get'],
           'update.check': ['update_check'],
           'update.install': ['update_install'],
@@ -92,6 +92,7 @@
           'permissions.onChange': ['permissions:changed', false],
           'ui.onBookmarksBar': ['ui:bookmarksBar', true],
           'ui.onFocusOmnibox': ['ui:focus-omnibox', false],
+          'ui.onFocusMenu': ['ui:focus-menu', false],
           'update.onState': ['update:state', true],
           'frame.onState': ['window:state', true],
           'tabs.onUpdate': ['tabs:update', true],
@@ -150,6 +151,16 @@
       guppyPalette: {
         calls: { query: ['palette_query', 'text', 'seq'], run: ['palette_run', 'kind', 'id', 'newTab', 'confirmed'], close: ['palette_close'] },
         events: { onFocus: ['palette:focus', false] },
+      },
+    },
+    menu: {
+      guppyInternal: {
+        calls: { 'i18n.get': ['i18n_get'] },
+        events: { 'i18n.onChange': ['i18n:changed', true] },
+      },
+      guppyMenu: {
+        calls: { entries: ['menu_entries'], run: ['menu_run', 'id'], close: ['menu_close', 'toButton?'] },
+        events: { onFocus: ['menu:focus', false] },
       },
     },
     permission: {
@@ -223,6 +234,7 @@
     if (file === 'find.html') return 'find';
     if (file === 'split.html') return 'split';
     if (file === 'palette.html') return 'palette';
+    if (file === 'menu.html') return 'menu';
     if (file === 'auth.html') return 'auth';
     if (file === 'permission.html') return 'permission';
     return loc.protocol === 'guppy:' || /(^|\.)guppy\.localhost$/.test(loc.hostname) ? 'internal' : 'ui';

@@ -16,6 +16,7 @@ mod history;
 mod i18n;
 mod labels;
 mod nav;
+mod app_menu;
 mod palette;
 mod permissions;
 mod private;
@@ -107,15 +108,14 @@ pub fn run() {
     })
     .on_menu_event(|app, event| {
         let id = event.id().as_ref();
-        if !context_menu::on_menu(app, id) {
-            shortcuts::on_menu(app, None, id);
-        }
+        context_menu::on_menu(app, id);
     })
     .on_window_event(|window, event| {
         let Some(id) = labels::window_number(window.label()) else { return };
         let app = window.app_handle();
         match event {
             WindowEvent::Resized(_) => {
+                app_menu::window_resized(app, id);
                 tabs::resized(app, id);
                 windows::emit_state(app, id);
             }
@@ -191,7 +191,11 @@ pub fn run() {
         commands::auth_answer,
         commands::permission_info,
         commands::permission_answer,
-        commands::menu_popup,
+        commands::menu_toggle,
+        commands::menu_ready,
+        commands::menu_entries,
+        commands::menu_run,
+        commands::menu_close,
         commands::tabs_menu,
         commands::find_search,
         commands::find_match_case,
@@ -228,6 +232,7 @@ pub fn run() {
         e2e::test_menu,
         e2e::test_menu_pick,
         e2e::test_menu_close,
+        e2e::test_menu_is_open,
         e2e::test_context_menu,
         e2e::test_context_pick,
         e2e::test_downloads,
@@ -309,7 +314,11 @@ pub fn run() {
         commands::auth_answer,
         commands::permission_info,
         commands::permission_answer,
-        commands::menu_popup,
+        commands::menu_toggle,
+        commands::menu_ready,
+        commands::menu_entries,
+        commands::menu_run,
+        commands::menu_close,
         commands::tabs_menu,
         commands::find_search,
         commands::find_match_case,

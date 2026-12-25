@@ -58,7 +58,11 @@ frame_close ui
 frame_start_drag ui
 frame_state ui
 private_state ui
-menu_popup ui
+menu_toggle ui
+menu_ready ui
+menu_entries ui
+menu_run ui
+menu_close ui
 tabs_menu ui
 find_search ui
 find_match_case ui
@@ -97,6 +101,7 @@ test_shortcut e2e
 test_menu e2e
 test_menu_pick e2e
 test_menu_close e2e
+test_menu_is_open e2e
 test_context_menu e2e
 test_context_pick e2e
 test_downloads e2e

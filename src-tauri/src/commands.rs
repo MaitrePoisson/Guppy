@@ -455,12 +455,16 @@ pub fn window_id(state: State<AppState>, webview: Webview) -> Result<u64, String
     caller_window(&state, &webview)
 }
 
-fn own_frame(app: &AppHandle, webview: &Webview) -> Result<tauri::Window, String> {
+fn own_ui(app: &AppHandle, webview: &Webview) -> Result<u64, String> {
     let id = caller_window(&app.state::<AppState>(), webview)?;
     if webview.label() != crate::labels::ui(id) {
-        return Err("frame commands come from the window's own interface".into());
+        return Err("this command comes from the window's own interface".into());
     }
-    app.get_window(&crate::labels::win(id)).ok_or_else(|| "no such window".into())
+    Ok(id)
+}
+
+fn own_frame(app: &AppHandle, webview: &Webview) -> Result<tauri::Window, String> {
+    app.get_window(&crate::labels::win(own_ui(app, webview)?)).ok_or_else(|| "no such window".into())
 }
 
 #[tauri::command]
@@ -496,8 +500,32 @@ pub fn frame_state(app: AppHandle, webview: Webview) -> Result<Value, String> {
 }
 
 #[tauri::command]
-pub async fn menu_popup(app: AppHandle, window: Window, x: f64, y: f64) -> Result<(), String> {
-    crate::shortcuts::popup_menu(&app, window, x, y)
+pub async fn menu_toggle(app: AppHandle, webview: Webview, right: f64, bottom: f64) -> Result<(), String> {
+    crate::app_menu::toggle(&app, own_ui(&app, &webview)?, right, bottom)
+}
+
+#[tauri::command]
+pub async fn menu_ready(app: AppHandle, webview: Webview) -> Result<(), String> {
+    crate::app_menu::ready(&app, caller_window(&app.state::<AppState>(), &webview)?);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn menu_entries(app: AppHandle, webview: Webview) -> Result<Value, String> {
+    caller_window(&app.state::<AppState>(), &webview)?;
+    Ok(crate::app_menu::entries(&app))
+}
+
+#[tauri::command]
+pub async fn menu_run(app: AppHandle, webview: Webview, id: String) -> Result<(), String> {
+    crate::app_menu::run(&app, caller_window(&app.state::<AppState>(), &webview)?, &id)
+}
+
+#[tauri::command]
+pub async fn menu_close(app: AppHandle, webview: Webview, to_button: Option<bool>) -> Result<(), String> {
+    let window = caller_window(&app.state::<AppState>(), &webview)?;
+    if to_button == Some(true) { crate::app_menu::close_to_button(&app, window) } else { crate::app_menu::close(&app, window) }
+    Ok(())
 }
 
 #[tauri::command]
