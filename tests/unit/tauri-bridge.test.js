@@ -152,12 +152,12 @@ test('bridge toast: only the language is reachable, through i18n_get', () => {
   assert.deepStrictEqual(Object.keys(CHANNELS.toast.guppyInternal.events), ['i18n.onChange']);
 });
 
-test('bridge clip: the panel commands, the language and the list only, each to its own command', async () => {
+test('bridge clip: the panel commands, the language and the items (list, copy, remove, change), each to its own command', async () => {
   const { window, calls } = fakeWindow();
   install(window, { protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/clip/clip.html' });
   assert.deepStrictEqual(Object.keys(window).filter((k) => k !== '__TAURI__').sort(), ['guppyClip', 'guppyInternal']);
   assert.deepStrictEqual(walkApi(window.guppyClip).sort(), ['close', 'collapse', 'get', 'move', 'resize']);
-  assert.deepStrictEqual(walkApi(window.guppyInternal).sort(), ['clip.list', 'i18n.get', 'i18n.onChange']);
+  assert.deepStrictEqual(walkApi(window.guppyInternal).sort(), ['clip.copy', 'clip.list', 'clip.onChange', 'clip.remove', 'i18n.get', 'i18n.onChange']);
   await window.guppyClip.move(10, 20);
   await window.guppyClip.resize(300, 200);
   await window.guppyClip.collapse(true);

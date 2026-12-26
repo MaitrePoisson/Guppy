@@ -64,7 +64,7 @@ test('right click in a page: back/forward/reload with their states, link, image,
   const t = await start();
   try {
     const nav = ['act.reload', '-', 'ctx.inspect'];
-    const harpon = 'Harpon[clip.copyPage]';
+    const harpon = 'Harpon[clip.copyPage,clip.pinPage]';
     let m = await t.rightClick(t.tab(), '#plain');
     assert.deepEqual(ids(m.entries), [harpon, '-', 'act.back', 'act.forward!', ...nav], 'back is possible after the navigation, forward is not');
     assert.deepEqual(labels(m.entries), ['Back', 'Forward', 'Reload', 'Inspect']);
@@ -91,7 +91,7 @@ test('right click in a page: back/forward/reload with their states, link, image,
 
     await t.tab().evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.getElementById('t')); getSelection().removeAllRanges(); getSelection().addRange(r); });
     m = await t.rightClick(t.tab(), '#t');
-    assert.deepEqual(ids(m.entries).slice(0, 4), ['act.copy', '-', 'Harpon[clip.copySelection,clip.copyPage]', '-'], 'a selection offers copy and the Harpon sub-menu');
+    assert.deepEqual(ids(m.entries).slice(0, 4), ['act.copy', '-', 'Harpon[clip.copySelection,clip.copyPage,clip.pinSelection,clip.pinPage]', '-'], 'a selection offers copy and the Harpon sub-menu');
     assert.equal(m.selection, true);
     await t.invoke('test_context_pick', { id: 'act.copy' });
     await until(async () => clipboard() === 'some selectable text', 'selection copied by the page command');

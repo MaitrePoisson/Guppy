@@ -130,8 +130,8 @@
     },
     clip: {
       guppyInternal: {
-        calls: { 'i18n.get': ['i18n_get'], 'clip.list': ['clip_list'] },
-        events: { 'i18n.onChange': ['i18n:changed', true] },
+        calls: { 'i18n.get': ['i18n_get'], 'clip.list': ['clip_list'], 'clip.copy': ['clip_copy', 'id'], 'clip.remove': ['clip_remove', 'id'] },
+        events: { 'i18n.onChange': ['i18n:changed', true], 'clip.onChange': ['clip:changed', true] },
       },
       guppyClip: {
         calls: {

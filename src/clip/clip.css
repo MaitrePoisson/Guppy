@@ -5,8 +5,29 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--gp-cli
 .panel { box-sizing: border-box; display: flex; flex-direction: column; height: 100%; overflow: hidden; border: 1.5px solid var(--gp-clip-border); border-radius: var(--gp-radius-md); background: var(--gp-clip-bg); }
 .bar { flex: none; display: flex; align-items: center; gap: var(--gp-space-1); height: 33px; padding-inline: var(--gp-space-3) var(--gp-space-1); }
 .bar h1 { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gp-text-sm); font-weight: 600; }
-.list { flex: 1; min-height: 0; overflow-y: auto; padding: var(--gp-space-3); border-top: 1px solid var(--gp-clip-border); }
+.list { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: var(--gp-space-3); border-top: 1px solid var(--gp-clip-border); }
 .empty { margin: 0; }
+.content { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--gp-space-2); }
+.items { flex: none; display: flex; gap: var(--gp-space-1); margin: 0; padding: 0 0 var(--gp-space-1); list-style: none; overflow-x: auto; }
+.pill { flex: none; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px var(--gp-space-3); border: 1px solid var(--gp-clip-border); border-radius: var(--gp-radius-pill); background: transparent; color: var(--gp-clip-text); font: inherit; font-size: var(--gp-text-xs); cursor: pointer; }
+.pill[aria-selected="true"] { background: var(--gp-clip-text); color: var(--gp-clip-bg); }
+.view { flex: 1; min-height: 0; overflow: auto; overflow-wrap: anywhere; font-size: var(--gp-text-md); line-height: 1.5; }
+.clip-title { margin: 0; font-family: var(--gp-font-display); font-size: var(--gp-text-lg); line-height: 1.25; }
+.clip-url { margin: 0 0 var(--gp-space-2); font-size: var(--gp-text-xs); opacity: 0.8; }
+.clip-body p, .clip-body ul, .clip-body ol, .clip-body figure, .clip-body pre, .clip-body table, .clip-body blockquote { margin: 0 0 0.8em; }
+.clip-body h1, .clip-body h2, .clip-body h3, .clip-body h4, .clip-body h5, .clip-body h6 { font-family: var(--gp-font-display); line-height: 1.3; margin: 1em 0 0.4em; font-size: 1.1em; }
+.clip-body pre, .clip-body code { background: color-mix(in srgb, var(--gp-clip-text) 10%, var(--gp-clip-bg)); border-radius: var(--gp-radius-sm); font-size: 0.9em; }
+.clip-body code { padding: 0.1em 0.3em; }
+.clip-body pre { overflow-x: auto; padding: var(--gp-space-2); }
+.clip-body pre code { padding: 0; }
+.clip-body table { display: block; max-width: 100%; overflow-x: auto; overflow-wrap: normal; border-collapse: collapse; }
+.clip-body th, .clip-body td { border: 1px solid var(--gp-clip-border); padding: 2px var(--gp-space-2); text-align: start; }
+.clip-body th { position: sticky; top: 0; background: var(--gp-clip-bg); }
+.clip-body blockquote { padding-inline-start: var(--gp-space-3); border-inline-start: 3px solid var(--gp-clip-border); }
+.clip-body hr { border: 0; border-top: 1px solid var(--gp-clip-border); }
+.actions { flex: none; display: flex; align-items: center; gap: var(--gp-space-2); }
+.status { font-size: var(--gp-text-xs); }
+.pill:focus-visible, .view:focus-visible { outline: var(--gp-focus-width) solid var(--gp-clip-text); outline-offset: var(--gp-focus-offset); }
 .panel.collapsed .list { display: none; }
 @media (forced-colors: active) {
   .panel { border-color: CanvasText; background: Canvas; color: CanvasText; }

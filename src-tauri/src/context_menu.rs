@@ -62,6 +62,8 @@ const IDS: &[&str] = &[
     "tab.moveToNewWindow",
     "clip.copySelection",
     "clip.copyPage",
+    "clip.pinSelection",
+    "clip.pinPage",
 ];
 
 fn web_address(address: Option<String>) -> Option<String> {
@@ -106,8 +108,12 @@ pub fn entries(lang: &str, page: Option<Page>, target: &Target) -> Vec<Entry> {
         groups.push(vec![it("act.copy", "edit.copy", true)]);
     }
     if page.is_some_and(|p| p.web) && !target.editable {
-        let selection = target.selection.then(|| it("clip.copySelection", "clip.copySelection", true));
-        let items = selection.into_iter().chain([it("clip.copyPage", "clip.copyPage", true)]).collect();
+        let mut items = Vec::new();
+        for (id, needs_selection) in [("clip.copySelection", true), ("clip.copyPage", false), ("clip.pinSelection", true), ("clip.pinPage", false)] {
+            if target.selection || !needs_selection {
+                items.push(it(id, id, true));
+            }
+        }
         groups.push(vec![Entry::Submenu { label: i18n::translate(lang, "clip.menu", &[]), items }]);
     }
     if let Some(page) = page {
@@ -413,14 +419,16 @@ pub fn on_menu(app: &AppHandle, id: &str) -> bool {
         return true;
     }
     let Some(&id) = IDS.iter().find(|i| **i == id) else { return false };
-    let scope = match id {
-        "clip.copySelection" => Some(Scope::Selection),
-        "clip.copyPage" => Some(Scope::Page),
+    let clip = match id {
+        "clip.copySelection" => Some((Scope::Selection, false)),
+        "clip.copyPage" => Some((Scope::Page, false)),
+        "clip.pinSelection" => Some((Scope::Selection, true)),
+        "clip.pinPage" => Some((Scope::Page, true)),
         _ => None,
     };
     tauri::async_runtime::spawn(async move {
-        match scope {
-            Some(scope) => copy_markdown(&app, &pending, scope).await,
+        match clip {
+            Some((scope, pin)) => copy_markdown(&app, &pending, scope, pin).await,
             None => {
                 let _ = run(&app, id, &pending);
             }
@@ -429,9 +437,13 @@ pub fn on_menu(app: &AppHandle, id: &str) -> bool {
     true
 }
 
-async fn copy_markdown(app: &AppHandle, pending: &Pending, scope: Scope) {
+async fn copy_markdown(app: &AppHandle, pending: &Pending, scope: Scope, pin: bool) {
     let toast = match clip::capture(app, pending.tab.unwrap_or_default(), scope).await {
         Captured::Clip(clip) if clip.markdown.trim().is_empty() => Toast::Empty,
+        Captured::Clip(clip) if pin => match clip::pin(app, pending.window, clip) {
+            Ok(()) => Toast::Pinned,
+            Err(_) => Toast::Failed,
+        },
         Captured::Clip(clip) => match copy_text(app, pending.window, Some(&clip.markdown)) {
             Ok(()) => Toast::Copied,
             Err(_) => Toast::Failed,
@@ -573,9 +585,9 @@ mod tests {
     #[test]
     fn harpon_submenu_follows_web_pages_selection_and_fields() {
         let plain = Target::from_request(&request(None, None, false, false), true);
-        assert_eq!(clip_ids(&entries("en", Some(WEB), &plain)), Some(vec!["clip.copyPage".to_string()]));
+        assert_eq!(clip_ids(&entries("en", Some(WEB), &plain)), Some(vec!["clip.copyPage".to_string(), "clip.pinPage".to_string()]));
         let selected = Target::from_request(&request(None, None, true, false), true);
-        assert_eq!(clip_ids(&entries("en", Some(WEB), &selected)), Some(vec!["clip.copySelection".to_string(), "clip.copyPage".to_string()]));
+        assert_eq!(clip_ids(&entries("en", Some(WEB), &selected)), Some(["clip.copySelection", "clip.copyPage", "clip.pinSelection", "clip.pinPage"].map(String::from).to_vec()));
         assert_eq!(clip_ids(&entries("en", Some(PAGE), &selected)), None, "guppy:// page");
         for selection in [false, true] {
             let field = Target::from_request(&request(None, None, selection, true), true);

@@ -10,7 +10,7 @@ use crate::state::AppState;
 use crate::{tabs, webview2};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 pub fn tab_changed(app: &AppHandle, window: u64) {
     panel::raise(app, window);
@@ -98,6 +98,13 @@ pub async fn capture(app: &AppHandle, tab: u64, scope: Scope) -> Captured {
         None if raw.trim() == "null" => Captured::Empty,
         None => Captured::Failed,
     }
+}
+
+pub fn pin(app: &AppHandle, window: u64, clip: Clip) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let kept = state.with_clips(state.private_window(window), |clips| clips.add(clip))?;
+    let _ = app.emit("clip:changed", &kept.id);
+    panel::open(app, window)
 }
 
 pub fn notify(app: &AppHandle, window: u64, toast: Toast) {

@@ -19,9 +19,21 @@
       <button id="collapse" type="button" class="btn-icon btn-sm" aria-expanded="true" data-i18n-title="clip.collapse" data-i18n-aria-label="clip.collapse" title="Collapse" aria-label="Collapse"><svg width="16" height="16" aria-hidden="true"><use id="chevron" href="../theme/icons.svg#i-up"/></svg></button>
       <button id="close" type="button" class="btn-icon btn-sm" data-i18n-title="clip.close" data-i18n-aria-label="clip.close" title="Close panel" aria-label="Close panel"><svg width="16" height="16" aria-hidden="true"><use href="../theme/icons.svg#i-close"/></svg></button>
     </header>
-    <main id="list" class="list"><p id="empty" class="empty" data-i18n="clip.empty" hidden>Nothing pinned yet</p></main>
+    <div id="list" class="list">
+      <p id="empty" class="empty" data-i18n="clip.empty" hidden>Nothing pinned yet</p>
+      <div id="content" class="content" hidden>
+        <ul id="items" class="items" role="listbox" data-i18n-aria-label="clip.items" aria-label="Pinned items"></ul>
+        <article id="view" class="view" tabindex="0" data-i18n-aria-label="clip.view" aria-label="Pinned content"></article>
+        <footer class="actions">
+          <button id="copy" type="button" class="btn btn-primary btn-sm" data-i18n="clip.copyMarkdown">Copy Markdown</button>
+          <button id="unpin" type="button" class="btn btn-sm" data-i18n="clip.unpin">Unpin</button>
+          <span id="status" class="status" role="status"></span>
+        </footer>
+      </div>
+    </div>
   </section>
   <script src="../internal/i18n.js"></script>
+  <script src="../internal/sanitize.js"></script>
   <script src="clip.js"></script>
 </body>
 </html>
