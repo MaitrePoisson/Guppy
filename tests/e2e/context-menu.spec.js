@@ -32,7 +32,7 @@ const PAGE = `<!doctype html><title>Menu</title><body style="margin:0;font:16px 
 <p id=plain style="position:absolute;left:20px;top:340px;margin:0">plain</p></body>`;
 
 const clipboard = () => execFileSync('powershell', ['-NoProfile', '-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-Clipboard -Raw'], { encoding: 'utf8' }).replace(/\r?\n$/, '');
-const ids = (entries) => entries.map((e) => (e.type === 'separator' ? '-' : e.id + (e.enabled ? '' : '!')));
+const ids = (entries) => entries.map((e) => (e.type === 'separator' ? '-' : e.type === 'submenu' ? `${e.label}[${ids(e.items)}]` : e.id + (e.enabled ? '' : '!')));
 const labels = (entries) => entries.filter((e) => e.type === 'item').map((e) => e.label);
 
 async function start(language = 'en') {
@@ -64,8 +64,9 @@ test('right click in a page: back/forward/reload with their states, link, image,
   const t = await start();
   try {
     const nav = ['act.reload', '-', 'ctx.inspect'];
+    const harpon = 'Harpon[clip.copyPage]';
     let m = await t.rightClick(t.tab(), '#plain');
-    assert.deepEqual(ids(m.entries), ['act.back', 'act.forward!', ...nav], 'back is possible after the navigation, forward is not');
+    assert.deepEqual(ids(m.entries), [harpon, '-', 'act.back', 'act.forward!', ...nav], 'back is possible after the navigation, forward is not');
     assert.deepEqual(labels(m.entries), ['Back', 'Forward', 'Reload', 'Inspect']);
     assert.equal(m.tab, t.id);
 
@@ -90,7 +91,7 @@ test('right click in a page: back/forward/reload with their states, link, image,
 
     await t.tab().evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.getElementById('t')); getSelection().removeAllRanges(); getSelection().addRange(r); });
     m = await t.rightClick(t.tab(), '#t');
-    assert.deepEqual(ids(m.entries).slice(0, 2), ['act.copy', '-'], 'a selection offers copy only');
+    assert.deepEqual(ids(m.entries).slice(0, 4), ['act.copy', '-', 'Harpon[clip.copySelection,clip.copyPage]', '-'], 'a selection offers copy and the Harpon sub-menu');
     assert.equal(m.selection, true);
     await t.invoke('test_context_pick', { id: 'act.copy' });
     await until(async () => clipboard() === 'some selectable text', 'selection copied by the page command');
@@ -98,6 +99,7 @@ test('right click in a page: back/forward/reload with their states, link, image,
     await t.tab().evaluate(() => { getSelection().removeAllRanges(); document.getElementById('f').focus(); document.getElementById('f').select(); });
     m = await t.rightClick(t.tab(), '#f');
     assert.deepEqual(ids(m.entries).slice(0, 4), ['act.cut', 'act.copy', 'act.paste', 'act.selectAll']);
+    assert.ok(!ids(m.entries).some((x) => x.startsWith('Harpon')), 'no Harpon sub-menu in a field');
     assert.equal(m.editable, true);
     await t.invoke('test_context_pick', { id: 'act.cut' });
     await until(async () => (await t.tab().evaluate(() => document.getElementById('f').value)) === '' && clipboard() === 'hello', 'cut empties the field and fills the clipboard');

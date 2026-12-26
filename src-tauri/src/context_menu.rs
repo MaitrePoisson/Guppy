@@ -1,10 +1,11 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
+use crate::clip::{self, Captured, Scope, Toast};
 use crate::permissions::{self, Kind, Setting, Site, KINDS};
 use crate::shortcuts::{native_item, Entry};
 use crate::state::AppState;
 use crate::webview2::MenuRequest;
-use crate::{i18n, labels, nav, tabs, webview2};
+use crate::{i18n, labels, nav, reader, tabs, webview2};
 use serde_json::{json, Value};
 use std::sync::Mutex;
 use tauri::menu::{ContextMenu, Menu};
@@ -26,6 +27,7 @@ pub struct Target {
 pub struct Page {
     pub can_back: bool,
     pub can_forward: bool,
+    pub web: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -58,6 +60,8 @@ const IDS: &[&str] = &[
     "tab.split",
     "tab.unsplit",
     "tab.moveToNewWindow",
+    "clip.copySelection",
+    "clip.copyPage",
 ];
 
 fn web_address(address: Option<String>) -> Option<String> {
@@ -100,6 +104,11 @@ pub fn entries(lang: &str, page: Option<Page>, target: &Target) -> Vec<Entry> {
         ]);
     } else if target.selection {
         groups.push(vec![it("act.copy", "edit.copy", true)]);
+    }
+    if page.is_some_and(|p| p.web) && !target.editable {
+        let selection = target.selection.then(|| it("clip.copySelection", "clip.copySelection", true));
+        let items = selection.into_iter().chain([it("clip.copyPage", "clip.copyPage", true)]).collect();
+        groups.push(vec![Entry::Submenu { label: i18n::translate(lang, "clip.menu", &[]), items }]);
     }
     if let Some(page) = page {
         groups.push(vec![
@@ -270,7 +279,7 @@ fn show_page(app: &AppHandle, webview: &Webview, request: &MenuRequest) -> Resul
     let tab = tabs::id_of_label(webview.label());
     let page = tab.and_then(|id| {
         let windows = state.windows();
-        windows.tab(id).map(|t| Page { can_back: t.can_go_back, can_forward: t.can_go_forward })
+        windows.tab(id).map(|t| Page { can_back: t.can_go_back, can_forward: t.can_go_forward, web: reader::is_web(&t.url) })
     });
     let target = Target::from_request(request, page.is_some());
     let entries = entries(state.language(), page, &target);
@@ -404,10 +413,33 @@ pub fn on_menu(app: &AppHandle, id: &str) -> bool {
         return true;
     }
     let Some(&id) = IDS.iter().find(|i| **i == id) else { return false };
+    let scope = match id {
+        "clip.copySelection" => Some(Scope::Selection),
+        "clip.copyPage" => Some(Scope::Page),
+        _ => None,
+    };
     tauri::async_runtime::spawn(async move {
-        let _ = run(&app, id, &pending);
+        match scope {
+            Some(scope) => copy_markdown(&app, &pending, scope).await,
+            None => {
+                let _ = run(&app, id, &pending);
+            }
+        }
     });
     true
+}
+
+async fn copy_markdown(app: &AppHandle, pending: &Pending, scope: Scope) {
+    let toast = match clip::capture(app, pending.tab.unwrap_or_default(), scope).await {
+        Captured::Clip(clip) if clip.markdown.trim().is_empty() => Toast::Empty,
+        Captured::Clip(clip) => match copy_text(app, pending.window, Some(&clip.markdown)) {
+            Ok(()) => Toast::Copied,
+            Err(_) => Toast::Failed,
+        },
+        Captured::Empty => Toast::Empty,
+        Captured::Failed | Captured::Unavailable => Toast::Failed,
+    };
+    clip::notify(app, pending.window, toast);
 }
 
 fn run(app: &AppHandle, id: &str, pending: &Pending) -> Result<(), String> {
@@ -492,7 +524,8 @@ mod tests {
             .collect()
     }
 
-    const PAGE: Page = Page { can_back: false, can_forward: true };
+    const PAGE: Page = Page { can_back: false, can_forward: true, web: false };
+    const WEB: Page = Page { web: true, ..PAGE };
 
     fn request(link: Option<&str>, image: Option<&str>, selection: bool, editable: bool) -> MenuRequest {
         MenuRequest { link: link.map(String::from), image: image.map(String::from), selection, editable, ..Default::default() }
@@ -528,6 +561,29 @@ mod tests {
         assert_eq!(ids(&entries("en", Some(PAGE), &empty_field))[..5], ["act.cut!", "act.copy!", "act.paste", "act.selectAll", "-"]);
         let filled_field = Target::from_request(&request(None, None, true, true), true);
         assert_eq!(ids(&entries("en", Some(PAGE), &filled_field))[..4], ["act.cut", "act.copy", "act.paste", "act.selectAll"]);
+    }
+
+    fn clip_ids(entries: &[Entry]) -> Option<Vec<String>> {
+        entries.iter().find_map(|e| match e {
+            Entry::Submenu { items, .. } => Some(ids(items)),
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn harpon_submenu_follows_web_pages_selection_and_fields() {
+        let plain = Target::from_request(&request(None, None, false, false), true);
+        assert_eq!(clip_ids(&entries("en", Some(WEB), &plain)), Some(vec!["clip.copyPage".to_string()]));
+        let selected = Target::from_request(&request(None, None, true, false), true);
+        assert_eq!(clip_ids(&entries("en", Some(WEB), &selected)), Some(vec!["clip.copySelection".to_string(), "clip.copyPage".to_string()]));
+        assert_eq!(clip_ids(&entries("en", Some(PAGE), &selected)), None, "guppy:// page");
+        for selection in [false, true] {
+            let field = Target::from_request(&request(None, None, selection, true), true);
+            assert_eq!(clip_ids(&entries("en", Some(WEB), &field)), None, "field");
+        }
+        assert_eq!(clip_ids(&entries("en", None, &selected)), None, "interface");
+        let Some(Entry::Submenu { label, .. }) = entries("fr", Some(WEB), &plain).into_iter().find(|e| matches!(e, Entry::Submenu { .. })) else { panic!("no submenu") };
+        assert_eq!(label, "Harpon");
     }
 
     #[test]
@@ -655,10 +711,17 @@ mod tests {
 
     #[test]
     fn every_entry_id_is_handled() {
-        let all = tab_entries("en", 2, true, false, &[]).into_iter().chain(entries("en", Some(PAGE), &Target { link: Some("https://a.org".into()), image: Some("https://a.org/i".into()), selection: true, editable: true }));
+        let target = |editable| Target { link: Some("https://a.org".into()), image: Some("https://a.org/i".into()), selection: true, editable };
+        let all = tab_entries("en", 2, true, false, &[]).into_iter().chain(entries("en", Some(WEB), &target(true))).chain(entries("en", Some(WEB), &target(false)));
         for entry in all {
-            if let Entry::Item { id, .. } = entry {
-                assert!(IDS.contains(&id.as_str()), "{id} is not in IDS");
+            let flat = match entry {
+                Entry::Submenu { items, .. } => items,
+                other => vec![other],
+            };
+            for entry in flat {
+                if let Entry::Item { id, .. } = entry {
+                    assert!(IDS.contains(&id.as_str()), "{id} is not in IDS");
+                }
             }
         }
     }
