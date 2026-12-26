@@ -124,3 +124,25 @@ test('Update failures: the same or a lower version is "up to date" and the packa
     } finally { await s.close(); }
   }
 });
+
+test('Update failures: versions are compared as numbers, 1.100.0 is offered and 1.9.0 is not', { timeout: 120000 }, async () => {
+  const [major, minor] = require('../../package.json').version.split('.').map(Number);
+  assert.ok(major === 1 && minor >= 10 && minor <= 99, 'the fixed versions of this test need a 1.10 to 1.99 build');
+  const offered = await startUpdateServer({ version: '1.100.0', pkg, badSignature: true });
+  try {
+    await withApp(offered.url, async (app) => {
+      await until(async () => (await app.statuses()).includes('available'), '1.100.0 offered');
+      await until(() => offered.requests.some((r) => r.endsWith('.exe')), 'package requested');
+    });
+  } finally { await offered.close(); }
+  const older = await startUpdateServer({ version: '1.9.0', pkg, badSignature: true });
+  try {
+    await withApp(older.url, async (app) => {
+      await until(() => older.requests.length > 0, 'feed asked');
+      assert.strictEqual((await app.settle('settled')).status, 'idle');
+      await sleep(500);
+      assert.deepStrictEqual(older.requests.filter((r) => r.endsWith('.exe')), []);
+      assert.ok(!(await app.statuses()).some((x) => ['available', 'downloading', 'ready', 'error'].includes(x)));
+    });
+  } finally { await older.close(); }
+});

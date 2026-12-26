@@ -182,6 +182,29 @@ The update state lives in Rust (`src-tauri/src/updater/`), not in a page. Each w
 
 `update_get` and `update_check` are reachable from the toolbar and from `guppy://` pages (scope `page` in `src-tauri/commands.txt`); `update_install` stays toolbar-only, and an ordinary web page has none of the three (`security.rs`, `tests/e2e/security.spec.js`). `update:state` is also sent to the tabs: a `guppy://` page follows it with `guppyInternal.update.onState`. The state holds `checkedAt`, the wall-clock time in milliseconds since 1970 (`SystemTime`, never the monotonic clock of the scheduler) of the last check that reached the server, whether or not an update was found; a failure keeps the previous value and it is absent before the first check. `tests/e2e/update-ui.spec.js` checks the page.
 
+## Compared with the single-file model
+
+A common recipe for self-updating tools is a single executable that downloads the next executable from GitHub Releases, checks a `SHA256SUMS.txt`, and then lets the new file replace the old one. Guppy is not one file: it is installed by an NSIS installer, so it keeps the same principle (the new version installs the new version, no server of its own, nothing changes when a step fails) with the parts of the Tauri updater instead.
+
+| Requirement of the model | In Guppy |
+| --- | --- |
+| Read the latest published version, no account | `latest.json` of the latest GitHub release; see [Where updates come from](#where-updates-come-from). |
+| First check shortly after start, then regularly | 30 seconds after start, then every 6 hours. |
+| Numeric version comparison, only newer offered | The plugin compares versions as semantic versions: `1.100.0` is offered to `1.16.0` and `1.9.0` is not (`tests/e2e/update-failures.spec.js`). Drafts and pre-releases are never `latest`. |
+| 15 second limit, network failure harmless | 20 seconds for a check, 15 minutes for a download; a failure in the background is silent and retried; see [Delays](#delays). |
+| Option to turn it off, manual check | *Check for updates automatically* and *Check now* in Settings. |
+| Size, checksum and start-up test of the download | The minisign signature of the installer replaces the SHA-256 sum: it proves the origin as well as the content, and a missing or wrong signature is refused. Guppy applies no size limit (the plugin has none). |
+| Atomic replacement, rollback if it fails | The installer replaces the files after Guppy exits; a failure before that keeps the old version and the package; see [Rolling back](#rolling-back). |
+| Always reopen the application | The installer restarts Guppy; if it cannot, the old version stays installed. |
+| User data never touched | `%APPDATA%\org.guppy.browser` is kept (`tools/test-update.js` checks the profile after a real update). |
+| Clean up after the update | The package lives in memory, so there is no download folder and no `.old` file to remove. |
+| Running from the sources, a second launch | A build that is not installed is `disabled`; a second `update_install` is refused. |
+| Fixed names of the published files | `GuppySetup.exe`, `Guppy-win-x64.zip`, `latest.json`, `latest.yml` and `GuppySetup.exe.sig`, written by `npm run deliver` and uploaded by `npm run release:publish`; their SHA-256 are in the release notes. |
+| Workflow triggered by a `v*` tag | `.github/workflows/release.yml` checks the tag against the version and creates the release; the installer is built and signed on the owner's computer, because the signing key never leaves it. |
+| Test with a local fake server | `tools/update-server.js` with `tools/test-update.js` (a real update to the new version) and `tests/e2e/update-failures.spec.js` (every failure). |
+
+Not provided: Linux and macOS builds (Guppy is a Windows browser), `SHA256SUMS.txt` and build attestation (the signature covers the same ground, and nothing in the application verifies an attestation), and a package-manager command (Guppy is not distributed by one).
+
 ## Upgrading from 1.2.0 (Electron)
 
 This section is a bridge, kept only while a 1.2.0 install may exist (retire the bridge at the first patch release after no 1.2.0 install is expected any more; the maintainer decides.). An installed Guppy 1.2.0 is the Electron build. It knows nothing about `latest.json`: it reads `latest.yml` from the GitHub release (`electron-updater`), downloads the installer that file names and runs it with `/S --updated` (installed when Guppy is closed) or `/S --updated --force-run` (the button *Restart to update*). The Tauri installer is that installer, so publishing it with a `latest.yml` is all that is needed:

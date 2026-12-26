@@ -4,6 +4,9 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+- Updates: a test that versions are compared as numbers (`1.100.0` is offered to `1.16.0`, `1.9.0` is not), and a table in `docs/UPDATES.md` that sets the update system against the single-file self-update model.
+
 ## [1.16.0] - 2026-12-25
 
 ### Changed
