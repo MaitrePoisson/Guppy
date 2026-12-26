@@ -32,10 +32,11 @@ const api = window.guppyInternal;
 const $ = (id) => document.getElementById(id);
 const lang = () => document.documentElement.lang;
 const num = (n, digits = 0) => new Intl.NumberFormat(lang(), { maximumFractionDigits: digits }).format(n);
-const size = (bytes) => {
-  let v = bytes;
+const size = (bytes, rough = false) => {
+  let v = Number.isFinite(bytes) ? bytes : 0;
   let i = 0;
-  while (v >= 1024 && i < 3) { v /= 1024; i++; }
+  while (v >= (i > 1 ? 1023.95 : 1023.5) && i < 3) { v /= 1024; i++; }
+  if (rough && v >= 10) v = Math.round(v / 10 ** (Math.floor(Math.log10(v)) - 1)) * 10 ** (Math.floor(Math.log10(v)) - 1);
   return `${num(v, i > 1 ? 1 : 0)} ${window.t('home.units').split(',')[i]}`;
 };
 
@@ -45,7 +46,7 @@ function showBlocker() {
   if (!blocker) return;
   const part = blocker[scope];
   $('blk-count').textContent = num(part.blocked);
-  $('blk-bytes').textContent = `≈ ${size(part.savedBytes)}`;
+  $('blk-bytes').textContent = `≈ ${size(part.savedBytes, true)}`;
   for (const id of ['total', 'session']) $(`scope-${id}`).setAttribute('aria-pressed', String(scope === id));
 }
 for (const id of ['total', 'session']) $(`scope-${id}`).addEventListener('click', () => { scope = id; showBlocker(); });
@@ -90,19 +91,24 @@ async function refresh() {
     busy = false;
   }
 }
-window.i18nReady.then(() => { refresh(); window.onLanguage(() => { showBlocker(); showMemory(); }); });
+const said = new Map();
+function say(el, key, vars) {
+  said.set(el, key && [key, vars]);
+  el.textContent = key ? window.t(key, vars) : '';
+}
+window.i18nReady.then(() => { refresh(); window.onLanguage(() => { showBlocker(); showMemory(); said.forEach((v, el) => { if (v) el.textContent = window.t(v[0], v[1]); }); }); });
 setInterval(refresh, 3000);
 document.addEventListener('visibilitychange', refresh);
 
 $('sleep-all').addEventListener('click', async (e) => {
   const button = e.currentTarget;
   button.disabled = true;
-  $('sleep-status').textContent = '';
+  say($('sleep-status'));
   try {
     const n = await api.dashboard.sleepAll();
-    $('sleep-status').textContent = window.t(n === 0 ? 'home.memory.slept.none' : n === 1 ? 'home.memory.slept.one' : 'home.memory.slept.other', { n });
+    say($('sleep-status'), n === 0 ? 'home.memory.slept.none' : n === 1 ? 'home.memory.slept.one' : 'home.memory.slept.other', { n });
   } catch {
-    $('sleep-status').textContent = window.t('home.memory.failed');
+    say($('sleep-status'), 'home.memory.failed');
   }
   button.disabled = false;
   refresh();
@@ -119,21 +125,23 @@ async function saveNote() {
   dirty = false;
   try {
     await api.notes.set(text);
-    if (!dirty) noteState.textContent = window.t('home.notes.saved');
+    if (!dirty) say(noteState, 'home.notes.saved');
   } catch {
     dirty = true;
-    noteState.textContent = window.t('home.notes.failed');
+    say(noteState, 'home.notes.failed');
   }
 }
 note.addEventListener('input', () => {
   dirty = true;
-  noteState.textContent = '';
+  say(noteState);
   clearTimeout(timer);
   timer = setTimeout(saveNote, 500);
 });
 window.addEventListener('pagehide', saveNote);
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveNote(); });
-api.notes.get().then((text) => {
-  note.value = text;
+const loadNote = () => api.notes.get().then((text) => {
+  if (!dirty && note.value !== text) note.value = text;
   note.disabled = false;
-}, () => { window.i18nReady.then(() => { noteState.textContent = window.t('home.notes.failed'); }); });
+}, () => { window.i18nReady.then(() => { say(noteState, 'home.notes.loadfailed'); }); });
+loadNote();
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !dirty && !note.disabled) loadNote(); });

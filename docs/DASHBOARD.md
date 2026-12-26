@@ -1,4 +1,8 @@
-# Dashboard memory
+# Dashboard
+
+The home page holds three cards: *Blocker*, *Memory* and *Notes*. This document explains the memory method, the commands behind the cards and what they promise about privacy.
+
+## Memory method
 
 How the home page's "Memory" card measures the memory of each tab on WebView2. The method was tried on real windows (five tabs of different weight, a cross-origin iframe, two duplicated addresses, a second profile running at the same time).
 
@@ -49,3 +53,22 @@ Called from an internal page (`window.guppyInternal.dashboard.sleepAll()`), it p
 ## The `notes_get` and `notes_set` commands
 
 Called from an internal page (`window.guppyInternal.notes.get()` and `notes.set(text)`), they read and write the single plain-text note of the home page, kept in `notes.json` in the profile (atomic write of the shared JSON store). `notes_set` refuses a text longer than 20,000 characters with the error `note too long (max 20000 characters)` and leaves the saved note unchanged. A missing or corrupt file reads as an empty note. The text is never logged.
+
+## The `dashboard_blocker` command
+
+Called from an internal page (`window.guppyInternal.dashboard.blocker()`), it answers `{ session: { blocked, savedBytes }, total: { blocked, savedBytes, since } }`. `session` counts since launch, `total` since the first launch (`blockstats.json`, written at most every 5 seconds and at exit), `since` is the Unix time of the first count.
+
+**Bandwidth is an estimate.** A blocked request is never downloaded, so its size is unknown: each one is counted for a fixed size by type (`blockstats::saved_bytes`: document or frame 50 KB, script or font 30 KB, image 40 KB, style sheet 20 KB, media 200 KB, XHR 5 KB, other 10 KB). The page shows the figure with a `≈`.
+
+## Privacy: nothing leaves the machine
+
+The home page and its cards only talk to the application over its internal commands. The page's content security policy allows `'self'` only, no request goes to another origin (a test reloads the page, uses every control and lists the requests), the notes and the counters are plain files in the profile folder (the counters hold numbers only, never a host or an address; blocks in private windows are counted too, as a number), and the notes text is never written to the log. A web page cannot call any of these commands (`security.rs` refuses them: tested for `notes_get`, `notes_set`, `dashboard_blocker`, `dashboard_memory`, `dashboard_sleep_all`).
+
+## Known limits of the page
+
+- The *Total* of the Memory card is the whole WebView2 environment (browser, GPU and shell processes included), so it is larger than the sum of the rows. Only the tabs of the window that shows the page are listed.
+- The bandwidth figure is rounded to two significant digits because it is an estimate.
+- The note is read again when the page becomes visible again and nothing is being typed; two home pages open at once can still overwrite each other's last edit.
+
+- The page refreshes every 3 seconds, paused while the page reports itself hidden. WebView2 does not report a hidden webview as hidden, so a home page open in a background tab keeps refreshing; the cost is one small call per refresh.
+- The notes limit is counted in characters by the page (UTF-16 units, `maxlength`) and in code points by the application: the page is the stricter of the two.

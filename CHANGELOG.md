@@ -5,6 +5,9 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 ## [Unreleased]
 
 ### Added
+- Home dashboard: three cards on the home page. *Blocker* shows the trackers blocked this session and in total (kept in `blockstats.json`) with an estimated bandwidth saved; *Memory* shows the private memory of every tab, heaviest first, and a *Sleep all tabs* button; *Notes* is a pad saved by itself (`notes.json`, 20,000 characters at most). The page refreshes every 3 seconds, makes no network request, and is translated in English and French.
+- Commands for internal pages only: `dashboard_blocker`, `dashboard_memory` (per-tab memory read from WebView2's process list), `dashboard_sleep_all`, `notes_get` and `notes_set`; a web page is refused. The method and its limits are in `docs/DASHBOARD.md`.
+- End-to-end tests of the three cards (`tests/e2e/dashboard.spec.js`): live counter, total and note kept after a restart, sleep from the page, no outside request.
 - Updates: a test that versions are compared as numbers (`1.100.0` is offered to `1.16.0`, `1.9.0` is not), and a table in `docs/UPDATES.md` that sets the update system against the single-file self-update model.
 
 ## [1.16.0] - 2026-12-25

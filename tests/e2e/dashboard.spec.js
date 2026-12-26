@@ -69,7 +69,7 @@ test('dashboard.memory reads the real memory of each tab, heaviest first, and re
 
     const web = await g.page(`127.0.0.1:${server.address().port}/medium`);
     const refused = await web.evaluate(() => window.__TAURI_INTERNALS__.invoke('dashboard_memory').then(() => 'allowed', (e) => String(e)));
-    assert.match(refused, /not allowed|not found|denied|forbidden/i);
+    assert.match(refused, /dashboard_memory not allowed on window/);
   } finally {
     await g.close();
     server.close();
@@ -100,7 +100,7 @@ test('dashboard.sleepAll puts the background tabs to sleep, spares the active on
 
     const web = await g.page(`127.0.0.1:${server.address().port}/medium`);
     const refused = await web.evaluate(() => window.__TAURI_INTERNALS__.invoke('dashboard_sleep_all').then(() => 'allowed', (e) => String(e)));
-    assert.match(refused, /not allowed|not found|denied|forbidden/i);
+    assert.match(refused, /dashboard_sleep_all not allowed on window/);
     assert.equal(await home.evaluate(() => window.guppyInternal.dashboard.sleepAll()), 2);
     const after = await tabs();
     assert.equal(after.filter((t) => t.discarded).length, 2);
@@ -130,7 +130,7 @@ const parseSize = (text) => {
 };
 
 async function openHome(g, tabs) {
-  const homeId = (await tabs()).find((t) => t.title === 'Home').id;
+  const homeId = (await until(async () => (await tabs()).find((t) => t.title === 'Home'), 'home listed')).id;
   await g.ui.evaluate((id) => window.guppy.tabs.activate(id), homeId);
   await until(async () => (await tabs()).find((t) => t.id === homeId)?.active, 'home active');
   const home = await g.page('guppy.localhost/home');
@@ -183,6 +183,13 @@ test('home: three blocks with real values, the blocker follows live, the total a
     await until(async () => (await again.text('#blk-count')) === '4', 'the total survived the restart');
     await again.home.click('#scope-session');
     assert.equal(await again.text('#blk-count'), '0', 'a new session starts at zero');
+    const tabsAgain = () => g.ui.evaluate(() => window.guppy.tabs.list());
+    await g.ui.evaluate((u) => window.guppy.tabs.create(u), hosts.page + '/');
+    await until(async () => (await tabsAgain()).find((t) => t.title === 'Shop' && !t.loading), 'shop loaded again');
+    await g.ui.evaluate((id) => window.guppy.tabs.activate(id), again.homeId);
+    await until(async () => (await again.text('#blk-count')) === '2', 'the session counts the new blocks');
+    await again.home.click('#scope-total');
+    await until(async () => (await again.text('#blk-count')) === '6', 'the total grows from the saved 4 to 6');
     await until(() => again.home.evaluate(() => document.getElementById('note').value === 'Buy fish food, caf\u00e9 \u2615'), 'the note was found again');
   } finally {
     await g.close();
@@ -206,7 +213,7 @@ test('home: "Sleep all tabs" sleeps the background tabs, keeps the active one an
     const before = await until(async () => {
       const n = parseSize(await text('#mem-total'));
       const rows = await home.evaluate(() => [...document.querySelectorAll('#mem-list li .n')].map((e) => e.textContent));
-      return rows.length === 3 && rows.every((r) => parseSize(r) > 0) && n;
+      return rows.length === 3 && rows.every((r) => parseSize(r) > 0) && n > 20 * 1048576 && n;
     }, 'three rows with a size', 30000);
     await g.screenshot('m337-home-memory-before', home);
 
@@ -221,6 +228,8 @@ test('home: "Sleep all tabs" sleeps the background tabs, keeps the active one an
     assert.equal(rows.filter(([, current]) => current).length, 1);
     assert.equal(await home.evaluate(() => document.getElementById('sleep-all').disabled), false);
     await g.screenshot('m337-home-memory-after', home);
+    await g.ui.evaluate(() => window.__TAURI__.core.invoke('settings_set', { patch: { language: 'fr' } }));
+    await until(async () => (await text('#sleep-status')) === '2 onglets en veille', 'the status follows the language');
   } finally {
     await g.close();
     server.close();
@@ -247,10 +256,11 @@ test('home: nothing leaves the machine, web pages cannot reach the dashboard or 
     await home.fill('#note', 'private');
     await home.click('#scope-session');
     await home.click('#sleep-all');
-    await sleep(4000);
+    const polls = () => requests.filter((u) => /ipc\.localhost\/dashboard_blocker/.test(u)).length;
+    await until(async () => polls() >= 2, 'the page refreshed itself more than once', 12000);
     home.off('request', onRequest);
     const entries = await home.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name));
-    const outside = [...requests, ...entries].filter((u) => !/^(data|blob|about):/.test(u) && !/^https?:\/\/(guppy|ipc|tauri)\.localhost(:\d+)?\//.test(u));
+    const outside = [...requests, ...entries].filter((u) => !/^data:/.test(u) && !/^https?:\/\/(guppy|ipc)\.localhost(:\d+)?\//.test(u));
     assert.deepEqual(outside, [], 'no request leaves guppy.localhost');
     assert.ok(requests.some((u) => u.includes('guppy.localhost/home')), 'the listener saw the home reload');
 
@@ -259,7 +269,7 @@ test('home: nothing leaves the machine, web pages cannot reach the dashboard or 
     const web = await g.page(`127.0.0.1:${server.address().port}/light`);
     for (const [command, args] of [['notes_get', {}], ['notes_set', { text: 'x' }], ['dashboard_blocker', {}]]) {
       const refused = await web.evaluate(({ c, a }) => window.__TAURI_INTERNALS__.invoke(c, a).then(() => 'allowed', (e) => String(e)), { c: command, a: args });
-      assert.match(refused, /not allowed|not found|denied|forbidden/i, command);
+      assert.match(refused, new RegExp(`${command} not allowed on window`), command);
     }
 
   } finally {

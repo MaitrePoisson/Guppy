@@ -81,6 +81,16 @@
 38. Limits (expected): a few ads still show (short hand-written lists, no element hiding); a WebSocket to a listed host is not blocked; an iframe with `referrerpolicy="no-referrer"` is not blocked.
 39. Automated: `cargo test --manifest-path src-tauri/Cargo.toml adblock -- --nocapture` (parsing, matching, 60 000 rules: time and size are printed) and `node --test tests/e2e/adblock.spec.js` (24 end-to-end tests).
 
+## Home dashboard
+
+1. Open a new tab: the home page shows *Blocker*, *Memory* and *Notes* cards under the favorites. Before the first values arrive the numbers read a dash.
+2. Blocker: open a page that loads advertising or tracking resources (as in the blocking checks above), then go back to the home tab: *Trackers blocked* grows by itself within a few seconds, without reloading the home page. *This session* and *Total* are two buttons, the chosen one is highlighted. Quit and relaunch: *Total* keeps its value, *This session* starts again at 0. The bandwidth is marked `≈`: it is an estimate by type of resource, not a measure.
+3. Memory: the total and one row per tab, heaviest first, with a bar; the active tab is in bold. Open a heavy page (video, large web app): its row grows. A `≈` before the total means some tabs share a renderer or an address (approximate split).
+4. *Sleep all tabs*: every tab except the active one goes to sleep ("N tabs asleep"), their rows read *asleep* and the total goes down. Pressing it again says there is no tab to put to sleep. Tabs that are loading or downloading are spared.
+5. Notes: type a text, wait a second: *Saved* appears. Close the tab or quit, come back: the text is there. The pad is disabled until the saved note is loaded, so a slow start never overwrites it. More than 20,000 characters cannot be typed.
+6. Privacy: nothing leaves the machine (no request outside `guppy://`). Switch the language (French/English) and the theme: the cards follow, with no untranslated text and readable text in both themes.
+7. Automated: `node --test tests/e2e/dashboard.spec.js` (memory and sleep commands, then the three cards on screen, a restart, no outside request) and `cargo test --manifest-path src-tauri/Cargo.toml notes`, then the same with `blockstats` and `memory`.
+
 ## Site permissions
 40. Question: open a page that asks for the camera (for example `https://webcamtests.com` or a local page calling `navigator.mediaDevices.getUserMedia({video:true})`). A small window opens in front of Guppy naming the host, the tab and the permission, with *Block* focused. *Allow*: the page gets the camera (Windows may still ask for its own consent) and the choice is remembered; reload and ask again: no question.
 41. Dismiss: ask again on another site and press `Esc` (or close the window): the request is refused and nothing is remembered, the next request asks again. A page that asks twice in a row gets one question at a time. Navigate the tab to another host while a question is open: the window closes and the request is refused.
