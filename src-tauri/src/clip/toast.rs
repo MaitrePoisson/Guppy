@@ -23,6 +23,7 @@ pub fn fragment(toast: Toast) -> &'static str {
     match toast {
         Toast::Copied => "copied",
         Toast::Pinned => "pinned",
+        Toast::Cut => "cut",
         Toast::Empty => "empty",
         Toast::Failed => "failed",
     }
@@ -32,6 +33,7 @@ pub fn key(toast: Toast) -> &'static str {
     match toast {
         Toast::Copied => "clip.toast.copied",
         Toast::Pinned => "clip.toast.pinned",
+        Toast::Cut => "clip.toast.cut",
         Toast::Empty => "clip.toast.empty",
         Toast::Failed => "clip.toast.failed",
     }
@@ -157,9 +159,9 @@ mod tests {
 
     #[test]
     fn every_toast_has_its_own_fragment_and_a_key_in_both_languages() {
-        let all = [Toast::Copied, Toast::Pinned, Toast::Empty, Toast::Failed];
+        let all = [Toast::Copied, Toast::Pinned, Toast::Cut, Toast::Empty, Toast::Failed];
         let names: Vec<_> = all.iter().map(|t| fragment(*t)).collect();
-        assert_eq!(names, ["copied", "pinned", "empty", "failed"]);
+        assert_eq!(names, ["copied", "pinned", "cut", "empty", "failed"]);
         for lang in ["en", "fr"] {
             for toast in all {
                 let key = key(toast);

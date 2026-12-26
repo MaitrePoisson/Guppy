@@ -156,7 +156,7 @@ pub async fn test_raise(app: AppHandle, label: String) -> Result<Option<bool>, S
 #[tauri::command]
 pub async fn test_clip_toast(app: AppHandle, window: u64, kind: String) -> Result<(), String> {
     use crate::clip::Toast;
-    let toast = [Toast::Copied, Toast::Pinned, Toast::Empty, Toast::Failed].into_iter().find(|t| crate::clip::toast::fragment(*t) == kind).ok_or("unknown toast")?;
+    let toast = [Toast::Copied, Toast::Pinned, Toast::Cut, Toast::Empty, Toast::Failed].into_iter().find(|t| crate::clip::toast::fragment(*t) == kind).ok_or("unknown toast")?;
     crate::clip::toast::show(&app, window, toast)
 }
 

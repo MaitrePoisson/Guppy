@@ -29,6 +29,7 @@ pub enum Scope {
 pub enum Toast {
     Copied,
     Pinned,
+    Cut,
     Empty,
     Failed,
 }
@@ -67,13 +68,13 @@ pub fn capturable(url: &str, discarded: bool, loading: bool) -> bool {
 
 impl Clip {
     pub fn from_article(article: &Article, scope: Scope, at: u64, id: String) -> Clip {
-        let body = markdown::to_markdown(&article.html);
+        let (body, truncated) = markdown::to_markdown_capped(&article.html);
         let markdown = match scope {
             Scope::Page if body.trim().is_empty() => String::new(),
             Scope::Page => format!("# {}\n\n{body}", article.title).trim().to_string(),
             Scope::Selection => body,
         };
-        Clip { id, title: article.title.clone(), url: article.url.clone(), markdown, html: article.html.clone(), at, scope, truncated: false }
+        Clip { id, title: article.title.clone(), url: article.url.clone(), markdown, html: article.html.clone(), at, scope, truncated }
     }
 }
 
@@ -159,6 +160,13 @@ mod tests {
         assert_eq!(clip.markdown, "# Le titre\n\nUn **mot**");
         assert_eq!((clip.title.as_str(), clip.url.as_str(), clip.at, clip.scope), ("Le titre", "https://example.com/a", 42, Scope::Page));
         assert_eq!(clip.html, "<p>Un <strong>mot</strong></p>");
+    }
+
+    #[test]
+    fn an_over_long_page_is_marked_cut() {
+        let huge = Article { html: format!("<p>{}</p>", "\u{e9}".repeat(2 << 20)), ..article() };
+        assert!(Clip::from_article(&huge, Scope::Page, 1, "a".into()).truncated);
+        assert!(!Clip::from_article(&article(), Scope::Page, 1, "a".into()).truncated);
     }
 
     #[test]

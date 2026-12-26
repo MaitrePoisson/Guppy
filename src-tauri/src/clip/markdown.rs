@@ -535,15 +535,21 @@ fn blocks(nodes: &[Node]) -> Vec<String> {
 }
 
 pub fn to_markdown(html: &str) -> String {
+    to_markdown_capped(html).0
+}
+
+pub fn to_markdown_capped(html: &str) -> (String, bool) {
     let mut text = blocks(&parse(html)).join("\n\n");
+    let mut cut = html.len() > MAX_INPUT;
     if text.len() > MAX_OUTPUT {
-        let mut cut = MAX_OUTPUT;
-        while !text.is_char_boundary(cut) {
-            cut -= 1;
+        let mut end = MAX_OUTPUT;
+        while !text.is_char_boundary(end) {
+            end -= 1;
         }
-        text.truncate(cut);
+        text.truncate(end);
+        cut = true;
     }
-    text.trim().to_string()
+    (text.trim().to_string(), cut)
 }
 
 #[cfg(test)]
@@ -634,5 +640,7 @@ mod tests {
         assert_eq!(to_markdown(&deep), "text");
         let huge = format!("<p>{}</p>", "\u{e9}".repeat(2 << 20));
         assert!(to_markdown(&huge).len() <= MAX_OUTPUT);
+        assert!(to_markdown_capped(&huge).1, "the cut is reported");
+        assert!(!to_markdown_capped("<p>short</p>").1);
     }
 }

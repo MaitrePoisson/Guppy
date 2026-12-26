@@ -116,6 +116,7 @@
   "clip.truncated": "This clip was cut because it was too long.",
   "clip.toast.copied": "Copied as Markdown",
   "clip.toast.pinned": "Pinned",
+  "clip.toast.cut": "Copied, cut because it was too long",
   "clip.toast.empty": "Nothing to copy here",
   "clip.toast.failed": "Capture failed",
   "page.home.title": "Home",

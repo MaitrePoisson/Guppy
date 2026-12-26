@@ -91,7 +91,7 @@ async function until(fn, timeout, message) {
   }
 }
 
-async function launchApp({ userDataDir, language, locale, env: extraEnv, timeout = 30000, exe = EXE } = {}) {
+async function launchApp({ userDataDir, language, locale, env: extraEnv, log, timeout = 30000, exe = EXE } = {}) {
   const production = exe !== EXE;
   if (!production) ensureBuilt();
   const dir = userDataDir || fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-tauri-'));
@@ -114,7 +114,9 @@ async function launchApp({ userDataDir, language, locale, env: extraEnv, timeout
     WEBVIEW2_USER_DATA_FOLDER: webviewDir,
     GUPPY_USER_DATA: dir,
   };
-  const child = spawn(exe, [], { env, stdio: 'ignore', windowsHide: false });
+  const logFd = log ? fs.openSync(log, 'a') : null;
+  const child = spawn(exe, [], { env, stdio: logFd === null ? 'ignore' : ['ignore', logFd, logFd], windowsHide: false });
+  if (logFd !== null) fs.closeSync(logFd);
   const exited = new Promise((resolve) => child.once('exit', resolve));
   let browser;
   const kill = () => { try { execSync(`taskkill /PID ${child.pid} /T /F`, { stdio: 'ignore' }); } catch {} };

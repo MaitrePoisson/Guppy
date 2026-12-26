@@ -445,6 +445,7 @@ async fn copy_markdown(app: &AppHandle, pending: &Pending, scope: Scope, pin: bo
             Err(_) => Toast::Failed,
         },
         Captured::Clip(clip) => match copy_text(app, pending.window, Some(&clip.markdown)) {
+            Ok(()) if clip.truncated => Toast::Cut,
             Ok(()) => Toast::Copied,
             Err(_) => Toast::Failed,
         },
