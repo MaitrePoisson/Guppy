@@ -112,6 +112,7 @@
   "home.memory.slept.none": "Aucun onglet à mettre en veille",
   "home.memory.slept.one": "{n} onglet en veille",
   "home.memory.slept.other": "{n} onglets en veille",
+  "home.memory.failed": "Impossible de mettre les onglets en veille",
   "home.notes.title": "Notes",
   "home.notes.placeholder": "Notez quelque chose. Cela reste sur cet ordinateur.",
   "home.notes.saved": "Enregistré",

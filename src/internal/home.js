@@ -58,6 +58,7 @@ function showMemory() {
   const rows = memory.tabs.map((x) => {
     const li = document.createElement('li');
     li.className = x.active ? 'active' : '';
+    if (x.active) li.setAttribute('aria-current', 'true');
     const t = document.createElement('span');
     t.className = 't';
     t.textContent = x.title || x.url;
@@ -65,11 +66,10 @@ function showMemory() {
     const n = document.createElement('span');
     n.className = 'n';
     n.textContent = x.discarded ? window.t('home.memory.asleep') : size(x.bytes);
-    const bar = document.createElement('span');
-    bar.className = 'bar';
-    const fill = document.createElement('i');
-    fill.style.width = `${Math.round((100 * x.bytes) / top)}%`;
-    bar.append(fill);
+    const bar = document.createElement('progress');
+    bar.max = top;
+    bar.value = x.bytes;
+    bar.setAttribute('aria-hidden', 'true');
     li.append(t, n, bar);
     return li;
   });
@@ -94,13 +94,17 @@ window.i18nReady.then(() => { refresh(); window.onLanguage(() => { showBlocker()
 setInterval(refresh, 3000);
 document.addEventListener('visibilitychange', refresh);
 
-$('sleep-all').addEventListener('click', async () => {
+$('sleep-all').addEventListener('click', async (e) => {
+  const button = e.currentTarget;
+  button.disabled = true;
+  $('sleep-status').textContent = '';
   try {
     const n = await api.dashboard.sleepAll();
     $('sleep-status').textContent = window.t(n === 0 ? 'home.memory.slept.none' : n === 1 ? 'home.memory.slept.one' : 'home.memory.slept.other', { n });
   } catch {
-    $('sleep-status').textContent = '';
+    $('sleep-status').textContent = window.t('home.memory.failed');
   }
+  button.disabled = false;
   refresh();
 });
 
@@ -129,4 +133,7 @@ note.addEventListener('input', () => {
 });
 window.addEventListener('pagehide', saveNote);
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveNote(); });
-api.notes.get().then((text) => { if (!dirty) note.value = text; }, () => {});
+api.notes.get().then((text) => {
+  note.value = text;
+  note.disabled = false;
+}, () => { window.i18nReady.then(() => { noteState.textContent = window.t('home.notes.failed'); }); });

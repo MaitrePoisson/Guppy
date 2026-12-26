@@ -40,13 +40,13 @@
           <button type="button" class="btn btn-sm" id="scope-session" aria-pressed="false" data-i18n="home.blocker.session">This session</button>
         </div>
         <dl class="stats">
-          <div><dd id="blk-count">0</dd><dt data-i18n="home.blocker.blocked">Trackers blocked</dt></div>
-          <div><dd id="blk-bytes">0</dd><dt data-i18n="home.blocker.bandwidth">Bandwidth saved (estimate)</dt></div>
+          <div><dt data-i18n="home.blocker.blocked">Trackers blocked</dt><dd id="blk-count">&mdash;</dd></div>
+          <div><dt data-i18n="home.blocker.bandwidth">Bandwidth saved (estimate)</dt><dd id="blk-bytes">&mdash;</dd></div>
         </dl>
       </article>
       <article class="card" aria-labelledby="mem-title">
         <h2 class="card-title" id="mem-title" data-i18n="home.memory.title">Memory</h2>
-        <p class="stat"><span id="mem-total">0</span> <span class="muted" data-i18n="home.memory.total">Total memory</span></p>
+        <p class="stat"><span id="mem-total">&mdash;</span> <span class="muted" data-i18n="home.memory.total">Total memory</span></p>
         <ul class="mem-list" id="mem-list"></ul>
         <div class="row">
           <button type="button" class="btn btn-sm" id="sleep-all" data-i18n="home.memory.sleep">Sleep all tabs</button>
@@ -55,7 +55,7 @@
       </article>
       <article class="card notes" aria-labelledby="note-title">
         <h2 class="card-title" id="note-title" data-i18n="home.notes.title">Notes</h2>
-        <textarea id="note" class="field" rows="5" maxlength="20000" spellcheck="false" data-i18n-placeholder="home.notes.placeholder" data-i18n-aria-label="home.notes.title" placeholder="Jot something down. It stays on this computer." aria-label="Notes"></textarea>
+        <textarea id="note" class="field" rows="5" disabled maxlength="20000" spellcheck="false" data-i18n-placeholder="home.notes.placeholder" data-i18n-aria-label="home.notes.title" placeholder="Jot something down. It stays on this computer." aria-label="Notes"></textarea>
         <span class="muted status" id="note-state" role="status"></span>
       </article>
     </section>

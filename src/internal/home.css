@@ -11,17 +11,21 @@
 .cards .card-title { font-family: var(--gp-font-display); }
 .cards .notes { grid-column: 1 / -1; }
 .scope { display: flex; gap: var(--gp-space-2); margin-bottom: var(--gp-space-3); }
+.scope .btn[aria-pressed="true"] { background: var(--gp-selected); color: var(--gp-accent); border-color: var(--gp-accent); }
 .stats { margin: 0; display: grid; gap: var(--gp-space-3); }
+.stats > div { display: flex; flex-direction: column-reverse; }
 .stats dd { margin: 0; font-size: var(--gp-text-xl); font-weight: var(--gp-weight-strong); font-variant-numeric: tabular-nums; }
 .stats dt { color: var(--gp-text-2); font-size: var(--gp-text-sm); }
 .stat { margin: 0 0 var(--gp-space-3); font-size: var(--gp-text-sm); }
 .stat #mem-total { font-size: var(--gp-text-xl); font-weight: var(--gp-weight-strong); font-variant-numeric: tabular-nums; color: var(--gp-text); }
-.mem-list { list-style: none; margin: 0 0 var(--gp-space-3); padding: 0; display: grid; gap: var(--gp-space-2); }
+.mem-list { max-height: 220px; overflow-y: auto; list-style: none; margin: 0 0 var(--gp-space-3); padding: 0; display: grid; gap: var(--gp-space-2); }
 .mem-list li { display: grid; grid-template-columns: 1fr auto; gap: 0 var(--gp-space-3); font-size: var(--gp-text-sm); min-width: 0; }
 .mem-list .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mem-list .n { color: var(--gp-text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.mem-list .bar { grid-column: 1 / -1; height: 6px; margin-top: var(--gp-space-1); border-radius: var(--gp-radius-pill); background: var(--gp-raised); overflow: hidden; }
-.mem-list .bar i { display: block; height: 100%; background: var(--gp-accent); }
+.mem-list progress { grid-column: 1 / -1; appearance: none; width: 100%; height: 6px; margin-top: var(--gp-space-1); border: 0; border-radius: var(--gp-radius-pill); background: var(--gp-raised); overflow: hidden; }
+.mem-list progress::-webkit-progress-bar { background: var(--gp-raised); }
+.mem-list progress::-webkit-progress-value { background: var(--gp-accent); }
+@media (forced-colors: active) { .mem-list progress { border: 1px solid CanvasText; } .mem-list progress::-webkit-progress-value { background: Highlight; } }
 .mem-list .active .t { font-weight: var(--gp-weight-strong); }
 .row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--gp-space-3); }
 .status { font-size: var(--gp-text-xs); }

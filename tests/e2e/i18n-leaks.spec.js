@@ -46,7 +46,7 @@ function leaks(texts, lang) {
 }
 
 const SHOWN = ['home.', 'error.', 'welcome.', 'settings.', 'history.', 'bookmarks.', 'update.'];
-const UNSEEN_OK = ['history.yesterday', 'bookmarks.error', 'bookmarks.fileFilter', 'update.confirm', 'home.units', 'home.memory.slept.one', 'home.memory.slept.other', 'home.notes.failed'];
+const UNSEEN_OK = ['history.yesterday', 'bookmarks.error', 'bookmarks.fileFilter', 'update.confirm', 'home.units', 'home.memory.slept.one', 'home.memory.slept.other', 'home.notes.failed', 'home.memory.failed'];
 
 const fixture = (name) => path.join(__dirname, '..', 'fixtures', name);
 

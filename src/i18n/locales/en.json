@@ -112,6 +112,7 @@
   "home.memory.slept.none": "No tab to put to sleep",
   "home.memory.slept.one": "{n} tab asleep",
   "home.memory.slept.other": "{n} tabs asleep",
+  "home.memory.failed": "Could not put the tabs to sleep",
   "home.notes.title": "Notes",
   "home.notes.placeholder": "Jot something down. It stays on this computer.",
   "home.notes.saved": "Saved",
