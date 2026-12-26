@@ -45,3 +45,7 @@ The pairing is done on the address: each tab webview gives its own `Source`, eac
 ## The `dashboard_sleep_all` command
 
 Called from an internal page (`window.guppyInternal.dashboard.sleepAll()`), it puts to sleep every tab of the calling window that the automatic sweep would put to sleep with a zero delay (`discard::sweep_window`, the same path as the palette action) and answers their number. The active tab, the tabs of a split view, and the tabs that are loading or downloading are spared; a second call right after answers 0. The memory of a sleeping tab is 0 bytes in `dashboard_memory`.
+
+## The `notes_get` and `notes_set` commands
+
+Called from an internal page (`window.guppyInternal.notes.get()` and `notes.set(text)`), they read and write the single plain-text note of the home page, kept in `notes.json` in the profile (atomic write of the shared JSON store). `notes_set` refuses a text longer than 20,000 characters with the error `note too long (max 20000 characters)` and leaves the saved note unchanged. A missing or corrupt file reads as an empty note. The text is never logged.

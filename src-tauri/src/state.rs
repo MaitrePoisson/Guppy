@@ -4,6 +4,7 @@ use crate::adblock::Adblock;
 use crate::auth::Auth;
 use crate::blockstats::BlockStats;
 use crate::bookmarks::Bookmarks;
+use crate::notes::Notes;
 use crate::downloads::Downloads;
 use crate::app_menu::AppMenu;
 use crate::find::Find;
@@ -32,6 +33,7 @@ pub struct AppState {
     pub settings: SettingsStore,
     pub history: History,
     pub bookmarks: Bookmarks,
+    pub notes: Notes,
     pub downloads: Downloads,
     pub auth: Auth,
     pub find: Find,
@@ -75,6 +77,7 @@ impl AppState {
             settings,
             history: History::new(JsonStore::new(dir.join("history.json"), json!([]))),
             bookmarks: Bookmarks::new(JsonStore::new(dir.join("bookmarks.json"), json!([]))),
+            notes: Notes::new(JsonStore::new(dir.join("notes.json"), json!(""))),
             downloads: Downloads::new(JsonStore::new(dir.join("downloads.json"), json!([])), dir.to_path_buf()),
             auth: Auth::default(),
             find: Find::default(),

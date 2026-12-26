@@ -504,6 +504,22 @@
         "nullable": []
       },
       {
+        "path": "notes.get",
+        "params": [],
+        "channel": "internal:notes:get",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "notes.set",
+        "params": [
+          "text"
+        ],
+        "channel": "internal:notes:set",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
         "path": "adblock.toggleSite",
         "params": [
           "host"

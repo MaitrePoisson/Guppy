@@ -75,6 +75,16 @@ pub fn dashboard_sleep_all(app: AppHandle, webview: Webview) -> Result<usize, St
 }
 
 #[tauri::command]
+pub fn notes_get(state: State<AppState>) -> String {
+    state.notes.get()
+}
+
+#[tauri::command]
+pub fn notes_set(state: State<AppState>, text: String) -> Result<(), String> {
+    state.notes.set(&text)
+}
+
+#[tauri::command]
 pub fn adblock_state(state: State<AppState>) -> Value {
     state.adblock_state()
 }

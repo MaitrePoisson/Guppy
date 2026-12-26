@@ -18,6 +18,7 @@ mod i18n;
 mod labels;
 mod memory;
 mod nav;
+mod notes;
 mod app_menu;
 mod palette;
 mod permissions;
@@ -136,6 +137,8 @@ pub fn run() {
         commands::dashboard_blocker,
         commands::dashboard_memory,
         commands::dashboard_sleep_all,
+        commands::notes_get,
+        commands::notes_set,
         commands::adblock_toggle_site,
         commands::adblock_menu,
         commands::permissions_menu,
@@ -262,6 +265,8 @@ pub fn run() {
         commands::dashboard_blocker,
         commands::dashboard_memory,
         commands::dashboard_sleep_all,
+        commands::notes_get,
+        commands::notes_set,
         commands::adblock_toggle_site,
         commands::adblock_menu,
         commands::permissions_menu,
