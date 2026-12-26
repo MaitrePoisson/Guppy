@@ -2,8 +2,12 @@
 // All rights reserved except under the conditions of the LICENSE file.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('fs');
 const http = require('http');
+const os = require('os');
+const path = require('path');
 const { launchApp } = require('../helpers/launch');
+const { twoHosts } = require('../helpers/two-hosts');
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -110,6 +114,153 @@ test('dashboard.sleepAll puts the background tabs to sleep, spares the active on
     }, 'sleeping tabs weigh nothing');
     assert.equal(slept.tabs.filter((t) => t.discarded).length, 2);
     assert.ok(slept.total < before.total, `total ${before.total} -> ${slept.total}`);
+
+  } finally {
+    await g.close();
+    server.close();
+  }
+});
+
+const SHOP = (resources) => `<title>Shop</title><body>shop<img src="${resources}/banner.png"><script src="${resources}/ad.js"></script></body>`;
+const RULES = { GUPPY_ADBLOCK_RULES: '||localhost^$third-party\n' };
+const UNITS = { B: 1, KB: 1024, MB: 1048576, GB: 1073741824 };
+const parseSize = (text) => {
+  const m = /([\d.,]+)\s*(B|KB|MB|GB)/.exec(text);
+  return m ? parseFloat(m[1].replace(/,/g, '')) * UNITS[m[2]] : NaN;
+};
+
+async function openHome(g, tabs) {
+  const homeId = (await tabs()).find((t) => t.title === 'Home').id;
+  await g.ui.evaluate((id) => window.guppy.tabs.activate(id), homeId);
+  await until(async () => (await tabs()).find((t) => t.id === homeId)?.active, 'home active');
+  const home = await g.page('guppy.localhost/home');
+  await home.waitForFunction(() => window.guppyInternal && window.guppyInternal.dashboard && window.guppyInternal.notes);
+  return { home, homeId, text: (selector) => home.evaluate((sel) => document.querySelector(sel).textContent.trim(), selector) };
+}
+
+test('home: three blocks with real values, the blocker follows live, the total and the note survive a restart', { timeout: 300000 }, async () => {
+  const hosts = await twoHosts(SHOP);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-dashboard-'));
+  let g = await launchApp({ language: 'en', userDataDir: dir, env: RULES });
+  try {
+    const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
+    await until(async () => (await tabs()).find((t) => t.active)?.title === 'Home', 'home');
+    await g.ui.evaluate((u) => window.guppy.tabs.create(u), hosts.page + '/');
+    const shop = await until(async () => (await tabs()).find((t) => t.title === 'Shop' && !t.loading), 'shop loaded');
+    const { home, text } = await openHome(g, tabs);
+
+    await until(async () => (await text('#blk-count')) === '2', 'two trackers shown');
+    assert.match(await text('#blk-bytes'), /^≈ [\d.,]+ (B|KB|MB)$/);
+    await until(async () => parseSize(await text('#mem-total')) > 0, 'memory total shown');
+    await until(() => home.evaluate((n) => document.querySelectorAll('#mem-list li').length === n, 2), 'one row per tab');
+    assert.equal(await home.evaluate(() => document.getElementById('note').disabled), false, 'the note is editable once loaded');
+    assert.equal(await home.evaluate(() => document.querySelectorAll('#mem-list li[aria-current]').length), 1);
+    await g.screenshot('m337-home-cards', home);
+
+    await home.evaluate(() => { window.sameDocument = 1; });
+    await g.ui.evaluate(({ id, u }) => window.guppy.tabs.navigate(id, u), { id: shop.id, u: `${hosts.page}/?again` });
+    await until(async () => (await text('#blk-count')) === '4', 'the counter grows without reloading the home', 12000);
+    assert.equal(await home.evaluate(() => window.sameDocument), 1);
+
+    const style = () => home.evaluate(() => ['scope-total', 'scope-session'].map((id) => { const b = document.getElementById(id); return [b.getAttribute('aria-pressed'), getComputedStyle(b).backgroundColor]; }));
+    const [total, session] = await style();
+    assert.deepEqual([total[0], session[0]], ['true', 'false']);
+    assert.notEqual(total[1], session[1], 'the chosen period looks chosen');
+    await home.click('#scope-session');
+    assert.equal(await text('#blk-count'), '4');
+    assert.deepEqual((await style()).map((x) => x[0]), ['false', 'true']);
+    await home.click('#scope-total');
+
+    await home.fill('#note', 'Buy fish food, caf\u00e9 \u2615');
+    await until(async () => (await text('#note-state')) === 'Saved', 'note saved');
+    assert.deepEqual((await home.evaluate(() => window.guppyInternal.dashboard.blocker())).total.blocked, 4);
+    await g.ui.evaluate((id) => window.guppy.tabs.close(id), shop.id);
+    await until(async () => (await tabs()).length === 1, 'shop closed');
+    await g.close();
+
+    g = await launchApp({ language: 'en', userDataDir: dir, env: RULES });
+    const again = await openHome(g, () => g.ui.evaluate(() => window.guppy.tabs.list()));
+    await until(async () => (await again.text('#blk-count')) === '4', 'the total survived the restart');
+    await again.home.click('#scope-session');
+    assert.equal(await again.text('#blk-count'), '0', 'a new session starts at zero');
+    await until(() => again.home.evaluate(() => document.getElementById('note').value === 'Buy fish food, caf\u00e9 \u2615'), 'the note was found again');
+  } finally {
+    await g.close();
+    hosts.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('home: "Sleep all tabs" sleeps the background tabs, keeps the active one and the shown memory goes down', { timeout: 240000 }, async () => {
+  const server = await serve();
+  const g = await launchApp({ language: 'en' });
+  try {
+    const url = (name) => `http://127.0.0.1:${server.address().port}/${name}`;
+    const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
+    await until(async () => (await tabs()).find((t) => t.active)?.title === 'Home', 'home');
+    for (const name of ['medium', 'heavy']) {
+      await g.ui.evaluate((u) => window.guppy.tabs.create(u), url(name));
+      await until(async () => (await tabs()).find((t) => t.url === url(name) && !t.loading)?.title === `Page ${name}`, `page ${name}`);
+    }
+    const { home, homeId, text } = await openHome(g, tabs);
+    const before = await until(async () => {
+      const n = parseSize(await text('#mem-total'));
+      const rows = await home.evaluate(() => [...document.querySelectorAll('#mem-list li .n')].map((e) => e.textContent));
+      return rows.length === 3 && rows.every((r) => parseSize(r) > 0) && n;
+    }, 'three rows with a size', 30000);
+    await g.screenshot('m337-home-memory-before', home);
+
+    await home.click('#sleep-all');
+    await until(async () => (await text('#sleep-status')) === '2 tabs asleep', 'two tabs put to sleep');
+    const after = await tabs();
+    assert.equal(after.filter((t) => t.discarded).length, 2);
+    assert.deepEqual(after.filter((t) => !t.discarded).map((t) => [t.id, t.active]), [[homeId, true]]);
+    await until(async () => parseSize(await text('#mem-total')) < before, 'the shown total went down', 15000);
+    const rows = await home.evaluate(() => [...document.querySelectorAll('#mem-list li')].map((li) => [li.querySelector('.n').textContent, li.hasAttribute('aria-current')]));
+    assert.equal(rows.filter(([n]) => n === 'asleep').length, 2);
+    assert.equal(rows.filter(([, current]) => current).length, 1);
+    assert.equal(await home.evaluate(() => document.getElementById('sleep-all').disabled), false);
+    await g.screenshot('m337-home-memory-after', home);
+  } finally {
+    await g.close();
+    server.close();
+  }
+});
+
+test('home: nothing leaves the machine, web pages cannot reach the dashboard or the notes', { timeout: 240000 }, async () => {
+  const server = await serve();
+  const g = await launchApp({ language: 'en' });
+  try {
+    const url = (name) => `http://127.0.0.1:${server.address().port}/${name}`;
+    const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
+    await until(async () => (await tabs()).find((t) => t.active)?.title === 'Home', 'home');
+    await g.ui.evaluate((u) => window.guppy.tabs.create(u), url('light'));
+    await until(async () => (await tabs()).find((t) => t.url === url('light') && !t.loading), 'page loaded');
+    const { home, text } = await openHome(g, tabs);
+
+    const requests = [];
+    const onRequest = (r) => requests.push(r.url());
+    home.on('request', onRequest);
+    await home.reload();
+    await home.waitForFunction(() => window.guppyInternal && window.guppyInternal.notes);
+    await until(async () => parseSize(await text('#mem-total')) > 0, 'memory total shown');
+    await home.fill('#note', 'private');
+    await home.click('#scope-session');
+    await home.click('#sleep-all');
+    await sleep(4000);
+    home.off('request', onRequest);
+    const entries = await home.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name));
+    const outside = [...requests, ...entries].filter((u) => !/^(data|blob|about):/.test(u) && !/^https?:\/\/(guppy|ipc|tauri)\.localhost(:\d+)?\//.test(u));
+    assert.deepEqual(outside, [], 'no request leaves guppy.localhost');
+    assert.ok(requests.some((u) => u.includes('guppy.localhost/home')), 'the listener saw the home reload');
+
+    const web2 = (await tabs()).find((t) => t.url === url('light'));
+    await g.ui.evaluate((id) => window.guppy.tabs.activate(id), web2.id);
+    const web = await g.page(`127.0.0.1:${server.address().port}/light`);
+    for (const [command, args] of [['notes_get', {}], ['notes_set', { text: 'x' }], ['dashboard_blocker', {}]]) {
+      const refused = await web.evaluate(({ c, a }) => window.__TAURI_INTERNALS__.invoke(c, a).then(() => 'allowed', (e) => String(e)), { c: command, a: args });
+      assert.match(refused, /not allowed|not found|denied|forbidden/i, command);
+    }
 
   } finally {
     await g.close();
