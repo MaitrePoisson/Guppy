@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
 pub mod markdown;
+pub mod store;
 pub mod toast;
 
 use crate::reader::{self, Article};
@@ -36,6 +37,8 @@ pub struct Clip {
     pub html: String,
     pub at: u64,
     pub scope: Scope,
+    #[serde(default)]
+    pub truncated: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -65,7 +68,7 @@ impl Clip {
             Scope::Page => format!("# {}\n\n{body}", article.title).trim().to_string(),
             Scope::Selection => body,
         };
-        Clip { id, title: article.title.clone(), url: article.url.clone(), markdown, html: article.html.clone(), at, scope }
+        Clip { id, title: article.title.clone(), url: article.url.clone(), markdown, html: article.html.clone(), at, scope, truncated: false }
     }
 }
 

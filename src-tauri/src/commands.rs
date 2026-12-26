@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
 use crate::bookmarks::Item;
+use crate::clip::Clip;
 use crate::history::Entry;
 use crate::i18n::I18nData;
 use crate::permissions::{self, Kind, Setting};
@@ -82,6 +83,29 @@ pub fn notes_get(state: State<AppState>) -> String {
 #[tauri::command]
 pub fn notes_set(state: State<AppState>, text: String) -> Result<(), String> {
     state.notes.set(&text)
+}
+
+#[tauri::command]
+pub fn clip_list(state: State<AppState>, webview: Webview) -> Vec<Clip> {
+    state.with_clips(caller_private(&state, &webview), |clips| clips.list())
+}
+
+#[tauri::command]
+pub fn clip_copy(app: AppHandle, webview: Webview, id: String) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let window = caller_window(&state, &webview)?;
+    let clip = state.with_clips(state.private_window(window), |clips| clips.get(&id)).ok_or("unknown clip")?;
+    crate::context_menu::copy_text(&app, window, Some(&clip.markdown))
+}
+
+#[tauri::command]
+pub fn clip_remove(app: AppHandle, webview: Webview, id: String) -> Result<bool, String> {
+    let state = app.state::<AppState>();
+    let removed = state.with_clips(caller_private(&state, &webview), |clips| clips.remove(&id))?;
+    if removed {
+        let _ = app.emit("clip:changed", ());
+    }
+    Ok(removed)
 }
 
 #[tauri::command]

@@ -520,6 +520,31 @@
         "nullable": []
       },
       {
+        "path": "clip.list",
+        "params": [],
+        "channel": "internal:clip:list",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "clip.copy",
+        "params": [
+          "id"
+        ],
+        "channel": "internal:clip:copy",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "clip.remove",
+        "params": [
+          "id"
+        ],
+        "channel": "internal:clip:remove",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
         "path": "adblock.toggleSite",
         "params": [
           "host"

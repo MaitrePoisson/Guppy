@@ -7,6 +7,9 @@ dashboard_memory page
 dashboard_sleep_all page
 notes_get page
 notes_set page
+clip_list page
+clip_copy page
+clip_remove page
 adblock_toggle_site page
 adblock_menu ui
 permissions_menu ui

@@ -7,6 +7,7 @@ use crate::bookmarks::Bookmarks;
 use crate::notes::Notes;
 use crate::downloads::Downloads;
 use crate::app_menu::AppMenu;
+use crate::clip::store::Clips;
 use crate::clip::toast::Toasts;
 use crate::find::Find;
 use crate::palette::Palette;
@@ -28,6 +29,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 pub struct PrivateStore {
     pub permissions: Permissions,
     pub zoom: Zoom,
+    pub clips: Clips,
 }
 
 pub struct AppState {
@@ -35,6 +37,7 @@ pub struct AppState {
     pub history: History,
     pub bookmarks: Bookmarks,
     pub notes: Notes,
+    pub clips: Clips,
     pub downloads: Downloads,
     pub auth: Auth,
     pub find: Find,
@@ -80,6 +83,7 @@ impl AppState {
             history: History::new(JsonStore::new(dir.join("history.json"), json!([]))),
             bookmarks: Bookmarks::new(JsonStore::new(dir.join("bookmarks.json"), json!([]))),
             notes: Notes::new(JsonStore::new(dir.join("notes.json"), json!(""))),
+            clips: Clips::new(JsonStore::new(dir.join("clips.json"), json!([]))),
             downloads: Downloads::new(JsonStore::new(dir.join("downloads.json"), json!([])), dir.to_path_buf()),
             auth: Auth::default(),
             find: Find::default(),
@@ -121,7 +125,7 @@ impl AppState {
 
     pub fn private_store(&self, window: u64) -> Arc<PrivateStore> {
         let mut stores = self.private.lock().unwrap_or_else(|e| e.into_inner());
-        Arc::clone(stores.entry(window).or_insert_with(|| Arc::new(PrivateStore { permissions: Permissions::private(), zoom: Zoom::private() })))
+        Arc::clone(stores.entry(window).or_insert_with(|| Arc::new(PrivateStore { permissions: Permissions::private(), zoom: Zoom::private(), clips: Clips::ephemeral() })))
     }
 
     pub fn forget_private(&self, window: u64) {
@@ -155,6 +159,13 @@ impl AppState {
         match private {
             Some(window) => write(&self.private_store(window).permissions),
             None => write(&self.permissions),
+        }
+    }
+
+    pub fn with_clips<R>(&self, private: Option<u64>, work: impl FnOnce(&Clips) -> R) -> R {
+        match private {
+            Some(window) => work(&self.private_store(window).clips),
+            None => work(&self.clips),
         }
     }
 

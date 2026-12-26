@@ -483,7 +483,7 @@ fn run(app: &AppHandle, id: &str, pending: &Pending) -> Result<(), String> {
     }
 }
 
-fn copy_text(app: &AppHandle, window: u64, text: Option<&str>) -> Result<(), String> {
+pub fn copy_text(app: &AppHandle, window: u64, text: Option<&str>) -> Result<(), String> {
     let text = text.ok_or("nothing to copy")?;
     let owner = app.get_window(&labels::win(window)).and_then(|w| w.hwnd().ok()).unwrap_or(HWND(std::ptr::null_mut()));
     set_clipboard(owner, text)
