@@ -102,6 +102,7 @@ Each commit subject follows this format, in at most 72 characters:
 | `REFACTOR` | code restructuring with no behavior change |
 | `CHORE` | maintenance, tooling, dependencies, release |
 | `DOCS` | documentation only |
+| `TEST` | tests only, no change to the product |
 
 Example: `[FIX] Tabs - Keep the active tab when closing a neighbour`.
 
