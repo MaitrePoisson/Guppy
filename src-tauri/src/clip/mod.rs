@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
 pub mod markdown;
+pub mod panel;
 pub mod store;
 pub mod toast;
 
@@ -10,6 +11,10 @@ use crate::{tabs, webview2};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::{AppHandle, Manager};
+
+pub fn tab_changed(app: &AppHandle, window: u64) {
+    panel::raise(app, window);
+}
 
 static SEQUENCE: AtomicU64 = AtomicU64::new(0);
 

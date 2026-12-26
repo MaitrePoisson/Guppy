@@ -8,6 +8,7 @@ use crate::notes::Notes;
 use crate::downloads::Downloads;
 use crate::app_menu::AppMenu;
 use crate::clip::store::Clips;
+use crate::clip::panel::Panels;
 use crate::clip::toast::Toasts;
 use crate::find::Find;
 use crate::palette::Palette;
@@ -42,6 +43,7 @@ pub struct AppState {
     pub auth: Auth,
     pub find: Find,
     pub toast: Toasts,
+    pub panel: Panels,
     pub palette: Palette,
     pub app_menu: AppMenu,
     pub adblock: Adblock,
@@ -88,6 +90,7 @@ impl AppState {
             auth: Auth::default(),
             find: Find::default(),
             toast: Toasts::default(),
+            panel: Panels::default(),
             palette: Palette::default(),
             app_menu: AppMenu::default(),
             adblock,

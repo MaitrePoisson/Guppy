@@ -65,6 +65,7 @@ fn leave(app: &AppHandle, id: u64, destroy: bool) -> Result<(), String> {
     crate::auth::closed(app, id);
     crate::prompt::closed(app, id);
     crate::find::tab_closed(app, id);
+    crate::clip::tab_changed(app, window);
     crate::palette::tab_changed(app, window);
     crate::app_menu::tab_changed(app, window);
     crate::webview2::forget_tab(id);
@@ -117,6 +118,7 @@ fn transfer_now(app: &AppHandle, id: u64, to: u64, index: Option<usize>) -> Resu
         if let Some(active) = active {
             revive(app, active)?;
             crate::find::tab_changed(app, from, active);
+            crate::clip::tab_changed(app, from);
             crate::palette::tab_changed(app, from);
             crate::app_menu::tab_changed(app, from);
         }
@@ -124,6 +126,7 @@ fn transfer_now(app: &AppHandle, id: u64, to: u64, index: Option<usize>) -> Resu
         emit_update(app, from);
     }
     crate::find::tab_changed(app, to, id);
+    crate::clip::tab_changed(app, to);
     crate::palette::tab_changed(app, to);
     crate::app_menu::tab_changed(app, to);
     revive(app, id)?;
@@ -147,6 +150,7 @@ pub(super) fn activate_now(app: &AppHandle, id: u64) -> Result<(), String> {
     let window = window_of_tab(app, id)?;
     app.state::<AppState>().windows().list(window).ok_or("no such window")?.activate(id)?;
     crate::find::tab_changed(app, window, id);
+    crate::clip::tab_changed(app, window);
     crate::palette::tab_changed(app, window);
     crate::app_menu::tab_changed(app, window);
     revive(app, id)?;

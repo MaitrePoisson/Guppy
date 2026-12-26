@@ -123,6 +123,7 @@ pub fn sync(app: &AppHandle, window: u64) {
     crate::find::layout(app, window);
     crate::palette::layout(app, window);
     crate::clip::toast::relayout(app, window);
+    crate::clip::panel::relayout(app, window);
 }
 
 pub fn resized(app: &AppHandle, window: u64) {

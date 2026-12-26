@@ -19,6 +19,7 @@
     "allow-test-spike-webview",
     "allow-test-raise",
     "allow-test-clip-toast",
+    "allow-test-clip-panel",
     "allow-test-reparent",
     "allow-test-watch",
     "allow-test-shortcut",

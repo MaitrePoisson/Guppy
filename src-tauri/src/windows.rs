@@ -394,6 +394,7 @@ pub fn closed(app: &AppHandle, id: u64) {
     let private = state.windows().is_private(id);
     find::window_closed(app, id);
     crate::clip::toast::window_closed(app, id);
+    crate::clip::panel::window_closed(app, id);
     crate::app_menu::window_closed(app, id);
     crate::palette::window_closed(app, id);
     for tab in &ids {
