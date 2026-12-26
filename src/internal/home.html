@@ -32,6 +32,33 @@
       <input id="q" class="field" type="text" autofocus autocomplete="off" spellcheck="false" data-i18n-placeholder="omnibox.placeholder" data-i18n-aria-label="omnibox.placeholder" placeholder="Search or enter an address" aria-label="Search or enter an address">
     </form>
     <section class="favorites" id="favorites" data-i18n-aria-label="menu.bookmarks" aria-label="Bookmarks"><p class="empty muted" data-i18n="home.empty">No bookmarks yet.</p></section>
+    <section class="cards" id="cards">
+      <article class="card" aria-labelledby="blk-title">
+        <h2 class="card-title" id="blk-title" data-i18n="home.blocker.title">Blocker</h2>
+        <div class="scope" role="group" data-i18n-aria-label="home.blocker.scope" aria-label="Counter period">
+          <button type="button" class="btn btn-sm" id="scope-total" aria-pressed="true" data-i18n="home.blocker.total">Total</button>
+          <button type="button" class="btn btn-sm" id="scope-session" aria-pressed="false" data-i18n="home.blocker.session">This session</button>
+        </div>
+        <dl class="stats">
+          <div><dd id="blk-count">0</dd><dt data-i18n="home.blocker.blocked">Trackers blocked</dt></div>
+          <div><dd id="blk-bytes">0</dd><dt data-i18n="home.blocker.bandwidth">Bandwidth saved (estimate)</dt></div>
+        </dl>
+      </article>
+      <article class="card" aria-labelledby="mem-title">
+        <h2 class="card-title" id="mem-title" data-i18n="home.memory.title">Memory</h2>
+        <p class="stat"><span id="mem-total">0</span> <span class="muted" data-i18n="home.memory.total">Total memory</span></p>
+        <ul class="mem-list" id="mem-list"></ul>
+        <div class="row">
+          <button type="button" class="btn btn-sm" id="sleep-all" data-i18n="home.memory.sleep">Sleep all tabs</button>
+          <span class="muted status" id="sleep-status" role="status"></span>
+        </div>
+      </article>
+      <article class="card notes" aria-labelledby="note-title">
+        <h2 class="card-title" id="note-title" data-i18n="home.notes.title">Notes</h2>
+        <textarea id="note" class="field" rows="5" maxlength="20000" spellcheck="false" data-i18n-placeholder="home.notes.placeholder" data-i18n-aria-label="home.notes.title" placeholder="Jot something down. It stays on this computer." aria-label="Notes"></textarea>
+        <span class="muted status" id="note-state" role="status"></span>
+      </article>
+    </section>
   </main>
   <script src="i18n.js"></script>
   <script src="home.js"></script>

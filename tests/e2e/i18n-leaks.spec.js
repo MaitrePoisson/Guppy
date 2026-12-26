@@ -46,7 +46,7 @@ function leaks(texts, lang) {
 }
 
 const SHOWN = ['home.', 'error.', 'welcome.', 'settings.', 'history.', 'bookmarks.', 'update.'];
-const UNSEEN_OK = ['history.yesterday', 'bookmarks.error', 'bookmarks.fileFilter', 'update.confirm'];
+const UNSEEN_OK = ['history.yesterday', 'bookmarks.error', 'bookmarks.fileFilter', 'update.confirm', 'home.units', 'home.memory.slept.one', 'home.memory.slept.other', 'home.notes.failed'];
 
 const fixture = (name) => path.join(__dirname, '..', 'fixtures', name);
 
@@ -115,7 +115,13 @@ async function visit(lang, base) {
     await win.evaluate(() => window.guppy.bookmarks.toggle());
     await until(() => win.evaluate(() => window.guppy.bookmarks.list().then((l) => l.length === 1)), 'bookmark saved');
     push('window (bookmarked page)', await win.evaluate(collect));
-    await page('home', 'guppy://home');
+    await page('home', 'guppy://home', [
+      ['tabs asleep', "document.getElementById('sleep-all').click()"],
+      ['no tab to sleep', "document.getElementById('sleep-all').click()"],
+      ['note typed', "const n = document.getElementById('note'); n.value = 'x'; n.dispatchEvent(new Event('input'))"],
+      ['note waiting', ''],
+      ['note saved', ''],
+    ]);
     await page('bookmarks', 'guppy://bookmarks', [
       ['new folder', "document.getElementById('new-folder').click()"],
       ['folder created', "document.querySelector('.rename').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))"],
