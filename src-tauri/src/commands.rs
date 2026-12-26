@@ -102,9 +102,10 @@ pub fn clip_copy(app: AppHandle, webview: Webview, id: String) -> Result<(), Str
 #[tauri::command]
 pub fn clip_remove(app: AppHandle, webview: Webview, id: String) -> Result<bool, String> {
     let state = app.state::<AppState>();
-    let removed = state.with_clips(caller_private(&state, &webview), |clips| clips.remove(&id))?;
+    let window = caller_window(&state, &webview)?;
+    let removed = state.with_clips(state.private_window(window), |clips| clips.remove(&id))?;
     if removed {
-        let _ = app.emit("clip:changed", ());
+        clip::changed(&app, window, None);
     }
     Ok(removed)
 }

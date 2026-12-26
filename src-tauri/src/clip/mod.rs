@@ -100,10 +100,18 @@ pub async fn capture(app: &AppHandle, tab: u64, scope: Scope) -> Captured {
     }
 }
 
+pub fn changed(app: &AppHandle, window: u64, id: Option<&str>) {
+    let _ = if app.state::<AppState>().private_window(window).is_some() {
+        app.emit_to(crate::labels::clip(window), "clip:changed", id)
+    } else {
+        app.emit("clip:changed", id)
+    };
+}
+
 pub fn pin(app: &AppHandle, window: u64, clip: Clip) -> Result<(), String> {
     let state = app.state::<AppState>();
     let kept = state.with_clips(state.private_window(window), |clips| clips.add(clip))?;
-    let _ = app.emit("clip:changed", &kept.id);
+    changed(app, window, Some(&kept.id));
     panel::open(app, window)
 }
 

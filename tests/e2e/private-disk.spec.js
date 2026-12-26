@@ -120,3 +120,53 @@ test('after a crash with a private window open, the leftover profile is swept be
   assert.deepEqual(present(dir, secret), [], 'nothing of the crashed private window after a clean quit');
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('an item pinned in a private window lives in memory only: no clips.json, nothing on disk, no trace in the other windows, and it is gone with the window', { timeout: 300000 }, async () => {
+  const [normal, secret] = [token(), token()];
+  const words = 'The survey volunteers walked the quay at dawn and counted every plant they could find. '.repeat(3);
+  const page = (word) => `<!doctype html><title>Pin ${word}</title><body><article><h1>Pin ${word}</h1><p id="intro">${words} ${word}</p><p>${words}</p><p>${words}</p></article></body>`;
+  const server = require('http').createServer((request, response) => response.setHeader('content-type', 'text/html; charset=utf-8').end(page(request.url.includes(secret) ? `zq${secret}` : `zq${normal}`)));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-private-clip-'));
+  const g = await launchApp({ language: 'en', userDataDir: dir });
+  const panelOf = async (label) => { for (const p of g.pages().filter((q) => q.url().includes('clip.html'))) if ((await p.evaluate(() => window.__TAURI_INTERNALS__.metadata.currentWebview.label).catch(() => '')) === label) return p; return null; };
+  const pin = async (ui, site) => {
+    await invokeIn(ui, 'test_context_menu');
+    await site.locator('#intro').click({ button: 'right' });
+    await until(async () => { const m = await invokeIn(ui, 'test_context_menu'); return m && m.entries ? m : null; }, 'a menu was requested');
+    assert.equal(await invokeIn(ui, 'test_context_pick', { id: 'clip.pinPage' }), true);
+  };
+  const file = path.join(dir, 'clips.json');
+  try {
+    await s.visit(g, g.ui, `${base}/n-${normal}`);
+    await pin(g.ui, g.pages().find((p) => p.url() === `${base}/n-${normal}`));
+    const normalPanel = await until(() => panelOf('clip-1'), 'the normal panel');
+    await until(async () => (await normalPanel.locator('.pill').count()) === 1, 'the normal item is listed');
+    assert.ok(fs.readFileSync(file, 'utf8').includes(`zq${normal}`), 'positive control: a normal pin is written to clips.json');
+    const before = fs.readFileSync(file, 'utf8');
+
+    const win = await s.openPrivate(g, base, secret);
+    await pin(win.ui, win.page);
+    const panel = await until(() => panelOf(`clip-${win.id}`), 'the private panel');
+    await until(async () => (await panel.locator('.pill').count()) === 1, 'the private panel lists only its own item');
+    assert.match(await panel.locator('#view').textContent(), new RegExp(`zq${secret}`));
+    assert.equal(await normalPanel.locator('.pill').count(), 1, 'the normal panel did not change');
+    assert.doesNotMatch(await normalPanel.locator('#view').textContent(), new RegExp(secret));
+    assert.equal(fs.readFileSync(file, 'utf8'), before, 'clips.json is untouched by the private pin');
+    assert.deepEqual(await invokeIn(g.ui, 'clip_list').then((l) => l.map((c) => c.title)), [`Pin zq${normal}`]);
+
+    await s.closeWindow(g, win.id);
+    assert.equal(await panelOf(`clip-${win.id}`), null, 'closing the private window destroys its panel');
+    await sleep(3000);
+    assert.deepEqual(scan(dir, [`zq${secret}`]).hits, {}, 'nothing of the private item is on disk');
+  } finally {
+    await g.close();
+    server.closeAllConnections();
+    server.close();
+  }
+  await gone(dir, 'no private profile left after quitting');
+  assert.deepEqual(scan(dir, [`zq${secret}`]).hits, {}, 'nothing of the private item after quitting');
+  assert.ok(!fs.readFileSync(file, 'utf8').includes(secret), 'clips.json never held the private item');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
