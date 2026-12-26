@@ -16,6 +16,7 @@
   const KEEP_INLINE = split('em strong b i u s sub sup code mark abbr time');
   const LOOSE = split('blockquote figure dd');
   const KEPT_ATTRIBUTES = { ol: ['start'], td: ['colspan', 'rowspan'], th: ['colspan', 'rowspan'], time: ['datetime'], abbr: ['title'] };
+  const PARTS = split('tr thead tbody tfoot td th caption li dt dd');
   const SEMANTIC = 'article, [role="main"], main, [itemprop="articleBody"]';
   const SHARE = /(facebook\.com\/(sharer|share)|twitter\.com\/(intent|share)|x\.com\/(intent|share)|linkedin\.com\/(share|sharing)|pinterest\.[a-z.]+\/pin\/create|api\.whatsapp\.com\/send|wa\.me\/\?|t\.me\/share|reddit\.com\/submit|mailto:\?)/i;
   const squash = (s) => s.replace(/\s+/g, ' ').trim();
@@ -91,6 +92,24 @@
   const score = (m) => m.text - 2 * m.link + 25 * m.p80;
   const enough = (m) => m.text >= 280 && m.p40 >= 2;
 
+  const selecting = globalThis.__harpon === 'selection';
+  const range = (() => {
+    if (!selecting) return null;
+    const active = doc.activeElement;
+    const selection = getSelection();
+    if (!selection || !selection.rangeCount || (active && /^(input|textarea)$/.test(active.localName))) return null;
+    const found = selection.getRangeAt(0);
+    return found.collapsed || !found.toString().trim() ? null : found;
+  })();
+  if (selecting && !range) return null;
+  const scope = () => {
+    let el = range.commonAncestorContainer;
+    if (el.nodeType !== 1) el = el.parentElement;
+    while (el && el !== body && (!BLOCK.has(el.localName) || PARTS.has(el.localName))) el = el.parentElement;
+    if (el && el !== body && KEEP_BLOCK.has(el.localName) && el.parentElement) el = el.parentElement;
+    return el && body.contains(el) ? el : body;
+  };
+
   const live = [];
   const collect = (el) => {
     if (BLOCK.has(el.localName)) live.push(el);
@@ -98,9 +117,9 @@
   };
   collect(body);
 
-  let candidate = null;
+  let candidate = range ? scope() : null;
   let semantic = false;
-  for (const selector of ['article', '[role="main"]', 'main', '[itemprop="articleBody"]']) {
+  for (const selector of range ? [] : ['article', '[role="main"]', 'main', '[itemprop="articleBody"]']) {
     let best = null;
     for (const el of live) if (el.matches(selector) && (!best || measure(el).text > measure(best).text)) best = el;
     if (best && enough(measure(best))) { candidate = best; semantic = true; break; }
@@ -180,11 +199,18 @@
       state.p.appendChild(node);
     } else parent.appendChild(node);
   };
+  const slice = (node) => {
+    const value = node.nodeValue;
+    if (!range) return value;
+    return value.slice(node === range.startContainer ? range.startOffset : 0, node === range.endContainer ? range.endOffset : value.length);
+  };
   const walk = (source, parent, state) => {
     for (const child of source.childNodes) {
       if (full) return;
+      if (range && !range.intersectsNode(child)) continue;
       if (child.nodeType === 3) {
-        const value = child.nodeValue;
+        const value = slice(child);
+        if (range && !value) continue;
         if (state.loose && !state.p && !value.trim()) continue;
         size += value.length;
         if (size > CAP) { full = true; return; }
@@ -218,7 +244,7 @@
         size += src.length + (alt ? alt.length : 0) + 30;
         put(state, parent, image);
       } else if (KEEP_BLOCK.has(name)) {
-        if (child === titleElement) continue;
+        if (child === titleElement && !range) continue;
         if (size > CAP) { full = true; return; }
         state.p = null;
         const element = doc.createElement(name);
