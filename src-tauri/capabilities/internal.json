@@ -17,6 +17,7 @@
     "allow-settings-set",
     "allow-adblock-state",
     "allow-dashboard-blocker",
+    "allow-dashboard-memory",
     "allow-adblock-toggle-site",
     "allow-permissions-site",
     "allow-permissions-set",

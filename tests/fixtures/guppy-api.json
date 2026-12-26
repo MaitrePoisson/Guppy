@@ -490,6 +490,13 @@
         "nullable": []
       },
       {
+        "path": "dashboard.memory",
+        "params": [],
+        "channel": "internal:dashboard:memory",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
         "path": "adblock.toggleSite",
         "params": [
           "host"

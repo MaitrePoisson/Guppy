@@ -16,6 +16,7 @@ mod e2e;
 mod history;
 mod i18n;
 mod labels;
+mod memory;
 mod nav;
 mod app_menu;
 mod palette;
@@ -133,6 +134,7 @@ pub fn run() {
         commands::settings_set,
         commands::adblock_state,
         commands::dashboard_blocker,
+        commands::dashboard_memory,
         commands::adblock_toggle_site,
         commands::adblock_menu,
         commands::permissions_menu,
@@ -257,6 +259,7 @@ pub fn run() {
         commands::settings_set,
         commands::adblock_state,
         commands::dashboard_blocker,
+        commands::dashboard_memory,
         commands::adblock_toggle_site,
         commands::adblock_menu,
         commands::permissions_menu,

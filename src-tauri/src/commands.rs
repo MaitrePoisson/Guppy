@@ -62,6 +62,13 @@ pub fn dashboard_blocker(state: State<AppState>) -> Value {
 }
 
 #[tauri::command]
+pub async fn dashboard_memory(app: AppHandle, webview: Webview) -> Result<Value, String> {
+    let window = caller_window(&app.state::<AppState>(), &webview)?;
+    let report = crate::memory::dashboard(&app, &webview, window)?;
+    serde_json::to_value(report).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub fn adblock_state(state: State<AppState>) -> Value {
     state.adblock_state()
 }

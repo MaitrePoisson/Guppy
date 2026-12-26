@@ -31,3 +31,13 @@ A sleeping tab (`discard.rs`) loses its webview: its renderer process exits and 
 - Only the environment of the calling window is sampled. Private windows were not measured.
 - A process that exits between the list and the memory call gets no memory and is skipped.
 - The call is asynchronous (a completion handler on the main thread): the sample must be requested without blocking the main thread.
+
+## The `dashboard_memory` command
+
+Called from an internal page (`window.guppyInternal.dashboard.memory()`), it samples the environment of the calling window and answers `{ total, approximate, tabs }`:
+
+- `total`: private bytes of every WebView2 process of the profile (browser, GPU, utilities, renderers, the shell renderer).
+- `tabs`: every tab of the calling window, heaviest first (ties by tab id), as `{ id, title, url, bytes, active, discarded, approx }`. A sleeping tab has 0 bytes. `approx` is true for a tab that shares its renderer or its address with another tab.
+- `approximate`: true when at least one tab with memory is flagged `approx`.
+
+The pairing is done on the address: each tab webview gives its own `Source`, each frame gives the address of its top-level frame. Roots with the same address are paired with the tabs of that address in creation order. The sum of the tabs never exceeds `total`.
