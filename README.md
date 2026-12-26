@@ -38,6 +38,7 @@ Guppy is a small desktop web browser for Windows: tabs, a smart address bar (URL
 - **Command palette** — `Ctrl+K` opens a search over the open tabs, bookmarks and history, with four quick actions (new private window, sleep tabs, switch theme, clear cache), all from the keyboard (see [docs/PALETTE.md](docs/PALETTE.md)). `Ctrl+K` is intercepted before web pages, so sites with their own `Ctrl+K` never see it.
 - **Split view** — `Ctrl+Shift+S` shows two tabs side by side in the window, with a draggable divider and a strip showing the active pane; closing the view closes no tab (see [docs/SPLIT.md](docs/SPLIT.md)). Not saved in the session.
 - **Reader view** — `Ctrl+Alt+R` (or the book button of the toolbar, the ⋮ menu, the palette) turns an article into a single readable column without clutter, with text size from 14 to 28 px and a high-contrast choice kept between sessions; the extraction is heuristic, nothing is read aloud and nothing is saved (see [docs/READER.md](docs/READER.md)).
+- **Harpon (web clipper)** — right-click a page or a selection, **Harpon**, to copy it as clean Markdown (headings, lists, links, tables and code kept, menus and advertising dropped) or to pin it in a small floating panel that stays above the tabs (`Ctrl+Shift+H`); everything stays on the computer (see [docs/HARPON.md](docs/HARPON.md)).
 - **Find in page** — `Ctrl+F` opens a floating bar: every match is highlighted, `n of N` counter, `Enter` / `Shift+Enter` for next / previous, `Esc` to close.
 - **Languages** — English and French, chosen at first launch and changeable at any time (see [Language](#language)).
 - **Zoom per site** — each site keeps its own zoom level (30 to 500 %), set with `Ctrl+=`, `Ctrl+-`, `Ctrl+0` or `Ctrl` + mouse wheel, and applied again on the next visit, even after a restart (see [Zoom per site](#zoom-per-site)).
@@ -174,6 +175,12 @@ The notes come from the matching `## [X.Y.Z]` section of `CHANGELOG.md`. Pushing
 | Developer tools | `F12` or `Ctrl+Shift+I` |
 
 Internal pages: `guppy://home`, `guppy://bookmarks`, `guppy://history`, `guppy://downloads`, `guppy://settings` and `guppy://welcome` (language choice).
+
+### Harpon (capture and pinned clips)
+
+- **Copy**: right-click a page (or a selection), **Harpon** > **Copy page as Markdown** / **Copy selection as Markdown**; a toast confirms. The text goes through the reader view's extractor, so menus, advertising and cookie banners are left out and headings, lists, links, tables and code blocks stay.
+- **Pin**: **Pin page** / **Pin selection** keeps the clip in a floating panel above the tabs (`Ctrl+Shift+H` shows or hides it). The panel moves, resizes (mouse or keyboard), collapses to its title bar, copies an item again as Markdown and unpins it. Up to 50 items are kept between sessions (`clips.json`); a private window keeps its clips in memory only.
+- **Local**: no request is made and no clip text is logged. Limits (size, frames, PDF) and the privacy details are in [docs/HARPON.md](docs/HARPON.md).
 
 ### Language
 

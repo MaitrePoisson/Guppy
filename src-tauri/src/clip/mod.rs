@@ -57,7 +57,7 @@ pub enum Captured {
 
 pub fn script_for(scope: Scope, extract: &str) -> String {
     match scope {
-        Scope::Page => extract.to_string(),
+        Scope::Page => format!("globalThis.__harpon = 'page'; try {{\n{extract}\n}} finally {{ delete globalThis.__harpon }}"),
         Scope::Selection => format!("globalThis.__harpon = 'selection'; try {{\n{extract}\n}} finally {{ delete globalThis.__harpon }}"),
     }
 }
@@ -71,7 +71,7 @@ impl Clip {
         let (body, truncated) = markdown::to_markdown_capped(&article.html);
         let markdown = match scope {
             Scope::Page if body.trim().is_empty() => String::new(),
-            Scope::Page => format!("# {}\n\n{body}", article.title).trim().to_string(),
+            Scope::Page => format!("# {}\n\n{body}", markdown::escape(&article.title)).trim().to_string(),
             Scope::Selection => body,
         };
         Clip { id, title: article.title.clone(), url: article.url.clone(), markdown, html: article.html.clone(), at, scope, truncated }
@@ -143,8 +143,8 @@ mod tests {
     }
 
     #[test]
-    fn page_script_is_the_extractor_untouched() {
-        assert_eq!(script_for(Scope::Page, EXTRACT), EXTRACT);
+    fn page_script_sets_the_page_flag_only() {
+        assert_eq!(script_for(Scope::Page, EXTRACT), "globalThis.__harpon = 'page'; try {\n(() => 1)()\n} finally { delete globalThis.__harpon }");
         assert!(!script_for(Scope::Page, reader::SCRIPT).contains("globalThis.__harpon = 'selection'"));
     }
 
@@ -160,6 +160,12 @@ mod tests {
         assert_eq!(clip.markdown, "# Le titre\n\nUn **mot**");
         assert_eq!((clip.title.as_str(), clip.url.as_str(), clip.at, clip.scope), ("Le titre", "https://example.com/a", 42, Scope::Page));
         assert_eq!(clip.html, "<p>Un <strong>mot</strong></p>");
+    }
+
+    #[test]
+    fn the_title_is_escaped_in_the_heading() {
+        let odd = Article { title: "Using *args [WIP] <b>".into(), ..article() };
+        assert_eq!(Clip::from_article(&odd, Scope::Page, 1, "a".into()).markdown, "# Using \\*args \\[WIP\\] \\<b\\>\n\nUn **mot**");
     }
 
     #[test]

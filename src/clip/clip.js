@@ -85,6 +85,8 @@ const notice = (text) => {
 };
 
 const render = () => {
+  const inside = $('content').contains(document.activeElement);
+  const onPill = $('items').contains(document.activeElement);
   $('empty').hidden = items.length > 0;
   $('content').hidden = items.length === 0;
   const item = items.find((i) => i.id === selected);
@@ -97,7 +99,11 @@ const render = () => {
     pill.addEventListener('click', () => { selected = i.id; render(); });
     return pill;
   }));
-  if (!item) return $('view').replaceChildren();
+  if (onPill) [...$('items').children].find((pill) => pill.getAttribute('aria-selected') === 'true')?.focus();
+  if (!item) {
+    if (inside) $('bar').focus();
+    return $('view').replaceChildren();
+  }
   const body = node('div', '', 'clip-body');
   body.append(inert(window.guppySanitize(item.html, item.url)));
   $('view').replaceChildren(node('h2', item.title || item.url, 'clip-title'), node('p', item.url, 'clip-url'), body, ...(item.truncated ? [node('p', window.t('clip.truncated'), 'clip-url')] : []));

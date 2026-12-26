@@ -75,6 +75,7 @@ impl Panels {
         let mut guard = self.lock();
         let panel = guard.entry(window).or_default().panel.get_or_insert_with(|| Panel::initial(page));
         change(panel);
+        *panel = panel.bounded(page);
     }
 
     fn forget(&self, window: u64) {

@@ -29,6 +29,7 @@ const setClipboard = (text) => ps(`Set-Clipboard -Value '${text}'`);
 const OTHER = '<!doctype html><title>Other pane</title><body><article><h1>Other pane</h1><p id="o">OTHER-PANE-TEXT ' + 'The lighthouse keeper logged every passing ship and every change of the weather. '.repeat(6) + '</p><p>' + 'Each evening the lamp was trimmed, the lens was polished and the log was signed. '.repeat(6) + '</p><p>' + 'Storms came in the autumn and the keeper stayed on the rock until they passed. '.repeat(6) + '</p></article></body>';
 const PARAGRAPH = 'The tide tables for the northern bay list every low water, every spring surge and every calm hour. ';
 const HUGE = '<!doctype html><title>Huge page</title><body><article><h1>Huge page</h1><p>HUGE-FIRST ' + PARAGRAPH + '</p>' + ('<p>' + PARAGRAPH.repeat(2) + '</p>').repeat(27000) + '<p>HUGE-LAST ' + PARAGRAPH + '</p></article></body>';
+const SHORT = '<!doctype html><title>Short sheet</title><body><table><tr><th>Key</th><th>Action</th></tr><tr><td>j</td><td>down</td></tr><tr><td>k</td><td>up</td></tr></table><ul><li class="comment" id="quote">Rowspan 3. Intro</li></ul></body>';
 const PDF = '%PDF-1.1\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n';
 const BLANK = '<!doctype html><title>Blank</title><body><div id="v" style="height:300px"></div></body>';
 
@@ -64,6 +65,7 @@ before(async () => {
   server = http.createServer((request, response) => {
     requests.push(request.url);
     response.setHeader('content-type', 'text/html; charset=utf-8');
+    if (request.url === '/short') return response.end(SHORT);
     if (request.url === '/other') return response.end(OTHER);
     if (request.url === '/blank') return response.end(BLANK);
     if (request.url === '/huge') return response.end(HUGE);
@@ -133,6 +135,21 @@ test('Copy selection as Markdown holds the selection only', { timeout: 300000 },
   assert.match(md, /BODY-TWO/);
   assert.match(md, /\[Read the full survey\]\(/, 'its link survives');
   assert.doesNotMatch(md, /BODY-ONE|NOISE-|Thrift|total|tide gauge/, 'nothing outside the selection');
+});
+
+test('a short table page copies as a table, and a selection inside a comment-like list item is kept', { timeout: 300000 }, async () => {
+  const page = await open('/short', 'Short sheet');
+  setClipboard('before');
+  await menuAt(page, 'table');
+  assert.equal(await invoke('test_context_pick', { id: 'clip.copyPage' }), true);
+  await until(async () => clipboard() !== 'before', 'the short page reached the clipboard');
+  assert.match(clipboard(), /\| Key \| Action \|\n\| --- \| --- \|\n\| j \| down \|\n\| k \| up \|/);
+  await page.evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.getElementById('quote')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); });
+  setClipboard('before');
+  await menuAt(page, '#quote');
+  assert.equal(await invoke('test_context_pick', { id: 'clip.copySelection' }), true);
+  await until(async () => clipboard() !== 'before', 'the selection reached the clipboard');
+  assert.match(clipboard(), /Rowspan 3\. Intro/);
 });
 
 test('an empty page or guppy:// shows a failure toast, keeps the clipboard and the tab', { timeout: 300000 }, async () => {

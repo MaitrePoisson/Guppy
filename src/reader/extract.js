@@ -25,6 +25,7 @@
     const raw = `${el.getAttribute('id') || ''} ${el.getAttribute('class') || ''} ${el.getAttribute('aria-label') || ''}`;
     return raw.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).some((word) => NOISE.has(word));
   };
+  const chosen = (el) => !!range && el.contains(range.commonAncestorContainer);
   const cache = new Map();
   const compute = (el) => {
     if (DROP.has(el.localName)) return true;
@@ -32,8 +33,9 @@
     if (el.hidden || el.getAttribute('aria-hidden') === 'true') return true;
     if (DROP_ROLES.has(el.getAttribute('role'))) return true;
     const style = getComputedStyle(el);
-    if (style.display === 'none' || style.visibility === 'hidden' || style.position === 'fixed') return true;
-    if (!noisy(el)) return false;
+    if (style.display === 'none' || style.visibility === 'hidden') return true;
+    if (style.position === 'fixed' && !chosen(el)) return true;
+    if (!noisy(el) || chosen(el)) return false;
     return !(el.matches(SEMANTIC) || [...el.querySelectorAll(SEMANTIC)].some((inner) => !noisy(inner)));
   };
   const base = (el) => {
@@ -93,6 +95,7 @@
   const enough = (m) => m.text >= 280 && m.p40 >= 2;
 
   const selecting = globalThis.__harpon === 'selection';
+  const clipping = globalThis.__harpon === 'page';
   const range = (() => {
     if (!selecting) return null;
     const active = doc.activeElement;
@@ -134,7 +137,11 @@
       if (top && score(measure(top)) >= 0.75 * score(m)) best = top;
       else break;
     }
-    if (!enough(measure(best))) return null;
+    if (!enough(measure(best))) {
+      if (!(clipping && measure(best).text > 0)) return null;
+      while (best !== body && PARTS.has(best.localName) && best.parentElement) best = best.parentElement;
+      if (best !== body && KEEP_BLOCK.has(best.localName) && best.parentElement) best = best.parentElement;
+    }
     candidate = best;
   }
 

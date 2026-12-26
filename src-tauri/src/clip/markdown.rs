@@ -203,7 +203,7 @@ fn parse(html: &str) -> Vec<Node> {
     stack.pop().map(|root| root.kids).unwrap_or_default()
 }
 
-fn escape(text: &str) -> String {
+pub(super) fn escape(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let word = |index: Option<usize>| index.and_then(|i| chars.get(i)).is_some_and(|c| c.is_alphanumeric());
     let mut out = String::with_capacity(text.len());
@@ -358,9 +358,10 @@ fn guard_line(line: &str) -> String {
     let text = line.trim_start();
     let digits = text.chars().take_while(char::is_ascii_digit).count();
     let after = &text[digits..];
-    let marker = text.starts_with(['#', '+', '-', '=']) || (digits > 0 && after.starts_with(['.', ')']));
-    if marker {
+    if text.starts_with(['#', '+', '-', '=']) {
         format!("\\{text}")
+    } else if digits > 0 && after.starts_with(['.', ')']) {
+        format!("{}\\{}", &text[..digits], after)
     } else {
         line.to_string()
     }
@@ -430,11 +431,18 @@ fn cell_text(cell: &Element) -> String {
     single_line(&inline(&cell.kids)).replace('|', "\\|")
 }
 
-fn collect_rows(nodes: &[Node], rows: &mut Vec<Vec<String>>, caption: &mut String) {
+fn fill_spanned(cells: &mut Vec<String>, carry: &mut [usize]) {
+    while let Some(left) = carry.get_mut(cells.len()).filter(|left| **left > 0) {
+        *left -= 1;
+        cells.push(String::new());
+    }
+}
+
+fn collect_rows(nodes: &[Node], rows: &mut Vec<Vec<String>>, caption: &mut String, carry: &mut Vec<usize>) {
     for node in nodes {
         let Node::Element(el) = node else { continue };
         match el.name.as_str() {
-            "thead" | "tbody" | "tfoot" => collect_rows(&el.kids, rows, caption),
+            "thead" | "tbody" | "tfoot" => collect_rows(&el.kids, rows, caption, carry),
             "caption" => *caption = single_line(&inline(&el.kids)),
             "tr" => {
                 let mut cells = vec![];
@@ -443,10 +451,21 @@ fn collect_rows(nodes: &[Node], rows: &mut Vec<Vec<String>>, caption: &mut Strin
                     if cell.name != "td" && cell.name != "th" {
                         continue;
                     }
+                    fill_spanned(&mut cells, carry);
+                    let start = cells.len();
                     cells.push(cell_text(cell));
-                    let span = cell.attr("colspan").and_then(|s| s.trim().parse::<usize>().ok()).unwrap_or(1).clamp(1, MAX_SPAN);
+                    let span_of = |name: &str| cell.attr(name).and_then(|s| s.trim().parse::<usize>().ok()).unwrap_or(1).clamp(1, MAX_SPAN);
+                    let span = span_of("colspan");
                     cells.extend(std::iter::repeat_n(String::new(), span - 1));
+                    let down = span_of("rowspan") - 1;
+                    if down > 0 {
+                        if carry.len() < start + span {
+                            carry.resize(start + span, 0);
+                        }
+                        carry[start..start + span].fill(down);
+                    }
                 }
+                fill_spanned(&mut cells, carry);
                 if !cells.is_empty() {
                     rows.push(cells);
                 }
@@ -458,7 +477,7 @@ fn collect_rows(nodes: &[Node], rows: &mut Vec<Vec<String>>, caption: &mut Strin
 
 fn table(el: &Element, out: &mut Vec<String>) {
     let (mut rows, mut caption) = (vec![], String::new());
-    collect_rows(&el.kids, &mut rows, &mut caption);
+    collect_rows(&el.kids, &mut rows, &mut caption, &mut vec![]);
     let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
     if !caption.is_empty() {
         out.extend(paragraph(&format!("*{caption}*")));
@@ -589,6 +608,12 @@ mod tests {
     }
 
     #[test]
+    fn a_row_span_keeps_the_next_cells_in_their_columns() {
+        let md = to_markdown("<table><tr><th>A</th><th>B</th></tr><tr><td rowspan=\"2\">1</td><td>2</td></tr><tr><td>3</td></tr></table>");
+        assert_eq!(md, "| A | B |\n| --- | --- |\n| 1 | 2 |\n|  | 3 |");
+    }
+
+    #[test]
     fn only_web_and_mail_links_survive() {
         assert_eq!(to_markdown("<p><a href=\"https://a.test/x y(1)\">go</a></p>"), "[go](https://a.test/x%20y%281%29)");
         assert_eq!(to_markdown("<p><a href=\"mailto:a@b.test\">mail</a></p>"), "[mail](mailto:a@b.test)");
@@ -606,7 +631,7 @@ mod tests {
     fn entities_are_decoded_and_markdown_characters_escaped() {
         assert_eq!(to_markdown("<p>a &amp; b &lt;c&gt; &#65;&#x42; &nbsp;d &unknown; &</p>"), "a & b \\<c\\> AB d &unknown; &");
         assert_eq!(to_markdown("<p>*x* [y] snake_case _lead</p>"), "\\*x\\* \\[y\\] snake_case \\_lead");
-        assert_eq!(to_markdown("<p># not a title</p><p>1. not a list</p>"), "\\# not a title\n\n\\1. not a list");
+        assert_eq!(to_markdown("<p># not a title</p><p>1. not a list</p>"), "\\# not a title\n\n1\\. not a list");
     }
 
     #[test]
