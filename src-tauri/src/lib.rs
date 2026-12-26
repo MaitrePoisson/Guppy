@@ -6,6 +6,8 @@ mod auth;
 mod bookmarks;
 mod blockstats;
 mod bookmarks_io;
+#[allow(dead_code)]
+mod clip;
 mod commands;
 mod context_menu;
 mod discard;
