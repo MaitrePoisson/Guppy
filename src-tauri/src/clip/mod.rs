@@ -71,12 +71,9 @@ fn now_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
 
-pub async fn capture(app: &AppHandle, window: u64, scope: Scope) -> Captured {
+pub async fn capture(app: &AppHandle, tab: u64, scope: Scope) -> Captured {
     let state = app.state::<AppState>();
-    let current = {
-        let windows = state.windows();
-        windows.active(window).and_then(|id| windows.tab(id).cloned())
-    };
+    let current = state.windows().tab(tab).cloned();
     let Some(tab) = current.filter(|tab| capturable(&tab.url, tab.discarded, tab.loading)) else { return Captured::Unavailable };
     let Some(webview) = app.get_webview(&tabs::tab_label(tab.id)) else { return Captured::Failed };
     let receiver = webview2::execute_script(&webview, &script_for(scope, reader::SCRIPT));
@@ -86,9 +83,10 @@ pub async fn capture(app: &AppHandle, window: u64, scope: Scope) -> Captured {
         Some(article) => {
             let at = now_ms();
             let id = format!("{at}-{}", SEQUENCE.fetch_add(1, Ordering::Relaxed));
-            Captured::Clip(Clip::from_article(&Article { url: tab.url, ..article }, scope, at, id))
+            Captured::Clip(Clip::from_article(&article, scope, at, id))
         }
-        None => Captured::Empty,
+        None if raw.trim() == "null" => Captured::Empty,
+        None => Captured::Failed,
     }
 }
 
