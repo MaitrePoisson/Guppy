@@ -139,6 +139,7 @@
           move: ['clip_panel_move', 'x', 'y'],
           resize: ['clip_panel_resize', 'width', 'height'],
           collapse: ['clip_panel_collapse', 'collapsed'],
+          blur: ['clip_panel_blur'],
           close: ['clip_panel_close'],
         },
         events: {},

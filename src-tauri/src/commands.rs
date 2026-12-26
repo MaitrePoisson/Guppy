@@ -139,6 +139,12 @@ pub async fn clip_panel_collapse(app: AppHandle, webview: Webview, collapsed: bo
 }
 
 #[tauri::command]
+pub async fn clip_panel_blur(app: AppHandle, webview: Webview) -> Result<(), String> {
+    clip::panel::focus_tab(&app, clip_panel_caller(&app.state::<AppState>(), &webview)?);
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn clip_panel_close(app: AppHandle, webview: Webview) -> Result<(), String> {
     clip::panel::close(&app, clip_panel_caller(&app.state::<AppState>(), &webview)?);
     Ok(())

@@ -155,6 +155,13 @@ pub fn change(app: &AppHandle, window: u64, change: impl FnOnce(&mut Panel)) -> 
     get(app, window)
 }
 
+pub fn focus_tab(app: &AppHandle, window: u64) {
+    let active = app.state::<AppState>().windows().active(window).map(tabs::tab_label);
+    if let Some(webview) = active.and_then(|label| app.get_webview(&label)) {
+        let _ = webview.set_focus();
+    }
+}
+
 pub fn window_closed(app: &AppHandle, window: u64) {
     close(app, window);
     app.state::<AppState>().panel.forget(window);

@@ -14,6 +14,7 @@ clip_panel_get ui
 clip_panel_move ui
 clip_panel_resize ui
 clip_panel_collapse ui
+clip_panel_blur ui
 clip_panel_close ui
 clip_panel_toggle ui
 adblock_toggle_site page

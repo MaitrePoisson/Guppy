@@ -103,6 +103,8 @@
   "clip.collapse": "Collapse",
   "clip.expand": "Expand",
   "clip.close": "Close panel",
+  "clip.move": "Move or resize the panel: arrow keys move, Alt and arrow keys resize, Shift for larger steps",
+  "clip.resize": "Resize",
   "clip.copySelection": "Copy selection as Markdown",
   "clip.copyPage": "Copy page as Markdown",
   "clip.pinSelection": "Pin selection",

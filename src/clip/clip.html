@@ -14,7 +14,7 @@
 </head>
 <body>
   <section class="panel" role="region" data-i18n-aria-label="clip.title" aria-label="Pinned clips">
-    <header class="bar">
+    <header id="bar" class="bar" tabindex="0" role="group" data-i18n-aria-label="clip.move" aria-label="Move or resize the panel: arrow keys move, Alt and arrow keys resize, Shift for larger steps">
       <h1 data-i18n="clip.title">Pinned clips</h1>
       <button id="collapse" type="button" class="btn-icon btn-sm" aria-expanded="true" data-i18n-title="clip.collapse" data-i18n-aria-label="clip.collapse" title="Collapse" aria-label="Collapse"><svg width="16" height="16" aria-hidden="true"><use id="chevron" href="../theme/icons.svg#i-up"/></svg></button>
       <button id="close" type="button" class="btn-icon btn-sm" data-i18n-title="clip.close" data-i18n-aria-label="clip.close" title="Close panel" aria-label="Close panel"><svg width="16" height="16" aria-hidden="true"><use href="../theme/icons.svg#i-close"/></svg></button>
@@ -31,6 +31,7 @@
         </footer>
       </div>
     </div>
+    <div id="grip" class="grip" data-i18n-title="clip.resize" title="Resize"></div>
   </section>
   <script src="../internal/i18n.js"></script>
   <script src="../internal/sanitize.js"></script>

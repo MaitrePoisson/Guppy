@@ -103,6 +103,8 @@
   "clip.collapse": "Réduire",
   "clip.expand": "Développer",
   "clip.close": "Fermer le panneau",
+  "clip.move": "Déplacer ou redimensionner le panneau : les flèches déplacent, Alt et les flèches redimensionnent, Maj pour de plus grands pas",
+  "clip.resize": "Redimensionner",
   "clip.copySelection": "Copier la sélection en Markdown",
   "clip.copyPage": "Copier la page en Markdown",
   "clip.pinSelection": "Épingler la sélection",

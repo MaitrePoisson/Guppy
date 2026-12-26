@@ -393,7 +393,7 @@ test('the palette speaks French: group titles, actions found by their French wor
     const all = await showing(page, (v) => v.groups.length === 4, 'four groups');
     assert.deepEqual(all.groups.map((g) => g.label), ['Onglets', 'Favoris', 'Historique', 'Actions']);
     assert.equal(await page.evaluate(() => document.documentElement.lang), 'fr');
-    assert.deepEqual(all.groups[3].items.map((i) => i[0]), ['Nouvelle fen\u00eatre priv\u00e9e', 'Mettre l\u0065s onglets en arri\u00e8re-plan en veille', 'Passer au th\u00e8me sombre', 'Vider le cache', 'Mode lecture', 'Afficher les extraits \u00e9pingl\u00e9s']);
+    assert.deepEqual(all.groups[3].items.map((i) => i[0]), ['Nouvelle fen\u00eatre priv\u00e9e', 'Mettre l\u0065s onglets en arri\u00e8re-plan en veille', 'Passer au th\u00e8me sombre', 'Vider le cache', 'Mode lecture', 'Afficher l\u0065s extraits \u00e9pingl\u00e9s']);
     for (const text of ['fenetre privee', 'incognito', 'NAVIGATION PRIV\u00c9E']) {
       await type(page, text);
       const found = await showing(page, (v) => titles(v, 'Actions').length > 0, `action for ${text}`);

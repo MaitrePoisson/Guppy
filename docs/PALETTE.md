@@ -32,7 +32,7 @@ With an empty field the palette lists the tabs, the actions, the 6 latest bookma
 | Switch to light / dark theme | toggles the `theme` setting, for every window and page at once; the label names the theme you will get |
 | Clear the cache | removes the disk cache and the cache storage of the window's profile. Cookies, passwords, history and site data are kept |
 | Reader view | opens the active tab in the reading view, or leaves it when it is already open (same as `Ctrl+Alt+R`); does nothing on `guppy://` pages and error pages. Found by "reader view", "reading mode", "mode lecture" |
-| Show pinned clips | opens the Harpon panel of the window, or brings it back when it is already open (same as `Ctrl+Shift+H`). Found by "pinned clips", "harpon", "extraits épinglés" |
+| Show pinned clips | opens the Harpon panel of the window, or brings it back when it is already open (same as `Ctrl+Shift+H`). Found by "pinned clips" and "harpon" |
 
 **Confirmation.** Only *Clear the cache* is destructive. `Ctrl+Enter` on it asks for the same confirmation. The first validation turns the line into "Press Enter again to clear the cache — Esc to cancel" with a *Clear cache* button; a second `Enter` (or a click on the button) runs it. The back end refuses the action without that confirmation, whatever the page sends. After an action a status line (for example "3 tabs put to sleep", "Cache cleared") shows for about a second, and the palette closes by itself or at the next key.
 

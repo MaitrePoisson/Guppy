@@ -156,16 +156,18 @@ test('bridge clip: the panel commands, the language and the items (list, copy, r
   const { window, calls } = fakeWindow();
   install(window, { protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/clip/clip.html' });
   assert.deepStrictEqual(Object.keys(window).filter((k) => k !== '__TAURI__').sort(), ['guppyClip', 'guppyInternal']);
-  assert.deepStrictEqual(walkApi(window.guppyClip).sort(), ['close', 'collapse', 'get', 'move', 'resize']);
+  assert.deepStrictEqual(walkApi(window.guppyClip).sort(), ['blur', 'close', 'collapse', 'get', 'move', 'resize']);
   assert.deepStrictEqual(walkApi(window.guppyInternal).sort(), ['clip.copy', 'clip.list', 'clip.onChange', 'clip.remove', 'i18n.get', 'i18n.onChange']);
   await window.guppyClip.move(10, 20);
   await window.guppyClip.resize(300, 200);
   await window.guppyClip.collapse(true);
+  await window.guppyClip.blur();
   await window.guppyClip.close();
   assert.deepStrictEqual(calls, [
     { command: 'clip_panel_move', payload: { x: 10, y: 20 } },
     { command: 'clip_panel_resize', payload: { width: 300, height: 200 } },
     { command: 'clip_panel_collapse', payload: { collapsed: true } },
+    { command: 'clip_panel_blur', payload: {} },
     { command: 'clip_panel_close', payload: {} },
   ]);
 });

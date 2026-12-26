@@ -30,6 +30,7 @@
     "allow-clip-panel-move",
     "allow-clip-panel-resize",
     "allow-clip-panel-collapse",
+    "allow-clip-panel-blur",
     "allow-clip-panel-close",
     "allow-clip-panel-toggle",
     "allow-adblock-toggle-site",
