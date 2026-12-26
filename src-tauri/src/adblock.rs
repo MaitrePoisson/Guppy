@@ -599,6 +599,7 @@ pub struct Adblock {
     allowlist: Mutex<HashSet<String>>,
     counts: Mutex<HashMap<u64, Arc<AtomicU64>>>,
     total: AtomicU64,
+    pub stats: crate::blockstats::BlockStats,
 }
 
 impl Adblock {
@@ -610,7 +611,13 @@ impl Adblock {
             allowlist: Mutex::new(HashSet::new()),
             counts: Mutex::new(HashMap::new()),
             total: AtomicU64::new(0),
+            stats: crate::blockstats::BlockStats::ephemeral(),
         }
+    }
+
+    pub fn with_stats(mut self, stats: crate::blockstats::BlockStats) -> Adblock {
+        self.stats = stats;
+        self
     }
 
     pub fn embedded(extra: &str) -> Adblock {
@@ -654,6 +661,7 @@ impl Adblock {
         if verdict == Verdict::Block {
             self.counter(tab_id).fetch_add(1, Ordering::Relaxed);
             self.total.fetch_add(1, Ordering::Relaxed);
+            self.stats.record(kind);
         }
         verdict
     }
@@ -1319,6 +1327,21 @@ mod tests {
         for rule in &all.rules {
             assert!(seen.insert(format!("{rule:?}")), "duplicate {rule:?}");
         }
+    }
+
+    #[test]
+    fn every_block_feeds_the_statistics_and_nothing_else_does() {
+        let s = Adblock::embedded("");
+        let page = "https://news.example.org/story";
+        s.decide(1, "https://ad.doubleclick.net/x.js", page, Kind::Script);
+        s.decide(2, "https://zqtk.net/p.gif", page, Kind::Image);
+        s.decide(1, "https://example.org/a.js", page, Kind::Script);
+        let snap = s.stats.snapshot();
+        assert_eq!((snap.session_blocked, snap.total_blocked), (s.total(), s.total()));
+        assert_eq!((s.total(), snap.session_saved), (2, 70 * 1024));
+        s.set_enabled(false);
+        s.decide(1, "https://ad.doubleclick.net/x.js", page, Kind::Script);
+        assert_eq!(s.stats.snapshot().session_blocked, 2);
     }
 
     #[test]

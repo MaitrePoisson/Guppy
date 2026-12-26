@@ -57,6 +57,11 @@ pub fn apply_settings(app: &AppHandle, patch: &Value) -> Result<Settings, String
 }
 
 #[tauri::command]
+pub fn dashboard_blocker(state: State<AppState>) -> Value {
+    state.dashboard_blocker()
+}
+
+#[tauri::command]
 pub fn adblock_state(state: State<AppState>) -> Value {
     state.adblock_state()
 }

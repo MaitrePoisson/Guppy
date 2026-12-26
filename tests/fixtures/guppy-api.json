@@ -483,6 +483,13 @@
         "nullable": []
       },
       {
+        "path": "dashboard.blocker",
+        "params": [],
+        "channel": "internal:dashboard:blocker",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
         "path": "adblock.toggleSite",
         "params": [
           "host"

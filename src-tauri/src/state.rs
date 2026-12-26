@@ -2,6 +2,7 @@
 // All rights reserved except under the conditions of the LICENSE file.
 use crate::adblock::Adblock;
 use crate::auth::Auth;
+use crate::blockstats::BlockStats;
 use crate::bookmarks::Bookmarks;
 use crate::downloads::Downloads;
 use crate::app_menu::AppMenu;
@@ -68,7 +69,7 @@ impl AppState {
         let settings = SettingsStore::new(JsonStore::new(dir.join("settings.json"), json!({})));
         let updater = Updater::new(AppFeed::new(), Config::from_env(settings.get().auto_update));
         let extra = if cfg!(feature = "e2e") { std::env::var("GUPPY_ADBLOCK_RULES").unwrap_or_default() } else { String::new() };
-        let adblock = Adblock::embedded(&extra);
+        let adblock = Adblock::embedded(&extra).with_stats(BlockStats::new(JsonStore::new(dir.join("blockstats.json"), json!({}))));
         sync_adblock(&adblock, &settings.get());
         Ok(Self {
             settings,
@@ -172,6 +173,14 @@ impl AppState {
     pub fn adblock_state(&self) -> Value {
         let settings = self.settings.get();
         json!({"enabled": settings.adblock_enabled, "allowlist": settings.adblock_allowlist, "blocked_total": self.adblock.total()})
+    }
+
+    pub fn dashboard_blocker(&self) -> Value {
+        let s = self.adblock.stats.snapshot();
+        json!({
+            "session": {"blocked": s.session_blocked, "savedBytes": s.session_saved},
+            "total": {"blocked": s.total_blocked, "savedBytes": s.total_saved, "since": s.since},
+        })
     }
 
     pub fn adblock_toggle_patch(&self, host: &str) -> Result<Value, String> {

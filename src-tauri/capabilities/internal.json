@@ -16,6 +16,7 @@
     "allow-theme-get",
     "allow-settings-set",
     "allow-adblock-state",
+    "allow-dashboard-blocker",
     "allow-adblock-toggle-site",
     "allow-permissions-site",
     "allow-permissions-set",

@@ -415,6 +415,7 @@ pub fn quit(app: &AppHandle) {
         tabs::save_session(app, None);
         downloads::quit(app);
         app.state::<AppState>().zoom.flush();
+        app.state::<AppState>().adblock.stats.flush();
     }
 }
 

@@ -5,6 +5,7 @@
     'settings.get': ['settings_get'],
     'settings.set': ['settings_set', 'patch'],
     'adblock.state': ['adblock_state'],
+    'dashboard.blocker': ['dashboard_blocker'],
     'adblock.toggleSite': ['adblock_toggle_site', 'host'],
     'permissions.site': ['permissions_site', 'host'],
     'permissions.set': ['permissions_set', 'host', 'kind', 'setting'],

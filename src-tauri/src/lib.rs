@@ -4,6 +4,7 @@
 mod adblock;
 mod auth;
 mod bookmarks;
+mod blockstats;
 mod bookmarks_io;
 mod commands;
 mod context_menu;
@@ -131,6 +132,7 @@ pub fn run() {
         commands::theme_get,
         commands::settings_set,
         commands::adblock_state,
+        commands::dashboard_blocker,
         commands::adblock_toggle_site,
         commands::adblock_menu,
         commands::permissions_menu,
@@ -254,6 +256,7 @@ pub fn run() {
         commands::theme_get,
         commands::settings_set,
         commands::adblock_state,
+        commands::dashboard_blocker,
         commands::adblock_toggle_site,
         commands::adblock_menu,
         commands::permissions_menu,
