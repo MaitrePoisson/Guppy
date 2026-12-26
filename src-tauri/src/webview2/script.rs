@@ -8,8 +8,9 @@ use webview2_com::{CallDevToolsProtocolMethodCompletedHandler, DevToolsProtocolE
 use windows_core::{w, HSTRING};
 
 
-pub fn execute_script(webview: &Webview, script: &'static str) -> std::sync::mpsc::Receiver<Option<String>> {
+pub fn execute_script(webview: &Webview, script: &str) -> std::sync::mpsc::Receiver<Option<String>> {
     let (sender, receiver) = std::sync::mpsc::channel();
+    let script = HSTRING::from(script);
     let _ = webview.with_webview(move |platform| unsafe {
         let Ok(core) = platform.controller().CoreWebView2() else { return };
         let answer = sender.clone();
@@ -17,7 +18,7 @@ pub fn execute_script(webview: &Webview, script: &'static str) -> std::sync::mps
             let _ = answer.send(error.ok().map(|_| result));
             Ok(())
         }));
-        if core.ExecuteScript(&HSTRING::from(script), &done).is_err() {
+        if core.ExecuteScript(&script, &done).is_err() {
             let _ = sender.send(None);
         }
     });

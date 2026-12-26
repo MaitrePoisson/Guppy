@@ -14,8 +14,8 @@ pub const MAX_BYTES: usize = 2 * 1024 * 1024;
 const MAX_FIELD: usize = 200;
 const MAX_ORIGIN: usize = 2048;
 const HOST: &str = "reader";
-const SCRIPT: &str = include_str!("../../src/reader/extract.js");
-const ANSWER_WITHIN: Duration = Duration::from_secs(4);
+pub const SCRIPT: &str = include_str!("../../src/reader/extract.js");
+pub const ANSWER_WITHIN: Duration = Duration::from_secs(4);
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
