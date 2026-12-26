@@ -39,7 +39,7 @@ mod tests {
     #[test]
     fn round_trip_survives_a_new_store() {
         let file = tmp().join("notes.json");
-        let text = "Courses :\n- lait\n- café ☕ \"quotes\"";
+        let text = "Shopping:\n- milk\n- caf\u{e9} \u{2615} \"quotes\"";
         open(&file).set(text).unwrap();
         assert_eq!(open(&file).get(), text);
         open(&file).set("").unwrap();
@@ -51,10 +51,10 @@ mod tests {
         let file = tmp().join("notes.json");
         let notes = open(&file);
         notes.set("keep me").unwrap();
-        let err = notes.set(&"é".repeat(MAX_CHARS + 1)).unwrap_err();
+        let err = notes.set(&"\u{e9}".repeat(MAX_CHARS + 1)).unwrap_err();
         assert!(err.contains("too long"));
         assert_eq!(notes.get(), "keep me");
-        notes.set(&"é".repeat(MAX_CHARS)).unwrap();
+        notes.set(&"\u{e9}".repeat(MAX_CHARS)).unwrap();
         assert_eq!(open(&file).get().chars().count(), MAX_CHARS);
     }
 
