@@ -18,6 +18,7 @@
     "allow-test-has-focus",
     "allow-test-spike-webview",
     "allow-test-raise",
+    "allow-test-clip-toast",
     "allow-test-reparent",
     "allow-test-watch",
     "allow-test-shortcut",

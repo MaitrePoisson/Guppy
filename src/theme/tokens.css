@@ -71,6 +71,8 @@
   --gp-split-bar-hover: #08605a;
   --gp-split-active: #08605a;
   --gp-split-idle: #6d6a5f;
+  --gp-clip-toast-bg: #14233a;
+  --gp-clip-toast-text: #f3ecdc;
 
   --gp-paper: #fffaf0;
   --gp-reader-bg: var(--gp-paper);
@@ -115,6 +117,8 @@
   --gp-split-bar-hover: #5ee0cf;
   --gp-split-active: #5ee0cf;
   --gp-split-idle: #7385a0;
+  --gp-clip-toast-bg: #f3ecdc;
+  --gp-clip-toast-text: #14233a;
   --gp-paper: #0f1b2d;
   --gp-hover: rgba(255, 255, 255, 0.08);
   --gp-pressed: rgba(255, 255, 255, 0.14);

@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
 pub mod markdown;
+pub mod toast;
 
 use crate::reader::{self, Article};
 use crate::state::AppState;
@@ -60,6 +61,7 @@ impl Clip {
     pub fn from_article(article: &Article, scope: Scope, at: u64, id: String) -> Clip {
         let body = markdown::to_markdown(&article.html);
         let markdown = match scope {
+            Scope::Page if body.trim().is_empty() => String::new(),
             Scope::Page => format!("# {}\n\n{body}", article.title).trim().to_string(),
             Scope::Selection => body,
         };
@@ -90,8 +92,11 @@ pub async fn capture(app: &AppHandle, tab: u64, scope: Scope) -> Captured {
     }
 }
 
-pub fn notify(_app: &AppHandle, window: u64, toast: Toast) {
+pub fn notify(app: &AppHandle, window: u64, toast: Toast) {
     eprintln!("clip: toast {toast:?} window {window}");
+    if let Err(error) = toast::show(app, window, toast) {
+        eprintln!("clip: toast not shown: {error}");
+    }
 }
 
 #[cfg(test)]
@@ -117,6 +122,12 @@ mod tests {
     fn page_script_is_the_extractor_untouched() {
         assert_eq!(script_for(Scope::Page, EXTRACT), EXTRACT);
         assert!(!script_for(Scope::Page, reader::SCRIPT).contains("globalThis.__harpon = 'selection'"));
+    }
+
+    #[test]
+    fn a_page_with_a_title_and_no_body_copies_nothing() {
+        let bare = Article { html: "<p> </p>".into(), ..article() };
+        assert_eq!(Clip::from_article(&bare, Scope::Page, 1, "a".into()).markdown, "");
     }
 
     #[test]

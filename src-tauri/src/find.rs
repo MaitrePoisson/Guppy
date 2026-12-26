@@ -147,6 +147,7 @@ pub fn open(app: &AppHandle, window: u64) -> Result<(), String> {
         shortcuts::watch(app, &webview);
         crate::context_menu::watch(app, &webview);
         let _ = webview2::raise(&webview);
+        crate::clip::toast::raise(app, window);
         let _ = webview.set_focus();
     }
     Ok(())

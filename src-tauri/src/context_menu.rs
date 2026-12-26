@@ -5,7 +5,7 @@ use crate::permissions::{self, Kind, Setting, Site, KINDS};
 use crate::shortcuts::{native_item, Entry};
 use crate::state::AppState;
 use crate::webview2::MenuRequest;
-use crate::{i18n, labels, nav, reader, tabs, webview2};
+use crate::{i18n, labels, nav, tabs, webview2};
 use serde_json::{json, Value};
 use std::sync::Mutex;
 use tauri::menu::{ContextMenu, Menu};
@@ -279,7 +279,7 @@ fn show_page(app: &AppHandle, webview: &Webview, request: &MenuRequest) -> Resul
     let tab = tabs::id_of_label(webview.label());
     let page = tab.and_then(|id| {
         let windows = state.windows();
-        windows.tab(id).map(|t| Page { can_back: t.can_go_back, can_forward: t.can_go_forward, web: reader::is_web(&t.url) })
+        windows.tab(id).map(|t| Page { can_back: t.can_go_back, can_forward: t.can_go_forward, web: clip::capturable(&t.url, t.discarded, t.loading) })
     });
     let target = Target::from_request(request, page.is_some());
     let entries = entries(state.language(), page, &target);
@@ -492,16 +492,16 @@ fn copy_text(app: &AppHandle, window: u64, text: Option<&str>) -> Result<(), Str
 fn set_clipboard(owner: HWND, text: &str) -> Result<(), String> {
     let wide: Vec<u16> = text.encode_utf16().chain([0]).collect();
     unsafe {
+        let memory = GlobalAlloc(GMEM_MOVEABLE, wide.len() * 2).map_err(|e| e.to_string())?;
+        let locked = GlobalLock(memory) as *mut u16;
+        if locked.is_null() {
+            return Err(windows_core::Error::from_thread().to_string());
+        }
+        std::ptr::copy_nonoverlapping(wide.as_ptr(), locked, wide.len());
+        let _ = GlobalUnlock(memory);
         OpenClipboard(Some(owner)).map_err(|e| e.to_string())?;
         let done = (|| {
             EmptyClipboard()?;
-            let memory = GlobalAlloc(GMEM_MOVEABLE, wide.len() * 2)?;
-            let locked = GlobalLock(memory) as *mut u16;
-            if locked.is_null() {
-                return Err(windows_core::Error::from_thread());
-            }
-            std::ptr::copy_nonoverlapping(wide.as_ptr(), locked, wide.len());
-            let _ = GlobalUnlock(memory);
             SetClipboardData(u32::from(CF_UNICODETEXT.0), Some(HANDLE(memory.0))).map(|_| ())
         })();
         let _ = CloseClipboard();

@@ -5,6 +5,7 @@
   "webviews": [
     "ui-*",
     "find-*",
+    "clip-toast-*",
     "palette-*",
     "menu-*",
     "split-*"

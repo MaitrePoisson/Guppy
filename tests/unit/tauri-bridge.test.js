@@ -117,13 +117,14 @@ test('bridge: page picks the surface from its location', () => {
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/index.html' }), 'ui');
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/find/find.html' }), 'find');
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/palette/palette.html' }), 'palette');
+  assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/clip/toast.html' }), 'toast');
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/menu/menu.html' }), 'menu');
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/split/split.html' }), 'split');
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/auth/auth.html' }), 'auth');
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/permission/permission.html' }), 'permission');
   assert.strictEqual(pick({ protocol: 'guppy:', hostname: 'history', pathname: '/' }), 'internal');
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'guppy.localhost', pathname: '/home.html' }), 'internal');
-  assert.deepStrictEqual(Object.keys(CHANNELS).sort(), ['auth', 'find', 'internal', 'menu', 'palette', 'permission', 'split', 'ui']);
+  assert.deepStrictEqual(Object.keys(CHANNELS).sort(), ['auth', 'find', 'internal', 'menu', 'palette', 'permission', 'split', 'toast', 'ui']);
 });
 
 test('bridge: data-theme on <html> follows theme_get and theme:changed, on every surface', async () => {
@@ -142,4 +143,10 @@ test('bridge: data-theme on <html> follows theme_get and theme:changed, on every
   install({ document: { documentElement: html } }, SURFACES[0].location);
   await new Promise((resolve) => setImmediate(resolve));
   assert.strictEqual(html.dataset.theme, 'dark', 'without Tauri the page keeps its theme');
+});
+
+test('bridge toast: only the language is reachable, through i18n_get', () => {
+  assert.deepStrictEqual(Object.keys(CHANNELS.toast), ['guppyInternal']);
+  assert.deepStrictEqual(CHANNELS.toast.guppyInternal.calls, { 'i18n.get': ['i18n_get'] });
+  assert.deepStrictEqual(Object.keys(CHANNELS.toast.guppyInternal.events), ['i18n.onChange']);
 });

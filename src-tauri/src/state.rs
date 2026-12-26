@@ -7,6 +7,7 @@ use crate::bookmarks::Bookmarks;
 use crate::notes::Notes;
 use crate::downloads::Downloads;
 use crate::app_menu::AppMenu;
+use crate::clip::toast::Toasts;
 use crate::find::Find;
 use crate::palette::Palette;
 use crate::reader::Reader;
@@ -37,6 +38,7 @@ pub struct AppState {
     pub downloads: Downloads,
     pub auth: Auth,
     pub find: Find,
+    pub toast: Toasts,
     pub palette: Palette,
     pub app_menu: AppMenu,
     pub adblock: Adblock,
@@ -81,6 +83,7 @@ impl AppState {
             downloads: Downloads::new(JsonStore::new(dir.join("downloads.json"), json!([])), dir.to_path_buf()),
             auth: Auth::default(),
             find: Find::default(),
+            toast: Toasts::default(),
             palette: Palette::default(),
             app_menu: AppMenu::default(),
             adblock,

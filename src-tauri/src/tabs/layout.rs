@@ -122,6 +122,7 @@ pub fn sync(app: &AppHandle, window: u64) {
     split::place_bar(app, window, view.map(|(_, p)| p.bar), open);
     crate::find::layout(app, window);
     crate::palette::layout(app, window);
+    crate::clip::toast::relayout(app, window);
 }
 
 pub fn resized(app: &AppHandle, window: u64) {

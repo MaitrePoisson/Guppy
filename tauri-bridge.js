@@ -119,6 +119,12 @@
         },
       },
     },
+    toast: {
+      guppyInternal: {
+        calls: { 'i18n.get': ['i18n_get'] },
+        events: { 'i18n.onChange': ['i18n:changed', true] },
+      },
+    },
     find: {
       guppyInternal: {
         calls: { 'i18n.get': ['i18n_get'] },
@@ -237,6 +243,7 @@
   const pick = (loc) => {
     const file = loc.pathname.split('/').pop();
     if (file === 'find.html') return 'find';
+    if (file === 'toast.html') return 'toast';
     if (file === 'split.html') return 'split';
     if (file === 'palette.html') return 'palette';
     if (file === 'menu.html') return 'menu';

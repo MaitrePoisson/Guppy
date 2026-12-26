@@ -23,7 +23,7 @@ const PAIRS = [
   ['success', 'bg', 4.5], ['success', 'surface', 4.5], ['success', 'raised', 4.5],
   ['border-strong', 'bg', 3], ['border-strong', 'surface', 3], ['border-strong', 'raised', 3],
   ['accent', 'bg', 3, 'focus ring'],
-  ['split-bar', 'bg', 3, 'split bar'], ['split-bar-hover', 'bg', 3, 'split bar'], ['split-active', 'bg', 3, 'split strip'], ['split-idle', 'bg', 3, 'split strip'],
+  ['clip-toast-text', 'clip-toast-bg', 4.5], ['split-bar', 'bg', 3, 'split bar'], ['split-bar-hover', 'bg', 3, 'split bar'], ['split-active', 'bg', 3, 'split strip'], ['split-idle', 'bg', 3, 'split strip'],
   ['text', 'private-bg', 4.5], ['text-2', 'private-bg', 4.5], ['accent', 'private-bg', 4.5], ['danger', 'private-bg', 4.5],
   ['ink', 'bg', 3, 'sticker border'], ['ink', 'surface', 3, 'sticker border'], ['ink', 'raised', 3, 'sticker border'],
   ['coral', 'bg', 3, 'tab marker'], ['coral', 'surface', 3, 'tab marker'], ['coral', 'raised', 3, 'tab marker'], ['on-sun', 'sun', 4.5],

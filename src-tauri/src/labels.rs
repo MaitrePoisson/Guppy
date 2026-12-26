@@ -26,6 +26,10 @@ pub fn find(window: u64) -> String {
     format!("find-{window}")
 }
 
+pub fn clip_toast(window: u64) -> String {
+    format!("clip-toast-{window}")
+}
+
 pub fn split(window: u64) -> String {
     format!("split-{window}")
 }
@@ -51,11 +55,11 @@ fn numbered(label: &str, prefixes: &[&str]) -> bool {
 }
 
 pub fn is_ui(label: &str) -> bool {
-    numbered(label, &["ui-", "find-", "palette-", "split-", "menu-"])
+    numbered(label, &["ui-", "find-", "palette-", "split-", "menu-", "clip-toast-"])
 }
 
 pub fn window_of(label: &str) -> Option<u64> {
-    ["ui-", "find-", "palette-", "split-", "menu-"].iter().find_map(|prefix| label.strip_prefix(prefix)?.parse().ok())
+    ["ui-", "find-", "palette-", "split-", "menu-", "clip-toast-"].iter().find_map(|prefix| label.strip_prefix(prefix)?.parse().ok())
 }
 
 pub fn dialog_of(label: &str) -> Option<u64> {
@@ -134,7 +138,7 @@ mod tests {
                 continue;
             }
             let text = fs::read_to_string(&path).unwrap();
-            for literal in ["\"ui\"", "\"find\"", "\"ui-", "\"find-", "\"palette-", "\"menu-", "\"split-", "\"auth-", "\"permission-", "\"win-"] {
+            for literal in ["\"ui\"", "\"find\"", "\"ui-", "\"find-", "\"palette-", "\"menu-", "\"split-", "\"clip-toast-", "\"auth-", "\"permission-", "\"win-"] {
                 assert!(!text.contains(literal), "{} spells {literal}", path.display());
             }
         }

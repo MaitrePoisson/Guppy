@@ -1,0 +1,8 @@
+/* Copyright (c) 2026 Maître Poisson. */
+/* All rights reserved except under the conditions of the LICENSE file. */
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--gp-bg); font-family: var(--gp-font); font-size: var(--gp-text-sm); }
+.i18n-pending body { visibility: hidden; }
+.toast { box-sizing: border-box; display: flex; align-items: center; justify-content: center; height: 100%; padding: 0 var(--gp-space-3); border: 1.5px solid var(--gp-ink); border-radius: var(--gp-radius-pill); background: var(--gp-clip-toast-bg); color: var(--gp-clip-toast-text); white-space: nowrap; animation: gp-rise var(--gp-duration-enter) var(--gp-ease); }
+@media (forced-colors: active) {
+  .toast { border-color: CanvasText; background: Canvas; color: CanvasText; }
+}

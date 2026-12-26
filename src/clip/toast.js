@@ -1,0 +1,9 @@
+// Copyright (c) 2026 Maître Poisson.
+// All rights reserved except under the conditions of the LICENSE file.
+const KINDS = ['copied', 'pinned', 'empty', 'failed'];
+const show = () => {
+  const kind = location.hash.slice(1);
+  document.getElementById('toast').textContent = KINDS.includes(kind) ? window.t(`clip.toast.${kind}`) : '';
+};
+window.i18nReady.then(show);
+window.addEventListener('hashchange', () => window.i18nReady.then(show));
