@@ -1,0 +1,33 @@
+# Dashboard memory
+
+How the home page's "Memory" card measures the memory of each tab on WebView2. The method was tried on real windows (five tabs of different weight, a cross-origin iframe, two duplicated addresses, a second profile running at the same time).
+
+## Method
+
+1. **Processes.** `ICoreWebView2Environment13::GetProcessExtendedInfos` (reached from any webview of the window with `ICoreWebView2_2::Environment`) lists every process of the WebView2 environment: browser, GPU, utilities and renderers. Each entry has a process id, a kind and the frames the process hosts (`AssociatedFrameInfos`: address, frame id, `ParentFrameInfo`).
+2. **Tab of a process.** A tab owns the renderer whose top-level frame (no parent) has the address of the tab. A frame with a parent (a cross-origin iframe lives in its own renderer) belongs to the tab of the top-level frame found by following `ParentFrameInfo` up. The shell renderer (`tauri.localhost`, the tab bar and menus) belongs to no tab.
+3. **Memory of a process.** `GetProcessMemoryInfo` with `PROCESS_MEMORY_COUNTERS_EX`, field `PrivateUsage` (private bytes). The working set is not used: Chromium trims the working set of hidden renderers to 2-6 MB whatever they hold, so it hides the real cost of a background tab (a 130 MB tab showed 2 MB of working set).
+4. **Total.** The sum of private bytes of every process listed by the environment (browser, GPU, utilities and renderers). The environment is the one of this profile, so another Guppy running at the same time is never counted: the two lists of process ids were disjoint in the test. The Guppy host process itself is not a WebView2 process and is not included.
+
+## What is exact and what is approximate
+
+| Value | Status |
+| --- | --- |
+| Process id, kind, memory of a process | Exact |
+| Tab with a unique address | Exact: one renderer per tab, even for the same site (observed with 5 tabs) |
+| Cross-origin iframe of a tab | Exact: counted in the tab through the parent chain |
+| Two tabs with the same address | Approximate: the frames are told apart only by their frame ids, which grow in tab creation order. The tabs are paired in that order and flagged "approx." |
+| Several tabs in one renderer (Chromium shares renderers when it is under process pressure) | Approximate: the memory of the process is split in equal shares between the tabs, flagged "approx." |
+| Total | Exact for WebView2 processes; the shell renderer, GPU and browser processes are in the total but in no tab, so the total is higher than the sum of the tabs |
+
+The frame id of a tab's top-level frame is not exposed by the bindings in use (`ICoreWebView2_20::FrameId` is missing from webview2-com 0.39), which is why same-address tabs cannot be told apart exactly.
+
+## What a sleeping tab does
+
+A sleeping tab (`discard.rs`) loses its webview: its renderer process exits and is no longer listed. It counts for 0 bytes. In the test, one sleeping heavy tab removed a 130 MB renderer, and the sum of all processes fell from 653 MB to 284 MB when four of five tabs went to sleep. The active tab is never put to sleep and keeps its memory (it dropped from 130 to 90 MB by itself after a garbage collection).
+
+## Limits
+
+- Only the environment of the calling window is sampled. Private windows were not measured.
+- A process that exits between the list and the memory call gets no memory and is skipped.
+- The call is asynchronous (a completion handler on the main thread): the sample must be requested without blocking the main thread.
