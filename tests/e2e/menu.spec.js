@@ -51,13 +51,13 @@ const lum = ([r, g, b]) => [r, g, b].map((v) => { v /= 255; return v <= 0.03928 
 const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((u, v) => v - u); return (x + 0.05) / (y + 0.05); };
 const over = (top, base) => { const [r, g, b, a = 1] = top; return [r * a + base[0] * (1 - a), g * a + base[1] * (1 - a), b * a + base[2] * (1 - a)]; };
 
-const ORDER = ['newTab', 'newWindow', 'newPrivateWindow', 'splitView', 'reader', 'bookmarksBar', 'zoom', 'fullscreen', 'bookmarks', 'history', 'downloads', 'devtools', 'settings'];
+const ORDER = ['newTab', 'newWindow', 'newPrivateWindow', 'splitView', 'reader', 'clips', 'bookmarksBar', 'zoom', 'fullscreen', 'bookmarks', 'history', 'downloads', 'devtools', 'settings'];
 
 const open = async (g, ui, windowId) => {
   await sleep(500);
   await ui.evaluate(() => document.getElementById('menu').click());
   const page = await until(async () => (await invokeIn(ui, 'test_menu_is_open', { window: windowId })) && g.pages().find((p) => p.url().includes('menu.html')), 'menu overlay open');
-  await until(() => page.evaluate(() => document.querySelectorAll('[role^=menuitem]').length >= 15), 'entries drawn');
+  await until(() => page.evaluate(() => document.querySelectorAll('[role^=menuitem]').length >= 16), 'entries drawn');
   return page;
 };
 const isOpen = (ui, windowId) => invokeIn(ui, 'test_menu_is_open', { window: windowId });

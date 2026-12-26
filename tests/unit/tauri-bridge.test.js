@@ -118,13 +118,14 @@ test('bridge: page picks the surface from its location', () => {
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/find/find.html' }), 'find');
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/palette/palette.html' }), 'palette');
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/clip/toast.html' }), 'toast');
+  assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/clip/clip.html' }), 'clip');
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/menu/menu.html' }), 'menu');
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/split/split.html' }), 'split');
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/auth/auth.html' }), 'auth');
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/permission/permission.html' }), 'permission');
   assert.strictEqual(pick({ protocol: 'guppy:', hostname: 'history', pathname: '/' }), 'internal');
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'guppy.localhost', pathname: '/home.html' }), 'internal');
-  assert.deepStrictEqual(Object.keys(CHANNELS).sort(), ['auth', 'find', 'internal', 'menu', 'palette', 'permission', 'split', 'toast', 'ui']);
+  assert.deepStrictEqual(Object.keys(CHANNELS).sort(), ['auth', 'clip', 'find', 'internal', 'menu', 'palette', 'permission', 'split', 'toast', 'ui']);
 });
 
 test('bridge: data-theme on <html> follows theme_get and theme:changed, on every surface', async () => {
@@ -149,4 +150,22 @@ test('bridge toast: only the language is reachable, through i18n_get', () => {
   assert.deepStrictEqual(Object.keys(CHANNELS.toast), ['guppyInternal']);
   assert.deepStrictEqual(CHANNELS.toast.guppyInternal.calls, { 'i18n.get': ['i18n_get'] });
   assert.deepStrictEqual(Object.keys(CHANNELS.toast.guppyInternal.events), ['i18n.onChange']);
+});
+
+test('bridge clip: the panel commands, the language and the list only, each to its own command', async () => {
+  const { window, calls } = fakeWindow();
+  install(window, { protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/clip/clip.html' });
+  assert.deepStrictEqual(Object.keys(window).filter((k) => k !== '__TAURI__').sort(), ['guppyClip', 'guppyInternal']);
+  assert.deepStrictEqual(walkApi(window.guppyClip).sort(), ['close', 'collapse', 'get', 'move', 'resize']);
+  assert.deepStrictEqual(walkApi(window.guppyInternal).sort(), ['clip.list', 'i18n.get', 'i18n.onChange']);
+  await window.guppyClip.move(10, 20);
+  await window.guppyClip.resize(300, 200);
+  await window.guppyClip.collapse(true);
+  await window.guppyClip.close();
+  assert.deepStrictEqual(calls, [
+    { command: 'clip_panel_move', payload: { x: 10, y: 20 } },
+    { command: 'clip_panel_resize', payload: { width: 300, height: 200 } },
+    { command: 'clip_panel_collapse', payload: { collapsed: true } },
+    { command: 'clip_panel_close', payload: {} },
+  ]);
 });

@@ -27,6 +27,7 @@ pub enum Action {
     ToggleBookmarksBar,
     SplitToggle,
     Reader,
+    Clips,
 }
 
 pub const TABLE: &[(&str, Action)] = &[
@@ -51,6 +52,7 @@ pub const TABLE: &[(&str, Action)] = &[
     ("ctrl+k", Action::Palette),
     ("ctrl+shift+s", Action::SplitToggle),
     ("ctrl+alt+r", Action::Reader),
+    ("ctrl+shift+h", Action::Clips),
     ("ctrl+r", Action::Nav("reload")),
     ("f5", Action::Nav("reload")),
     ("ctrl+shift+r", Action::Nav("reloadHard")),
@@ -111,6 +113,7 @@ async fn run(app: &AppHandle, window: u64, action: Action) -> Result<(), String>
         Action::Palette => crate::palette::toggle(app, window),
         Action::SplitToggle => tabs::split_toggle(app, window),
         Action::Reader => crate::reader::toggle(app, window).await.map(|_| ()),
+        Action::Clips => crate::clip::panel::toggle(app, window),
         Action::Nav(name) => nav::on_active(app, window, name),
         Action::Bookmark => tabs::toggle_bookmark(&app.state::<AppState>(), window).map(|_| ()),
         Action::Zoom(dir) => nav::zoom(app, window, dir).map(|_| ()),
@@ -147,6 +150,7 @@ const ITEMS: &[(&str, &str, Option<&str>, &str, Action)] = &[
     ("newPrivateWindow", "menu.newPrivateWindow", Some("Ctrl+Shift+N"), "private", Action::NewPrivateWindow),
     ("splitView", "menu.splitView", Some("Ctrl+Shift+S"), "split", Action::SplitToggle),
     ("reader", "menu.reader", Some("Ctrl+Alt+R"), "reader", Action::Reader),
+    ("clips", "menu.clips", Some("Ctrl+Shift+H"), "clips", Action::Clips),
     ("bookmarksBar", "menu.bookmarksBarShow", Some("Ctrl+Shift+B"), "bookmarks-bar", Action::ToggleBookmarksBar),
     ("bookmarks", "menu.bookmarks", Some("Ctrl+Shift+O"), "bookmarks", Action::OpenInternal("bookmarks")),
     ("history", "menu.history", Some("Ctrl+H"), "history", Action::OpenInternal("history")),
@@ -175,6 +179,7 @@ pub fn menu_entries(lang: &str, bar: bool) -> Vec<Entry> {
         Entry::Separator,
         one("splitView"),
         one("reader"),
+        one("clips"),
         one("bookmarksBar"),
         zoom,
         one("fullscreen"),
@@ -269,6 +274,7 @@ mod tests {
         assert_eq!(lookup("t"), None);
         assert_eq!(lookup("ctrl+alt+t"), None);
         assert_eq!(lookup("ctrl+alt+r"), Some(Action::Reader));
+        assert_eq!(lookup("ctrl+shift+h"), Some(Action::Clips));
         assert_eq!(lookup("ctrl+r"), Some(Action::Nav("reload")));
         assert_eq!(lookup("CTRL+T"), None);
     }
@@ -315,12 +321,12 @@ mod tests {
         let mut expected: Vec<_> = ITEMS.iter().map(|i| i.0.to_string()).collect();
         expected.sort();
         assert_eq!(sorted, expected);
-        assert_eq!(all.len(), 15);
+        assert_eq!(all.len(), 16);
         let groups: Vec<Vec<String>> = entries.split(|e| *e == Entry::Separator).map(ids).collect();
         assert_eq!(groups.len(), 4);
         assert!(groups.iter().all(|g| !g.is_empty()), "an empty group");
         assert_eq!(groups[0], ["newTab", "newWindow", "newPrivateWindow"]);
-        assert_eq!(groups[1], ["splitView", "reader", "bookmarksBar", "zoomOut", "zoomReset", "zoomIn", "fullscreen"]);
+        assert_eq!(groups[1], ["splitView", "reader", "clips", "bookmarksBar", "zoomOut", "zoomReset", "zoomIn", "fullscreen"]);
         assert_eq!(groups[2], ["bookmarks", "history", "downloads"]);
         assert_eq!(groups[3], ["devtools", "settings"]);
         assert!(matches!(entries.last(), Some(Entry::Item { id, .. }) if id == "settings"));
@@ -339,7 +345,7 @@ mod tests {
         icons(&entries, &mut names);
         names.sort();
         names.dedup();
-        assert_eq!(names.len(), 15, "an icon is shared");
+        assert_eq!(names.len(), 16, "an icon is shared");
     }
 
     #[test]
@@ -353,7 +359,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(seen.len(), 14);
+        assert_eq!(seen.len(), 15);
     }
 
     #[test]

@@ -167,6 +167,7 @@ The notes come from the matching `## [X.Y.Z]` section of `CHANGELOG.md`. Pushing
 | History / bookmarks | `Ctrl+H` / `Ctrl+Shift+O` |
 | Command palette (tabs, bookmarks, history, actions) | `Ctrl+K` (`Esc` closes, `Ctrl+Enter` opens in a new tab) |
 | Reader view (article without clutter) | `Ctrl+Alt+R`, the book button of the toolbar, the ⋮ menu or the palette |
+| Pinned clips panel (Harpon) | `Ctrl+Shift+H`, the ⋮ menu (**Pinned clips**) or the palette (**Show pinned clips**); **Close panel** or the same shortcut closes it |
 | Split view (two tabs side by side) | `Ctrl+Shift+S` (also in the ⋮ menu and the tab menu) |
 | Find in page | `Ctrl+F` (`Enter` / `Shift+Enter` next / previous, `Esc` closes) |
 | Downloads | `Ctrl+J` |

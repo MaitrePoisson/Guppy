@@ -25,6 +25,7 @@
 | Bookmarks bar | `Ctrl+Shift+B` |
 | Command palette | `Ctrl+K` |
 | Split view | `Ctrl+Shift+S` |
+| Pinned clips panel | `Ctrl+Shift+H`, ⋮ menu **Pinned clips**, or `Ctrl+K` "pinned clips"; empty list reads "Nothing pinned yet" |
 | Reader view | `Ctrl+Alt+R` or the toolbar button (disabled on the home page and error pages) |
 | Find in page | `Ctrl+F` |
 | Downloads | `Ctrl+J` |

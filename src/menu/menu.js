@@ -2,7 +2,7 @@
 // All rights reserved except under the conditions of the LICENSE file.
 const menu = window.guppyMenu;
 const list = document.getElementById('menu');
-const SYMBOL = { 'new-tab': 'plus', window: 'window', private: 'private', split: 'split', reader: 'reading', 'bookmarks-bar': 'bookmarksbar', bookmarks: 'star', history: 'history', downloads: 'download', settings: 'settings', 'zoom-in': 'zoomin', 'zoom-out': 'zoomout', 'zoom-reset': 'zoomreset', fullscreen: 'fullscreen', devtools: 'devtools' };
+const SYMBOL = { 'new-tab': 'plus', window: 'window', private: 'private', split: 'split', reader: 'reading', clips: 'clips', 'bookmarks-bar': 'bookmarksbar', bookmarks: 'star', history: 'history', downloads: 'download', settings: 'settings', 'zoom-in': 'zoomin', 'zoom-out': 'zoomout', 'zoom-reset': 'zoomreset', fullscreen: 'fullscreen', devtools: 'devtools' };
 const SVG = 'http://www.w3.org/2000/svg';
 
 const icon = (symbol) => {

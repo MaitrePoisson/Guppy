@@ -16,7 +16,7 @@ pub const WIDTH: f64 = 360.0;
 pub const HEIGHT: f64 = 440.0;
 const MARGIN: f64 = 24.0;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
 pub struct Panel {
     pub x: f64,
     pub y: f64,
@@ -71,6 +71,12 @@ impl Panels {
         *self.lock().entry(window).or_default().panel.get_or_insert_with(|| Panel::initial(page))
     }
 
+    fn update(&self, window: u64, page: Area, change: impl FnOnce(&mut Panel)) {
+        let mut guard = self.lock();
+        let panel = guard.entry(window).or_default().panel.get_or_insert_with(|| Panel::initial(page));
+        change(panel);
+    }
+
     fn forget(&self, window: u64) {
         self.lock().remove(&window);
     }
@@ -98,7 +104,6 @@ pub fn relayout(app: &AppHandle, window: u64) {
     raise(app, window);
 }
 
-#[cfg_attr(not(feature = "e2e"), allow(dead_code))]
 pub fn open(app: &AppHandle, window: u64) -> Result<(), String> {
     let state = app.state::<AppState>();
     if state.panel.set_open(window, true) {
@@ -121,13 +126,33 @@ pub fn open(app: &AppHandle, window: u64) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg_attr(not(feature = "e2e"), allow(dead_code))]
 pub fn close(app: &AppHandle, window: u64) {
     if app.state::<AppState>().panel.set_open(window, false) {
         if let Some(webview) = app.get_webview(&labels::clip(window)) {
             let _ = webview.close();
         }
     }
+}
+
+pub fn toggle(app: &AppHandle, window: u64) -> Result<(), String> {
+    if app.state::<AppState>().panel.is_open(window) {
+        close(app, window);
+        Ok(())
+    } else {
+        open(app, window)
+    }
+}
+
+pub fn get(app: &AppHandle, window: u64) -> Result<Panel, String> {
+    let (_, page) = tabs::areas(app, window).ok_or("no such window")?;
+    Ok(app.state::<AppState>().panel.panel(window, page).bounded(page))
+}
+
+pub fn change(app: &AppHandle, window: u64, change: impl FnOnce(&mut Panel)) -> Result<Panel, String> {
+    let (_, page) = tabs::areas(app, window).ok_or("no such window")?;
+    app.state::<AppState>().panel.update(window, page, change);
+    layout(app, window);
+    get(app, window)
 }
 
 pub fn window_closed(app: &AppHandle, window: u64) {

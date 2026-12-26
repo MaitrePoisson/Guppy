@@ -10,6 +10,12 @@ notes_set page
 clip_list page
 clip_copy page
 clip_remove page
+clip_panel_get ui
+clip_panel_move ui
+clip_panel_resize ui
+clip_panel_collapse ui
+clip_panel_close ui
+clip_panel_toggle ui
 adblock_toggle_site page
 adblock_menu ui
 permissions_menu ui

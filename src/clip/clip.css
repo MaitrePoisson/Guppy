@@ -2,7 +2,12 @@
 /* All rights reserved except under the conditions of the LICENSE file. */
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--gp-clip-bg); color: var(--gp-clip-text); font-family: var(--gp-font); font-size: var(--gp-text-sm); }
 .i18n-pending body { visibility: hidden; }
-.panel { box-sizing: border-box; height: 100%; border: 1.5px solid var(--gp-clip-border); border-radius: var(--gp-radius-md); background: var(--gp-clip-bg); }
+.panel { box-sizing: border-box; display: flex; flex-direction: column; height: 100%; overflow: hidden; border: 1.5px solid var(--gp-clip-border); border-radius: var(--gp-radius-md); background: var(--gp-clip-bg); }
+.bar { flex: none; display: flex; align-items: center; gap: var(--gp-space-1); height: 33px; padding-inline: var(--gp-space-3) var(--gp-space-1); }
+.bar h1 { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--gp-text-sm); font-weight: 600; }
+.list { flex: 1; min-height: 0; overflow-y: auto; padding: var(--gp-space-3); border-top: 1px solid var(--gp-clip-border); }
+.empty { margin: 0; }
+.panel.collapsed .list { display: none; }
 @media (forced-colors: active) {
   .panel { border-color: CanvasText; background: Canvas; color: CanvasText; }
 }

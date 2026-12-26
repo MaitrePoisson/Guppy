@@ -184,10 +184,10 @@ test('fonts: two latin woff2 files under 250 KB with their OFL licences, flat ur
   assert.match(tokens, /--gp-font-display: "Fraunces", Georgia/);
 });
 
-test('icons: 34 symbols on a 24 grid, 1.75 stroke, round ends, currentColor only, no raw colour', () => {
+test('icons: 35 symbols on a 24 grid, 1.75 stroke, round ends, currentColor only, no raw colour', () => {
   const svg = fs.readFileSync(path.join(root, 'src/theme/icons.svg'), 'utf8');
   const symbols = [...svg.matchAll(/<symbol id="(i-[a-z]+)"([^>]*)>(.*?)<\/symbol>/g)];
-  assert.deepEqual(symbols.map((m) => m[1]), ['back', 'forward', 'reload', 'home', 'star', 'menu', 'close', 'minimize', 'maximize', 'restore', 'plus', 'search', 'download', 'history', 'settings', 'reading', 'split', 'lock', 'shield', 'up', 'down', 'right', 'folder', 'edit', 'moveto', 'starfill', 'window', 'private', 'bookmarksbar', 'zoomin', 'zoomout', 'zoomreset', 'fullscreen', 'devtools'].map((n) => `i-${n}`));
+  assert.deepEqual(symbols.map((m) => m[1]), ['back', 'forward', 'reload', 'home', 'star', 'menu', 'close', 'minimize', 'maximize', 'restore', 'plus', 'search', 'download', 'history', 'settings', 'clips', 'reading', 'split', 'lock', 'shield', 'up', 'down', 'right', 'folder', 'edit', 'moveto', 'starfill', 'window', 'private', 'bookmarksbar', 'zoomin', 'zoomout', 'zoomreset', 'fullscreen', 'devtools'].map((n) => `i-${n}`));
   for (const [, id, attrs, body] of symbols) {
     assert.match(attrs, /viewBox="0 0 24 24"/, id);
     assert.match(attrs, id === 'i-starfill' ? /fill="currentColor" stroke="currentColor" stroke-width="1\.75" stroke-linecap="round" stroke-linejoin="round"/ : /fill="none" stroke="currentColor" stroke-width="1\.75" stroke-linecap="round" stroke-linejoin="round"/, id);

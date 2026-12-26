@@ -1,14 +1,15 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
 use crate::bookmarks::Item;
-use crate::clip::Clip;
+use crate::clip::panel::Panel;
+use crate::clip::{self, Clip};
 use crate::history::Entry;
 use crate::i18n::I18nData;
 use crate::permissions::{self, Kind, Setting};
 use crate::settings::Settings;
 use crate::state::AppState;
 use crate::updater::UpdateState;
-use crate::{auth, bookmarks_io, downloads, find, nav, prompt, reader, tabs};
+use crate::{auth, bookmarks_io, downloads, find, labels, nav, prompt, reader, tabs};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State, Webview, Window};
 
@@ -106,6 +107,46 @@ pub fn clip_remove(app: AppHandle, webview: Webview, id: String) -> Result<bool,
         let _ = app.emit("clip:changed", ());
     }
     Ok(removed)
+}
+
+fn clip_panel_caller(state: &AppState, webview: &Webview) -> Result<u64, String> {
+    let window = caller_window(state, webview)?;
+    if webview.label() == labels::clip(window) {
+        Ok(window)
+    } else {
+        Err("only the clip panel may call this".into())
+    }
+}
+
+#[tauri::command]
+pub async fn clip_panel_get(app: AppHandle, webview: Webview) -> Result<Panel, String> {
+    clip::panel::get(&app, clip_panel_caller(&app.state::<AppState>(), &webview)?)
+}
+
+#[tauri::command]
+pub async fn clip_panel_move(app: AppHandle, webview: Webview, x: f64, y: f64) -> Result<Panel, String> {
+    clip::panel::change(&app, clip_panel_caller(&app.state::<AppState>(), &webview)?, |p| (p.x, p.y) = (x, y))
+}
+
+#[tauri::command]
+pub async fn clip_panel_resize(app: AppHandle, webview: Webview, width: f64, height: f64) -> Result<Panel, String> {
+    clip::panel::change(&app, clip_panel_caller(&app.state::<AppState>(), &webview)?, |p| (p.width, p.height) = (width, height))
+}
+
+#[tauri::command]
+pub async fn clip_panel_collapse(app: AppHandle, webview: Webview, collapsed: bool) -> Result<Panel, String> {
+    clip::panel::change(&app, clip_panel_caller(&app.state::<AppState>(), &webview)?, |p| p.collapsed = collapsed)
+}
+
+#[tauri::command]
+pub async fn clip_panel_close(app: AppHandle, webview: Webview) -> Result<(), String> {
+    clip::panel::close(&app, clip_panel_caller(&app.state::<AppState>(), &webview)?);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn clip_panel_toggle(app: AppHandle, webview: Webview) -> Result<(), String> {
+    clip::panel::toggle(&app, caller_window(&app.state::<AppState>(), &webview)?)
 }
 
 #[tauri::command]

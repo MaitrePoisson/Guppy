@@ -29,6 +29,7 @@ pub const ACTIONS: &[(&str, &str, &[&str])] = &[
     ("toggle-theme", "palette.action.toggle-theme.light", &["palette.keywords.toggle-theme"]),
     ("clear-cache", "palette.action.clear-cache", &["palette.keywords.clear-cache"]),
     ("reader", "palette.action.reader", &["palette.keywords.reader"]),
+    ("clip", "palette.action.clip", &["palette.keywords.clip"]),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -330,6 +331,10 @@ pub async fn run(app: &AppHandle, window: u64, kind: Kind, id: &str, new_tab: bo
                     close(app, window);
                     crate::reader::toggle(app, window).await.map(|_| None)
                 }
+                "clip" => {
+                    close(app, window);
+                    crate::clip::panel::open(app, window).map(|_| None)
+                }
                 "sleep-tabs" => Ok(Some(json!(discard::sweep_window(app, window)))),
                 "toggle-theme" => {
                     let target = other_theme(&state.settings.get().theme);
@@ -606,7 +611,7 @@ mod tests {
         let actions: Vec<_> = ACTIONS.iter().map(|a| cand(a.0, a.1, "")).collect();
         let s = Sources { tabs: &tabs, bookmarks: &marks, history: &hist, actions: &actions };
         let g = search("  ", &s, LIMIT);
-        assert_eq!((g[0].items.len(), g[1].items.len(), g[2].items.len(), g[3].items.len()), (3, 6, 6, 5));
+        assert_eq!((g[0].items.len(), g[1].items.len(), g[2].items.len(), g[3].items.len()), (3, 6, 6, 6));
         assert_eq!(ids(&g[2]), ["h0", "h1", "h2", "h3", "h4", "h5"]);
     }
 
@@ -644,9 +649,9 @@ mod tests {
     }
 
     #[test]
-    fn actions_catalogue_has_the_five_fixed_ids() {
+    fn actions_catalogue_has_the_six_fixed_ids() {
         let found: Vec<&str> = ACTIONS.iter().map(|a| a.0).collect();
-        assert_eq!(found, ["new-private-window", "sleep-tabs", "toggle-theme", "clear-cache", "reader"]);
+        assert_eq!(found, ["new-private-window", "sleep-tabs", "toggle-theme", "clear-cache", "reader", "clip"]);
         assert!(confirmed("reader", false).is_ok());
         assert!(ACTIONS.iter().all(|a| a.1.starts_with("palette.action.") && !a.2.is_empty()));
     }
@@ -724,7 +729,7 @@ mod tests {
         assert_eq!((found[0].id.as_str(), found[0].title.as_str(), found[0].url.as_str(), found[0].active), ("7", "Page A", "https://a.example/page", true));
         let fr = action_candidates("fr", "dark");
         let en = action_candidates("en", "dark");
-        assert_eq!(fr.len(), 5);
+        assert_eq!(fr.len(), 6);
         assert!(fr.iter().zip(&en).all(|(f, e)| f.id == e.id && f.title != e.title && f.title != f.id && !f.keywords.is_empty() && !f.keywords.contains("palette.")));
         let s = Sources { actions: &fr, ..Sources::default() };
         assert_eq!(search("fenetre privee", &s, LIMIT)[3].items[0].id, "new-private-window");

@@ -49,7 +49,7 @@ const openMenu = async (g, ui, id) => {
   await sleep(600);
   await ui.evaluate(() => document.getElementById('menu').click());
   const page = await until(async () => (await isOpen(ui, id)) && menuPages(g).at(-1), 'menu overlay open');
-  await until(() => page.evaluate(() => document.querySelectorAll('[role^=menuitem]').length >= 15), 'entries drawn');
+  await until(() => page.evaluate(() => document.querySelectorAll('[role^=menuitem]').length >= 16), 'entries drawn');
   return page;
 };
 const geometry = (g, window) => invokeIn(g.ui, 'test_state', window ? { window } : {});
@@ -179,7 +179,7 @@ test('menu: every entry by a real click, closes after each, no orphan overlay', 
     await click('newWindow');
     s.ok(await waitState(async () => !!(await uiPage(g, 3))), 'normal window opens');
     const menu = await openMenu(g, g.ui, 1);
-    s.ok(await menu.evaluate(() => document.querySelectorAll('[role^=menuitem]').length) === 15, 'still 15 rows');
+    s.ok(await menu.evaluate(() => document.querySelectorAll('[role^=menuitem]').length) === 16, 'still 16 rows');
     await invokeIn(g.ui, 'test_menu_close');
   } finally {
     await g.close();

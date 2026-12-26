@@ -128,6 +128,22 @@
         events: { 'i18n.onChange': ['i18n:changed', true] },
       },
     },
+    clip: {
+      guppyInternal: {
+        calls: { 'i18n.get': ['i18n_get'], 'clip.list': ['clip_list'] },
+        events: { 'i18n.onChange': ['i18n:changed', true] },
+      },
+      guppyClip: {
+        calls: {
+          get: ['clip_panel_get'],
+          move: ['clip_panel_move', 'x', 'y'],
+          resize: ['clip_panel_resize', 'width', 'height'],
+          collapse: ['clip_panel_collapse', 'collapsed'],
+          close: ['clip_panel_close'],
+        },
+        events: {},
+      },
+    },
     find: {
       guppyInternal: {
         calls: { 'i18n.get': ['i18n_get'] },
@@ -247,6 +263,7 @@
     const file = loc.pathname.split('/').pop();
     if (file === 'find.html') return 'find';
     if (file === 'toast.html') return 'toast';
+    if (file === 'clip.html') return 'clip';
     if (file === 'split.html') return 'split';
     if (file === 'palette.html') return 'palette';
     if (file === 'menu.html') return 'menu';

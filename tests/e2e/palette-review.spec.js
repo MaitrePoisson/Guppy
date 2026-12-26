@@ -331,7 +331,7 @@ scenario('PAL scenario 8: in French every text of the card is French, no result 
     assert.equal(await p.evaluate(() => document.getElementById('q').placeholder), fr['palette.placeholder']);
     assert.equal(await p.evaluate(() => document.querySelector('[role=dialog]').getAttribute('aria-label')), fr['palette.label']);
     const actions = v.groups.find((g) => g.id === 'action').rows.map((r) => r.title);
-    assert.deepEqual(actions, ['palette.action.new-private-window', 'palette.action.sleep-tabs', 'palette.action.toggle-theme.dark', 'palette.action.clear-cache', 'palette.action.reader'].map((k) => fr[k]));
+    assert.deepEqual(actions, ['palette.action.new-private-window', 'palette.action.sleep-tabs', 'palette.action.toggle-theme.dark', 'palette.action.clear-cache', 'palette.action.reader', 'palette.action.clip'].map((k) => fr[k]));
     await typed(p, 'CREME ete');
     await showing(p, 'Caf\u00e9 cr\u00e8me \u00e9t\u00e9', 'bookmark');
     await clearField(p);

@@ -260,7 +260,7 @@ test('three-dot menu: entries in the language, same actions as the shortcuts, co
 
     await toggle();
     const page = await opened();
-    await until(() => page.evaluate(() => document.querySelectorAll('[role=menuitem]').length === 15), 'fifteen entries drawn');
+    await until(() => page.evaluate(() => document.querySelectorAll('[role=menuitem]').length === 16), 'sixteen entries drawn');
     assert.equal(await page.evaluate(() => document.querySelector('[role=menu]').getAttribute('aria-label')), 'Application menu');
     assert.match(await page.evaluate(() => document.body.innerText), /Hide Bookmarks Bar/);
     await g.screenshot('menu-overlay', page);
@@ -271,7 +271,7 @@ test('three-dot menu: entries in the language, same actions as the shortcuts, co
       return { rows, icons, groups: document.querySelectorAll('.group').length, accel: getComputedStyle(document.querySelector('.accel')).color, text: getComputedStyle(document.body).color, zoom: document.querySelectorAll('.zoom [role=menuitem]').length, overflow: card.scrollHeight > card.clientHeight || card.scrollWidth > card.clientWidth ? [card.scrollHeight, card.clientHeight, card.scrollWidth, card.clientWidth].join() : false };
     });
     assert.equal(new Set(look.rows).size, 1, 'every row has the same height');
-    assert.equal(look.icons.length, 15 + 1, 'an icon per entry and one for the Zoom name');
+    assert.equal(look.icons.length, 16 + 1, 'an icon per entry and one for the Zoom name');
     assert.equal(new Set(look.icons).size, 1, 'icons share one size');
     assert.equal(look.groups, 4);
     assert.equal(look.zoom, 3);
