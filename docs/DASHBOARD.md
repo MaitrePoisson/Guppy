@@ -41,3 +41,7 @@ Called from an internal page (`window.guppyInternal.dashboard.memory()`), it sam
 - `approximate`: true when at least one tab with memory is flagged `approx`.
 
 The pairing is done on the address: each tab webview gives its own `Source`, each frame gives the address of its top-level frame. Roots with the same address are paired with the tabs of that address in creation order. The sum of the tabs never exceeds `total`.
+
+## The `dashboard_sleep_all` command
+
+Called from an internal page (`window.guppyInternal.dashboard.sleepAll()`), it puts to sleep every tab of the calling window that the automatic sweep would put to sleep with a zero delay (`discard::sweep_window`, the same path as the palette action) and answers their number. The active tab, the tabs of a split view, and the tabs that are loading or downloading are spared; a second call right after answers 0. The memory of a sleeping tab is 0 bytes in `dashboard_memory`.

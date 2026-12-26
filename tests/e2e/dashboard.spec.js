@@ -71,3 +71,48 @@ test('dashboard.memory reads the real memory of each tab, heaviest first, and re
     server.close();
   }
 });
+
+test('dashboard.sleepAll puts the background tabs to sleep, spares the active one, and the memory follows', { timeout: 180000 }, async () => {
+  const server = await serve();
+  const g = await launchApp({ language: 'en' });
+  try {
+    const url = (name) => `http://127.0.0.1:${server.address().port}/${name}`;
+    const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
+    await until(async () => (await tabs()).find((t) => t.active)?.title === 'Home', 'home');
+    const homeId = (await tabs()).find((t) => t.active).id;
+    for (const name of ['medium', 'heavy']) {
+      await g.ui.evaluate((u) => window.guppy.tabs.create(u), url(name));
+      await until(async () => (await tabs()).find((t) => t.url === url(name) && !t.loading)?.title === `Page ${name}`, `page ${name}`);
+    }
+    const home = await g.page('guppy.localhost/home');
+    await home.waitForFunction(() => window.guppyInternal && window.guppyInternal.dashboard && window.guppyInternal.dashboard.sleepAll);
+    await g.ui.evaluate((id) => window.guppy.tabs.activate(id), homeId);
+    await until(async () => (await tabs()).find((t) => t.id === homeId)?.active, 'home active');
+    const memory = () => home.evaluate(() => window.guppyInternal.dashboard.memory());
+    const before = await until(async () => {
+      const r = await memory();
+      return r.tabs.filter((t) => t.url.startsWith('http') && t.bytes > 0).length === 2 && r;
+    }, 'both web tabs have a renderer', 30000);
+
+    const web = await g.page(`127.0.0.1:${server.address().port}/medium`);
+    const refused = await web.evaluate(() => window.__TAURI_INTERNALS__.invoke('dashboard_sleep_all').then(() => 'allowed', (e) => String(e)));
+    assert.match(refused, /not allowed|not found|denied|forbidden/i);
+    assert.equal(await home.evaluate(() => window.guppyInternal.dashboard.sleepAll()), 2);
+    const after = await tabs();
+    assert.equal(after.filter((t) => t.discarded).length, 2);
+    assert.equal(after.find((t) => t.id === homeId).discarded, false);
+    assert.equal(after.find((t) => t.id === homeId).active, true);
+    assert.equal(await home.evaluate(() => window.guppyInternal.dashboard.sleepAll()), 0);
+
+    const slept = await until(async () => {
+      const r = await memory();
+      return r.tabs.filter((t) => t.discarded).every((t) => t.bytes === 0) && r;
+    }, 'sleeping tabs weigh nothing');
+    assert.equal(slept.tabs.filter((t) => t.discarded).length, 2);
+    assert.ok(slept.total < before.total, `total ${before.total} -> ${slept.total}`);
+
+  } finally {
+    await g.close();
+    server.close();
+  }
+});

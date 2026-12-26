@@ -4,6 +4,7 @@ settings_set page
 adblock_state page
 dashboard_blocker page
 dashboard_memory page
+dashboard_sleep_all page
 adblock_toggle_site page
 adblock_menu ui
 permissions_menu ui

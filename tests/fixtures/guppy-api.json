@@ -497,6 +497,13 @@
         "nullable": []
       },
       {
+        "path": "dashboard.sleepAll",
+        "params": [],
+        "channel": "internal:dashboard:sleepAll",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
         "path": "adblock.toggleSite",
         "params": [
           "host"

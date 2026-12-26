@@ -18,6 +18,7 @@
     "allow-adblock-state",
     "allow-dashboard-blocker",
     "allow-dashboard-memory",
+    "allow-dashboard-sleep-all",
     "allow-adblock-toggle-site",
     "allow-adblock-menu",
     "allow-permissions-menu",

@@ -69,6 +69,12 @@ pub async fn dashboard_memory(app: AppHandle, webview: Webview) -> Result<Value,
 }
 
 #[tauri::command]
+pub fn dashboard_sleep_all(app: AppHandle, webview: Webview) -> Result<usize, String> {
+    let window = caller_window(&app.state::<AppState>(), &webview)?;
+    Ok(crate::discard::sweep_window(&app, window))
+}
+
+#[tauri::command]
 pub fn adblock_state(state: State<AppState>) -> Value {
     state.adblock_state()
 }
