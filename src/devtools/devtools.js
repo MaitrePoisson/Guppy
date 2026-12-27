@@ -20,7 +20,16 @@ const FILTERS = {
   scripts: (e) => e.kind === 'script',
   xhr: (e) => e.kind === 'xhr',
 };
-const net = { filter: 'all', query: '', rows: new Map(), stick: true };
+const net = { filter: 'all', query: '', rows: new Map(), stick: true, ruled: new Map(), picked: 0, asked: 0 };
+const RULE_TEXT = {
+  'user.block': 'devtools.rule.user.block',
+  'user.allow': 'devtools.rule.user.allow',
+  'list.block': 'devtools.rule.list.block',
+  'list.allow': 'devtools.rule.list.allow',
+  site: 'devtools.rule.site',
+  off: 'devtools.rule.off',
+  none: 'devtools.rule.none',
+};
 const scroller = $('net-table');
 const model = { view: 'network', dock: 'bottom', size: 0, refused: null, network: new Map(), budget: null };
 const grip = $('grip');
@@ -67,8 +76,7 @@ const makeRow = () => {
   const badge = el('span', 'net-badge', cells.adblock);
   const button = el('button', 'btn btn-sm row-btn', cells.action);
   button.type = 'button';
-  button.disabled = true;
-  return { row, cells, url, badge, button };
+  return { row, cells, url, badge, button, id: 0 };
 };
 
 const paint = (r, e) => {
@@ -86,8 +94,44 @@ const paint = (r, e) => {
   r.cells.time.textContent = timeText(e.duration_ms);
   r.badge.textContent = window.t(e.blocked ? 'devtools.net.blocked' : 'devtools.net.allowed');
   r.badge.classList.toggle('blocked', e.blocked);
-  r.button.textContent = window.t('devtools.net.block');
+  const stopped = net.ruled.has(e.domain) ? net.ruled.get(e.domain) : e.blocked;
+  const label = window.t(stopped ? 'devtools.net.allow' : 'devtools.net.block');
+  r.id = e.id;
+  r.button.textContent = label;
+  r.button.setAttribute('aria-label', `${label}: ${e.domain}`);
+  r.button.dataset.act = stopped ? 'allow' : 'block';
+  r.button.disabled = !e.domain;
   r.row.hidden = !matches(e);
+};
+
+const showRule = (said) => {
+  const box = $('net-rule');
+  const key = said.reason === 'user' || said.reason === 'list' ? `${said.reason}.${said.blocked ? 'block' : 'allow'}` : said.reason;
+  box.textContent = window.t(RULE_TEXT[key] || RULE_TEXT.none, { rule: said.rule || '' });
+  box.hidden = false;
+};
+
+const pick = (id) => {
+  if (!id || net.picked === id) return Promise.resolve();
+  net.picked = id;
+  return explain(id);
+};
+
+const explain = (id) => {
+  const ask = ++net.asked;
+  return api.explain(id).then((said) => { if (net.asked === ask) showRule(said); }, () => {});
+};
+
+const setRule = (r) => {
+  const entry = model.network.get(r.id);
+  if (!entry?.domain) return;
+  const action = r.button.dataset.act;
+  api.domainRule(entry.domain, action).then(() => {
+    net.ruled.set(entry.domain, action === 'block');
+    net.picked = r.id;
+    repaintAll();
+    return explain(r.id);
+  }, () => {});
 };
 
 const dropRow = (id) => {
@@ -113,6 +157,9 @@ const upsert = (entries) => {
     let r = net.rows.get(entry.id);
     if (!r) {
       r = makeRow();
+      r.row.addEventListener('focusin', () => pick(r.id));
+      r.row.addEventListener('click', () => pick(r.id));
+      r.button.addEventListener('click', () => setRule(r));
       net.rows.set(entry.id, r);
       fresh.append(r.row);
     }
@@ -158,6 +205,8 @@ const con = window.createConsole({ api, el, toolbar, changed: () => render() });
 const clearNetwork = () => {
   model.network.clear();
   net.rows.clear();
+  net.picked = 0;
+  $('net-rule').hidden = true;
   $('net-rows').textContent = '';
   net.stick = true;
   api.clear('network').catch(() => {});

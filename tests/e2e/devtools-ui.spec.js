@@ -179,7 +179,7 @@ test('the Network tab: rows, filters, search, keyboard, incremental rendering, s
     await until(async () => (await rows()).find((r) => r.url.includes(`:${deadPort}/`))?.cells[2] === 'Failed', 'a failed request says Failed');
     assert.equal(await panel.locator('#panel-network p.empty:first-of-type').first().isVisible(), false);
     assert.match(await panel.locator('#net-count').innerText(), /^\d+ of \d+$/);
-    assert.equal(await panel.evaluate(() => [...document.querySelectorAll('.row-btn')].every((b) => b.disabled && b.textContent === 'Block domain')), true, 'row buttons are present but disabled');
+    assert.equal(await panel.evaluate(() => [...document.querySelectorAll('.row-btn')].every((b) => !b.disabled && b.textContent === 'Block domain')), true, 'row buttons are present and enabled');
     assert.equal(await panel.evaluate(() => document.querySelector('.net-badge').classList.contains('blocked')), false);
 
     assert.deepEqual(await pressed(), ['true', 'false', 'false', 'false', 'false']);
@@ -433,7 +433,7 @@ test('the Budget tab: cards, top domains, exact totals after the cap, RAM sample
     assert.ok(parseInt(top[1].width, 10) < 20, 'the bar is proportional');
     assert.equal(await card('third'), '1');
     assert.match(await card('blocked'), /^\d+$/);
-    assert.equal(await card('weight'), sizeText((await stats()).bytes));
+    await until(async () => (await card('weight')) === sizeText((await stats()).bytes), 'the weight card follows the host');
     assert.ok((await stats()).bytes >= 53000);
 
     await until(async () => (await stats()).ramSamples >= 2, 'the sampler measures the tab at least twice', 20000);

@@ -33,6 +33,19 @@ impl NetKind {
         }
     }
 
+    pub fn to_filter(self) -> Kind {
+        match self {
+            NetKind::Document => Kind::Subdocument,
+            NetKind::Script => Kind::Script,
+            NetKind::Stylesheet => Kind::Stylesheet,
+            NetKind::Image => Kind::Image,
+            NetKind::Font => Kind::Font,
+            NetKind::Xhr => Kind::Xhr,
+            NetKind::Media => Kind::Media,
+            NetKind::Other => Kind::Other,
+        }
+    }
+
     fn from_filter(kind: Kind) -> NetKind {
         match kind {
             Kind::Document | Kind::Subdocument => NetKind::Document,

@@ -7,7 +7,7 @@ pub mod ram;
 pub mod relay;
 pub mod state;
 
-use crate::adblock::Kind;
+use crate::adblock::{Kind, UserRule, Verdict};
 use crate::state::AppState;
 use crate::tabs::Area;
 use crate::{labels, nav, reader, shortcuts, tabs, theme, webview2};
@@ -343,6 +343,30 @@ pub fn eval(app: &AppHandle, window: u64, expression: &str) -> Result<console::E
     change(app, window, |i| i.console.evaluated(&result, at));
     relay::notify(app, window, "console");
     Ok(result)
+}
+
+pub fn domain_rule(app: &AppHandle, window: u64, domain: &str, action: &str) -> Result<Value, String> {
+    let rule = match action {
+        "block" => UserRule::Block,
+        "allow" => UserRule::Allow,
+        "clear" => UserRule::Clear,
+        _ => return Err("unknown action".into()),
+    };
+    let domain = domain.trim().trim_end_matches('.').to_ascii_lowercase();
+    if !change(app, window, |i| i.network.entries().any(|e| e.domain.eq_ignore_ascii_case(&domain))) {
+        return Err("domain not in this window's log".into());
+    }
+    app.state::<AppState>().set_domain_rule(private(app, window).then_some(window), &domain, rule)?;
+    Ok(json!({ "domain": domain, "action": action }))
+}
+
+pub fn explain(app: &AppHandle, window: u64, id: u64) -> Result<Value, String> {
+    let (tab, entry) = change(app, window, |i| (i.tab, i.network.entries().find(|e| e.id == id).map(|e| (e.url.clone(), e.kind))));
+    let (url, kind) = entry.ok_or("no such request")?;
+    let state = app.state::<AppState>();
+    let page = tab.and_then(|id| state.windows().tab(id).map(|t| t.url.clone())).unwrap_or_default();
+    let said = state.adblock.explain(&url, &page, kind.to_filter());
+    Ok(json!({ "id": id, "blocked": said.verdict == Verdict::Block, "reason": said.reason, "rule": said.rule }))
 }
 
 pub fn open_native(app: &AppHandle, window: u64) -> Result<(), String> {

@@ -158,6 +158,8 @@
           resize: ['devtools_resize', 'size'],
           clear: ['devtools_clear', 'kind'],
           evaluate: ['devtools_eval', 'expression'],
+          domainRule: ['devtools_domain_rule', 'domain', 'action'],
+          explain: ['devtools_explain', 'id'],
           openNative: ['devtools_open_native'],
           close: ['devtools_close'],
         },

@@ -47,6 +47,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--gp-sur
 .c-status.bad { color: var(--gp-danger); font-weight: var(--gp-weight-strong); }
 .net-badge { display: inline-block; padding: 0 var(--gp-space-2); border: 1px solid currentColor; border-radius: var(--gp-radius-pill); color: var(--gp-success); font-size: var(--gp-text-xs); line-height: 18px; }
 .net-badge.blocked { color: var(--gp-danger); }
+.net-rule { margin: 0; padding: var(--gp-space-1) var(--gp-space-3); border-top: 1px solid var(--gp-border); font-size: var(--gp-text-xs); color: var(--gp-text-2); overflow-wrap: anywhere; }
+.net-rule[hidden] { display: none; }
 .row-btn { height: 22px; padding: 0 var(--gp-space-2); font-size: var(--gp-text-xs); opacity: 0; }
 .net-row:hover .row-btn, .row-btn:focus-visible { opacity: 1; }
 .con-list { flex: 1; min-height: 0; overflow: auto; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: var(--gp-text-xs); }

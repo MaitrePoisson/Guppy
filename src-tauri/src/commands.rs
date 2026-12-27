@@ -196,6 +196,16 @@ pub async fn devtools_eval(app: AppHandle, webview: Webview, expression: String)
 }
 
 #[tauri::command]
+pub async fn devtools_domain_rule(app: AppHandle, webview: Webview, domain: String, action: String) -> Result<Value, String> {
+    devtools::domain_rule(&app, devtools_caller(&app.state::<AppState>(), &webview)?, &domain, &action)
+}
+
+#[tauri::command]
+pub async fn devtools_explain(app: AppHandle, webview: Webview, id: u64) -> Result<Value, String> {
+    devtools::explain(&app, devtools_caller(&app.state::<AppState>(), &webview)?, id)
+}
+
+#[tauri::command]
 pub async fn devtools_open_native(app: AppHandle, webview: Webview) -> Result<(), String> {
     devtools::open_native(&app, devtools_caller(&app.state::<AppState>(), &webview)?)
 }

@@ -571,12 +571,12 @@ impl Engine {
         engine
     }
 
-    pub fn check(&self, url: &str, source_host: &str, kind: Kind) -> Verdict {
+    pub fn hits(&self, url: &str, source_host: &str, kind: Kind) -> (bool, bool) {
         if kind == Kind::Document {
-            return Verdict::Allow;
+            return (false, false);
         }
         let Some(target) = Target::parse(url) else {
-            return Verdict::Allow;
+            return (false, false);
         };
         let source_host = source_host.trim().trim_end_matches('.').to_ascii_lowercase();
         let request = Request {
@@ -585,7 +585,14 @@ impl Engine {
             target: &target,
             kind,
         };
-        if self.block.hit(&request) && !self.allow.hit(&request) { Verdict::Block } else { Verdict::Allow }
+        (self.block.hit(&request), self.allow.hit(&request))
+    }
+
+    pub fn check(&self, url: &str, source_host: &str, kind: Kind) -> Verdict {
+        match self.hits(url, source_host, kind) {
+            (true, false) => Verdict::Block,
+            _ => Verdict::Allow,
+        }
     }
 
     pub fn bytes(&self) -> usize {
@@ -685,8 +692,19 @@ impl UserRules {
     }
 }
 
+pub const MAX_EXPLAIN_LINES: usize = 50_000;
+const MAX_EXPLAINED: usize = 200;
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Explanation {
+    pub verdict: Verdict,
+    pub reason: &'static str,
+    pub rule: Option<String>,
+}
+
 pub struct Adblock {
     engine: Engine,
+    source: String,
     enabled: AtomicBool,
     allowlist: Mutex<HashSet<String>>,
     rules: Mutex<UserRules>,
@@ -700,6 +718,7 @@ impl Adblock {
         let text = format!("{list_text}\n{extra}");
         Adblock {
             engine: Engine::build(&FilterList::parse(&text)),
+            source: text,
             enabled: AtomicBool::new(true),
             allowlist: Mutex::new(HashSet::new()),
             rules: Mutex::new(UserRules { saved: Layer::default(), session: Layer::default(), store: crate::storage::JsonStore::ephemeral(serde_json::json!({})) }),
@@ -733,6 +752,44 @@ impl Adblock {
     pub fn user_rule(&self, host: &str) -> Option<UserRule> {
         let host = host.trim().trim_end_matches('.').to_ascii_lowercase();
         self.rules.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).find(&host)
+    }
+
+    pub fn reason_for(&self, url: &str) -> &'static str {
+        if Target::parse(url).is_some_and(|target| self.user_rule(target.host()) == Some(UserRule::Block)) { "user" } else { "list" }
+    }
+
+    fn list_line(&self, url: &str, source_host: &str, kind: Kind, exception: bool) -> Option<String> {
+        self.source.split(['\n', '\r']).take(MAX_EXPLAIN_LINES).find_map(|line| {
+            let mut rules = Vec::new();
+            if parse_line(line, &mut rules) != Outcome::Added || rules.iter().all(|rule| rule.exception != exception) {
+                return None;
+            }
+            let (block, allow) = Engine::build(&FilterList { rules, stats: ParseStats::default() }).hits(url, source_host, kind);
+            (if exception { allow } else { block }).then(|| line.trim().chars().take(MAX_EXPLAINED).collect())
+        })
+    }
+
+    pub fn explain(&self, url: &str, source_url: &str, kind: Kind) -> Explanation {
+        let said = |verdict, reason, rule| Explanation { verdict, reason, rule };
+        if !self.enabled() {
+            return said(Verdict::Allow, "off", None);
+        }
+        let source = Target::parse(source_url);
+        let source_host = source.as_ref().map_or("", Target::host);
+        if !source_host.is_empty() && self.is_allowed_site(source_host) {
+            return said(Verdict::Allow, "site", Some(source_host.to_string()));
+        }
+        let Some(target) = Target::parse(url) else { return said(Verdict::Allow, "none", None) };
+        match self.user_rule(target.host()) {
+            Some(UserRule::Allow) => return said(Verdict::Allow, "user", Some(target.host().to_string())),
+            Some(_) => return said(Verdict::Block, "user", Some(target.host().to_string())),
+            None => {}
+        }
+        match self.engine.hits(url, source_host, kind) {
+            (true, false) => said(Verdict::Block, "list", self.list_line(url, source_host, kind, false)),
+            (true, true) => said(Verdict::Allow, "list", self.list_line(url, source_host, kind, true)),
+            _ => said(Verdict::Allow, "none", None),
+        }
     }
 
     pub fn with_stats(mut self, stats: crate::blockstats::BlockStats) -> Adblock {
@@ -1927,5 +1984,29 @@ mod tests {
         s.set_user_rule("b1.com", UserRule::Allow, true).unwrap();
         s.set_user_rule("one-more.com", UserRule::Block, true).unwrap();
         assert_eq!(s.user_rule("b1.com"), Some(UserRule::Allow));
+    }
+
+    #[test]
+    fn explain_names_the_deciding_rule_and_never_counts() {
+        let s = shield("! comment\n||other.org^\n||ads.com^$script\n@@||ads.com/ok.js^");
+        let said = |url: &str| s.explain(url, PAGE, Kind::Script);
+        let e = said(ADS);
+        assert_eq!((e.verdict, e.reason, e.rule.as_deref()), (Verdict::Block, "list", Some("||ads.com^$script")));
+        let e = said("https://ads.com/ok.js");
+        assert_eq!((e.verdict, e.reason, e.rule.as_deref()), (Verdict::Allow, "list", Some("@@||ads.com/ok.js^")));
+        assert_eq!(said("https://fine.net/x.js"), Explanation { verdict: Verdict::Allow, reason: "none", rule: None });
+        s.set_user_rule("ads.com", UserRule::Allow, true).unwrap();
+        let e = said(ADS);
+        assert_eq!((e.verdict, e.reason, e.rule.as_deref()), (Verdict::Allow, "user", Some("ads.com")));
+        s.set_user_rule("fine.net", UserRule::Block, false).unwrap();
+        let e = said("https://cdn.fine.net/x.js");
+        assert_eq!((e.verdict, e.reason, e.rule.as_deref()), (Verdict::Block, "user", Some("cdn.fine.net")));
+        assert_eq!((s.reason_for("https://cdn.fine.net/x.js"), s.reason_for(ADS)), ("user", "list"));
+        s.set_allowlist(vec!["site.org".to_string()]);
+        assert_eq!(said(ADS).reason, "site");
+        s.set_allowlist(vec![]);
+        s.set_enabled(false);
+        assert_eq!(said("https://cdn.fine.net/x.js").reason, "off");
+        assert_eq!((s.count(1), s.total()), (0, 0));
     }
 }

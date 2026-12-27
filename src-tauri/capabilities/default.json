@@ -40,6 +40,8 @@
     "allow-devtools-resize",
     "allow-devtools-clear",
     "allow-devtools-eval",
+    "allow-devtools-domain-rule",
+    "allow-devtools-explain",
     "allow-devtools-open-native",
     "allow-devtools-close",
     "allow-adblock-toggle-site",
