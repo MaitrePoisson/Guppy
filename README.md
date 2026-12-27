@@ -172,7 +172,8 @@ The notes come from the matching `## [X.Y.Z]` section of `CHANGELOG.md`. Pushing
 | Split view (two tabs side by side) | `Ctrl+Shift+S` (also in the ⋮ menu and the tab menu) |
 | Find in page | `Ctrl+F` (`Enter` / `Shift+Enter` next / previous, `Esc` closes) |
 | Downloads | `Ctrl+J` |
-| Developer tools | `F12` or `Ctrl+Shift+I` |
+| Guppy Inspector (network, console, budget) | `F12` |
+| Native Developer Tools | `Ctrl+Shift+I` |
 
 Internal pages: `guppy://home`, `guppy://bookmarks`, `guppy://history`, `guppy://downloads`, `guppy://settings` and `guppy://welcome` (language choice).
 

@@ -167,6 +167,11 @@ test('menu: every entry by a real click, closes after each, no orphan overlay', 
     await click('splitView');
     s.ok(await waitState(async () => (await invokeIn(g.ui, 'split_state'))?.shown), 'split view opens');
     await invokeIn(g.ui, 'split_close');
+    await click('inspector');
+    const inspector = async () => (await invokeIn(g.ui, 'test_state')).webviews.some((w) => w.label === 'devtools-1');
+    s.ok(await waitState(inspector), 'inspector opens');
+    await click('inspector');
+    s.ok(await waitState(async () => !(await inspector())), 'inspector closes');
     await click('devtools');
     const devtools = async () => (await (await fetch(`http://127.0.0.1:${g.port}/json/list`)).json()).some((x) => x.url.startsWith('devtools:'));
     s.ok(await waitState(devtools), 'devtools opens');
@@ -179,7 +184,7 @@ test('menu: every entry by a real click, closes after each, no orphan overlay', 
     await click('newWindow');
     s.ok(await waitState(async () => !!(await uiPage(g, 3))), 'normal window opens');
     const menu = await openMenu(g, g.ui, 1);
-    s.ok(await menu.evaluate(() => document.querySelectorAll('[role^=menuitem]').length) === 16, 'still 16 rows');
+    s.ok(await menu.evaluate(() => document.querySelectorAll('[role^=menuitem]').length) === 17, 'still 17 rows');
     await invokeIn(g.ui, 'test_menu_close');
   } finally {
     await g.close();

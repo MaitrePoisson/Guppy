@@ -197,7 +197,7 @@ test('shortcuts reach the app from the interface and the tabs, never from the wr
   }
 });
 
-test('remaining shortcuts: history, downloads, bookmark manager, bar toggle, DevTools', { timeout: 180000 }, async () => {
+test('remaining shortcuts: history, downloads, bookmark manager, bar toggle, inspector, DevTools', { timeout: 180000 }, async () => {
   const srv = await serve();
   const g = await launchApp({ language: 'en' });
   const t = api(g);
@@ -222,9 +222,15 @@ test('remaining shortcuts: history, downloads, bookmark manager, bar toggle, Dev
 
     await go(t, `${srv.url}/b`, 'Page b');
     const devtools = async () => (await (await fetch(`http://127.0.0.1:${g.port}/json/list`)).json()).some((x) => x.url.startsWith('devtools:'));
+    const inspector = async () => (await t.invoke('test_state')).webviews.some((w) => w.label === 'devtools-1');
     await t.press('f12');
-    await until(devtools, 'F12 opens DevTools');
+    await until(inspector, 'F12 opens the inspector');
+    assert.equal(await devtools(), false, 'F12 does not open the native DevTools');
+    await t.press('f12');
+    await until(async () => !(await inspector()), 'F12 closes the inspector');
     await t.press('ctrl+shift+i');
+    await until(devtools, 'Ctrl+Shift+I opens the native DevTools');
+    assert.equal(await inspector(), false, 'Ctrl+Shift+I leaves the inspector closed');
   } finally {
     await g.close();
     srv.close();
@@ -260,7 +266,7 @@ test('three-dot menu: entries in the language, same actions as the shortcuts, co
 
     await toggle();
     const page = await opened();
-    await until(() => page.evaluate(() => document.querySelectorAll('[role=menuitem]').length === 16), 'sixteen entries drawn');
+    await until(() => page.evaluate(() => document.querySelectorAll('[role=menuitem]').length === 17), 'seventeen entries drawn');
     assert.equal(await page.evaluate(() => document.querySelector('[role=menu]').getAttribute('aria-label')), 'Application menu');
     assert.match(await page.evaluate(() => document.body.innerText), /Hide Bookmarks Bar/);
     await g.screenshot('menu-overlay', page);
@@ -271,7 +277,7 @@ test('three-dot menu: entries in the language, same actions as the shortcuts, co
       return { rows, icons, groups: document.querySelectorAll('.group').length, accel: getComputedStyle(document.querySelector('.accel')).color, text: getComputedStyle(document.body).color, zoom: document.querySelectorAll('.zoom [role=menuitem]').length, overflow: card.scrollHeight > card.clientHeight || card.scrollWidth > card.clientWidth ? [card.scrollHeight, card.clientHeight, card.scrollWidth, card.clientWidth].join() : false };
     });
     assert.equal(new Set(look.rows).size, 1, 'every row has the same height');
-    assert.equal(look.icons.length, 16 + 1, 'an icon per entry and one for the Zoom name');
+    assert.equal(look.icons.length, 17 + 1, 'an icon per entry and one for the Zoom name');
     assert.equal(new Set(look.icons).size, 1, 'icons share one size');
     assert.equal(look.groups, 4);
     assert.equal(look.zoom, 3);

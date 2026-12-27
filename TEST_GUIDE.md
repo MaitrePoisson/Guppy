@@ -29,7 +29,8 @@
 | Reader view | `Ctrl+Alt+R` or the toolbar button (disabled on the home page and error pages) |
 | Find in page | `Ctrl+F` |
 | Downloads | `Ctrl+J` |
-| Developer tools | `F12` |
+| Guppy Inspector (network, console, budget) | `F12` |
+| Native Developer Tools | `Ctrl+Shift+I` |
 
 ## Manual checks
 1. At launch: a light window with one tab on the home page (search field, bookmarks) and an empty address field (see 110).

@@ -225,7 +225,6 @@ $('tabs').addEventListener('keydown', (e) => {
 });
 
 const applied = (now) => { model.dock = now.dock; model.size = now.size; render(); };
-// `want` keeps the target of keys pressed faster than the host answers, so no step is lost.
 let want = null;
 const resize = (size) => {
   want = size;
@@ -233,7 +232,6 @@ const resize = (size) => {
 };
 $('dock').addEventListener('click', () => api.setDock(model.dock === 'right' ? 'bottom' : 'right').then(applied, () => {}));
 
-// Drag: the screen coordinate stays right while the panel moves under the pointer; one update per frame.
 const drag = { on: false, from: 0, size: 0, next: 0, frame: 0 };
 const along = (e) => (model.dock === 'right' ? e.screenX : e.screenY);
 grip.addEventListener('pointerdown', (e) => {
@@ -255,7 +253,6 @@ grip.addEventListener('lostpointercapture', () => {
   grip.classList.remove('dragging');
   if (drag.next !== model.size) resize(drag.next);
 });
-// Keys: Alt+Up/Down anywhere (the host never names the vertical arrows; Alt+Left/Right stay back/forward), plain arrows on the handle.
 const nudge = (e, step) => { e.preventDefault(); resize((want ?? model.size) + step); };
 document.addEventListener('keydown', (e) => {
   if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;

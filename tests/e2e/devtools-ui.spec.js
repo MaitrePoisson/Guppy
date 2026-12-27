@@ -522,7 +522,7 @@ test('the inspector handle: drag, keys and dock switch keep each size', { timeou
       await panel.mouse.move(...(dock === 'right' ? [3, 100] : [100, 3]));
       await panel.mouse.down();
       for (let i = 1; i <= steps; i += 1) {
-        if (i === steps) await sleep(250); // the panel has moved under the pointer: read its place once settled
+        if (i === steps) await sleep(250);
         const at = grab + (delta * i) / steps - (await view('devtools-1'))[along];
         await panel.mouse.move(...(dock === 'right' ? [at, 100] : [100, at]));
         await sleep(25);

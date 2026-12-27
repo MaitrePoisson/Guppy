@@ -28,6 +28,7 @@ pub enum Action {
     SplitToggle,
     Reader,
     Clips,
+    Inspector,
 }
 
 pub const TABLE: &[(&str, Action)] = &[
@@ -65,7 +66,7 @@ pub const TABLE: &[(&str, Action)] = &[
     ("ctrl+minus", Action::Zoom(-1)),
     ("ctrl+0", Action::Zoom(0)),
     ("f11", Action::Fullscreen),
-    ("f12", Action::Nav("devtools")),
+    ("f12", Action::Inspector),
     ("ctrl+shift+i", Action::Nav("devtools")),
     ("ctrl+h", Action::OpenInternal("history")),
     ("ctrl+j", Action::OpenInternal("downloads")),
@@ -114,6 +115,7 @@ async fn run(app: &AppHandle, window: u64, action: Action) -> Result<(), String>
         Action::SplitToggle => tabs::split_toggle(app, window),
         Action::Reader => crate::reader::toggle(app, window).await.map(|_| ()),
         Action::Clips => crate::clip::panel::toggle(app, window),
+        Action::Inspector => crate::devtools::toggle(app, window),
         Action::Nav(name) => nav::on_active(app, window, name),
         Action::Bookmark => tabs::toggle_bookmark(&app.state::<AppState>(), window).map(|_| ()),
         Action::Zoom(dir) => nav::zoom(app, window, dir).map(|_| ()),
@@ -160,7 +162,8 @@ const ITEMS: &[(&str, &str, Option<&str>, &str, Action)] = &[
     ("zoomOut", "menu.zoomOut", Some("Ctrl+-"), "zoom-out", Action::Zoom(-1)),
     ("zoomReset", "menu.zoomReset", Some("Ctrl+0"), "zoom-reset", Action::Zoom(0)),
     ("fullscreen", "menu.fullscreen", Some("F11"), "fullscreen", Action::Fullscreen),
-    ("devtools", "menu.devtools", Some("F12"), "devtools", Action::Nav("devtools")),
+    ("inspector", "menu.inspector", Some("F12"), "inspector", Action::Inspector),
+    ("devtools", "menu.devtools", Some("Ctrl+Shift+I"), "devtools", Action::Nav("devtools")),
 ];
 
 fn item(lang: &str, id: &str, bar: bool) -> Entry {
@@ -188,6 +191,7 @@ pub fn menu_entries(lang: &str, bar: bool) -> Vec<Entry> {
         one("history"),
         one("downloads"),
         Entry::Separator,
+        one("inspector"),
         one("devtools"),
         one("settings"),
     ]
@@ -275,6 +279,8 @@ mod tests {
         assert_eq!(lookup("ctrl+alt+t"), None);
         assert_eq!(lookup("ctrl+alt+r"), Some(Action::Reader));
         assert_eq!(lookup("ctrl+shift+h"), Some(Action::Clips));
+        assert_eq!(lookup("f12"), Some(Action::Inspector));
+        assert_eq!(lookup("ctrl+shift+i"), Some(Action::Nav("devtools")));
         assert_eq!(lookup("ctrl+r"), Some(Action::Nav("reload")));
         assert_eq!(lookup("CTRL+T"), None);
     }
@@ -321,14 +327,14 @@ mod tests {
         let mut expected: Vec<_> = ITEMS.iter().map(|i| i.0.to_string()).collect();
         expected.sort();
         assert_eq!(sorted, expected);
-        assert_eq!(all.len(), 16);
+        assert_eq!(all.len(), 17);
         let groups: Vec<Vec<String>> = entries.split(|e| *e == Entry::Separator).map(ids).collect();
         assert_eq!(groups.len(), 4);
         assert!(groups.iter().all(|g| !g.is_empty()), "an empty group");
         assert_eq!(groups[0], ["newTab", "newWindow", "newPrivateWindow"]);
         assert_eq!(groups[1], ["splitView", "reader", "clips", "bookmarksBar", "zoomOut", "zoomReset", "zoomIn", "fullscreen"]);
         assert_eq!(groups[2], ["bookmarks", "history", "downloads"]);
-        assert_eq!(groups[3], ["devtools", "settings"]);
+        assert_eq!(groups[3], ["inspector", "devtools", "settings"]);
         assert!(matches!(entries.last(), Some(Entry::Item { id, .. }) if id == "settings"));
         let zooms: Vec<_> = entries.iter().filter(|e| matches!(e, Entry::Submenu { .. })).collect();
         assert_eq!(zooms.len(), 1, "the zoom row is the only submenu");
@@ -345,7 +351,7 @@ mod tests {
         icons(&entries, &mut names);
         names.sort();
         names.dedup();
-        assert_eq!(names.len(), 16, "an icon is shared");
+        assert_eq!(names.len(), 17, "an icon is shared");
     }
 
     #[test]
@@ -359,7 +365,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(seen.len(), 15);
+        assert_eq!(seen.len(), 16);
     }
 
     #[test]
