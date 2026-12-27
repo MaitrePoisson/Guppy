@@ -1,0 +1,262 @@
+// Copyright (c) 2026 Maître Poisson.
+// All rights reserved except under the conditions of the LICENSE file.
+use super::model::{truncate, Ring, CONSOLE_CAP, MAX_TEXT, MAX_URL};
+use serde::Serialize;
+use serde_json::Value;
+
+pub const MAX_EVAL: usize = 10_000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Level {
+    Log,
+    Info,
+    Warn,
+    Error,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ConsoleEntry {
+    pub id: u64,
+    pub level: Level,
+    pub text: String,
+    pub source: String,
+    pub line: u32,
+    pub at: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct EvalResult {
+    pub ok: bool,
+    pub text: String,
+}
+
+pub struct Console {
+    entries: Ring<ConsoleEntry>,
+    next_id: u64,
+}
+
+impl Default for Console {
+    fn default() -> Self {
+        Console::new()
+    }
+}
+
+/// One CDP `RemoteObject` as text: the value, the unserializable literal or the description.
+fn remote(object: &Value) -> String {
+    if let Some(value) = object.get("value") {
+        return match value {
+            Value::String(text) => text.clone(),
+            other => other.to_string(),
+        };
+    }
+    for key in ["unserializableValue", "description"] {
+        if let Some(text) = object.get(key).and_then(Value::as_str) {
+            return text.to_string();
+        }
+    }
+    match object.get("type").and_then(Value::as_str) {
+        Some("undefined") => "undefined".to_string(),
+        Some(kind) => kind.to_string(),
+        None => String::new(),
+    }
+}
+
+fn first_frame(trace: Option<&Value>) -> (String, u32) {
+    let frame = trace.and_then(|t| t.get("callFrames")).and_then(|f| f.get(0));
+    let url = frame.and_then(|f| f.get("url")).and_then(Value::as_str).unwrap_or("");
+    let line = frame.and_then(|f| f.get("lineNumber")).and_then(Value::as_u64).unwrap_or(0);
+    (truncate(url, MAX_URL), line as u32 + 1)
+}
+
+impl Console {
+    pub fn new() -> Self {
+        Console { entries: Ring::new(CONSOLE_CAP), next_id: 1 }
+    }
+
+    pub fn entries(&self) -> impl DoubleEndedIterator<Item = &ConsoleEntry> {
+        self.entries.iter()
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn clear(&mut self) {
+        self.entries.clear();
+    }
+
+    fn push(&mut self, level: Level, text: &str, source: String, line: u32, at: f64) {
+        let entry = ConsoleEntry { id: self.next_id, level, text: truncate(text, MAX_TEXT), source, line, at };
+        self.next_id += 1;
+        self.entries.push(entry);
+    }
+
+    /// Returns true when the event added an entry.
+    pub fn apply(&mut self, name: &str, json: &str) -> bool {
+        let Ok(event) = serde_json::from_str::<Value>(json) else { return false };
+        let at = event.get("timestamp").and_then(Value::as_f64).unwrap_or(0.0);
+        match name {
+            "Runtime.consoleAPICalled" => {
+                let kind = event.get("type").and_then(Value::as_str).unwrap_or("log");
+                let level = match kind {
+                    "info" => Level::Info,
+                    "warning" => Level::Warn,
+                    "error" | "assert" => Level::Error,
+                    _ => Level::Log,
+                };
+                let mut parts: Vec<String> = event
+                    .get("args")
+                    .and_then(Value::as_array)
+                    .map(|args| args.iter().map(remote).collect())
+                    .unwrap_or_default();
+                if kind == "assert" {
+                    parts.insert(0, "Assertion failed:".to_string());
+                }
+                let (source, line) = first_frame(event.get("stackTrace"));
+                self.push(level, &parts.join(" "), source, line, at);
+                true
+            }
+            "Runtime.exceptionThrown" => {
+                let Some(details) = event.get("exceptionDetails") else { return false };
+                let text = exception_text(details);
+                let url = details.get("url").and_then(Value::as_str).unwrap_or("");
+                let line = details.get("lineNumber").and_then(Value::as_u64).unwrap_or(0) as u32 + 1;
+                self.push(Level::Error, &text, truncate(url, MAX_URL), line, at);
+                true
+            }
+            _ => false,
+        }
+    }
+}
+
+fn exception_text(details: &Value) -> String {
+    let described = details.get("exception").and_then(|e| e.get("description")).and_then(Value::as_str);
+    described.or_else(|| details.get("text").and_then(Value::as_str)).unwrap_or("Error").to_string()
+}
+
+/// The answer of `Runtime.evaluate` (the `result` of the CDP call) as the text the console shows.
+pub fn format_eval(json: &str) -> EvalResult {
+    let Ok(answer) = serde_json::from_str::<Value>(json) else {
+        return EvalResult { ok: false, text: "Unreadable answer".to_string() };
+    };
+    if let Some(details) = answer.get("exceptionDetails") {
+        return EvalResult { ok: false, text: truncate(&exception_text(details), MAX_EVAL) };
+    }
+    let result = answer.get("result").unwrap_or(&Value::Null);
+    // A string result keeps its quotes, like in a browser console, so "" and undefined differ.
+    let text = match result.get("value") {
+        Some(Value::String(s)) => Value::String(s.clone()).to_string(),
+        _ => remote(result),
+    };
+    EvalResult { ok: true, text: truncate(&text, MAX_EVAL) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn call(kind: &str, args: &str) -> String {
+        format!(
+            r#"{{"type":"{kind}","args":{args},"executionContextId":1,"timestamp":1700000000000.5,"stackTrace":{{"callFrames":[{{"functionName":"f","url":"https://a.test/app.js","lineNumber":41,"columnNumber":3}}]}}}}"#
+        )
+    }
+
+    fn one(kind: &str, args: &str) -> ConsoleEntry {
+        let mut console = Console::new();
+        assert!(console.apply("Runtime.consoleAPICalled", &call(kind, args)));
+        let entry = console.entries().next().unwrap().clone();
+        entry
+    }
+
+    #[test]
+    fn levels_follow_the_call_type() {
+        for (kind, level) in [
+            ("log", Level::Log), ("debug", Level::Log), ("dir", Level::Log), ("table", Level::Log), ("trace", Level::Log),
+            ("info", Level::Info), ("warning", Level::Warn), ("error", Level::Error), ("assert", Level::Error),
+        ] {
+            assert_eq!(one(kind, r#"[{"type":"string","value":"x"}]"#).level, level, "{kind}");
+        }
+    }
+
+    #[test]
+    fn arguments_use_value_description_or_the_unserializable_literal() {
+        let args = r#"[{"type":"string","value":"n="},{"type":"number","value":3},{"type":"number","unserializableValue":"NaN","description":"NaN"},
+            {"type":"bigint","unserializableValue":"10n","description":"10n"},{"type":"object","className":"Object","description":"Object"},
+            {"type":"undefined"},{"type":"boolean","value":true},{"type":"object","subtype":"null","value":null}]"#;
+        let entry = one("log", args);
+        assert_eq!(entry.text, "n= 3 NaN 10n Object undefined true null");
+        assert_eq!((entry.source.as_str(), entry.line, entry.at), ("https://a.test/app.js", 42, 1700000000000.5));
+    }
+
+    #[test]
+    fn an_assert_says_so_and_a_call_without_stack_has_no_source() {
+        let mut console = Console::new();
+        console.apply("Runtime.consoleAPICalled", r#"{"type":"assert","args":[{"type":"string","value":"bad"}],"timestamp":1}"#);
+        let entry = console.entries().next().unwrap();
+        assert_eq!((entry.text.as_str(), entry.source.as_str(), entry.line), ("Assertion failed: bad", "", 1));
+    }
+
+    #[test]
+    fn an_exception_gives_an_error_entry_with_its_place() {
+        let mut console = Console::new();
+        let json = r#"{"timestamp":5.5,"exceptionDetails":{"exceptionId":1,"text":"Uncaught","lineNumber":9,"columnNumber":1,"url":"https://a.test/x.js","exception":{"type":"object","subtype":"error","description":"ReferenceError: foo is not defined\n    at x.js:10:2"}}}"#;
+        assert!(console.apply("Runtime.exceptionThrown", json));
+        let entry = console.entries().next().unwrap();
+        assert_eq!(entry.level, Level::Error);
+        assert!(entry.text.starts_with("ReferenceError: foo is not defined"));
+        assert_eq!((entry.source.as_str(), entry.line), ("https://a.test/x.js", 10));
+        let plain = r#"{"exceptionDetails":{"text":"Uncaught SyntaxError","lineNumber":0,"url":""}}"#;
+        console.apply("Runtime.exceptionThrown", plain);
+        assert_eq!(console.entries().last().unwrap().text, "Uncaught SyntaxError");
+    }
+
+    #[test]
+    fn junk_and_other_events_change_nothing() {
+        let mut console = Console::new();
+        assert!(!console.apply("Runtime.consoleAPICalled", "not json"));
+        assert!(!console.apply("Runtime.exceptionThrown", "{}"));
+        assert!(!console.apply("Network.requestWillBeSent", "{}"));
+        assert_eq!(console.len(), 0);
+    }
+
+    #[test]
+    fn the_journal_keeps_the_last_500_with_rising_ids_and_long_text_is_cut() {
+        let mut console = Console::new();
+        for n in 0..505 {
+            console.apply("Runtime.consoleAPICalled", &call("log", &format!(r#"[{{"type":"number","value":{n}}}]"#)));
+        }
+        assert_eq!(console.len(), 500);
+        assert_eq!((console.entries().next().unwrap().id, console.entries().last().unwrap().id), (6, 505));
+        let long = "\u{e9}".repeat(MAX_TEXT + 50);
+        console.apply("Runtime.consoleAPICalled", &call("log", &format!(r#"[{{"type":"string","value":"{long}"}}]"#)));
+        assert_eq!(console.entries().last().unwrap().text.chars().count(), MAX_TEXT + 1);
+        console.clear();
+        assert_eq!(console.len(), 0);
+    }
+
+    #[test]
+    fn evaluate_results_read_like_a_browser_console() {
+        let ok = |json: &str| format_eval(json);
+        assert_eq!(ok(r#"{"result":{"type":"number","value":42,"description":"42"}}"#), EvalResult { ok: true, text: "42".into() });
+        assert_eq!(ok(r#"{"result":{"type":"string","value":"hi"}}"#).text, "\"hi\"");
+        assert_eq!(ok(r#"{"result":{"type":"string","value":""}}"#).text, "\"\"");
+        assert_eq!(ok(r#"{"result":{"type":"undefined"}}"#).text, "undefined");
+        assert_eq!(ok(r#"{"result":{"type":"object","subtype":"null","value":null}}"#).text, "null");
+        assert_eq!(ok(r#"{"result":{"type":"number","unserializableValue":"-Infinity","description":"-Infinity"}}"#).text, "-Infinity");
+        assert_eq!(ok(r#"{"result":{"type":"object","className":"Array","description":"Array(3)","objectId":"1"}}"#).text, "Array(3)");
+        assert_eq!(ok(r#"{"result":{"type":"boolean","value":false}}"#).text, "false");
+    }
+
+    #[test]
+    fn evaluate_exceptions_are_not_ok_and_long_results_are_cut() {
+        let failed = format_eval(r#"{"result":{"type":"object","subtype":"error","description":"ReferenceError: x is not defined"},"exceptionDetails":{"text":"Uncaught","exception":{"description":"ReferenceError: x is not defined\n at <anonymous>:1:1"}}}"#);
+        assert!(!failed.ok);
+        assert!(failed.text.starts_with("ReferenceError: x is not defined"));
+        let long = "a".repeat(MAX_EVAL + 500);
+        let cut = format_eval(&format!(r#"{{"result":{{"type":"string","value":"{long}"}}}}"#));
+        assert!(cut.ok);
+        assert_eq!(cut.text.chars().count(), MAX_EVAL + 1);
+        assert!(!format_eval("oops").ok);
+    }
+}

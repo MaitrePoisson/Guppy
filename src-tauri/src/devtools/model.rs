@@ -244,7 +244,7 @@ mod tests {
     fn truncation_cuts_on_a_character_boundary() {
         assert_eq!(truncate("abc", 3), "abc");
         assert_eq!(truncate("abcd", 3), "abc…");
-        assert_eq!(truncate("éééé", 2), "éé…");
+        assert_eq!(truncate("\u{e9}\u{e9}\u{e9}\u{e9}", 2), "\u{e9}\u{e9}\u{2026}");
         assert_eq!(truncate("日本語です", 3), "日本語…");
         assert_eq!(truncate("", 0), "");
         let long = "x".repeat(MAX_TEXT + 5);
