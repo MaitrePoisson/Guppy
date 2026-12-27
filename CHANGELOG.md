@@ -4,6 +4,8 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.17.1] - 2026-12-27
+
 ### Changed
 - Releases: the release workflow runs the unit tests first and publishes nothing if one fails; a test pins the names of the published files.
 
