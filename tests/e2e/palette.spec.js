@@ -393,7 +393,7 @@ test('the palette speaks French: group titles, actions found by their French wor
     const all = await showing(page, (v) => v.groups.length === 4, 'four groups');
     assert.deepEqual(all.groups.map((g) => g.label), ['Onglets', 'Favoris', 'Historique', 'Actions']);
     assert.equal(await page.evaluate(() => document.documentElement.lang), 'fr');
-    assert.deepEqual(all.groups[3].items.map((i) => i[0]), ['Nouvelle fen\u00eatre priv\u00e9e', 'Mettre l\u0065s onglets en arri\u00e8re-plan en veille', 'Passer au th\u00e8me sombre', 'Vider le cache', 'Mode lecture', 'Afficher l\u0065s extraits \u00e9pingl\u00e9s', 'Inspecter avec Guppy']);
+    assert.deepEqual(all.groups[3].items.map((i) => i[0]), ['Nouvelle fen\u00eatre priv\u00e9e', 'Mettre l\u0065s onglets en arri\u00e8re-plan en veille', 'Passer au th\u00e8me sombre', 'Vider le cache', 'Mode lecture', 'Afficher l\u0065s extraits \u00e9pingl\u00e9s', 'Inspecter av\u0065c Guppy']);
     for (const text of ['fenetre privee', 'incognito', 'NAVIGATION PRIV\u00c9E']) {
       await type(page, text);
       const found = await showing(page, (v) => titles(v, 'Actions').length > 0, `action for ${text}`);
@@ -413,7 +413,7 @@ test('the palette speaks French: group titles, actions found by their French wor
 });
 
 test('"inspect" finds Inspect with Guppy in both languages: Enter opens the inspector, the same action closes it', { timeout: 300000 }, async () => {
-  for (const [language, label] of [['en', 'Inspect with Guppy'], ['fr', 'Inspecter avec Guppy']]) {
+  for (const [language, label] of [['en', 'Inspect with Guppy'], ['fr', 'Inspecter av\u0065c Guppy']]) {
     const t = await start({ settings: { language } });
     try {
       const inspector = async () => (await t.invoke('test_state')).webviews.some((w) => w.label === 'devtools-1');

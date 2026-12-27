@@ -425,3 +425,150 @@ test('the inspector evaluates JavaScript in the inspected tab and opens the nati
     server.close();
   }
 });
+
+test('the inspector end to end: F12, three tabs with real data, geometry, block and unblock, closing, native DevTools and a private window', { timeout: 600000 }, async () => {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const secret = Math.random().toString(16).slice(2, 12);
+  const hosts = await twoHosts((resources) => `<!doctype html><title>Journey</title><body style="margin:0"><button id=go onclick="document.documentElement.requestFullscreen()">full</button><img src="${resources}/banner.png">
+<script src="${resources}/ad.js"></script><script>console.log('hello e2e'); fetch('/own.json'); setTimeout(() => { throw new Error('boom e2e'); }, 50);</script>`);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-devtools-journey-'));
+  const g = await launchApp({ language: 'en', userDataDir: dir });
+  try {
+    const invoke = (command, args = {}) => g.ui.evaluate(({ c, a }) => window.__TAURI__.core.invoke(c, a), { c: command, a: args });
+    const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
+    const stats = () => invoke('test_devtools_stats', { window: 1 });
+    const press = async (chord) => assert.equal(await invoke('test_shortcut', { chord }), true, `${chord} is bound`);
+    const open = async () => (await invoke('test_state')).webviews.some((w) => w.label === 'devtools-1');
+    const targets = async () => (await (await fetch(`http://127.0.0.1:${g.port}/json/list`)).json());
+    const native = async () => (await targets()).filter((t) => t.url.startsWith('devtools:')).length;
+    const inspectorPage = () => until(async () => g.pages().find((p) => !p.isClosed() && p.url().includes('/devtools/devtools.html') && p.evaluate(() => document.getElementById('tab-network').getAttribute('aria-selected') !== null)), 'inspector page');
+    const near = (a, b) => Math.abs(a - b) <= 1.5;
+    const tiled = (expected, label) => until(async () => {
+      const s = await stats();
+      const sum = s.rects.reduce((total, r) => total + r.width * r.height, 0);
+      return JSON.stringify(s.rects.map((r) => r.label).sort()) === JSON.stringify([...expected].sort()) && Math.abs(sum - s.page.width * s.page.height) <= 1.5 * (s.page.width + s.page.height) ? s : null;
+    }, `tiling ${label}`);
+    const first = (await until(async () => (await tabs()).find((t) => t.active), 'first tab')).id;
+    await invoke('test_window', { action: 'size', width: 1000, height: 700 });
+
+    await press('f12');
+    await until(open, 'F12 opens the inspector');
+    const panel = await inspectorPage();
+    await g.ui.evaluate(([i, u]) => window.guppy.tabs.navigate(i, u), [first, `${hosts.page}/`]);
+    await until(async () => (await tabs()).find((t) => t.title === 'Journey' && !t.loading), 'page loaded');
+    await until(async () => (await panel.locator('.net-row').count()) >= 4, 'network rows');
+    assert.ok((await stats()).inspector.urls.some((u) => u.endsWith('/own.json')));
+    await panel.locator('#tab-console').click();
+    await until(async () => (await panel.locator('#con-rows .con-text').allInnerTexts()).some((t) => t.includes('hello e2e')) && (await panel.locator('#con-rows .con-row.error').count()) >= 1, 'log line and exception');
+    assert.ok((await panel.locator('#con-rows .con-row.error .con-text').allInnerTexts()).some((t) => t.includes('boom e2e')));
+    await panel.locator('#tab-budget').click();
+    await until(async () => /\d+(\.\d)? (KB|MB|GB)/.test(await panel.locator('#b-ram').innerText()), 'memory of the tab is measured');
+    assert.ok(Number((await panel.locator('#b-requests').innerText())) >= 4);
+    assert.ok((await stats()).inspector.subscriptions > 0, 'the host listens to the inspected tab');
+    await panel.locator('#tab-network').click();
+
+    const a = tab(first);
+    function tab(id) { return `tab-${id}`; }
+    await invoke('test_devtools', { window: 1, open: true, dock: 'bottom', size: 280 });
+    let s = await tiled([a, 'devtools-1'], 'bottom');
+    let site = s.rects.find((r) => r.label === a);
+    assert.ok(near(site.height, s.page.height - 280) && near(site.width, s.page.width) && near(s.rects.find((r) => r.label === 'devtools-1').y, site.y + site.height), 'bottom: page minus panel');
+    await invoke('test_devtools', { window: 1, open: true, dock: 'right', size: 400 });
+    s = await tiled([a, 'devtools-1'], 'right');
+    site = s.rects.find((r) => r.label === a);
+    assert.ok(near(site.width, s.page.width - 400) && near(site.height, s.page.height) && near(s.rects.find((r) => r.label === 'devtools-1').x, site.x + site.width), 'right: page minus panel');
+    await g.screenshot('devtools-journey-right');
+    await invoke('test_window', { action: 'size', width: 900, height: 600 });
+    await until(async () => (await stats()).page.width <= 910, 'window resized');
+    s = await tiled([a, 'devtools-1'], 'after resize');
+    assert.ok(near(s.rects.find((r) => r.label === 'devtools-1').width, 400), 'the panel keeps its size');
+
+    const b = await g.ui.evaluate((u) => window.guppy.tabs.create(u), `${hosts.page}/b`);
+    await until(async () => (await tabs()).find((t) => t.id === b && t.active && !t.loading), 'tab B');
+    await invoke('tabs_activate', { id: first });
+    await invoke('split_open', { tab: b });
+    s = await tiled([a, tab(b), 'split-1', 'devtools-1'], 'split view');
+    assert.ok(near(s.rects.find((r) => r.label === a).width + s.rects.find((r) => r.label === tab(b)).width + 6, s.page.width - 400), 'the panes share the reduced page');
+    await invoke('split_close');
+    await tiled([a, 'devtools-1'], 'split closed');
+    const web = await until(async () => g.pages().find((p) => p.url() === `${hosts.page}/`), 'page A');
+    await web.click('#go');
+    await until(async () => (await invoke('test_state')).fullscreen, 'fullscreen');
+    s = await until(async () => { const v = await stats(); return v.rects.length === 1 && near(v.rects[0].width, v.page.width) ? v : null; }, 'panel hidden in HTML fullscreen');
+    await web.evaluate(() => document.exitFullscreen());
+    await until(async () => !(await invoke('test_state')).fullscreen, 'fullscreen left');
+    await tiled([a, 'devtools-1'], 'after fullscreen');
+
+    const row = panel.locator('.net-row:has(.c-url[title$="/banner.png"])').last();
+    const badge = () => row.locator('.net-badge').innerText();
+    const reload = async () => { await invoke('nav_action', { id: first, name: 'reload' }); await until(async () => (await tabs()).find((t) => t.id === first && !t.loading), 'reloaded'); };
+    await reload();
+    await until(async () => (await badge()) === 'Allowed', 'allowed first');
+    await row.locator('.row-btn').click();
+    await until(async () => (await panel.locator('#net-rule').innerText()) === 'Blocked by your rule on localhost', 'rule shown');
+    const seen = hosts.received('resource').length;
+    await reload();
+    await until(async () => (await badge()) === 'Blocked', 'blocked on reload');
+    assert.equal(hosts.received('resource').length, seen, 'the blocked domain received nothing');
+    await row.locator('.row-btn').click();
+    await until(async () => (await panel.locator('#net-rule').innerText()) === 'Allowed by your rule on localhost', 'allowed again');
+    await reload();
+    await until(async () => (await badge()) === 'Allowed', 'allowed on reload');
+
+    await press('f12');
+    await until(async () => !(await open()), 'F12 closes the inspector');
+    const closed = await stats();
+    assert.equal(closed.inspector.subscriptions, 0, 'no CDP subscription once closed');
+    await web.evaluate(() => { fetch('/own.json'); for (let i = 0; i < 5; i++) console.log('after close', i); });
+    await sleep(800);
+    const later = await stats();
+    assert.deepEqual([later.inspector.received, later.inspector.sent, later.inspector.subscriptions], [closed.inspector.received, closed.inspector.sent, 0], 'nothing is relayed once closed');
+    await press('f12');
+    await until(open, 'reopened');
+    const again = await inspectorPage();
+    await until(async () => (await stats()).inspector.subscriptions > 0, 'subscribed again');
+    await again.keyboard.press('Escape');
+    await until(async () => !(await open()), 'Escape closes the inspector');
+    assert.equal((await stats()).inspector.subscriptions, 0, 'Escape drops the subscription too');
+
+    assert.equal(await native(), 0);
+    await press('ctrl+shift+i');
+    await until(async () => (await native()) === 1, 'Ctrl+Shift+I opens the native DevTools');
+    assert.equal(await open(), false, 'and not the inspector');
+    await invoke('tabs_activate', { id: b });
+    await press('f12');
+    const onB = await inspectorPage();
+    await onB.locator('#full').click();
+    await until(async () => (await native()) === 2, 'the button opens the native DevTools of the other tab');
+    await press('f12');
+    await until(async () => !(await open()), 'inspector closed');
+
+    const rulesBefore = fs.existsSync(path.join(dir, 'domain-rules.json')) ? fs.readFileSync(path.join(dir, 'domain-rules.json'), 'utf8') : null;
+    const id = await invoke('test_private_window');
+    const ui = await until(async () => { for (const p of g.pages().filter((x) => x.url().includes('tauri.localhost'))) { if ((await p.evaluate(() => window.__TAURI__.core.invoke('window_id')).catch(() => null)) === id) return p; } return null; }, 'private interface');
+    const ptabs = () => ui.evaluate(() => window.guppy.tabs.list());
+    const active = (await until(async () => (await ptabs()).find((t) => t.active && !t.loading), 'private tab')).id;
+    await invoke('test_devtools', { window: id, open: true });
+    const ppanel = await inspectorPage();
+    await ui.evaluate(([i, u]) => window.__TAURI__.core.invoke('nav_go', { id: i, input: u }), [active, `${hosts.page}/p-${secret}`]);
+    const pweb = await until(async () => g.pages().find((p) => p.url() === `${hosts.page}/p-${secret}`), 'private page');
+    await pweb.evaluate(([r, t]) => { console.log('private ' + t); new Image().src = `${r}/pic-${t}.png`; }, [hosts.resources, secret]);
+    await until(async () => (await ppanel.locator(`.net-row:has(.c-url[title$="/pic-${secret}.png"])`).count()) === 1, 'private row');
+    await ppanel.locator(`.net-row:has(.c-url[title$="/pic-${secret}.png"])`).locator('.row-btn').click();
+    await until(async () => (await ppanel.locator('#net-rule').innerText()) === 'Blocked by your rule on localhost', 'rule in the private window');
+    await invoke('test_devtools', { window: id, open: false });
+    await invoke('test_window', { action: 'close', window: `win-${id}` });
+    await until(async () => !(await invoke('test_state')).windows.includes(`win-${id}`), 'private window closed');
+    await sleep(2000);
+    const rulesAfter = fs.existsSync(path.join(dir, 'domain-rules.json')) ? fs.readFileSync(path.join(dir, 'domain-rules.json'), 'utf8') : null;
+    assert.equal(rulesAfter, rulesBefore, 'a rule set from a private window is not written');
+    const { scan } = require('../helpers/disk-scan');
+    assert.deepEqual(Object.keys(scan(dir, [secret]).hits), [], 'nothing of the private inspection is on disk');
+  } finally {
+    await g.close();
+    hosts.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
