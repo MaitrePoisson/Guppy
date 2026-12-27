@@ -9,8 +9,9 @@ pub mod state;
 use crate::adblock::Kind;
 use crate::state::AppState;
 use crate::tabs::Area;
-use crate::{labels, reader, shortcuts, tabs, theme, webview2};
+use crate::{labels, nav, reader, shortcuts, tabs, theme, webview2};
 use serde_json::{json, Value};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::webview::WebviewBuilder;
 use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, Rect, WebviewUrl};
 
@@ -316,6 +317,32 @@ pub fn clear(app: &AppHandle, window: u64, kind: &str) -> Result<(), String> {
         _ => return Err("unknown log".into()),
     }
     Ok(())
+}
+
+pub fn eval(app: &AppHandle, window: u64, expression: &str) -> Result<console::EvalResult, String> {
+    if expression.trim().is_empty() || expression.chars().count() > console::MAX_EVAL {
+        return Err("invalid expression".into());
+    }
+    let (tab, refused) = change(app, window, |i| (i.tab, i.refused));
+    let tab = tab.ok_or("no inspected tab")?;
+    if refused.is_some() {
+        return Err("not available on this page".into());
+    }
+    let webview = app.get_webview(&tabs::tab_label(tab)).ok_or("no such tab")?;
+    let params = json!({ "expression": expression, "awaitPromise": true, "timeout": 5000, "userGesture": true }).to_string();
+    let result = match webview2::call(&webview, "Runtime.evaluate", &params, Duration::from_secs(6)) {
+        Ok(answer) => console::format_eval(&answer),
+        Err(_) => console::EvalResult { ok: false, text: "Evaluation stopped: it failed or took longer than 5 seconds".into() },
+    };
+    let at = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_millis() as f64);
+    change(app, window, |i| i.console.evaluated(&result, at));
+    relay::notify(app, window, "console");
+    Ok(result)
+}
+
+pub fn open_native(app: &AppHandle, window: u64) -> Result<(), String> {
+    let tab = change(app, window, |i| i.tab).ok_or("no inspected tab")?;
+    nav::action(app, tab, "devtools")
 }
 
 pub fn window_closed(app: &AppHandle, window: u64) {

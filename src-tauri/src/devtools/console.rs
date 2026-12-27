@@ -91,6 +91,11 @@ impl Console {
         self.entries.push(entry);
     }
 
+    pub fn evaluated(&mut self, result: &EvalResult, at: f64) {
+        let level = if result.ok { Level::Log } else { Level::Error };
+        self.push(level, &result.text, String::new(), 0, at);
+    }
+
     pub fn apply(&mut self, name: &str, json: &str) -> bool {
         let Ok(event) = serde_json::from_str::<Value>(json) else { return false };
         let at = event.get("timestamp").and_then(Value::as_f64).unwrap_or(0.0);
@@ -254,5 +259,14 @@ mod tests {
         assert!(cut.ok);
         assert_eq!(cut.text.chars().count(), MAX_EVAL + 1);
         assert!(!format_eval("oops").ok);
+    }
+
+    #[test]
+    fn an_evaluation_adds_a_console_line_with_no_source() {
+        let mut console = Console::new();
+        console.evaluated(&format_eval(r#"{"result":{"type":"number","value":2}}"#), 7.0);
+        console.evaluated(&format_eval(r#"{"exceptionDetails":{"text":"Uncaught"}}"#), 8.0);
+        let lines: Vec<_> = console.entries().map(|e| (e.level, e.text.as_str(), e.source.as_str(), e.line)).collect();
+        assert_eq!(lines, [(Level::Log, "2", "", 0), (Level::Error, "Uncaught", "", 0)]);
     }
 }

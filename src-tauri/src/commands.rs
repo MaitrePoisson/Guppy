@@ -191,6 +191,16 @@ pub async fn devtools_clear(app: AppHandle, webview: Webview, kind: String) -> R
 }
 
 #[tauri::command]
+pub async fn devtools_eval(app: AppHandle, webview: Webview, expression: String) -> Result<devtools::console::EvalResult, String> {
+    devtools::eval(&app, devtools_caller(&app.state::<AppState>(), &webview)?, &expression)
+}
+
+#[tauri::command]
+pub async fn devtools_open_native(app: AppHandle, webview: Webview) -> Result<(), String> {
+    devtools::open_native(&app, devtools_caller(&app.state::<AppState>(), &webview)?)
+}
+
+#[tauri::command]
 pub async fn devtools_close(app: AppHandle, webview: Webview) -> Result<(), String> {
     devtools::close(&app, devtools_caller(&app.state::<AppState>(), &webview)?);
     Ok(())

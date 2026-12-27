@@ -20,8 +20,9 @@ mod script;
 
 pub use attach::attach;
 pub use auth::{challenge_field, watch_auth};
+pub use cdp::call;
 #[cfg(feature = "e2e")]
-pub use cdp::{call, subscriptions};
+pub use cdp::subscriptions;
 pub use cdp::{subscribe, unsubscribe};
 pub use context_menu::{edit, watch_context_menu, MenuRequest};
 pub use downloads::{control_download, watch_downloads};

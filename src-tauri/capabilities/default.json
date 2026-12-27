@@ -39,6 +39,8 @@
     "allow-devtools-set-dock",
     "allow-devtools-resize",
     "allow-devtools-clear",
+    "allow-devtools-eval",
+    "allow-devtools-open-native",
     "allow-devtools-close",
     "allow-adblock-toggle-site",
     "allow-adblock-menu",

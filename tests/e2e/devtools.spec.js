@@ -373,3 +373,55 @@ test('the inspector commands: snapshot, view, dock, bounded resize kept per wind
     server.close();
   }
 });
+
+test('the inspector evaluates JavaScript in the inspected tab and opens the native DevTools', { timeout: 300000 }, async () => {
+  const server = http.createServer((request, response) => { response.setHeader('content-type', 'text/html; charset=utf-8'); response.end('<title>Eval</title><h1>eval</h1>'); });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const g = await launchApp({ language: 'en' });
+  try {
+    const invoke = (command, args = {}) => g.ui.evaluate(({ c, a }) => window.__TAURI__.core.invoke(c, a), { c: command, a: args });
+    const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
+    const first = (await until(async () => (await tabs()).find((t) => t.active), 'first tab')).id;
+    await g.ui.evaluate(([i, u]) => window.guppy.tabs.navigate(i, u), [first, `http://127.0.0.1:${server.address().port}/`]);
+    await until(async () => (await tabs()).find((t) => t.title === 'Eval' && !t.loading), 'page loaded');
+    await invoke('test_devtools', { window: 1, open: true });
+    const panel = await until(async () => g.pages().find((p) => p.url().includes('/devtools/devtools.html') && p.evaluate(() => typeof window.guppyDevtools === 'object')), 'inspector page');
+    const call = (name, ...args) => panel.evaluate(([n, a]) => window.guppyDevtools[n](...a).then((value) => ({ value }), (error) => ({ error: String(error) })), [name, args]);
+    const messages = async () => (await invoke('test_devtools_stats', { window: 1 })).inspector.messages;
+
+    assert.deepEqual((await call('evaluate', '1 + 2')).value, { ok: true, text: '3' });
+    assert.deepEqual((await call('evaluate', '"hi"')).value, { ok: true, text: '"hi"' });
+    assert.deepEqual((await call('evaluate', 'document.title')).value, { ok: true, text: '"Eval"' });
+    assert.deepEqual((await call('evaluate', 'new Promise((r) => setTimeout(() => r(42), 100))')).value, { ok: true, text: '42' }, 'a promise is awaited');
+    const failed = (await call('evaluate', 'nope.nothing')).value;
+    assert.equal(failed.ok, false);
+    assert.match(failed.text, /ReferenceError/);
+    assert.deepEqual(await messages(), ['3', '"hi"', '"Eval"', '42', failed.text], 'every evaluation adds a console line');
+    assert.equal((await call('snapshot')).value.console.length, 5);
+
+    assert.match((await call('evaluate', '')).error, /invalid expression/);
+    assert.match((await call('evaluate', '   ')).error, /invalid expression/);
+    assert.match((await call('evaluate', '1'.repeat(10001))).error, /invalid expression/);
+    assert.equal((await call('evaluate', '1'.repeat(10000))).value.ok, true, 'exactly 10 000 characters is accepted');
+    assert.equal((await messages()).length, 6, 'a refused expression adds no line');
+
+    const infinite = Date.now();
+    const stuck = (await call('evaluate', 'while (true) {}')).value;
+    assert.equal(stuck.ok, false, 'a loop is stopped by the 5 s timeout');
+    assert.match(stuck.text, /Evaluation stopped/);
+    assert.equal((await messages()).at(-1), stuck.text, 'and its failure is a console line');
+    assert.ok(Date.now() - infinite < 9000);
+
+    await g.ui.evaluate((i) => window.guppy.tabs.navigate(i, 'guppy://home'), first);
+    await until(async () => (await invoke('test_devtools', { window: 1, open: true })).refused === 'internal', 'internal page refused');
+    assert.match((await call('evaluate', '1')).error, /not available on this page/);
+    assert.equal((await call('openNative')).error, undefined);
+    await until(async () => (await (await fetch(`http://127.0.0.1:${g.port}/json/list`)).json()).some((t) => t.url.startsWith('devtools:')), 'native DevTools target');
+
+    const ui = await g.ui.evaluate(() => window.__TAURI__.core.invoke('devtools_eval', { expression: '1' }).then(() => 'ok', (e) => String(e)));
+    assert.match(ui, /only the inspector may call this/);
+  } finally {
+    await g.close();
+    server.close();
+  }
+});

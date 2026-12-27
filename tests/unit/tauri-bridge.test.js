@@ -117,12 +117,14 @@ test('bridge devtools: the inspector commands and events, each to its own comman
   const { window, calls } = fakeWindow();
   install(window, { protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/devtools/devtools.html' });
   assert.deepStrictEqual(Object.keys(window).filter((k) => k !== '__TAURI__').sort(), ['guppyDevtools', 'guppyInternal']);
-  assert.deepStrictEqual(walkApi(window.guppyDevtools).sort(), ['clear', 'close', 'onBudget', 'onConsole', 'onNetwork', 'onState', 'resize', 'setDock', 'snapshot', 'view']);
+  assert.deepStrictEqual(walkApi(window.guppyDevtools).sort(), ['clear', 'close', 'evaluate', 'onBudget', 'onConsole', 'onNetwork', 'onState', 'openNative', 'resize', 'setDock', 'snapshot', 'view']);
   await window.guppyDevtools.snapshot();
   await window.guppyDevtools.view('console');
   await window.guppyDevtools.setDock('right');
   await window.guppyDevtools.resize(320);
   await window.guppyDevtools.clear('network');
+  await window.guppyDevtools.evaluate('1+1');
+  await window.guppyDevtools.openNative();
   await window.guppyDevtools.close();
   assert.deepStrictEqual(calls, [
     { command: 'devtools_snapshot', payload: {} },
@@ -130,6 +132,8 @@ test('bridge devtools: the inspector commands and events, each to its own comman
     { command: 'devtools_set_dock', payload: { dock: 'right' } },
     { command: 'devtools_resize', payload: { size: 320 } },
     { command: 'devtools_clear', payload: { kind: 'network' } },
+    { command: 'devtools_eval', payload: { expression: '1+1' } },
+    { command: 'devtools_open_native', payload: {} },
     { command: 'devtools_close', payload: {} },
   ]);
 });

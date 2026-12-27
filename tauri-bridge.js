@@ -157,6 +157,8 @@
           setDock: ['devtools_set_dock', 'dock'],
           resize: ['devtools_resize', 'size'],
           clear: ['devtools_clear', 'kind'],
+          evaluate: ['devtools_eval', 'expression'],
+          openNative: ['devtools_open_native'],
           close: ['devtools_close'],
         },
         events: {

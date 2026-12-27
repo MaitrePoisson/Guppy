@@ -22,6 +22,8 @@ devtools_view ui
 devtools_set_dock ui
 devtools_resize ui
 devtools_clear ui
+devtools_eval ui
+devtools_open_native ui
 devtools_close ui
 adblock_toggle_site page
 adblock_menu ui
