@@ -17,12 +17,14 @@ pub struct Inspector {
     pub network: Network,
     pub console: Console,
     pub received: u64,
+    pub sent: HashMap<&'static str, u64>,
+    console_sent: u64,
     private: bool,
 }
 
 impl Inspector {
     fn new(private: bool, dock: Dock, sizes: Sizes) -> Self {
-        Inspector { open: false, dock, sizes, tab: None, refused: None, network: Network::new(), console: Console::new(), received: 0, private }
+        Inspector { open: false, dock, sizes, tab: None, refused: None, network: Network::new(), console: Console::new(), received: 0, sent: HashMap::new(), console_sent: 0, private }
     }
 
     pub fn is_private(&self) -> bool {
@@ -32,6 +34,23 @@ impl Inspector {
     pub fn reset_logs(&mut self) {
         self.network.reset();
         self.console.clear();
+    }
+
+    pub fn delta(&mut self, kind: &str) -> Value {
+        match kind {
+            "network" => json!({ "entries": self.network.take_changed() }),
+            "console" => {
+                let from = self.console_sent;
+                let entries: Vec<_> = self.console.entries().filter(|e| e.id > from).collect();
+                self.console_sent = entries.last().map_or(from, |e| e.id);
+                json!({ "entries": entries })
+            }
+            "budget" => {
+                let b = &self.network.budget;
+                json!({ "bytes": b.bytes, "requests": b.requests, "blocked": b.blocked, "thirdParty": b.third_party_domains.len(), "top": b.top(5) })
+            }
+            _ => json!({ "open": self.open, "tab": self.tab, "refused": self.refused, "dock": self.dock.name() }),
+        }
     }
 }
 
@@ -82,12 +101,18 @@ impl Inspectors {
         self.lock().iter().find_map(|(window, inspector)| (inspector.open && inspector.tab == Some(tab)).then_some(*window))
     }
 
-    pub fn feed(&self, window: u64, tab: u64, name: &str, json: &str) {
-        if let Some(inspector) = self.lock().get_mut(&window) {
-            inspector.received += 1;
-            if inspector.open && inspector.tab == Some(tab) {
-                let _ = inspector.network.apply(name, json) || inspector.console.apply(name, json);
-            }
+    pub fn feed(&self, window: u64, tab: u64, name: &str, json: &str) -> &'static [&'static str] {
+        let mut windows = self.lock();
+        let Some(inspector) = windows.get_mut(&window) else { return &[] };
+        inspector.received += 1;
+        if !inspector.open || inspector.tab != Some(tab) {
+            &[]
+        } else if inspector.network.apply(name, json) {
+            &["network", "budget"]
+        } else if inspector.console.apply(name, json) {
+            &["console"]
+        } else {
+            &[]
         }
     }
 
@@ -199,14 +224,31 @@ mod tests {
             i.open = true;
             i.tab = Some(4);
         });
-        all.feed(1, 5, "Runtime.consoleAPICalled", log);
+        assert!(all.feed(1, 5, "Runtime.consoleAPICalled", log).is_empty());
         all.with(1, false, |i| assert_eq!((i.received, i.console.len()), (1, 0)));
-        all.feed(1, 4, "Runtime.consoleAPICalled", log);
-        all.feed(1, 4, "Network.requestWillBeSent", r#"{"requestId":"1","timestamp":1,"type":"Image","request":{"url":"https://a.test/x.png","method":"GET"}}"#);
+        assert_eq!(all.feed(1, 4, "Runtime.consoleAPICalled", log), ["console"]);
+        let sent = all.feed(1, 4, "Network.requestWillBeSent", r#"{"requestId":"1","timestamp":1,"type":"Image","request":{"url":"https://a.test/x.png","method":"GET"}}"#);
+        assert_eq!(sent, ["network", "budget"]);
         all.with(1, false, |i| assert_eq!((i.received, i.console.len(), i.network.len()), (3, 1, 1)));
         all.with(1, false, |i| i.open = false);
         all.feed(1, 4, "Runtime.consoleAPICalled", log);
         all.with(1, false, |i| assert_eq!((i.received, i.console.len()), (4, 1)));
+    }
+
+    #[test]
+    fn deltas_carry_only_what_is_new_and_the_state_names_the_dock() {
+        let all = inspectors(&tmp());
+        let log = |text: &str| format!(r#"{{"type":"log","args":[{{"type":"string","value":"{text}"}}],"timestamp":1}}"#);
+        all.with(1, false, |i| {
+            i.console.apply("Runtime.consoleAPICalled", &log("one"));
+            i.console.apply("Runtime.consoleAPICalled", &log("two"));
+            assert_eq!(i.delta("console")["entries"].as_array().map(Vec::len), Some(2));
+            assert_eq!(i.delta("console")["entries"].as_array().map(Vec::len), Some(0));
+            i.console.apply("Runtime.consoleAPICalled", &log("three"));
+            assert_eq!(i.delta("console")["entries"][0]["text"], "three");
+            assert_eq!(i.delta("budget")["requests"], 0);
+            assert_eq!(i.delta("state")["dock"], "bottom");
+        });
     }
 
     #[test]

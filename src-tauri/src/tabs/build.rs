@@ -142,6 +142,7 @@ pub(super) fn build(app: &AppHandle, owner: u64, id: u64, target: tauri::Url) ->
             let blocked = state.adblock.decide(id, url, &source.unwrap_or_default(), kind) == crate::adblock::Verdict::Block;
             if blocked {
                 blocked_changed(&blocker, id);
+                crate::devtools::blocked(&blocker, id, url, kind, "list");
             }
             blocked
         });

@@ -3,8 +3,10 @@
 pub mod console;
 pub mod model;
 pub mod network;
+pub mod relay;
 pub mod state;
 
+use crate::adblock::Kind;
 use crate::state::AppState;
 use crate::tabs::Area;
 use crate::{labels, reader, shortcuts, tabs, theme, webview2};
@@ -83,7 +85,11 @@ fn unfollow(app: &AppHandle, tab: u64) {
 fn follow(app: &AppHandle, window: u64, tab: u64) {
     let Some(webview) = app.get_webview(&tabs::tab_label(tab)) else { return };
     let handle = app.clone();
-    webview2::subscribe(&webview, tab, &EVENTS, move |name, json| handle.state::<AppState>().inspectors.feed(window, tab, name, &json));
+    webview2::subscribe(&webview, tab, &EVENTS, move |name, json| {
+        for kind in handle.state::<AppState>().inspectors.feed(window, tab, name, &json) {
+            relay::notify(&handle, window, kind);
+        }
+    });
 }
 
 fn target(app: &AppHandle, window: u64) -> Option<(u64, Option<&'static str>, String)> {
@@ -110,6 +116,7 @@ fn attach(app: &AppHandle, window: u64) -> Result<(), String> {
     if refused.is_none() {
         follow(app, window, tab);
     }
+    relay::notify(app, window, "state");
     Ok(())
 }
 
@@ -138,6 +145,7 @@ pub fn navigated(app: &AppHandle, tab: u64, url: &str) {
         (Some(_), None) => follow(app, window, tab),
         _ => {}
     }
+    relay::notify(app, window, "state");
 }
 
 fn refuse(app: &AppHandle, tab: u64, reason: &'static str) {
@@ -145,6 +153,27 @@ fn refuse(app: &AppHandle, tab: u64, reason: &'static str) {
     let Some(window) = state.inspectors.window_of_tab(tab) else { return };
     state.inspectors.with(window, private(app, window), |i| i.refused = Some(reason));
     unfollow(app, tab);
+    relay::notify(app, window, "state");
+}
+
+fn reportable(kind: Kind, refused: Option<&str>) -> bool {
+    kind != Kind::Document && refused.is_none()
+}
+
+pub fn blocked(app: &AppHandle, tab: u64, url: &str, kind: Kind, reason: &str) {
+    let state = app.state::<AppState>();
+    let Some(window) = state.inspectors.window_of_tab(tab) else { return };
+    let seen = state.inspectors.with(window, private(app, window), |i| {
+        let seen = reportable(kind, i.refused);
+        if seen {
+            i.network.blocked(url, kind, reason);
+        }
+        seen
+    });
+    if seen {
+        relay::notify(app, window, "network");
+        relay::notify(app, window, "budget");
+    }
 }
 
 pub fn slept(app: &AppHandle, tab: u64) {
@@ -161,7 +190,8 @@ pub fn stats(app: &AppHandle, window: u64) -> Value {
     let (tab, mut seen) = state.inspectors.with(window, private(app, window), |i| {
         let urls: Vec<String> = i.network.entries().map(|e| e.url.clone()).collect();
         let messages: Vec<String> = i.console.entries().map(|e| e.text.clone()).collect();
-        (i.tab, json!({ "received": i.received, "network": urls.len(), "console": messages.len(), "urls": urls, "messages": messages, "requests": i.network.budget.requests, "bytes": i.network.budget.bytes }))
+        let blocked: Vec<String> = i.network.entries().filter(|e| e.blocked).map(|e| format!("{} {}", e.url, e.rule.clone().unwrap_or_default())).collect();
+        (i.tab, json!({ "received": i.received, "sent": i.sent, "network": urls.len(), "console": messages.len(), "urls": urls, "blocked": blocked, "messages": messages, "requests": i.network.budget.requests, "bytes": i.network.budget.bytes }))
     });
     let subscriptions = tab.and_then(|id| app.get_webview(&tabs::tab_label(id)).map(|webview| webview2::subscriptions(&webview, id))).unwrap_or(0);
     seen["subscriptions"] = json!(subscriptions);
@@ -175,6 +205,7 @@ pub fn open(app: &AppHandle, window: u64) -> Result<(), String> {
         let was = std::mem::replace(&mut i.open, true);
         if !was {
             i.received = 0;
+            i.sent.clear();
         }
         was
     });
@@ -218,6 +249,7 @@ fn shut(app: &AppHandle, window: u64) {
     if let Some(tab) = tab {
         unfollow(app, tab);
     }
+    relay::forget(window);
     if let Some(webview) = app.get_webview(&labels::devtools(window)) {
         let _ = webview.close();
     }
@@ -266,5 +298,13 @@ mod tests {
         assert_eq!(refusal("guppy://home", false), Some("internal"));
         assert_eq!(refusal("https://guppy.localhost/home", true), Some("sleeping"));
         assert_eq!(refusal("file:///c:/a.txt", false), Some("internal"));
+    }
+
+    #[test]
+    fn a_blocked_document_or_a_refused_page_is_never_reported() {
+        assert!(reportable(Kind::Image, None));
+        assert!(reportable(Kind::Subdocument, None));
+        assert!(!reportable(Kind::Document, None));
+        assert!(!reportable(Kind::Script, Some("internal")));
     }
 }

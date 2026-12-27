@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const http = require('http');
 const { chromium } = require('playwright-core');
 const { launchApp } = require('../helpers/launch');
+const { twoHosts } = require('../helpers/two-hosts');
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -272,5 +273,45 @@ test('the inspector follows the active tab only: subscribe, switch, navigate, in
   } finally {
     await g.close();
     server.close();
+  }
+});
+
+test('blocked requests reach the Network log once, updates are coalesced and nothing is sent once closed', { timeout: 240000 }, async () => {
+  const hosts = await twoHosts((resources) => `<title>Blocking</title><body><img id="own" src="/own.png"></body>`);
+  const g = await launchApp({ language: 'en', env: { GUPPY_ADBLOCK_RULES: '||localhost^$third-party\n' } });
+  try {
+    const invoke = (command, args = {}) => g.ui.evaluate(({ c, a }) => window.__TAURI__.core.invoke(c, a), { c: command, a: args });
+    const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
+    const stats = async () => (await invoke('test_devtools_stats', { window: 1 })).inspector;
+    const first = (await until(async () => (await tabs()).find((t) => t.active), 'first tab')).id;
+    await g.ui.evaluate(([i, u]) => window.guppy.tabs.navigate(i, u), [first, `${hosts.page}/`]);
+    await until(async () => (await tabs()).find((t) => t.title === 'Blocking' && !t.loading), 'page loaded');
+    await invoke('test_devtools', { window: 1, open: true });
+    const web = await until(async () => g.pages().find((p) => p.url() === `${hosts.page}/`), 'web page');
+    await web.evaluate((resources) => {
+      for (const name of ['a', 'b', 'c']) new Image().src = `${resources}/${name}.png`;
+      fetch('/own.json');
+      for (let i = 0; i < 40; i++) console.log('burst', i);
+    }, hosts.resources);
+    const s = await until(async () => { const v = await stats(); return v.blocked.length >= 3 && v.messages.length >= 40 && v.urls.some((u) => u.endsWith('/own.json')) ? v : null; }, 'blocked and burst entries');
+    await sleep(700);
+    const settled = await stats();
+    assert.deepEqual(settled.blocked.map((b) => b.split(' ')[1]), ['list', 'list', 'list'], 'three blocked by the list');
+    assert.equal(settled.urls.filter((u) => u.startsWith(hosts.resources)).length, 3, 'one entry per blocked request, no 403 duplicate');
+    assert.ok(!settled.blocked.some((b) => b.includes('/own.json')), 'an allowed request is not blocked');
+    assert.deepEqual(hosts.received('resource'), [], 'blocked requests never reach the server');
+    assert.ok(settled.sent.console >= 1 && settled.sent.console <= 4, `console updates are coalesced (${settled.sent.console} for 40 logs)`);
+    assert.ok(settled.sent.network >= 1 && settled.sent.network <= 4, `network updates are coalesced (${settled.sent.network})`);
+    assert.ok(settled.sent.budget >= 1, 'budget updates are sent');
+    assert.ok(s.blocked.length >= 3);
+
+    await invoke('test_devtools', { window: 1, open: false });
+    const frozen = (await stats()).sent;
+    await web.evaluate((resources) => { new Image().src = `${resources}/d.png`; for (let i = 0; i < 5; i++) console.log('closed', i); }, hosts.resources);
+    await sleep(800);
+    assert.deepEqual((await stats()).sent, frozen, 'nothing is sent once the inspector is closed');
+  } finally {
+    await g.close();
+    hosts.close();
   }
 });

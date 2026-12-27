@@ -95,6 +95,7 @@ pub struct Network {
     entries: Ring<NetworkEntry>,
     pending: HashMap<String, Pending>,
     unclaimed: Vec<u64>,
+    touched: Vec<u64>,
     next_id: u64,
     page: String,
     pub budget: Budget,
@@ -120,6 +121,7 @@ impl Network {
             entries: Ring::new(NETWORK_CAP),
             pending: HashMap::new(),
             unclaimed: Vec::new(),
+            touched: Vec::new(),
             next_id: 1,
             page: String::new(),
             budget: Budget::default(),
@@ -142,6 +144,18 @@ impl Network {
         self.entries.clear();
         self.pending.clear();
         self.unclaimed.clear();
+        self.touched.clear();
+    }
+
+    fn touch(&mut self, id: u64) {
+        if !self.touched.contains(&id) {
+            self.touched.push(id);
+        }
+    }
+
+    pub fn take_changed(&mut self) -> Vec<NetworkEntry> {
+        let touched = std::mem::take(&mut self.touched);
+        self.entries.iter().filter(|e| touched.contains(&e.id)).cloned().collect()
     }
 
     pub fn reset(&mut self) {
@@ -176,7 +190,9 @@ impl Network {
         if let Some(entry) = settled {
             entry.blocked = true;
             entry.rule = Some(reason.to_string());
+            let id = entry.id;
             self.budget.blocked += 1;
+            self.touch(id);
             return;
         }
         let mut entry = self.register(url, "GET", NetKind::from_filter(kind));
@@ -186,6 +202,7 @@ impl Network {
         entry.rule = Some(reason.to_string());
         self.budget.blocked += 1;
         self.unclaimed.push(entry.id);
+        self.touch(entry.id);
         self.store(entry);
     }
 
@@ -246,6 +263,7 @@ impl Network {
                 id
             }
         };
+        self.touch(id);
         self.pending.insert(request.to_string(), Pending { id, start: at });
         true
     }
@@ -257,6 +275,7 @@ impl Network {
         if let Some(name) = event.get("type").and_then(Value::as_str) {
             entry.kind = NetKind::from_cdp(name);
         }
+        self.touch(pending.id);
         true
     }
 
@@ -277,6 +296,7 @@ impl Network {
                 *self.budget.by_domain.entry(registrable(&entry.domain).to_string()).or_default() += bytes;
             }
         }
+        self.touch(pending.id);
         true
     }
 }
@@ -358,6 +378,22 @@ mod tests {
         assert_eq!(n.budget.third_party_domains, HashSet::from(["b.co.uk".to_string()]));
         assert_eq!(n.budget.top(5), [("b.co.uk".to_string(), 400), ("a.co.uk".to_string(), 10)]);
         assert_eq!(n.budget.top(1).len(), 1);
+    }
+
+    #[test]
+    fn only_the_entries_changed_since_the_last_take_are_returned() {
+        let mut n = net();
+        run(&mut n, "1", "https://a.co.uk/a.js", "Script", 10.0);
+        n.apply("Network.requestWillBeSent", &sent("2", "https://a.co.uk/b.js", "Script", 101.0));
+        let first = n.take_changed();
+        assert_eq!(first.iter().map(|e| e.id).collect::<Vec<_>>(), vec![1, 2]);
+        assert!(n.take_changed().is_empty());
+        n.apply("Network.loadingFinished", &finished("2", 5.0, 101.2));
+        n.blocked("https://ads.example/x.gif", Kind::Image, "list");
+        let next = n.take_changed();
+        assert_eq!(next.iter().map(|e| (e.id, e.blocked)).collect::<Vec<_>>(), vec![(2, false), (3, true)]);
+        n.reset();
+        assert!(n.take_changed().is_empty());
     }
 
     #[test]
