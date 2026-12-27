@@ -479,3 +479,126 @@ test('the Budget tab: cards, top domains, exact totals after the cap, RAM sample
     server.close();
   }
 });
+
+test('the inspector handle: drag, keys and dock switch keep each size', { timeout: 300000 }, async () => {
+  const server = http.createServer((request, response) => {
+    response.setHeader('content-type', 'text/html; charset=utf-8');
+    response.end('<title>Handle</title><h1>handle</h1>');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const g = await launchApp({ language: 'en' });
+  try {
+    const invoke = (command, args = {}) => g.ui.evaluate(({ c, a }) => window.__TAURI__.core.invoke(c, a), { c: command, a: args });
+    const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
+    const first = (await until(async () => (await tabs()).find((t) => t.active), 'first tab')).id;
+    await g.ui.evaluate(([i, u]) => window.guppy.tabs.navigate(i, u), [first, `${origin}/`]);
+    await until(async () => (await tabs()).find((t) => t.title === 'Handle' && !t.loading), 'page loaded');
+    await invoke('test_devtools', { window: 1, open: true });
+    const panel = await until(async () => g.pages().find((p) => p.url().includes('/devtools/devtools.html') && p.evaluate(() => document.getElementById('tab-network').getAttribute('aria-selected') !== null)), 'inspector page');
+    const shots = path.join(SHOTS_DIR, 'devtools-ui');
+    fs.mkdirSync(shots, { recursive: true });
+    const view = async (label) => {
+      const s = await invoke('test_state');
+      const w = s.webviews.find((x) => x.label === label);
+      return { x: w.x / s.scale, y: w.y / s.scale, width: w.width / s.scale, height: w.height / s.scale, scale: s.scale };
+    };
+    const size = () => panel.evaluate(() => window.guppyDevtools.snapshot().then((s) => [s.dock, s.size]));
+    const near = (a, b, label) => assert.ok(Math.abs(a - b) <= 1, `${label}: ${a} vs ${b}`);
+    const stats = () => invoke('test_devtools_stats', { window: 1 });
+    const wait = (dock, value, label) => until(async () => { const [d, s] = await size(); return d === dock && s === value; }, label);
+
+    assert.deepEqual(await panel.evaluate(() => { const g = document.getElementById('grip'); const r = g.getBoundingClientRect(); return [g.getAttribute('role'), g.getAttribute('aria-orientation'), r.height, r.width === window.innerWidth, getComputedStyle(g).cursor]; }), ['separator', 'horizontal', 6, true, 'ns-resize'], 'the handle is a 6 px horizontal strip along the top edge');
+    assert.deepEqual(await size(), ['bottom', 280]);
+    const total = (await stats()).page.height;
+    near((await view('devtools-1')).height, 280, 'panel height');
+
+    const osDrag = await invoke('test_drag', { from: [10, 10], to: [10, 10], steps: 1 }).then(() => true, () => false);
+    const drag = async (dock, delta, steps = 12) => {
+      const along = dock === 'right' ? 'x' : 'y';
+      const grab = (await view('devtools-1'))[along] + 3;
+      const pos = (v) => (dock === 'right' ? [v, 300] : [200, v]);
+      if (osDrag) return invoke('test_drag', { from: pos(grab), to: pos(grab + delta), steps });
+      await panel.mouse.move(...(dock === 'right' ? [3, 100] : [100, 3]));
+      await panel.mouse.down();
+      for (let i = 1; i <= steps; i += 1) {
+        if (i === steps) await sleep(250); // the panel has moved under the pointer: read its place once settled
+        const at = grab + (delta * i) / steps - (await view('devtools-1'))[along];
+        await panel.mouse.move(...(dock === 'right' ? [at, 100] : [100, at]));
+        await sleep(25);
+      }
+      await panel.mouse.up();
+    };
+
+    const seen = new Set();
+    let done = false;
+    const running = drag('bottom', -100, 16).finally(() => { done = true; });
+    while (!done) { seen.add((await view('devtools-1')).height); await sleep(15); }
+    await running;
+    await wait('bottom', 380, 'a drag of 100 px up grows the panel by 100');
+    assert.ok(seen.size >= 3, `the page follows the pointer while dragging: ${[...seen]}`);
+    near((await view('devtools-1')).height, 380, 'panel height after the drag');
+    near((await view(`tab-${first}`)).height + 380, total, 'the page gives the panel its room');
+    assert.equal(await panel.evaluate(() => document.getElementById('grip').classList.contains('dragging')), false, 'the highlight ends with the drag');
+
+    await drag('bottom', 2000, 8);
+    await wait('bottom', 140, 'dragged past the bottom limit the panel keeps its minimum');
+    await drag('bottom', -5000, 8);
+    await until(async () => (await size())[1] === total - 160, 'dragged past the top limit the page keeps its minimum');
+    await drag('bottom', total - 160 - 380, 8);
+    await wait('bottom', 380, 'dragged back down to 380');
+
+    await panel.keyboard.press('Alt+ArrowUp');
+    await wait('bottom', 404, 'Alt+Up grows by 24 px');
+    await panel.keyboard.press('Alt+ArrowDown');
+    await panel.keyboard.press('Alt+ArrowDown');
+    await wait('bottom', 356, 'Alt+Down twice shrinks by 48 px');
+    await panel.locator('#grip').focus();
+    await panel.keyboard.press('ArrowUp');
+    await wait('bottom', 380, 'ArrowUp on the focused handle grows it too');
+    await panel.keyboard.press('ArrowLeft');
+    assert.deepEqual(await size(), ['bottom', 380], 'Left means nothing on a horizontal handle');
+    await panel.locator('#grip').blur();
+    await panel.keyboard.press('Alt+ArrowDown');
+    await wait('bottom', 356, 'back to 356');
+    for (const theme of ['light', 'dark']) {
+      await panel.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+      await sleep(400);
+      await panel.screenshot({ path: path.join(shots, `resize-bottom-${theme}.png`) });
+    }
+    await panel.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+
+    await panel.locator('#dock').click();
+    await wait('right', 400, 'the right dock has its own size');
+    near((await view('devtools-1')).width, 400, 'panel width');
+    assert.deepEqual(await panel.evaluate(() => { const g = document.getElementById('grip'); const r = g.getBoundingClientRect(); return [g.getAttribute('aria-orientation'), r.width, r.height === window.innerHeight, getComputedStyle(g).cursor, g.getAttribute('aria-valuenow')]; }), ['vertical', 6, true, 'ew-resize', '400']);
+    await drag('right', -80);
+    await wait('right', 480, 'a drag of 80 px left widens the panel by 80');
+    near((await view('devtools-1')).width, 480, 'panel width after the drag');
+    await panel.keyboard.press('Alt+ArrowUp');
+    await wait('right', 504, 'Alt+Up grows the right panel too');
+    await panel.locator('#grip').focus();
+    await panel.keyboard.press('ArrowRight');
+    await wait('right', 480, 'ArrowRight on the focused handle narrows it');
+    await panel.keyboard.press('ArrowLeft');
+    await wait('right', 504, 'ArrowLeft widens it');
+    await panel.keyboard.press('ArrowUp');
+    assert.deepEqual(await size(), ['right', 504], 'Up means nothing on a vertical handle');
+    await panel.locator('#grip').blur();
+    for (const theme of ['light', 'dark']) {
+      await panel.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+      await sleep(400);
+      await panel.screenshot({ path: path.join(shots, `resize-right-${theme}.png`) });
+    }
+    await panel.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+
+    await panel.locator('#dock').click();
+    await wait('bottom', 356, 'back at the bottom each size is kept');
+    near((await view('devtools-1')).height, 356, 'bottom height kept');
+    await panel.locator('#dock').click();
+    await wait('right', 504, 'and the right size is kept');
+  } finally {
+    await g.close();
+    server.close();
+  }
+});

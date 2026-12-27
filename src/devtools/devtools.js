@@ -22,7 +22,9 @@ const FILTERS = {
 };
 const net = { filter: 'all', query: '', rows: new Map(), stick: true };
 const scroller = $('net-table');
-const model = { view: 'network', dock: 'bottom', refused: null, network: new Map(), budget: null };
+const model = { view: 'network', dock: 'bottom', size: 0, refused: null, network: new Map(), budget: null };
+const grip = $('grip');
+const STEP = 24;
 
 const setCount = (name, n) => {
   const count = $(`tab-${name}`).querySelector('.count');
@@ -183,11 +185,15 @@ const render = () => {
   const label = window.t(DOCK_LABEL[model.dock]);
   $('dock').setAttribute('aria-pressed', String(model.dock === 'right'));
   $('dock').title = $('dock').ariaLabel = label;
+  grip.closest('.panel').dataset.dock = model.dock;
+  grip.setAttribute('aria-orientation', model.dock === 'right' ? 'vertical' : 'horizontal');
+  grip.setAttribute('aria-valuenow', String(model.size));
 };
 
 const load = (shot) => {
   model.view = VIEWS.includes(shot.view) ? shot.view : 'network';
   model.dock = shot.dock;
+  model.size = shot.size;
   model.refused = shot.refused;
   const incoming = shot.network || [];
   const keep = new Set(incoming.map((e) => e.id));
@@ -218,7 +224,48 @@ $('tabs').addEventListener('keydown', (e) => {
   choose(VIEWS[next], true);
 });
 
-$('dock').addEventListener('click', () => api.setDock(model.dock === 'right' ? 'bottom' : 'right').then((now) => { model.dock = now.dock; render(); }, () => {}));
+const applied = (now) => { model.dock = now.dock; model.size = now.size; render(); };
+// `want` keeps the target of keys pressed faster than the host answers, so no step is lost.
+let want = null;
+const resize = (size) => {
+  want = size;
+  return api.resize(size).then((now) => { if (want === size) want = null; applied(now); }, () => { want = null; });
+};
+$('dock').addEventListener('click', () => api.setDock(model.dock === 'right' ? 'bottom' : 'right').then(applied, () => {}));
+
+// Drag: the screen coordinate stays right while the panel moves under the pointer; one update per frame.
+const drag = { on: false, from: 0, size: 0, next: 0, frame: 0 };
+const along = (e) => (model.dock === 'right' ? e.screenX : e.screenY);
+grip.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  grip.setPointerCapture(e.pointerId);
+  Object.assign(drag, { on: true, from: along(e), size: model.size, next: model.size });
+  grip.classList.add('dragging');
+});
+grip.addEventListener('pointermove', (e) => {
+  if (!drag.on) return;
+  drag.next = drag.size + drag.from - along(e);
+  if (!drag.frame) drag.frame = requestAnimationFrame(() => { drag.frame = 0; resize(drag.next); });
+});
+grip.addEventListener('lostpointercapture', () => {
+  if (!drag.on) return;
+  drag.on = false;
+  cancelAnimationFrame(drag.frame);
+  drag.frame = 0;
+  grip.classList.remove('dragging');
+  if (drag.next !== model.size) resize(drag.next);
+});
+// Keys: Alt+Up/Down anywhere (the host never names the vertical arrows; Alt+Left/Right stay back/forward), plain arrows on the handle.
+const nudge = (e, step) => { e.preventDefault(); resize((want ?? model.size) + step); };
+document.addEventListener('keydown', (e) => {
+  if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+  nudge(e, e.key === 'ArrowUp' ? STEP : -STEP);
+});
+grip.addEventListener('keydown', (e) => {
+  const at = (model.dock === 'right' ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown']).indexOf(e.key);
+  if (at < 0 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  nudge(e, at ? -STEP : STEP);
+});
 $('full').addEventListener('click', () => api.openNative().catch(() => {}));
 $('close').addEventListener('click', () => api.close().catch(() => {}));
 document.addEventListener('keydown', (e) => {

@@ -50,4 +50,5 @@ test('inspector: the page has the tablist, the dock toggle, the native button an
   for (const id of ['dock', 'full', 'close']) assert.match(html, new RegExp(`id="${id}"`));
   assert.match(html, /id="dock"[^>]*aria-pressed="false"/);
   assert.match(html, /i-dock/);
+  assert.match(html, /id="grip"[^>]*role="separator"[^>]*tabindex="0"/);
 });

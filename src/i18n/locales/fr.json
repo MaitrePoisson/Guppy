@@ -126,6 +126,7 @@
   "devtools.tab.budget": "Budget",
   "devtools.dock.right": "Ancrer à droite",
   "devtools.dock.bottom": "Ancrer en bas",
+  "devtools.resize": "Redimensionner l'inspecteur",
   "devtools.full": "DevTools complets",
   "devtools.close": "Fermer l'inspecteur",
   "devtools.empty.network": "Aucune requête pour le moment",
