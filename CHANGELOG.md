@@ -4,6 +4,8 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.17.0] - 2026-12-27
+
 ### Added
 - Home dashboard: three cards on the home page. *Blocker* shows the trackers blocked this session and in total (kept in `blockstats.json`) with an estimated bandwidth saved; *Memory* shows the private memory of every tab, heaviest first, and a *Sleep all tabs* button; *Notes* is a pad saved by itself (`notes.json`, 20,000 characters at most). The page refreshes every 3 seconds, makes no network request, and is translated in English and French.
 - Commands for internal pages only: `dashboard_blocker`, `dashboard_memory` (per-tab memory read from WebView2's process list), `dashboard_sleep_all`, `notes_get` and `notes_set`; a web page is refused. The method and its limits are in `docs/DASHBOARD.md`.
@@ -15,11 +17,11 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 - Ad blocker: **Block domain** / **Allow** on a request of the Inspector adds a rule of your own (up to 200 domains per list, kept in `domain-rules.json`, in memory only in a private window); the row's detail shows the rule or list line behind a verdict. The commands of the panel (`devtools_*`) are refused to web pages.
 - End-to-end tests of the Inspector (`devtools`, `devtools-ui`, `devtools-adblock`, `devtools-robustness`): geometry of both docks, real data in each tab, rules and reloads, floods of 2,000 requests and messages, tabs and windows closing under traffic.
 
-## [1.16.0] - 2026-12-25
-
 ### Fixed
 - Inspector: the header no longer overlaps at the right dock; a blocked request has no invented 403 status and is not listed under *Errors*; cached answers show *(cache)*; objects, arrays and maps are previewed in the Console and `%s %d %i %f %o %O %c` are applied; evaluated lines are echoed; a burst of `F12` can no longer leave a hidden panel; an empty Network log tells to reload the page.
 - Ad blocker: the most specific rule of yours wins (*Block* `b.a.com` under *Allow* `a.com`); a rule set in a private window stays in that window and is forgotten when it closes.
+
+## [1.16.0] - 2026-12-25
 
 ### Changed
 - Menu and window: the menu follows the private window's colours, shrinks its rows in a short window, and no longer stays on screen after two quick clicks on its button; the cross also works at the very corner of the window; an address like `guppy://home?x=1` leaves the address bar empty too.
