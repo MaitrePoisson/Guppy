@@ -14,7 +14,7 @@ pub(super) fn covers_window(fullscreen: u64, active: Option<u64>) -> bool {
     fullscreen != 0 && active == Some(fullscreen)
 }
 
-pub(super) fn page_covers_window(app: &AppHandle, window: u64) -> bool {
+pub fn page_covers_window(app: &AppHandle, window: u64) -> bool {
     let active = app.state::<AppState>().windows().active(window);
     covers_window(HTML_FULLSCREEN.load(Ordering::SeqCst), active)
 }

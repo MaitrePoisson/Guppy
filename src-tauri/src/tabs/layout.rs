@@ -58,7 +58,7 @@ fn rect(area: Area) -> Rect {
     }
 }
 
-pub fn areas(app: &AppHandle, id: u64) -> Option<(Area, Area)> {
+pub fn areas_full(app: &AppHandle, id: u64) -> Option<(Area, Area)> {
     let window = app.get_window(&labels::win(id))?;
     let size = window.inner_size().ok()?.to_logical::<f64>(window.scale_factor().ok()?);
     let chrome = if page_covers_window(app, id) {
@@ -70,6 +70,11 @@ pub fn areas(app: &AppHandle, id: u64) -> Option<(Area, Area)> {
     Some(layout(size.width, size.height, chrome))
 }
 
+pub fn areas(app: &AppHandle, id: u64) -> Option<(Area, Area)> {
+    let (ui, page) = areas_full(app, id)?;
+    Some((ui, crate::devtools::split_page(app, id, page)))
+}
+
 pub fn sync_all(app: &AppHandle) {
     let windows: Vec<u64> = app.state::<AppState>().windows().all().iter().map(|w| w.id).collect();
     for window in windows {
@@ -78,7 +83,8 @@ pub fn sync_all(app: &AppHandle) {
 }
 
 pub fn sync(app: &AppHandle, window: u64) {
-    let Some((ui, page)) = areas(app, window) else { return };
+    let Some((ui, full)) = areas_full(app, window) else { return };
+    let page = crate::devtools::split_page(app, window, full);
     SYNC_PASSES.fetch_add(1, Ordering::Relaxed);
     let (ids, active) = {
         let state = app.state::<AppState>();
@@ -123,7 +129,7 @@ pub fn sync(app: &AppHandle, window: u64) {
     crate::find::layout(app, window);
     crate::palette::layout(app, window);
     crate::clip::toast::relayout(app, window);
-    crate::devtools::relayout(app, window);
+    crate::devtools::relayout(app, window, full);
     crate::clip::panel::relayout(app, window);
 }
 

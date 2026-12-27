@@ -170,13 +170,45 @@ pub async fn test_clip_panel(app: AppHandle, window: u64, open: bool) -> Result<
 }
 
 #[tauri::command]
-pub async fn test_devtools(app: AppHandle, window: u64, open: bool) -> Result<Value, String> {
+pub async fn test_devtools(app: AppHandle, window: u64, open: bool, dock: Option<String>, size: Option<f64>) -> Result<Value, String> {
+    if let Some(dock) = dock.as_deref().and_then(crate::devtools::model::Dock::parse) {
+        let private = app.state::<AppState>().windows().is_private(window);
+        app.state::<AppState>().inspectors.with(window, private, |i| {
+            i.dock = dock;
+            if let Some(size) = size {
+                i.sizes.set(dock, size);
+            }
+        });
+    }
     if open {
         crate::devtools::open(&app, window)?;
     } else {
         crate::devtools::close(&app, window);
     }
+    tabs::sync(&app, window);
     Ok(crate::devtools::state(&app, window))
+}
+
+#[tauri::command]
+pub async fn test_devtools_stats(app: AppHandle, window: u64) -> Result<Value, String> {
+    let (_, page) = tabs::areas_full(&app, window).ok_or("no such window")?;
+    let scale = app.get_window(&crate::labels::win(window)).and_then(|w| w.scale_factor().ok()).unwrap_or(1.0);
+    let mut labels: Vec<String> = app.state::<AppState>().windows().ids(window).into_iter().map(tabs::tab_label).collect();
+    labels.push(crate::labels::devtools(window));
+    labels.push(crate::labels::split(window));
+    let rects: Vec<Value> = labels
+        .iter()
+        .filter_map(|label| {
+            let webview = app.get_webview(label)?;
+            if is_visible(&webview) != Some(true) {
+                return None;
+            }
+            let position = webview.position().ok()?.to_logical::<f64>(scale);
+            let size = webview.size().ok()?.to_logical::<f64>(scale);
+            Some(json!({ "label": label, "x": position.x, "y": position.y, "width": size.width, "height": size.height }))
+        })
+        .collect();
+    Ok(json!({ "page": { "x": page.x, "y": page.y, "width": page.width, "height": page.height }, "rects": rects, "dock": crate::devtools::state(&app, window)["dock"] }))
 }
 
 #[tauri::command]

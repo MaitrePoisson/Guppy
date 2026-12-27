@@ -6,6 +6,7 @@ pub mod network;
 pub mod state;
 
 use crate::state::AppState;
+use crate::tabs::Area;
 use crate::{labels, reader, shortcuts, tabs, theme, webview2};
 use serde_json::{json, Value};
 use tauri::webview::WebviewBuilder;
@@ -27,12 +28,30 @@ fn private(app: &AppHandle, window: u64) -> bool {
     app.state::<AppState>().windows().is_private(window)
 }
 
-pub fn layout(app: &AppHandle, window: u64) {
+fn plan(app: &AppHandle, window: u64, page: Area) -> Option<(Area, Area)> {
+    let state = app.state::<AppState>();
+    if !state.inspectors.is_open(window) || tabs::page_covers_window(app, window) {
+        return None;
+    }
+    let (dock, size) = state.inspectors.with(window, private(app, window), |i| (i.dock, i.sizes.get(i.dock)));
+    model::split(page, dock, size)
+}
+
+pub fn split_page(app: &AppHandle, window: u64, page: Area) -> Area {
+    plan(app, window, page).map_or(page, |(rest, _)| rest)
+}
+
+pub fn place(app: &AppHandle, window: u64, page: Area) {
     let Some(webview) = app.get_webview(&labels::devtools(window)) else { return };
-    let Some((_, page)) = tabs::areas(app, window) else { return };
-    let (dock, size) = app.state::<AppState>().inspectors.with(window, private(app, window), |i| (i.dock, i.sizes.get(i.dock)));
-    let area = model::split(page, dock, size).map_or(page, |(_, panel)| panel);
-    let _ = webview.set_bounds(Rect { position: LogicalPosition::new(area.x, area.y).into(), size: LogicalSize::new(area.width, area.height).into() });
+    match plan(app, window, page) {
+        Some((_, area)) => {
+            let _ = webview.set_bounds(Rect { position: LogicalPosition::new(area.x, area.y).into(), size: LogicalSize::new(area.width, area.height).into() });
+            let _ = webview.show();
+        }
+        None => {
+            let _ = webview.hide();
+        }
+    }
 }
 
 pub fn raise(app: &AppHandle, window: u64) {
@@ -41,8 +60,8 @@ pub fn raise(app: &AppHandle, window: u64) {
     }
 }
 
-pub fn relayout(app: &AppHandle, window: u64) {
-    layout(app, window);
+pub fn relayout(app: &AppHandle, window: u64, page: Area) {
+    place(app, window, page);
     raise(app, window);
 }
 
@@ -79,12 +98,12 @@ pub fn open(app: &AppHandle, window: u64) -> Result<(), String> {
         webview2::lock_down(&webview, None);
         shortcuts::watch(app, &webview);
     }
-    relayout(app, window);
+    tabs::sync(app, window);
     crate::clip::panel::raise(app, window);
     Ok(())
 }
 
-pub fn close(app: &AppHandle, window: u64) {
+fn shut(app: &AppHandle, window: u64) {
     let state = app.state::<AppState>();
     if !state.inspectors.is_open(window) {
         return;
@@ -97,6 +116,13 @@ pub fn close(app: &AppHandle, window: u64) {
     });
     if let Some(webview) = app.get_webview(&labels::devtools(window)) {
         let _ = webview.close();
+    }
+}
+
+pub fn close(app: &AppHandle, window: u64) {
+    if app.state::<AppState>().inspectors.is_open(window) {
+        shut(app, window);
+        tabs::sync(app, window);
     }
 }
 
@@ -114,13 +140,13 @@ pub fn state(app: &AppHandle, window: u64) -> Value {
 }
 
 pub fn window_closed(app: &AppHandle, window: u64) {
-    close(app, window);
+    shut(app, window);
     app.state::<AppState>().inspectors.forget(window);
 }
 
 pub fn tab_closed(app: &AppHandle, tab: u64) {
     if let Some(window) = app.state::<AppState>().inspectors.window_of_tab(tab) {
-        close(app, window);
+        shut(app, window);
     }
 }
 

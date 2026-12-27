@@ -85,7 +85,7 @@ impl Panels {
 
 fn layout(app: &AppHandle, window: u64) {
     let Some(webview) = app.get_webview(&labels::clip(window)) else { return };
-    let Some((_, page)) = tabs::areas(app, window) else { return };
+    let Some((_, page)) = tabs::areas_full(app, window) else { return };
     let area = app.state::<AppState>().panel.panel(window, page).area(page);
     let _ = webview.set_bounds(Rect { position: LogicalPosition::new(area.x, area.y).into(), size: LogicalSize::new(area.width, area.height).into() });
 }
@@ -145,12 +145,12 @@ pub fn toggle(app: &AppHandle, window: u64) -> Result<(), String> {
 }
 
 pub fn get(app: &AppHandle, window: u64) -> Result<Panel, String> {
-    let (_, page) = tabs::areas(app, window).ok_or("no such window")?;
+    let (_, page) = tabs::areas_full(app, window).ok_or("no such window")?;
     Ok(app.state::<AppState>().panel.panel(window, page).bounded(page))
 }
 
 pub fn change(app: &AppHandle, window: u64, change: impl FnOnce(&mut Panel)) -> Result<Panel, String> {
-    let (_, page) = tabs::areas(app, window).ok_or("no such window")?;
+    let (_, page) = tabs::areas_full(app, window).ok_or("no such window")?;
     app.state::<AppState>().panel.update(window, page, change);
     layout(app, window);
     get(app, window)

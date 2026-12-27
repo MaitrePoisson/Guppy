@@ -72,7 +72,7 @@ impl Toasts {
 }
 
 fn layout(app: &AppHandle, window: u64, webview: &Webview) {
-    let Some((_, page)) = tabs::areas(app, window) else { return };
+    let Some((_, page)) = tabs::areas_full(app, window) else { return };
     let area = area(page);
     let _ = webview.set_bounds(Rect { position: LogicalPosition::new(area.x, area.y).into(), size: LogicalSize::new(area.width, area.height).into() });
 }

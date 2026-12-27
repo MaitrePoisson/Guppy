@@ -15,9 +15,10 @@ mod switch;
 pub use address::{display_title, id_of_label, is_error_page, shown_url, start_url, tab_label, tidy_url, WELCOME};
 pub use build::create;
 pub use events::{emit_update, emit_update_all, navigation_started};
+pub use fullscreen::page_covers_window;
 #[cfg(feature = "e2e")]
 pub use fullscreen::set_html_fullscreen;
-pub use layout::{areas, exclusive, resized, sync, sync_all, Area, UI_HEIGHT};
+pub use layout::{areas, areas_full, exclusive, resized, sync, sync_all, Area, UI_HEIGHT};
 #[cfg(feature = "e2e")]
 pub use layout::SYNC_PASSES;
 pub use lifecycle::{activate, close, close_others, is_fresh_extra, retire, transfer};
