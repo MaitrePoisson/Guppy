@@ -3,6 +3,21 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--gp-surface); color: var(--gp-text); font-family: var(--gp-font); font-size: var(--gp-text-sm); }
 .i18n-pending body { visibility: hidden; }
 .panel { box-sizing: border-box; display: flex; flex-direction: column; height: 100%; border-top: 1px solid var(--gp-border); }
-.bar { flex: none; display: flex; align-items: center; height: 33px; padding-inline: var(--gp-space-3); border-bottom: 1px solid var(--gp-border); }
-.bar h1 { margin: 0; font-size: var(--gp-text-sm); font-weight: 600; }
-.content { flex: 1; min-height: 0; overflow: auto; padding: var(--gp-space-3); }
+.bar { flex: none; box-sizing: border-box; display: flex; align-items: center; gap: var(--gp-space-1); height: 36px; padding-inline: var(--gp-space-2); border-bottom: 1px solid var(--gp-border); }
+.tabs { flex: 1; min-width: 0; display: flex; gap: var(--gp-space-1); }
+.tab { display: inline-flex; align-items: center; gap: var(--gp-space-1); height: var(--gp-control-sm); padding: 0 var(--gp-space-3); border: 0; border-radius: var(--gp-radius-pill); background: transparent; color: var(--gp-text-2); font: inherit; font-weight: var(--gp-weight-strong); cursor: pointer; }
+.tab:hover { background: var(--gp-hover); color: var(--gp-text); }
+.tab[aria-selected="true"] { background: var(--gp-selected); color: var(--gp-accent); }
+.tab:focus-visible, .bar button:focus-visible { outline: var(--gp-focus-width) solid var(--gp-accent); outline-offset: var(--gp-focus-offset); }
+.count { min-width: 1.5em; padding: 0 var(--gp-space-1); border-radius: var(--gp-radius-pill); background: var(--gp-hover); color: var(--gp-text-2); font-size: var(--gp-text-xs); font-variant-numeric: tabular-nums; text-align: center; }
+.count[hidden] { display: none; }
+.views { flex: 1; min-height: 0; overflow: auto; }
+.view { padding: var(--gp-space-3); }
+.view[hidden], .notice[hidden], .empty[hidden] { display: none; }
+.empty, .notice { margin: 0; padding: var(--gp-space-4) var(--gp-space-3); color: var(--gp-text-2); text-align: center; }
+.notice { flex: 1; }
+.panel.refused .views, .panel:not(.refused) .notice { display: none; }
+@media (forced-colors: active) {
+  .tab[aria-selected="true"] { outline: 2px solid Highlight; }
+  .tab:focus-visible, .bar button:focus-visible { outline-color: Highlight; }
+}

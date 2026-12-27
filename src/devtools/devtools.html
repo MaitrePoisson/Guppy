@@ -15,9 +15,31 @@
 <body>
   <section class="panel" role="region" data-i18n-aria-label="devtools.title" aria-label="Inspector">
     <header class="bar">
-      <h1 data-i18n="devtools.title">Inspector</h1>
+      <h1 class="sr-only" data-i18n="devtools.title">Inspector</h1>
+      <div id="tabs" class="tabs" role="tablist" data-i18n-aria-label="devtools.tabs" aria-label="Inspector sections">
+        <button id="tab-network" type="button" class="tab" role="tab" aria-controls="panel-network" data-view="network"><span data-i18n="devtools.tab.network">Network</span><span class="count" hidden></span></button>
+        <button id="tab-console" type="button" class="tab" role="tab" aria-controls="panel-console" data-view="console"><span data-i18n="devtools.tab.console">Console</span><span class="count" hidden></span></button>
+        <button id="tab-budget" type="button" class="tab" role="tab" aria-controls="panel-budget" data-view="budget"><span data-i18n="devtools.tab.budget">Budget</span></button>
+      </div>
+      <button id="dock" type="button" class="btn-icon btn-sm" aria-pressed="false" data-i18n-title="devtools.dock.right" data-i18n-aria-label="devtools.dock.right" title="Dock to the right" aria-label="Dock to the right"><svg width="16" height="16" aria-hidden="true"><use href="../theme/icons.svg#i-dock"/></svg></button>
+      <button id="full" type="button" class="btn btn-sm" data-i18n="devtools.full">Full DevTools</button>
+      <button id="close" type="button" class="btn-icon btn-sm" data-i18n-title="devtools.close" data-i18n-aria-label="devtools.close" title="Close inspector" aria-label="Close inspector"><svg width="16" height="16" aria-hidden="true"><use href="../theme/icons.svg#i-close"/></svg></button>
     </header>
-    <div id="content" class="content"></div>
+    <p id="notice" class="notice" role="status" hidden></p>
+    <div id="views" class="views">
+      <section id="panel-network" class="view" role="tabpanel" aria-labelledby="tab-network" hidden>
+        <p class="empty" data-i18n="devtools.empty.network">No requests yet</p>
+        <div class="rows"></div>
+      </section>
+      <section id="panel-console" class="view" role="tabpanel" aria-labelledby="tab-console" hidden>
+        <p class="empty" data-i18n="devtools.empty.console">Nothing logged yet</p>
+        <div class="rows"></div>
+      </section>
+      <section id="panel-budget" class="view" role="tabpanel" aria-labelledby="tab-budget" hidden>
+        <p class="empty" data-i18n="devtools.empty.budget">Reload the page to measure its budget</p>
+        <div class="rows"></div>
+      </section>
+    </div>
   </section>
   <script src="../internal/i18n.js"></script>
   <script src="devtools.js"></script>
