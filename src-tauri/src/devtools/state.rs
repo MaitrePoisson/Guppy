@@ -8,11 +8,14 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard};
 
+pub const VIEWS: [&str; 3] = ["network", "console", "budget"];
+
 pub struct Inspector {
     pub open: bool,
     pub dock: Dock,
     pub sizes: Sizes,
     pub tab: Option<u64>,
+    pub view: &'static str,
     pub refused: Option<&'static str>,
     pub network: Network,
     pub console: Console,
@@ -24,7 +27,7 @@ pub struct Inspector {
 
 impl Inspector {
     fn new(private: bool, dock: Dock, sizes: Sizes) -> Self {
-        Inspector { open: false, dock, sizes, tab: None, refused: None, network: Network::new(), console: Console::new(), received: 0, sent: HashMap::new(), console_sent: 0, private }
+        Inspector { open: false, dock, sizes, tab: None, view: VIEWS[0], refused: None, network: Network::new(), console: Console::new(), received: 0, sent: HashMap::new(), console_sent: 0, private }
     }
 
     pub fn is_private(&self) -> bool {
@@ -36,6 +39,31 @@ impl Inspector {
         self.console.clear();
     }
 
+    pub fn summary(&self) -> Value {
+        json!({ "open": self.open, "tab": self.tab, "refused": self.refused, "dock": self.dock.name() })
+    }
+
+    pub fn geometry(&self) -> Value {
+        json!({ "dock": self.dock.name(), "size": self.sizes.get(self.dock) })
+    }
+
+    fn budget(&self) -> Value {
+        let b = &self.network.budget;
+        json!({ "bytes": b.bytes, "requests": b.requests, "blocked": b.blocked, "thirdParty": b.third_party_domains.len(), "top": b.top(5) })
+    }
+
+    pub fn snapshot(&mut self) -> Value {
+        let mut all = self.summary();
+        all["view"] = json!(self.view);
+        all["size"] = json!(self.sizes.get(self.dock));
+        let console: Vec<_> = self.console.entries().collect();
+        self.console_sent = console.last().map_or(self.console_sent, |e| e.id);
+        all["network"] = json!(self.network.entries().collect::<Vec<_>>());
+        all["console"] = json!(console);
+        all["budget"] = self.budget();
+        all
+    }
+
     pub fn delta(&mut self, kind: &str) -> Value {
         match kind {
             "network" => json!({ "entries": self.network.take_changed() }),
@@ -45,11 +73,8 @@ impl Inspector {
                 self.console_sent = entries.last().map_or(from, |e| e.id);
                 json!({ "entries": entries })
             }
-            "budget" => {
-                let b = &self.network.budget;
-                json!({ "bytes": b.bytes, "requests": b.requests, "blocked": b.blocked, "thirdParty": b.third_party_domains.len(), "top": b.top(5) })
-            }
-            _ => json!({ "open": self.open, "tab": self.tab, "refused": self.refused, "dock": self.dock.name() }),
+            "budget" => self.budget(),
+            _ => self.summary(),
         }
     }
 }
@@ -260,6 +285,21 @@ mod tests {
             assert_eq!(i.console.len(), 1);
             i.reset_logs();
             assert_eq!((i.console.len(), i.network.len(), i.network.budget.bytes), (0, 0, 0));
+        });
+    }
+
+    #[test]
+    fn the_snapshot_carries_view_size_and_logs_and_later_deltas_skip_what_it_sent() {
+        let dir = tmp();
+        let all = inspectors(&dir);
+        all.with(1, false, |i| {
+            i.console.apply("Runtime.consoleAPICalled", r#"{"type":"log","args":[{"type":"string","value":"a"}],"timestamp":1}"#);
+            let shot = i.snapshot();
+            assert_eq!((shot["view"].as_str(), shot["size"].as_f64(), shot["dock"].as_str(), shot["console"].as_array().map(Vec::len)), (Some("network"), Some(280.0), Some("bottom"), Some(1)));
+            assert_eq!(i.delta("console")["entries"].as_array().map(Vec::len), Some(0));
+            i.console.apply("Runtime.consoleAPICalled", r#"{"type":"log","args":[{"type":"string","value":"b"}],"timestamp":2}"#);
+            assert_eq!(i.delta("console")["entries"].as_array().map(Vec::len), Some(1));
+            assert_eq!(i.geometry(), json!({ "dock": "bottom", "size": 280.0 }));
         });
     }
 }

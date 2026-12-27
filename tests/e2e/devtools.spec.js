@@ -315,3 +315,61 @@ test('blocked requests reach the Network log once, updates are coalesced and not
     hosts.close();
   }
 });
+
+test('the inspector commands: snapshot, view, dock, bounded resize kept per window and in the profile, clear and close', { timeout: 300000 }, async () => {
+  const server = http.createServer((request, response) => { response.setHeader('content-type', 'text/html; charset=utf-8'); response.end('<title>Commands</title><h1>commands</h1>'); });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const g = await launchApp({ language: 'en' });
+  try {
+    const invoke = (command, args = {}) => g.ui.evaluate(({ c, a }) => window.__TAURI__.core.invoke(c, a), { c: command, a: args });
+    const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
+    const first = (await until(async () => (await tabs()).find((t) => t.active), 'first tab')).id;
+    await g.ui.evaluate(([i, u]) => window.guppy.tabs.navigate(i, u), [first, `http://127.0.0.1:${server.address().port}/`]);
+    await until(async () => (await tabs()).find((t) => t.title === 'Commands' && !t.loading), 'page loaded');
+    const web = await until(async () => g.pages().find((p) => p.url().startsWith('http://127.0.0.1:')), 'web page');
+    await invoke('test_devtools', { window: 1, open: true });
+    const panel = await until(async () => g.pages().find((p) => p.url().includes('/devtools/devtools.html') && p.evaluate(() => typeof window.guppyDevtools === 'object')), 'inspector page');
+    await web.evaluate(() => { console.log('one'); console.log('two'); fetch('/x.json'); });
+    const call = (name, ...args) => panel.evaluate(([n, a]) => window.guppyDevtools[n](...a).then((value) => ({ value }), (error) => ({ error: String(error) })), [name, args]);
+    const rect = async (window, label) => (await invoke('test_devtools_stats', { window })).rects.find((r) => r.label === label);
+
+    const shot = (await call('snapshot')).value;
+    assert.deepEqual([shot.open, shot.dock, shot.size, shot.view, shot.refused], [true, 'bottom', 280, 'network', null]);
+    await until(async () => (await call('snapshot')).value.console.length >= 2, 'console entries in the snapshot');
+    assert.ok((await call('snapshot')).value.network.some((e) => e.url.endsWith('/x.json')), 'network entries in the snapshot');
+    assert.equal((await call('view', 'console')).error, undefined);
+    assert.equal((await call('snapshot')).value.view, 'console', 'the shown tab is kept');
+    assert.match((await call('view', 'nope')).error, /unknown view/);
+
+    assert.deepEqual((await call('setDock', 'right')).value, { dock: 'right', size: 400 });
+    assert.match((await call('setDock', 'top')).error, /unknown dock/);
+    const stats = await invoke('test_devtools_stats', { window: 1 });
+    assert.equal((await rect(1, 'devtools-1')).width, 400);
+    assert.equal(stats.dock, 'right');
+    assert.deepEqual((await call('resize', 10)).value, { dock: 'right', size: 280 }, 'raised to the minimum');
+    assert.equal((await call('resize', 100000)).value.size, stats.page.width - 320, 'capped so the page keeps its minimum');
+    assert.deepEqual((await call('resize', 350.4)).value, { dock: 'right', size: 350 });
+    assert.equal((await rect(1, 'devtools-1')).width, 350, 'geometry follows the size');
+    assert.ok((await call('resize', Number.NaN)).error, 'a non-number is refused');
+
+    await invoke('test_menu_pick', { id: 'newWindow', window: 1 });
+    await until(async () => (await invoke('test_state')).windows.includes('win-2'), 'window 2');
+    await invoke('test_devtools', { window: 2, open: true });
+    await until(async () => (await rect(2, 'devtools-2'))?.width === 350, 'window 2 starts from the remembered dock and size');
+    await invoke('test_close_window', { label: 'win-2' });
+
+    assert.equal((await call('clear', 'console')).error, undefined);
+    assert.equal((await call('snapshot')).value.console.length, 0, 'console cleared');
+    assert.ok((await call('snapshot')).value.network.length > 0, 'network untouched by clearing the console');
+    assert.equal((await call('clear', 'network')).error, undefined);
+    assert.equal((await call('snapshot')).value.network.length, 0, 'network cleared');
+    assert.match((await call('clear', 'nope')).error, /unknown log/);
+
+    await call('close').catch(() => {});
+    await until(async () => !(await invoke('test_state')).webviews.find((w) => w.label === 'devtools-1'), 'inspector closed');
+    assert.equal((await invoke('test_devtools', { window: 1, open: false })).open, false);
+  } finally {
+    await g.close();
+    server.close();
+  }
+});

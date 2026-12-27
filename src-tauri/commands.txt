@@ -17,6 +17,12 @@ clip_panel_collapse ui
 clip_panel_blur ui
 clip_panel_close ui
 clip_panel_toggle ui
+devtools_snapshot ui
+devtools_view ui
+devtools_set_dock ui
+devtools_resize ui
+devtools_clear ui
+devtools_close ui
 adblock_toggle_site page
 adblock_menu ui
 permissions_menu ui

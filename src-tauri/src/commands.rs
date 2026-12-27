@@ -9,7 +9,7 @@ use crate::permissions::{self, Kind, Setting};
 use crate::settings::Settings;
 use crate::state::AppState;
 use crate::updater::UpdateState;
-use crate::{auth, bookmarks_io, downloads, find, labels, nav, prompt, reader, tabs};
+use crate::{auth, bookmarks_io, devtools, downloads, find, labels, nav, prompt, reader, tabs};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State, Webview, Window};
 
@@ -154,6 +154,46 @@ pub async fn clip_panel_close(app: AppHandle, webview: Webview) -> Result<(), St
 #[tauri::command]
 pub async fn clip_panel_toggle(app: AppHandle, webview: Webview) -> Result<(), String> {
     clip::panel::toggle(&app, caller_window(&app.state::<AppState>(), &webview)?)
+}
+
+fn devtools_caller(state: &AppState, webview: &Webview) -> Result<u64, String> {
+    let window = caller_window(state, webview)?;
+    if webview.label() == labels::devtools(window) {
+        Ok(window)
+    } else {
+        Err("only the inspector may call this".into())
+    }
+}
+
+#[tauri::command]
+pub async fn devtools_snapshot(app: AppHandle, webview: Webview) -> Result<Value, String> {
+    Ok(devtools::snapshot(&app, devtools_caller(&app.state::<AppState>(), &webview)?))
+}
+
+#[tauri::command]
+pub async fn devtools_view(app: AppHandle, webview: Webview, tab: String) -> Result<(), String> {
+    devtools::set_view(&app, devtools_caller(&app.state::<AppState>(), &webview)?, &tab)
+}
+
+#[tauri::command]
+pub async fn devtools_set_dock(app: AppHandle, webview: Webview, dock: String) -> Result<Value, String> {
+    devtools::set_dock(&app, devtools_caller(&app.state::<AppState>(), &webview)?, &dock)
+}
+
+#[tauri::command]
+pub async fn devtools_resize(app: AppHandle, webview: Webview, size: f64) -> Result<Value, String> {
+    devtools::resize(&app, devtools_caller(&app.state::<AppState>(), &webview)?, size)
+}
+
+#[tauri::command]
+pub async fn devtools_clear(app: AppHandle, webview: Webview, kind: String) -> Result<(), String> {
+    devtools::clear(&app, devtools_caller(&app.state::<AppState>(), &webview)?, &kind)
+}
+
+#[tauri::command]
+pub async fn devtools_close(app: AppHandle, webview: Webview) -> Result<(), String> {
+    devtools::close(&app, devtools_caller(&app.state::<AppState>(), &webview)?);
+    Ok(())
 }
 
 #[tauri::command]

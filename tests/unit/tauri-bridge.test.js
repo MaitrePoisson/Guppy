@@ -113,19 +113,41 @@ test('bridge: rejections stay Error, a missing Tauri rejects instead of throwing
   await assert.rejects(bare.guppy.tabs.list(), /unavailable/);
 });
 
+test('bridge devtools: the inspector commands and events, each to its own command', async () => {
+  const { window, calls } = fakeWindow();
+  install(window, { protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/devtools/devtools.html' });
+  assert.deepStrictEqual(Object.keys(window).filter((k) => k !== '__TAURI__').sort(), ['guppyDevtools', 'guppyInternal']);
+  assert.deepStrictEqual(walkApi(window.guppyDevtools).sort(), ['clear', 'close', 'onBudget', 'onConsole', 'onNetwork', 'onState', 'resize', 'setDock', 'snapshot', 'view']);
+  await window.guppyDevtools.snapshot();
+  await window.guppyDevtools.view('console');
+  await window.guppyDevtools.setDock('right');
+  await window.guppyDevtools.resize(320);
+  await window.guppyDevtools.clear('network');
+  await window.guppyDevtools.close();
+  assert.deepStrictEqual(calls, [
+    { command: 'devtools_snapshot', payload: {} },
+    { command: 'devtools_view', payload: { tab: 'console' } },
+    { command: 'devtools_set_dock', payload: { dock: 'right' } },
+    { command: 'devtools_resize', payload: { size: 320 } },
+    { command: 'devtools_clear', payload: { kind: 'network' } },
+    { command: 'devtools_close', payload: {} },
+  ]);
+});
+
 test('bridge: page picks the surface from its location', () => {
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/index.html' }), 'ui');
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/find/find.html' }), 'find');
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/palette/palette.html' }), 'palette');
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/clip/toast.html' }), 'toast');
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/clip/clip.html' }), 'clip');
+  assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/devtools/devtools.html' }), 'devtools');
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/menu/menu.html' }), 'menu');
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/split/split.html' }), 'split');
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/auth/auth.html' }), 'auth');
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/permission/permission.html' }), 'permission');
   assert.strictEqual(pick({ protocol: 'guppy:', hostname: 'history', pathname: '/' }), 'internal');
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'guppy.localhost', pathname: '/home.html' }), 'internal');
-  assert.deepStrictEqual(Object.keys(CHANNELS).sort(), ['auth', 'clip', 'find', 'internal', 'menu', 'palette', 'permission', 'split', 'toast', 'ui']);
+  assert.deepStrictEqual(Object.keys(CHANNELS).sort(), ['auth', 'clip', 'devtools', 'find', 'internal', 'menu', 'palette', 'permission', 'split', 'toast', 'ui']);
 });
 
 test('bridge: data-theme on <html> follows theme_get and theme:changed, on every surface', async () => {

@@ -33,7 +33,7 @@ const TRY = (command, args) => `(async () => {
 
 const PAGE_COMMANDS = ['settings_get', 'i18n_get', 'history_list', 'bookmarks_list', 'bookmarks_tree', 'downloads_list', 'update_get', 'update_check'];
 const DOWNLOAD_COMMANDS = ['downloads_pause', 'downloads_resume', 'downloads_cancel', 'downloads_open', 'downloads_show_in_folder', 'downloads_remove', 'downloads_clear_finished'];
-const TAB_COMMANDS = [['tabs_list'], ['tabs_create', { url: 'https://example.org/' }], ['tabs_close', { id: 1 }], ['tabs_activate', { id: 1 }], ['tabs_move', { id: 1, index: 0 }], ['tabs_reopen'], ['tabs_detach', { id: 1, x: 1, y: 1 }], ['tabs_adopt', { sourceWindowId: 2, id: 1 }], ['nav_go', { id: 1, input: 'x.org' }], ['nav_action', { id: 1, name: 'reload' }], ['nav_action', { id: 1, name: 'devtools' }], ['nav_action', { id: 1, name: 'reloadHard' }], ['nav_zoom', { dir: 1 }], ['update_install'], ['bookmarks_toggle'], ['find_search', { text: 'x' }], ['find_close'], ['test_quit'], ['test_state'], ['test_window', { action: 'close' }]];
+const TAB_COMMANDS = [['tabs_list'], ['tabs_create', { url: 'https://example.org/' }], ['tabs_close', { id: 1 }], ['tabs_activate', { id: 1 }], ['tabs_move', { id: 1, index: 0 }], ['tabs_reopen'], ['tabs_detach', { id: 1, x: 1, y: 1 }], ['tabs_adopt', { sourceWindowId: 2, id: 1 }], ['nav_go', { id: 1, input: 'x.org' }], ['nav_action', { id: 1, name: 'reload' }], ['nav_action', { id: 1, name: 'devtools' }], ['nav_action', { id: 1, name: 'reloadHard' }], ['nav_zoom', { dir: 1 }], ['devtools_snapshot'], ['devtools_view', { tab: 'console' }], ['devtools_set_dock', { dock: 'right' }], ['devtools_resize', { size: 300 }], ['devtools_clear', { kind: 'network' }], ['devtools_close'], ['update_install'], ['bookmarks_toggle'], ['find_search', { text: 'x' }], ['find_close'], ['test_quit'], ['test_state'], ['test_window', { action: 'close' }]];
 
 test('isolation: a web page invokes nothing, a guppy:// page only its own commands', { timeout: 240000 }, async () => {
   const srv = await serve();
@@ -72,6 +72,7 @@ test('isolation: a web page invokes nothing, a guppy:// page only its own comman
     assert.equal(await g.ui.evaluate(() => window.__TAURI__.core.invoke('settings_get').then(() => 'ok', () => 'refused')), 'ok', 'the interface keeps its commands');
     const mine = (await act()).id;
     const ui = (command, args) => g.ui.evaluate(([c, a]) => window.__TAURI__.core.invoke(c, a).then(() => 'ok', () => 'refused'), [command, args]);
+    for (const [command, args] of TAB_COMMANDS.filter(([c]) => c.startsWith('devtools_'))) assert.equal(await ui(command, args), 'refused', `the interface cannot call ${command}`);
     for (const name of ['devtools', 'reloadHard']) assert.equal(await ui('nav_action', { id: mine, name }), 'refused', `the interface cannot run ${name}`);
     for (const [command, args] of [['tabs_close', {}], ['tabs_activate', {}], ['tabs_detach', { x: 1, y: 1 }], ['nav_go', { input: 'x.org' }], ['nav_action', { name: 'reload' }]]) {
       assert.equal(await ui(command, { ...args, id: mine + 1000 }), 'refused', `${command} on a tab the window does not own`);

@@ -272,7 +272,50 @@ pub fn toggle(app: &AppHandle, window: u64) -> Result<(), String> {
 }
 
 pub fn state(app: &AppHandle, window: u64) -> Value {
-    app.state::<AppState>().inspectors.with(window, private(app, window), |i| json!({ "open": i.open, "tab": i.tab, "refused": i.refused, "dock": i.dock.name() }))
+    change(app, window, |i| i.summary())
+}
+
+fn change<R>(app: &AppHandle, window: u64, change: impl FnOnce(&mut state::Inspector) -> R) -> R {
+    app.state::<AppState>().inspectors.with(window, private(app, window), change)
+}
+
+pub fn snapshot(app: &AppHandle, window: u64) -> Value {
+    change(app, window, |i| i.snapshot())
+}
+
+pub fn set_view(app: &AppHandle, window: u64, view: &str) -> Result<(), String> {
+    let view = state::VIEWS.iter().find(|name| **name == view).ok_or("unknown view")?;
+    change(app, window, |i| i.view = view);
+    Ok(())
+}
+
+pub fn set_dock(app: &AppHandle, window: u64, dock: &str) -> Result<Value, String> {
+    let dock = model::Dock::parse(dock).ok_or("unknown dock")?;
+    change(app, window, |i| i.dock = dock);
+    tabs::sync(app, window);
+    Ok(change(app, window, |i| i.geometry()))
+}
+
+pub fn resize(app: &AppHandle, window: u64, size: f64) -> Result<Value, String> {
+    if !size.is_finite() {
+        return Err("invalid size".into());
+    }
+    let (_, page) = tabs::areas_full(app, window).ok_or("no such window")?;
+    change(app, window, |i| {
+        let dock = i.dock;
+        i.sizes.set(dock, model::clamp(dock, page, size));
+    });
+    tabs::sync(app, window);
+    Ok(change(app, window, |i| i.geometry()))
+}
+
+pub fn clear(app: &AppHandle, window: u64, kind: &str) -> Result<(), String> {
+    match kind {
+        "network" => change(app, window, |i| i.network.clear()),
+        "console" => change(app, window, |i| i.console.clear()),
+        _ => return Err("unknown log".into()),
+    }
+    Ok(())
 }
 
 pub fn window_closed(app: &AppHandle, window: u64) {

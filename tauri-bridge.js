@@ -145,6 +145,29 @@
         events: {},
       },
     },
+    devtools: {
+      guppyInternal: {
+        calls: { 'i18n.get': ['i18n_get'] },
+        events: { 'i18n.onChange': ['i18n:changed', true] },
+      },
+      guppyDevtools: {
+        calls: {
+          snapshot: ['devtools_snapshot'],
+          view: ['devtools_view', 'tab'],
+          setDock: ['devtools_set_dock', 'dock'],
+          resize: ['devtools_resize', 'size'],
+          clear: ['devtools_clear', 'kind'],
+          close: ['devtools_close'],
+        },
+        events: {
+          onNetwork: ['devtools:network', true],
+          onConsole: ['devtools:console', true],
+          onBudget: ['devtools:budget', true],
+          onState: ['devtools:state', true],
+        },
+      },
+    },
+
     find: {
       guppyInternal: {
         calls: { 'i18n.get': ['i18n_get'] },
@@ -265,6 +288,7 @@
     if (file === 'find.html') return 'find';
     if (file === 'toast.html') return 'toast';
     if (file === 'clip.html') return 'clip';
+    if (file === 'devtools.html') return 'devtools';
     if (file === 'split.html') return 'split';
     if (file === 'palette.html') return 'palette';
     if (file === 'menu.html') return 'menu';
