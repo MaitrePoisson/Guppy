@@ -17,6 +17,9 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 - Ad blocker: **Block domain** / **Allow** on a request of the Inspector adds a rule of your own (up to 200 domains per list, kept in `domain-rules.json`, in memory only in a private window); the row's detail shows the rule or list line behind a verdict. The commands of the panel (`devtools_*`) are refused to web pages.
 - End-to-end tests of the Inspector (`devtools`, `devtools-ui`, `devtools-adblock`, `devtools-robustness`): geometry of both docks, real data in each tab, rules and reloads, floods of 2,000 requests and messages, tabs and windows closing under traffic.
 
+### Changed
+- Installer: the Windows setup wizard offers English and French and follows the language of Windows (English when it is neither); the file is published as `Guppy-Setup-1.17.0.exe`.
+
 ### Fixed
 - Inspector: the header no longer overlaps at the right dock; a blocked request has no invented 403 status and is not listed under *Errors*; cached answers show *(cache)*; objects, arrays and maps are previewed in the Console and `%s %d %i %f %o %O %c` are applied; evaluated lines are echoed; a burst of `F12` can no longer leave a hidden panel; an empty Network log tells to reload the page.
 - Ad blocker: the most specific rule of yours wins (*Block* `b.a.com` under *Allow* `a.com`); a rule set in a private window stays in that window and is forgotten when it closes.
