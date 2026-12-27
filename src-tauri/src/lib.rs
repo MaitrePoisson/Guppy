@@ -10,6 +10,8 @@ mod bookmarks_io;
 mod clip;
 mod commands;
 mod context_menu;
+#[allow(dead_code)]
+mod devtools;
 mod discard;
 mod downloads;
 mod find;
