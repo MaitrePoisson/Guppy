@@ -46,14 +46,14 @@ test('the inspector shell: header, tabs, empty and refused states, dock, native 
     assert.equal(await panel.evaluate(() => document.querySelector('[role=tablist]').getAttribute('aria-label')), 'Inspector sections');
     assert.deepEqual(await panel.evaluate(() => [...document.querySelectorAll('[role=tab]')].map((t) => [t.textContent.replace(/\d+$/, ''), t.tabIndex, t.getAttribute('aria-selected')])), [['Network', 0, 'true'], ['Console', -1, 'false'], ['Budget', -1, 'false']]);
     assert.deepEqual((await shown()).panels, ['panel-network']);
-    assert.equal(await text('#panel-network .empty'), 'No requests yet', 'the empty state is shown with no data');
+    assert.equal(await text('#panel-network p.empty:first-of-type'), 'No requests yet', 'the empty state is shown with no data');
     assert.equal(await visible('#notice'), false);
     assert.equal(await visible('#tab-network .count'), false, 'no counter while empty');
     assert.equal(await text('#full'), 'Full DevTools');
 
     await web.evaluate(() => { console.log('one'); console.warn('two'); fetch('/x.json'); });
     await until(async () => (await text('#tab-console .count')) === '2' && Number(await text('#tab-network .count')) >= 1, 'counters follow the events');
-    assert.equal(await visible('#panel-network .empty'), false, 'the empty state goes away once there are requests');
+    assert.equal(await visible('#panel-network p.empty:first-of-type'), false, 'the empty state goes away once there are requests');
 
     await panel.locator('#tab-network').focus();
     await panel.keyboard.press('ArrowRight');
@@ -112,6 +112,150 @@ test('the inspector shell: header, tabs, empty and refused states, dock, native 
     const again = await until(async () => g.pages().find((p) => p.url().includes('/devtools/devtools.html') && p.evaluate(() => document.getElementById('tab-network').getAttribute('aria-selected') !== null)), 'inspector reopened');
     await again.locator('#close').click();
     await until(async () => !(await webview('devtools-1')), 'the close button closes the inspector');
+  } finally {
+    await g.close();
+    server.close();
+  }
+});
+
+test('the Network tab: rows, filters, search, keyboard, incremental rendering, scrolling and clear', { timeout: 240000 }, async () => {
+  const closed = http.createServer((request, response) => response.destroy());
+  await new Promise((resolve) => closed.listen(0, '127.0.0.1', resolve));
+  const deadPort = closed.address().port;
+  await new Promise((resolve) => closed.close(resolve));
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+  const server = http.createServer((request, response) => {
+    const url = request.url;
+    if (url === '/') {
+      response.setHeader('content-type', 'text/html; charset=utf-8');
+      response.end('<title>Net</title><link rel="stylesheet" href="/a.css"><script src="/a.js"></script><img src="/a.png"><h1>net</h1>');
+    } else if (url.endsWith('.js')) {
+      response.setHeader('content-type', 'text/javascript');
+      response.end('window.loaded = 1;');
+    } else if (url.endsWith('.css')) {
+      response.setHeader('content-type', 'text/css');
+      response.end('h1 { color: teal; }');
+    } else if (url.endsWith('.png')) {
+      response.setHeader('content-type', 'image/png');
+      response.end(png);
+    } else if (url.startsWith('/missing')) {
+      response.statusCode = 404;
+      response.end('nope');
+    } else {
+      response.setHeader('content-type', 'application/json');
+      response.end('{"ok":true}');
+    }
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const g = await launchApp({ language: 'en' });
+  try {
+    const invoke = (command, args = {}) => g.ui.evaluate(({ c, a }) => window.__TAURI__.core.invoke(c, a), { c: command, a: args });
+    const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
+    const first = (await until(async () => (await tabs()).find((t) => t.active), 'first tab')).id;
+    await invoke('test_devtools', { window: 1, open: true });
+    const panel = await until(async () => g.pages().find((p) => p.url().includes('/devtools/devtools.html') && p.evaluate(() => document.getElementById('tab-network').getAttribute('aria-selected') !== null)), 'inspector page');
+    await g.ui.evaluate(([i, u]) => window.guppy.tabs.navigate(i, u), [first, `${origin}/`]);
+    await until(async () => (await tabs()).find((t) => t.title === 'Net' && !t.loading), 'page loaded');
+    const web = await until(async () => g.pages().find((p) => p.url() === `${origin}/`), 'web page');
+    const rows = () => panel.evaluate(() => [...document.querySelectorAll('#net-rows .net-row')].map((r) => ({ hidden: r.hidden, cells: [...r.querySelectorAll('.c')].map((c) => c.textContent), url: r.querySelector('.c-url').title, bold: r.querySelector('.c-url b').textContent })));
+    const visibleRows = async () => (await rows()).filter((r) => !r.hidden);
+    const pressed = () => panel.evaluate(() => [...document.querySelectorAll('#net-filters .filter')].map((b) => b.getAttribute('aria-pressed')));
+
+    await web.evaluate((dead) => {
+      fetch('/data.json');
+      fetch('/missing.json');
+      fetch(`http://127.0.0.1:${dead}/x.json`).catch(() => {});
+    }, deadPort);
+    await until(async () => (await rows()).length >= 6, 'six kinds of requests listed');
+    const all = await rows();
+    const kinds = new Set(all.map((r) => r.cells[3]));
+    for (const kind of ['Document', 'Script', 'Style', 'Image', 'XHR']) assert.ok(kinds.has(kind), `${kind} is listed: ${[...kinds]}`);
+    const doc = all.find((r) => r.url === `${origin}/`);
+    assert.equal(doc.bold, new URL(origin).hostname, 'the domain is the bold part');
+    assert.equal(doc.cells[0], 'GET');
+    assert.equal(doc.cells[6].replace(/Block domain$/, ''), 'Allowed', 'the ad blocker column says Allowed');
+    await until(async () => (await rows()).find((r) => r.url.endsWith('/missing.json'))?.cells[2] === '404', 'a 404 shows its status');
+    await until(async () => (await rows()).find((r) => r.url.includes(`:${deadPort}/`))?.cells[2] === 'Failed', 'a failed request says Failed');
+    assert.equal(await panel.locator('#panel-network p.empty:first-of-type').first().isVisible(), false);
+    assert.match(await panel.locator('#net-count').innerText(), /^\d+ of \d+$/);
+    assert.equal(await panel.evaluate(() => [...document.querySelectorAll('.row-btn')].every((b) => b.disabled && b.textContent === 'Block domain')), true, 'row buttons are present but disabled');
+    assert.equal(await panel.evaluate(() => document.querySelector('.net-badge').classList.contains('blocked')), false);
+
+    assert.deepEqual(await pressed(), ['true', 'false', 'false', 'false', 'false']);
+    await panel.locator('[data-filter=errors]').click();
+    assert.deepEqual(await pressed(), ['false', 'false', 'true', 'false', 'false']);
+    const errors = await visibleRows();
+    assert.equal(errors.length, 2, `404 and failure only: ${errors.map((r) => r.url)}`);
+    await panel.locator('[data-filter=scripts]').click();
+    assert.deepEqual((await visibleRows()).map((r) => r.cells[3]), ['Script']);
+    await panel.locator('[data-filter=xhr]').click();
+    assert.equal((await visibleRows()).every((r) => r.cells[3] === 'XHR') && (await visibleRows()).length >= 2, true);
+    await panel.locator('[data-filter=blocked]').click();
+    assert.equal((await visibleRows()).length, 0);
+    assert.equal(await panel.locator('#net-nomatch').isVisible(), true, 'a filter with no match says so');
+    await panel.locator('[data-filter=all]').click();
+    assert.equal(await panel.locator('#net-nomatch').isVisible(), false);
+
+    await panel.locator('[data-filter=all]').focus();
+    await panel.keyboard.press('ArrowRight');
+    assert.equal(await panel.evaluate(() => document.activeElement.dataset.filter), 'blocked', 'the arrows move between filters');
+    await panel.keyboard.press('ArrowRight');
+    await panel.keyboard.press('Enter');
+    assert.deepEqual(await pressed(), ['false', 'false', 'true', 'false', 'false'], 'Enter activates the focused filter');
+    await panel.keyboard.press('ArrowRight');
+    await panel.keyboard.press('Space');
+    assert.deepEqual(await pressed(), ['false', 'false', 'false', 'true', 'false'], 'Space activates too');
+    await panel.keyboard.press('End');
+    assert.equal(await panel.evaluate(() => document.activeElement.dataset.filter), 'xhr');
+    await panel.keyboard.press('ArrowRight');
+    assert.equal(await panel.evaluate(() => document.activeElement.dataset.filter), 'all', 'the arrows wrap');
+    await panel.keyboard.press('Enter');
+
+    await panel.locator('#net-search').fill('a.png');
+    assert.deepEqual((await visibleRows()).map((r) => r.cells[3]), ['Image'], 'search by URL');
+    await panel.locator('#net-search').fill('127.0.0.1');
+    assert.equal((await visibleRows()).length, (await rows()).length, 'search by domain');
+    await panel.locator('#net-search').fill('zzz-nothing');
+    assert.equal((await visibleRows()).length, 0);
+    await panel.keyboard.press('Escape');
+    assert.equal(await panel.inputValue('#net-search'), '', 'Escape in the field clears it first');
+    assert.equal(Boolean((await invoke('test_state')).webviews.find((w) => w.label === 'devtools-1')), true, 'and does not close the inspector');
+    assert.equal((await visibleRows()).length, (await rows()).length);
+
+    await panel.evaluate(() => { document.querySelector('#net-rows .net-row').__mark = 'kept'; });
+    await web.evaluate(() => Promise.all(Array.from({ length: 60 }, (_, i) => fetch(`/n${i}.json`))));
+    await until(async () => (await rows()).length >= 66, '60 more rows');
+    assert.equal(await panel.evaluate(() => document.querySelector('#net-rows .net-row').__mark), 'kept', 'rows are updated in place, never rebuilt');
+    const bottom = () => panel.evaluate(() => { const s = document.getElementById('net-table'); return s.scrollHeight - s.clientHeight - s.scrollTop; });
+    await until(async () => (await bottom()) < 8, 'the view follows the bottom');
+    await panel.evaluate(() => { document.getElementById('net-table').scrollTop = 0; });
+    await sleep(300);
+    await web.evaluate(() => Promise.all(Array.from({ length: 10 }, (_, i) => fetch(`/m${i}.json`))));
+    await until(async () => (await rows()).length >= 76, '10 more rows');
+    await sleep(500);
+    assert.equal(await panel.evaluate(() => document.getElementById('net-table').scrollTop), 0, 'scrolled up: the view stays put');
+    await panel.evaluate(() => { const s = document.getElementById('net-table'); s.scrollTop = s.scrollHeight; });
+    await sleep(300);
+    await web.evaluate(() => Promise.all(Array.from({ length: 10 }, (_, i) => fetch(`/k${i}.json`))));
+    await until(async () => (await rows()).length >= 86, '10 rows at the bottom');
+    await until(async () => (await bottom()) < 8, 'back at the bottom it follows again');
+
+    const shots = path.join(SHOTS_DIR, 'devtools-ui');
+    fs.mkdirSync(shots, { recursive: true });
+    await panel.locator('#net-search').fill('127.0.0.1');
+    for (const theme of ['light', 'dark']) {
+      await panel.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+      await sleep(500);
+      await panel.screenshot({ path: path.join(shots, `network-${theme}.png`) });
+    }
+    await panel.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+
+    await panel.locator('#net-clear').click();
+    await until(async () => (await rows()).length === 0 && (await invoke('test_devtools_stats', { window: 1 })).inspector.network === 0, 'clear empties the list and the host');
+    assert.equal(await panel.locator('#panel-network p.empty:first-of-type').first().isVisible(), true, 'the empty state is back');
+    await web.evaluate(() => fetch('/after.json'));
+    await until(async () => (await rows()).length === 1, 'new requests come after a clear');
   } finally {
     await g.close();
     server.close();

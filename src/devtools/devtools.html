@@ -28,8 +28,33 @@
     <p id="notice" class="notice" role="status" hidden></p>
     <div id="views" class="views">
       <section id="panel-network" class="view" role="tabpanel" aria-labelledby="tab-network" hidden>
+        <div class="net-tools">
+          <div id="net-filters" class="filters" role="toolbar" data-i18n-aria-label="devtools.net.filters" aria-label="Request filters">
+            <button type="button" class="filter" data-filter="all" aria-pressed="true" tabindex="0" data-i18n="devtools.net.filter.all">All</button>
+            <button type="button" class="filter" data-filter="blocked" aria-pressed="false" tabindex="-1" data-i18n="devtools.net.filter.blocked">Blocked</button>
+            <button type="button" class="filter" data-filter="errors" aria-pressed="false" tabindex="-1" data-i18n="devtools.net.filter.errors">Errors</button>
+            <button type="button" class="filter" data-filter="scripts" aria-pressed="false" tabindex="-1" data-i18n="devtools.net.filter.scripts">Scripts</button>
+            <button type="button" class="filter" data-filter="xhr" aria-pressed="false" tabindex="-1" data-i18n="devtools.net.filter.xhr">XHR</button>
+          </div>
+          <input id="net-search" type="search" class="field field-sm" autocomplete="off" spellcheck="false" data-i18n-placeholder="devtools.net.search" data-i18n-aria-label="devtools.net.search" placeholder="Filter by URL or domain" aria-label="Filter by URL or domain">
+          <span id="net-count" class="net-count"></span>
+          <button id="net-clear" type="button" class="btn btn-sm" data-i18n="devtools.net.clear">Clear</button>
+        </div>
         <p class="empty" data-i18n="devtools.empty.network">No requests yet</p>
-        <div class="rows"></div>
+        <p id="net-nomatch" class="empty" data-i18n="devtools.net.nomatch" hidden>No request matches</p>
+        <div id="net-table" class="net-table" role="table" data-i18n-aria-label="devtools.net.table" aria-label="Requests" hidden>
+          <div class="net-grid net-head" role="row">
+            <span role="columnheader" data-i18n="devtools.net.col.method">Method</span>
+            <span role="columnheader" data-i18n="devtools.net.col.url">URL</span>
+            <span role="columnheader" data-i18n="devtools.net.col.status">Status</span>
+            <span role="columnheader" data-i18n="devtools.net.col.type">Type</span>
+            <span role="columnheader" data-i18n="devtools.net.col.size">Size</span>
+            <span role="columnheader" data-i18n="devtools.net.col.time">Time</span>
+            <span role="columnheader" data-i18n="devtools.net.col.adblock">Ad blocker</span>
+            <span role="columnheader"></span>
+          </div>
+          <div id="net-rows" role="rowgroup"></div>
+        </div>
       </section>
       <section id="panel-console" class="view" role="tabpanel" aria-labelledby="tab-console" hidden>
         <p class="empty" data-i18n="devtools.empty.console">Nothing logged yet</p>

@@ -11,12 +11,139 @@ const REFUSED = {
 };
 const DOCK_LABEL = { bottom: 'devtools.dock.right', right: 'devtools.dock.bottom' };
 const tabs = VIEWS.map((name) => $(`tab-${name}`));
+const NET_CAP = 500;
+const COLUMNS = ['method', 'url', 'status', 'kind', 'size', 'time', 'adblock', 'action'];
+const FILTERS = {
+  all: () => true,
+  blocked: (e) => e.blocked,
+  errors: (e) => (e.status ?? 0) >= 400 || Boolean(e.error),
+  scripts: (e) => e.kind === 'script',
+  xhr: (e) => e.kind === 'xhr',
+};
+const net = { filter: 'all', query: '', rows: new Map(), stick: true };
+const filterButtons = [...document.querySelectorAll('#net-filters .filter')];
+const scroller = $('net-table');
 const model = { view: 'network', dock: 'bottom', refused: null, network: new Map(), console: [], budget: null };
 
 const setCount = (name, n) => {
   const count = $(`tab-${name}`).querySelector('.count');
   count.hidden = n === 0;
   count.textContent = String(n);
+};
+
+const el = (tag, cls, parent) => {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (parent) parent.append(node);
+  return node;
+};
+
+const sizeText = (bytes) => {
+  if (bytes == null) return '—';
+  let i = 0;
+  let n = bytes;
+  while (n >= 1024 && i < 3) { n /= 1024; i += 1; }
+  return `${i ? n.toFixed(1) : n} ${window.t('home.units').split(',')[i]}`;
+};
+
+const timeText = (ms) => (ms == null ? '—' : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
+
+const matches = (e) => {
+  if (!FILTERS[net.filter](e)) return false;
+  const q = net.query;
+  return !q || e.url.toLowerCase().includes(q) || e.domain.toLowerCase().includes(q);
+};
+
+const makeRow = () => {
+  const row = el('div', 'net-grid net-row');
+  row.setAttribute('role', 'row');
+  const cells = {};
+  for (const name of COLUMNS) {
+    cells[name] = el('span', `c c-${name}`, row);
+    cells[name].setAttribute('role', 'cell');
+  }
+  const url = { scheme: el('span', 'scheme', cells.url), host: el('b', '', cells.url), path: el('span', 'path', cells.url) };
+  const badge = el('span', 'net-badge', cells.adblock);
+  const button = el('button', 'btn btn-sm row-btn', cells.action);
+  button.type = 'button';
+  button.disabled = true;
+  return { row, cells, url, badge, button };
+};
+
+const paint = (r, e) => {
+  const at = e.domain ? e.url.indexOf(e.domain) : -1;
+  const [scheme, host, path] = at < 0 ? ['', '', e.url] : [e.url.slice(0, at), e.domain, e.url.slice(at + e.domain.length)];
+  r.url.scheme.textContent = scheme;
+  r.url.host.textContent = host;
+  r.url.path.textContent = path;
+  r.cells.url.title = e.url;
+  r.cells.method.textContent = e.method;
+  r.cells.status.textContent = e.error ? window.t('devtools.net.failed') : e.status ?? '…';
+  r.cells.status.classList.toggle('bad', Boolean(e.error) || (e.status ?? 0) >= 400);
+  r.cells.kind.textContent = window.t(`devtools.net.kind.${e.kind}`);
+  r.cells.size.textContent = sizeText(e.size);
+  r.cells.time.textContent = timeText(e.duration_ms);
+  r.badge.textContent = window.t(e.blocked ? 'devtools.net.blocked' : 'devtools.net.allowed');
+  r.badge.classList.toggle('blocked', e.blocked);
+  r.button.textContent = window.t('devtools.net.block');
+  r.row.hidden = !matches(e);
+};
+
+const dropRow = (id) => {
+  net.rows.get(id)?.row.remove();
+  net.rows.delete(id);
+  model.network.delete(id);
+};
+
+const refreshNetwork = () => {
+  let shown = 0;
+  for (const r of net.rows.values()) if (!r.row.hidden) shown += 1;
+  const total = net.rows.size;
+  scroller.hidden = total === 0;
+  $('net-nomatch').hidden = total === 0 || shown > 0;
+  $('net-count').textContent = total ? window.t('devtools.net.count', { shown, total }) : '';
+  if (net.stick) scroller.scrollTop = scroller.scrollHeight;
+};
+
+const upsert = (entries) => {
+  const fresh = document.createDocumentFragment();
+  for (const entry of entries) {
+    model.network.set(entry.id, entry);
+    let r = net.rows.get(entry.id);
+    if (!r) {
+      r = makeRow();
+      net.rows.set(entry.id, r);
+      fresh.append(r.row);
+    }
+    paint(r, entry);
+  }
+  $('net-rows').append(fresh);
+  while (net.rows.size > NET_CAP) dropRow(net.rows.keys().next().value);
+  refreshNetwork();
+};
+
+const repaintAll = () => {
+  for (const [id, r] of net.rows) paint(r, model.network.get(id));
+  refreshNetwork();
+};
+
+const setFilter = (name) => {
+  net.filter = name;
+  for (const b of filterButtons) {
+    b.setAttribute('aria-pressed', String(b.dataset.filter === name));
+    b.tabIndex = b.dataset.filter === name ? 0 : -1;
+  }
+  repaintAll();
+};
+
+const clearNetwork = () => {
+  model.network.clear();
+  net.rows.clear();
+  $('net-rows').textContent = '';
+  net.stick = true;
+  api.clear('network').catch(() => {});
+  render();
+  refreshNetwork();
 };
 
 const render = () => {
@@ -33,6 +160,7 @@ const render = () => {
   for (const name of VIEWS) $(`panel-${name}`).querySelector('.empty').hidden = !empty[name];
   setCount('network', model.network.size);
   setCount('console', model.console.length);
+  if (model.view === 'network' && net.stick) scroller.scrollTop = scroller.scrollHeight;
   const label = window.t(DOCK_LABEL[model.dock]);
   $('dock').setAttribute('aria-pressed', String(model.dock === 'right'));
   $('dock').title = $('dock').ariaLabel = label;
@@ -42,7 +170,10 @@ const load = (shot) => {
   model.view = VIEWS.includes(shot.view) ? shot.view : 'network';
   model.dock = shot.dock;
   model.refused = shot.refused;
-  model.network = new Map((shot.network || []).map((e) => [e.id, e]));
+  const incoming = shot.network || [];
+  const keep = new Set(incoming.map((e) => e.id));
+  for (const id of [...net.rows.keys()]) if (!keep.has(id)) dropRow(id);
+  upsert(incoming);
   model.console = shot.console || [];
   model.budget = shot.budget || null;
   render();
@@ -76,8 +207,34 @@ document.addEventListener('keydown', (e) => {
   api.close().catch(() => {});
 });
 
+for (const b of filterButtons) b.addEventListener('click', () => setFilter(b.dataset.filter));
+$('net-filters').addEventListener('keydown', (e) => {
+  const at = filterButtons.indexOf(document.activeElement);
+  const last = filterButtons.length - 1;
+  const next = { ArrowRight: at >= last ? 0 : at + 1, ArrowLeft: at <= 0 ? last : at - 1, Home: 0, End: last }[e.key];
+  if (at < 0 || next === undefined || e.altKey || e.ctrlKey || e.metaKey) return;
+  e.preventDefault();
+  for (const b of filterButtons) b.tabIndex = b === filterButtons[next] ? 0 : -1;
+  filterButtons[next].focus();
+});
+$('net-search').addEventListener('input', (e) => {
+  net.query = e.target.value.trim().toLowerCase();
+  repaintAll();
+});
+$('net-search').addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !e.target.value) return;
+  e.preventDefault();
+  e.target.value = '';
+  net.query = '';
+  repaintAll();
+});
+$('net-clear').addEventListener('click', clearNetwork);
+scroller.addEventListener('scroll', () => {
+  net.stick = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 8;
+});
+
 api.onNetwork((delta) => {
-  for (const entry of delta.entries || []) model.network.set(entry.id, entry);
+  upsert(delta.entries || []);
   render();
 });
 api.onConsole((delta) => {
@@ -91,5 +248,5 @@ api.onBudget((budget) => {
 });
 api.onState(reload);
 
-window.onLanguage(render);
+window.onLanguage(() => { repaintAll(); render(); });
 window.i18nReady.then(() => reload());
