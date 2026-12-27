@@ -593,10 +593,103 @@ impl Engine {
     }
 }
 
+pub const MAX_USER_RULES: usize = 200;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UserRule {
+    Block,
+    Allow,
+    Clear,
+}
+
+#[derive(Default)]
+struct Layer {
+    blocked: Vec<String>,
+    allowed: Vec<String>,
+}
+
+impl Layer {
+    fn side(&self, domain: &str) -> Option<UserRule> {
+        if self.allowed.iter().any(|d| d == domain) {
+            Some(UserRule::Allow)
+        } else if self.blocked.iter().any(|d| d == domain) {
+            Some(UserRule::Block)
+        } else {
+            None
+        }
+    }
+
+    fn set(&mut self, domain: &str, rule: UserRule) -> Result<(), String> {
+        self.blocked.retain(|d| d != domain);
+        self.allowed.retain(|d| d != domain);
+        let list = match rule {
+            UserRule::Clear => return Ok(()),
+            UserRule::Block => &mut self.blocked,
+            UserRule::Allow => &mut self.allowed,
+        };
+        if list.len() >= MAX_USER_RULES {
+            return Err("too many rules".into());
+        }
+        list.push(domain.to_string());
+        Ok(())
+    }
+
+    fn load(value: &serde_json::Value) -> Layer {
+        let list = |name: &str| -> Vec<String> {
+            let mut out: Vec<String> = Vec::new();
+            for item in value.get(name).and_then(|v| v.as_array()).into_iter().flatten() {
+                if let Some(host) = item.as_str().and_then(normalize_domain).filter(|host| !out.contains(host)) {
+                    if out.len() < MAX_USER_RULES {
+                        out.push(host);
+                    }
+                }
+            }
+            out
+        };
+        let allowed = list("allowed");
+        let blocked = list("blocked").into_iter().filter(|d| !allowed.contains(d)).collect();
+        Layer { blocked, allowed }
+    }
+
+    fn to_json(&self) -> serde_json::Value {
+        serde_json::json!({"blocked": self.blocked, "allowed": self.allowed})
+    }
+}
+
+fn normalize_domain(raw: &str) -> Option<String> {
+    let host = raw.trim().trim_end_matches('.').to_ascii_lowercase();
+    valid_host(&host).then_some(host)
+}
+
+struct UserRules {
+    saved: Layer,
+    session: Layer,
+    store: crate::storage::JsonStore,
+}
+
+impl UserRules {
+    fn side(&self, domain: &str) -> Option<UserRule> {
+        self.session.side(domain).or_else(|| self.saved.side(domain))
+    }
+
+    fn find(&self, host: &str) -> Option<UserRule> {
+        let mut blocked = false;
+        for suffix in suffixes(host) {
+            match self.side(suffix) {
+                Some(UserRule::Allow) => return Some(UserRule::Allow),
+                Some(UserRule::Block) => blocked = true,
+                _ => {}
+            }
+        }
+        blocked.then_some(UserRule::Block)
+    }
+}
+
 pub struct Adblock {
     engine: Engine,
     enabled: AtomicBool,
     allowlist: Mutex<HashSet<String>>,
+    rules: Mutex<UserRules>,
     counts: Mutex<HashMap<u64, Arc<AtomicU64>>>,
     total: AtomicU64,
     pub stats: crate::blockstats::BlockStats,
@@ -609,10 +702,37 @@ impl Adblock {
             engine: Engine::build(&FilterList::parse(&text)),
             enabled: AtomicBool::new(true),
             allowlist: Mutex::new(HashSet::new()),
+            rules: Mutex::new(UserRules { saved: Layer::default(), session: Layer::default(), store: crate::storage::JsonStore::ephemeral(serde_json::json!({})) }),
             counts: Mutex::new(HashMap::new()),
             total: AtomicU64::new(0),
             stats: crate::blockstats::BlockStats::ephemeral(),
         }
+    }
+
+    pub fn with_rules(self, store: crate::storage::JsonStore) -> Adblock {
+        let saved = Layer::load(&store.read());
+        *self.rules.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = UserRules { saved, session: Layer::default(), store };
+        self
+    }
+
+    pub fn set_user_rule(&self, domain: &str, rule: UserRule, persist: bool) -> Result<(), String> {
+        let domain = normalize_domain(domain).ok_or("invalid host")?;
+        let mut rules = self.rules.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if !persist {
+            return rules.session.set(&domain, rule);
+        }
+        let before = (rules.saved.blocked.clone(), rules.saved.allowed.clone());
+        rules.saved.set(&domain, rule)?;
+        if let Err(error) = rules.store.write(&rules.saved.to_json()) {
+            (rules.saved.blocked, rules.saved.allowed) = before;
+            return Err(error.to_string());
+        }
+        Ok(())
+    }
+
+    pub fn user_rule(&self, host: &str) -> Option<UserRule> {
+        let host = host.trim().trim_end_matches('.').to_ascii_lowercase();
+        self.rules.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).find(&host)
     }
 
     pub fn with_stats(mut self, stats: crate::blockstats::BlockStats) -> Adblock {
@@ -657,7 +777,11 @@ impl Adblock {
         if !source_host.is_empty() && self.is_allowed_site(source_host) {
             return Verdict::Allow;
         }
-        let verdict = self.engine.check(url, source_host, kind);
+        let verdict = match Target::parse(url).and_then(|target| self.user_rule(target.host())) {
+            Some(UserRule::Allow) => return Verdict::Allow,
+            Some(_) => Verdict::Block,
+            None => self.engine.check(url, source_host, kind),
+        };
         if verdict == Verdict::Block {
             self.counter(tab_id).fetch_add(1, Ordering::Relaxed);
             self.total.fetch_add(1, Ordering::Relaxed);
@@ -1761,5 +1885,47 @@ mod tests {
                 assert_eq!(blocked(&e, &url, "other.org", Kind::Image), naive_blocks(&list.rules, &url), "round {round}: {url} against\n{lines}");
             }
         }
+    }
+
+    #[test]
+    fn user_rules_follow_the_priorities_and_cover_subdomains() {
+        let s = shield("||ads.com^");
+        let tracker = "https://cdn.tracker.net/x.js";
+        assert_eq!(s.decide(1, tracker, PAGE, Kind::Script), Verdict::Allow);
+        s.set_user_rule(" Tracker.NET. ", UserRule::Block, true).unwrap();
+        assert_eq!(s.decide(1, tracker, PAGE, Kind::Script), Verdict::Block);
+        assert_eq!((s.count(1), s.total()), (1, 1));
+        s.set_user_rule("ads.com", UserRule::Allow, true).unwrap();
+        assert_eq!(s.decide(1, ADS, PAGE, Kind::Script), Verdict::Allow);
+        assert_eq!((s.count(1), s.total()), (1, 1));
+        s.set_user_rule("cdn.tracker.net", UserRule::Allow, true).unwrap();
+        assert_eq!(s.decide(1, tracker, PAGE, Kind::Script), Verdict::Allow);
+        assert_eq!(s.user_rule("other.tracker.net"), Some(UserRule::Block));
+        assert_eq!(s.user_rule("nottracker.net"), None);
+        s.set_user_rule("ads.com", UserRule::Clear, true).unwrap();
+        assert_eq!(s.decide(1, ADS, PAGE, Kind::Script), Verdict::Block);
+        s.set_allowlist(vec!["site.org".to_string()]);
+        assert_eq!(s.decide(1, "https://other.tracker.net/", PAGE, Kind::Script), Verdict::Allow);
+        s.set_allowlist(vec![]);
+        s.set_enabled(false);
+        assert_eq!(s.decide(1, "https://other.tracker.net/", PAGE, Kind::Script), Verdict::Allow);
+        assert_eq!((s.count(1), s.total()), (2, 2));
+    }
+
+    #[test]
+    fn user_rules_refuse_bad_hosts_and_stop_at_the_cap() {
+        let s = shield("");
+        for bad in ["", "a b", "https://x.com", "..", "x..com"] {
+            assert_eq!(s.set_user_rule(bad, UserRule::Block, true), Err("invalid host".to_string()), "{bad}");
+        }
+        for n in 0..MAX_USER_RULES {
+            s.set_user_rule(&format!("b{n}.com"), UserRule::Block, true).unwrap();
+        }
+        assert_eq!(s.set_user_rule("one-more.com", UserRule::Block, true), Err("too many rules".to_string()));
+        s.set_user_rule("b0.com", UserRule::Block, true).unwrap();
+        s.set_user_rule("allowed.com", UserRule::Allow, true).unwrap();
+        s.set_user_rule("b1.com", UserRule::Allow, true).unwrap();
+        s.set_user_rule("one-more.com", UserRule::Block, true).unwrap();
+        assert_eq!(s.user_rule("b1.com"), Some(UserRule::Allow));
     }
 }

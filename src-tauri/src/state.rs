@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
-use crate::adblock::Adblock;
+use crate::adblock::{Adblock, UserRule};
 use crate::auth::Auth;
 use crate::blockstats::BlockStats;
 use crate::bookmarks::Bookmarks;
@@ -81,7 +81,7 @@ impl AppState {
         let settings = SettingsStore::new(JsonStore::new(dir.join("settings.json"), json!({})));
         let updater = Updater::new(AppFeed::new(), Config::from_env(settings.get().auto_update));
         let extra = if cfg!(feature = "e2e") { std::env::var("GUPPY_ADBLOCK_RULES").unwrap_or_default() } else { String::new() };
-        let adblock = Adblock::embedded(&extra).with_stats(BlockStats::new(JsonStore::new(dir.join("blockstats.json"), json!({}))));
+        let adblock = Adblock::embedded(&extra).with_stats(BlockStats::new(JsonStore::new(dir.join("blockstats.json"), json!({})))).with_rules(JsonStore::new(dir.join("domain-rules.json"), json!({})));
         sync_adblock(&adblock, &settings.get());
         Ok(Self {
             settings,
@@ -205,6 +205,10 @@ impl AppState {
             "session": {"blocked": s.session_blocked, "savedBytes": s.session_saved},
             "total": {"blocked": s.total_blocked, "savedBytes": s.total_saved, "since": s.since},
         })
+    }
+
+    pub fn set_domain_rule(&self, private: Option<u64>, domain: &str, rule: UserRule) -> Result<(), String> {
+        self.adblock.set_user_rule(domain, rule, private.is_none())
     }
 
     pub fn adblock_toggle_patch(&self, host: &str) -> Result<Value, String> {
@@ -391,5 +395,40 @@ mod tests {
         let state = AppState::open(&tmp().join("data"), None).unwrap();
         let host = url::Url::parse("http://[::1]:8080/page").unwrap().host_str().map(str::to_ascii_lowercase).unwrap();
         assert!(state.adblock_toggle_patch(&host).is_ok(), "{host}");
+    }
+
+    #[test]
+    fn domain_rules_are_kept_on_disk_except_from_a_private_window() {
+        let dir = tmp().join("data");
+        let state = AppState::open(&dir, None).unwrap();
+        state.set_domain_rule(None, "Ads.Example.org", UserRule::Block).unwrap();
+        state.set_domain_rule(None, "ok.example.org", UserRule::Allow).unwrap();
+        state.set_domain_rule(Some(7), "private.example.org", UserRule::Block).unwrap();
+        assert_eq!(state.adblock.user_rule("private.example.org"), Some(UserRule::Block));
+        let file = std::fs::read_to_string(dir.join("domain-rules.json")).unwrap();
+        assert!(file.contains("ads.example.org") && file.contains("ok.example.org") && !file.contains("private"), "{file}");
+        let again = AppState::open(&dir, None).unwrap();
+        assert_eq!(again.adblock.user_rule("x.ads.example.org"), Some(UserRule::Block));
+        assert_eq!(again.adblock.user_rule("ok.example.org"), Some(UserRule::Allow));
+        assert_eq!(again.adblock.user_rule("private.example.org"), None);
+        let before = std::fs::read_to_string(dir.join("domain-rules.json")).unwrap();
+        again.set_domain_rule(Some(7), "only-private.org", UserRule::Allow).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("domain-rules.json")).unwrap(), before);
+    }
+
+    #[test]
+    fn a_damaged_domain_rules_file_starts_empty_and_is_kept_aside() {
+        let dir = tmp().join("data");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("domain-rules.json"), "{not json").unwrap();
+        let state = AppState::open(&dir, None).unwrap();
+        assert_eq!(state.adblock.user_rule("a.com"), None);
+        assert!(dir.join("domain-rules.json.bak").exists());
+        std::fs::write(dir.join("domain-rules.json"), r#"{"blocked":["A.com",3,"bad host","a.com"],"allowed":["a.com","b.com"]}"#).unwrap();
+        let state = AppState::open(&dir, None).unwrap();
+        assert_eq!(state.adblock.user_rule("a.com"), Some(UserRule::Allow));
+        assert_eq!(state.adblock.user_rule("b.com"), Some(UserRule::Allow));
+        state.set_domain_rule(None, "c.com", UserRule::Block).unwrap();
+        assert!(!std::fs::read_to_string(dir.join("domain-rules.json")).unwrap().contains("bad host"));
     }
 }
