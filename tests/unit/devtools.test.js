@@ -21,7 +21,7 @@ test('inspector: the devtools.* keys are the same in English and French, none em
 test('inspector: every key the page and its script use exists in English', () => {
   const en = locale('en');
   const html = read('src/devtools/devtools.html');
-  const js = read('src/devtools/devtools.js') + read('src/devtools/console.js');
+  const js = read('src/devtools/devtools.js') + read('src/devtools/console.js') + read('src/devtools/budget.js');
   const used = [...html.matchAll(/data-i18n(?:-[a-z-]+)?="(devtools\.[A-Za-z.]+)"/g), ...js.matchAll(/'(devtools\.[A-Za-z.]+)'/g)].map((m) => m[1]);
   assert.ok(used.length >= 14);
   assert.deepEqual([...new Set(used)].filter((k) => !(k in en)), []);
@@ -37,7 +37,7 @@ test('inspector: the console never inserts a message as HTML', () => {
 test('inspector: the page only calls what the devtools bridge surface offers', () => {
   const surface = CHANNELS.devtools.guppyDevtools;
   const offered = new Set([...Object.keys(surface.calls), ...Object.keys(surface.events)]);
-  const called = new Set([...(read('src/devtools/devtools.js') + read('src/devtools/console.js')).matchAll(/\bapi\.(\w+)/g)].map((m) => m[1]));
+  const called = new Set([...(read('src/devtools/devtools.js') + read('src/devtools/console.js') + read('src/devtools/budget.js')).matchAll(/\bapi\.(\w+)/g)].map((m) => m[1]));
   assert.ok(called.size >= 8);
   assert.deepEqual([...called].filter((name) => !offered.has(name)), []);
 });

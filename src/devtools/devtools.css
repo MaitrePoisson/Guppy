@@ -57,7 +57,23 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--gp-sur
 .con-eval { flex: none; display: flex; align-items: center; gap: var(--gp-space-2); padding: var(--gp-space-1) var(--gp-space-2); border-top: 1px solid var(--gp-border); }
 .con-eval .prompt { color: var(--gp-accent); font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-weight: var(--gp-weight-strong); }
 #con-input { flex: 1; min-width: 0; font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+.budget[hidden] { display: none; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--gp-space-2); margin-bottom: var(--gp-space-3); }
+.card { display: flex; flex-direction: column; gap: var(--gp-space-1); padding: var(--gp-space-2) var(--gp-space-3); border: 1px solid var(--gp-border); border-radius: var(--gp-radius-md); background: var(--gp-surface); }
+.card-label { color: var(--gp-text-2); font-size: var(--gp-text-xs); }
+.card-value { font-size: var(--gp-text-lg); font-variant-numeric: tabular-nums; }
+.top { width: 100%; border-collapse: collapse; }
+.top[hidden] { display: none; }
+.top caption { padding: var(--gp-space-1) 0; color: var(--gp-text); font-weight: var(--gp-weight-strong); text-align: start; }
+.top th, .top td { height: 26px; padding: 0 var(--gp-space-2); border-bottom: 1px solid var(--gp-border); text-align: start; }
+.top th { color: var(--gp-text-2); font-size: var(--gp-text-xs); font-weight: var(--gp-weight-strong); }
+.top .num { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.top .dom { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: var(--gp-text-xs); overflow-wrap: anywhere; }
+.top .barcell { width: 35%; }
+.bar-track { display: block; height: 8px; border-radius: var(--gp-radius-pill); background: var(--gp-hover); overflow: hidden; }
+.bar-fill { display: block; height: 100%; border-radius: var(--gp-radius-pill); background: var(--gp-accent); }
 @media (forced-colors: active) {
+  .bar-fill { background: Highlight; }
   .tab[aria-selected="true"] { outline: 2px solid Highlight; }
   .tab:focus-visible, .bar button:focus-visible, .filter:focus-visible, .row-btn:focus-visible { outline-color: Highlight; }
   .filter[aria-pressed="true"] { outline: 2px solid Highlight; }

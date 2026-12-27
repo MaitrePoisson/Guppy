@@ -80,12 +80,26 @@
       </section>
       <section id="panel-budget" class="view" role="tabpanel" aria-labelledby="tab-budget" hidden>
         <p class="empty" data-i18n="devtools.empty.budget">Reload the page to measure its budget</p>
-        <div class="rows"></div>
+        <div id="budget-body" class="budget">
+          <div class="cards" role="list" data-i18n-aria-label="devtools.budget.cards" aria-label="Page budget">
+            <div class="card" role="listitem"><span class="card-label" data-i18n="devtools.budget.weight">Total weight</span><b id="b-weight" class="card-value">—</b></div>
+            <div class="card" role="listitem"><span class="card-label" data-i18n="devtools.budget.requests">Requests</span><b id="b-requests" class="card-value">—</b></div>
+            <div class="card" role="listitem"><span class="card-label" data-i18n="devtools.budget.blocked">Trackers blocked</span><b id="b-blocked" class="card-value">—</b></div>
+            <div class="card" role="listitem"><span class="card-label" data-i18n="devtools.budget.third">Third-party domains</span><b id="b-third" class="card-value">—</b></div>
+            <div class="card" role="listitem"><span class="card-label" data-i18n="devtools.budget.ram">Tab memory</span><b id="b-ram" class="card-value">—</b></div>
+          </div>
+          <table id="b-top" class="top" hidden>
+            <caption data-i18n="devtools.budget.top">Top domains by weight</caption>
+            <thead><tr><th scope="col" data-i18n="devtools.budget.col.domain">Domain</th><th scope="col" class="num" data-i18n="devtools.budget.col.weight">Weight</th><th scope="col" class="num" data-i18n="devtools.budget.col.share">Share</th><th scope="col" class="barcell"><span class="sr-only" data-i18n="devtools.budget.col.bar">Proportion</span></th></tr></thead>
+            <tbody id="b-rows"></tbody>
+          </table>
+        </div>
       </section>
     </div>
   </section>
   <script src="../internal/i18n.js"></script>
   <script src="console.js"></script>
+  <script src="budget.js"></script>
   <script src="devtools.js"></script>
 </body>
 </html>

@@ -191,7 +191,9 @@ mod tests {
         let errors = ["offline", "timeout", "server", "signature", "interrupted", "install", "other"].map(|k| format!("update.error.{k}"));
         let progress = ["checking", "upToDate", "available", "downloading", "ready", "installing", "off"].map(|k| format!("settings.update.status.{k}"));
         let palette = crate::palette::ACTIONS.iter().flat_map(|(_, title, words)| std::iter::once(*title).chain(words.iter().copied())).map(String::from).chain(["palette.action.toggle-theme.dark", "palette.theme.light", "palette.theme.dark"].map(String::from));
-        states.into_iter().chain(actions).chain(lock).chain(lock_kinds).chain(prompts).chain(lock_states).chain(groups).chain(errors).chain(progress).chain(palette).collect()
+        let net_kinds = ["document", "script", "stylesheet", "image", "font", "xhr", "media", "other"].map(|k| format!("devtools.net.kind.{k}"));
+        let con_levels = ["error", "warn", "log"].map(|k| format!("devtools.con.level.{k}"));
+        states.into_iter().chain(net_kinds).chain(con_levels).chain(actions).chain(lock).chain(lock_kinds).chain(prompts).chain(lock_states).chain(groups).chain(errors).chain(progress).chain(palette).collect()
     }
 
     fn sources(dir: &Path, out: &mut Vec<PathBuf>) {

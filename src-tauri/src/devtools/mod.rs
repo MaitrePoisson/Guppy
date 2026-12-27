@@ -3,6 +3,7 @@
 pub mod console;
 pub mod model;
 pub mod network;
+pub mod ram;
 pub mod relay;
 pub mod state;
 
@@ -118,6 +119,7 @@ fn attach(app: &AppHandle, window: u64) -> Result<(), String> {
         follow(app, window, tab);
     }
     relay::notify(app, window, "state");
+    ram::sync(app, window);
     Ok(())
 }
 
@@ -147,6 +149,7 @@ pub fn navigated(app: &AppHandle, tab: u64, url: &str) {
         _ => {}
     }
     relay::notify(app, window, "state");
+    ram::sync(app, window);
 }
 
 fn refuse(app: &AppHandle, tab: u64, reason: &'static str) {
@@ -192,7 +195,7 @@ pub fn stats(app: &AppHandle, window: u64) -> Value {
         let urls: Vec<String> = i.network.entries().map(|e| e.url.clone()).collect();
         let messages: Vec<String> = i.console.entries().map(|e| e.text.clone()).collect();
         let blocked: Vec<String> = i.network.entries().filter(|e| e.blocked).map(|e| format!("{} {}", e.url, e.rule.clone().unwrap_or_default())).collect();
-        (i.tab, json!({ "received": i.received, "sent": i.sent, "network": urls.len(), "console": messages.len(), "urls": urls, "blocked": blocked, "messages": messages, "requests": i.network.budget.requests, "bytes": i.network.budget.bytes }))
+        (i.tab, json!({ "received": i.received, "sent": i.sent, "network": urls.len(), "console": messages.len(), "urls": urls, "blocked": blocked, "messages": messages, "requests": i.network.budget.requests, "bytes": i.network.budget.bytes, "ramSamples": i.ram_samples, "ramRunning": i.ram_running, "ram": i.ram }))
     });
     let subscriptions = tab.and_then(|id| app.get_webview(&tabs::tab_label(id)).map(|webview| webview2::subscriptions(&webview, id))).unwrap_or(0);
     seen["subscriptions"] = json!(subscriptions);
@@ -205,6 +208,7 @@ pub fn open(app: &AppHandle, window: u64) -> Result<(), String> {
     let was_open = state.inspectors.with(window, private, |i| {
         let was = std::mem::replace(&mut i.open, true);
         if !was {
+            i.ram_samples = 0;
             i.received = 0;
             i.sent.clear();
         }
@@ -287,6 +291,7 @@ pub fn snapshot(app: &AppHandle, window: u64) -> Value {
 pub fn set_view(app: &AppHandle, window: u64, view: &str) -> Result<(), String> {
     let view = state::VIEWS.iter().find(|name| **name == view).ok_or("unknown view")?;
     change(app, window, |i| i.view = view);
+    ram::sync(app, window);
     Ok(())
 }
 

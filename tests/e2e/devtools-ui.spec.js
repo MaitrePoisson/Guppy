@@ -391,3 +391,91 @@ test('the Console tab: levels, literal text, filters, evaluation field with hist
     server.close();
   }
 });
+
+test('the Budget tab: cards, top domains, exact totals after the cap, RAM sampler only while shown', { timeout: 300000 }, async () => {
+  let third = '';
+  const server = http.createServer((request, response) => {
+    const send = (type, body) => { response.setHeader('content-type', type); response.setHeader('access-control-allow-origin', '*'); response.end(body); };
+    if (request.url === '/big.js') send('application/javascript', `/*${'x'.repeat(50000)}*/`);
+    else if (request.url === '/pic.png') send('image/png', Buffer.alloc(3000, 1));
+    else if (request.url.startsWith('/f/')) send('text/plain', 'y'.repeat(100));
+    else send('text/html; charset=utf-8', `<title>Budget page</title><h1>budget</h1><script src="${third}/big.js"></script><img src="/pic.png">`);
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+  const origin = `http://127.0.0.1:${port}`;
+  third = `http://localhost:${port}`;
+  const g = await launchApp({ language: 'en' });
+  try {
+    const invoke = (command, args = {}) => g.ui.evaluate(({ c, a }) => window.__TAURI__.core.invoke(c, a), { c: command, a: args });
+    const stats = async () => (await invoke('test_devtools_stats', { window: 1 })).inspector;
+    const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
+    const first = (await until(async () => (await tabs()).find((t) => t.active), 'first tab')).id;
+    await g.ui.evaluate(([i, u]) => window.guppy.tabs.navigate(i, u), [first, `${origin}/`]);
+    await until(async () => (await tabs()).find((t) => t.title === 'Budget page' && !t.loading), 'page loaded');
+    const web = await until(async () => g.pages().find((p) => p.url() === `${origin}/`), 'web page');
+    await invoke('test_devtools', { window: 1, open: true });
+    const panel = await until(async () => g.pages().find((p) => p.url().includes('/devtools/devtools.html') && p.evaluate(() => document.getElementById('tab-network').getAttribute('aria-selected') !== null)), 'inspector page');
+    const card = (name) => panel.locator(`#b-${name}`).innerText();
+    const rows = () => panel.evaluate(() => [...document.querySelectorAll('#b-rows tr')].map((r) => ({ domain: r.querySelector('.dom').textContent, size: r.children[1].textContent, share: r.children[2].textContent, width: r.querySelector('.bar-fill').style.width })));
+    const sizeText = (n) => { let i = 0; let v = n; while (v >= 1024 && i < 3) { v /= 1024; i += 1; } return `${i ? v.toFixed(1) : v} ${['B', 'KB', 'MB', 'GB'][i]}`; };
+
+    assert.equal((await stats()).ramRunning, false, 'no sampler while Network is shown');
+    await web.reload();
+    await until(async () => (await stats()).requests >= 2, 'the page requests are counted');
+    await panel.locator('#tab-budget').click();
+    assert.equal(await panel.locator('#panel-budget').isVisible(), true);
+    await until(async () => (await card('requests')) === String((await stats()).requests), 'the requests card follows the host');
+    await until(async () => (await rows()).length >= 2, 'two domains');
+    const top = await rows();
+    assert.deepEqual(top.map((r) => r.domain).slice(0, 2), ['localhost', '127.0.0.1'], 'heaviest domain first');
+    assert.equal(top[0].width, '100%');
+    assert.ok(parseInt(top[1].width, 10) < 20, 'the bar is proportional');
+    assert.equal(await card('third'), '1');
+    assert.match(await card('blocked'), /^\d+$/);
+    assert.equal(await card('weight'), sizeText((await stats()).bytes));
+    assert.ok((await stats()).bytes >= 53000);
+
+    await until(async () => (await stats()).ramSamples >= 2, 'the sampler measures the tab at least twice', 20000);
+    assert.equal((await stats()).ramRunning, true);
+    const ram = await until(async () => { const text = await card('ram'); return text !== '—' && text; }, 'the memory card shows a value');
+    assert.match(ram, /\d+(\.\d)? (KB|MB|GB)( approx\.)?$/);
+
+    const shots = path.join(SHOTS_DIR, 'devtools-ui');
+    fs.mkdirSync(shots, { recursive: true });
+    for (const theme of ['light', 'dark']) {
+      await panel.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+      await sleep(500);
+      await panel.screenshot({ path: path.join(shots, `budget-${theme}.png`) });
+    }
+    await panel.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+
+    await web.evaluate(async () => {
+      for (let batch = 0; batch < 14; batch += 1) {
+        await Promise.all(Array.from({ length: 50 }, (_, n) => fetch(`http://localhost:${location.port}/f/${batch * 50 + n}`).then((r) => r.text())));
+      }
+    });
+    await until(async () => (await stats()).requests >= 702, '700 more requests', 40000);
+    await until(async () => { const s = await stats(); return (await card('requests')) === String(s.requests) && (await card('weight')) === sizeText(s.bytes); }, 'the cards equal the host totals');
+    const after = await stats();
+    assert.ok(after.network <= 500, 'the log is capped');
+    assert.ok(after.requests >= 702 && after.bytes >= 53000 + 70000, 'but the totals kept counting past the cap');
+
+    await panel.locator('#tab-network').click();
+    await until(async () => (await stats()).ramRunning === false, 'the sampler stops when Budget is hidden');
+    const stopped = (await stats()).ramSamples;
+    await sleep(4500);
+    assert.equal((await stats()).ramSamples, stopped, 'no sample while Budget is hidden');
+    await panel.locator('#tab-budget').click();
+    await until(async () => (await stats()).ramSamples > stopped, 'it starts again with Budget');
+
+    await invoke('test_devtools', { window: 1, open: false });
+    await until(async () => (await stats()).ramRunning === false, 'the sampler stops when the inspector closes');
+    const closed = (await stats()).ramSamples;
+    await sleep(4500);
+    assert.equal((await stats()).ramSamples, closed, 'no sample after closing');
+  } finally {
+    await g.close();
+    server.close();
+  }
+});

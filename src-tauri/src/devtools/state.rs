@@ -21,13 +21,16 @@ pub struct Inspector {
     pub console: Console,
     pub received: u64,
     pub sent: HashMap<&'static str, u64>,
+    pub ram: Option<(u64, bool)>,
+    pub ram_samples: u64,
+    pub ram_running: bool,
     console_sent: u64,
     private: bool,
 }
 
 impl Inspector {
-    fn new(private: bool, dock: Dock, sizes: Sizes) -> Self {
-        Inspector { open: false, dock, sizes, tab: None, view: VIEWS[0], refused: None, network: Network::new(), console: Console::new(), received: 0, sent: HashMap::new(), console_sent: 0, private }
+    pub(super) fn new(private: bool, dock: Dock, sizes: Sizes) -> Self {
+        Inspector { open: false, dock, sizes, tab: None, view: VIEWS[0], refused: None, network: Network::new(), console: Console::new(), received: 0, sent: HashMap::new(), ram: None, ram_samples: 0, ram_running: false, console_sent: 0, private }
     }
 
     pub fn is_private(&self) -> bool {
@@ -37,6 +40,7 @@ impl Inspector {
     pub fn reset_logs(&mut self) {
         self.network.reset();
         self.console.clear();
+        self.ram = None;
     }
 
     pub fn summary(&self) -> Value {
@@ -49,7 +53,7 @@ impl Inspector {
 
     fn budget(&self) -> Value {
         let b = &self.network.budget;
-        json!({ "bytes": b.bytes, "requests": b.requests, "blocked": b.blocked, "thirdParty": b.third_party_domains.len(), "top": b.top(5) })
+        json!({ "bytes": b.bytes, "requests": b.requests, "blocked": b.blocked, "thirdParty": b.third_party_domains.len(), "top": b.top(8), "ram": self.ram.map(|(bytes, approx)| json!({ "bytes": bytes, "approx": approx })) })
     }
 
     pub fn snapshot(&mut self) -> Value {
@@ -139,6 +143,10 @@ impl Inspectors {
         } else {
             &[]
         }
+    }
+
+    pub fn peek<R>(&self, window: u64, change: impl FnOnce(&mut Inspector) -> R) -> Option<R> {
+        self.lock().get_mut(&window).map(change)
     }
 
     pub fn forget(&self, window: u64) {

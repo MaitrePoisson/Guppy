@@ -150,6 +150,7 @@ const markNet = toolbar($('net-filters'), (name) => {
   markNet(name);
   repaintAll();
 });
+const budget = window.createBudget({ el, sizeText });
 const con = window.createConsole({ api, el, toolbar, changed: () => render() });
 
 const clearNetwork = () => {
@@ -174,6 +175,7 @@ const render = () => {
   }
   const empty = { network: model.network.size === 0, console: con.size() === 0, budget: !model.budget || model.budget.requests === 0 };
   for (const name of VIEWS) $(`panel-${name}`).querySelector('.empty').hidden = !empty[name];
+  $('budget-body').hidden = empty.budget;
   setCount('network', model.network.size);
   setCount('console', con.size());
   if (model.view === 'network' && net.stick) scroller.scrollTop = scroller.scrollHeight;
@@ -193,6 +195,7 @@ const load = (shot) => {
   upsert(incoming);
   con.set(shot.console || []);
   model.budget = shot.budget || null;
+  if (model.budget) budget.set(model.budget);
   render();
 };
 
@@ -248,11 +251,12 @@ api.onConsole((delta) => {
   con.add(delta.entries || []);
   render();
 });
-api.onBudget((budget) => {
-  model.budget = budget;
+api.onBudget((next) => {
+  model.budget = next;
+  budget.set(next);
   render();
 });
 api.onState(reload);
 
-window.onLanguage(() => { repaintAll(); con.repaint(); render(); });
+window.onLanguage(() => { repaintAll(); con.repaint(); budget.repaint(); render(); });
 window.i18nReady.then(() => reload());
