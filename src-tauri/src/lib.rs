@@ -250,6 +250,7 @@ pub fn run() {
         e2e::test_clip_panel,
         e2e::test_reparent,
         e2e::test_watch,
+        e2e::test_cdp_probe,
         e2e::test_shortcut,
         e2e::test_menu,
         e2e::test_menu_pick,

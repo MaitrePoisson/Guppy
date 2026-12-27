@@ -202,6 +202,42 @@ pub async fn test_watch(app: AppHandle, id: u64, what: String) -> Result<(), Str
     Ok(())
 }
 
+const CDP_EVENTS: [&str; 6] = [
+    "Network.requestWillBeSent",
+    "Network.responseReceived",
+    "Network.loadingFinished",
+    "Network.loadingFailed",
+    "Runtime.consoleAPICalled",
+    "Runtime.exceptionThrown",
+];
+
+static CDP_LOG: Mutex<Vec<Value>> = Mutex::new(Vec::new());
+
+#[tauri::command]
+pub async fn test_cdp_probe(app: AppHandle, id: u64, action: String, method: Option<String>, params: Option<String>) -> Result<Value, String> {
+    let webview = app.get_webview(&tabs::tab_label(id)).ok_or("no such tab")?;
+    let log = || CDP_LOG.lock().unwrap_or_else(|e| e.into_inner());
+    match action.as_str() {
+        "subscribe" => webview2::subscribe(&webview, id, &CDP_EVENTS, |name, json| {
+            let event = serde_json::from_str(&json).unwrap_or(Value::Null);
+            let mut log = CDP_LOG.lock().unwrap_or_else(|e| e.into_inner());
+            if log.len() < 400 {
+                log.push(json!({"name": name, "event": event}));
+            }
+        }),
+        "unsubscribe" => webview2::unsubscribe(&webview, id),
+        "reset" => log().clear(),
+        "call" => {
+            let method = method.ok_or("missing method")?;
+            let answer = webview2::call(&webview, &method, params.as_deref().unwrap_or("{}"), std::time::Duration::from_secs(5))?;
+            return Ok(serde_json::from_str(&answer).unwrap_or(Value::Null));
+        }
+        "events" => return Ok(Value::Array(log().clone())),
+        other => return Err(format!("unknown action: {other}")),
+    }
+    Ok(json!({"subscriptions": webview2::subscriptions(&webview, id), "received": log().len()}))
+}
+
 #[tauri::command]
 pub fn test_shortcut(app: AppHandle, chord: String, window: Option<u64>) -> bool {
     crate::shortcuts::dispatch(&app, window.unwrap_or_else(|| tabs::window_for(&app, None)), &chord)

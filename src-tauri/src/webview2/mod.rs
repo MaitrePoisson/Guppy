@@ -2,6 +2,8 @@
 // All rights reserved except under the conditions of the LICENSE file.
 mod attach;
 mod auth;
+#[cfg(feature = "e2e")]
+mod cdp;
 mod context_menu;
 mod downloads;
 mod failure;
@@ -19,6 +21,8 @@ mod script;
 
 pub use attach::attach;
 pub use auth::{challenge_field, watch_auth};
+#[cfg(feature = "e2e")]
+pub use cdp::{call, subscribe, subscriptions, unsubscribe};
 pub use context_menu::{edit, watch_context_menu, MenuRequest};
 pub use downloads::{control_download, watch_downloads};
 pub use failure::{forget_tab, note_download_nav};
