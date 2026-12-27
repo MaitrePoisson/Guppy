@@ -13,6 +13,7 @@ pub struct Inspector {
     pub dock: Dock,
     pub sizes: Sizes,
     pub tab: Option<u64>,
+    pub refused: Option<&'static str>,
     pub network: Network,
     pub console: Console,
     private: bool,
@@ -20,7 +21,7 @@ pub struct Inspector {
 
 impl Inspector {
     fn new(private: bool, dock: Dock, sizes: Sizes) -> Self {
-        Inspector { open: false, dock, sizes, tab: None, network: Network::new(), console: Console::new(), private }
+        Inspector { open: false, dock, sizes, tab: None, refused: None, network: Network::new(), console: Console::new(), private }
     }
 
     pub fn is_private(&self) -> bool {
@@ -74,6 +75,10 @@ impl Inspectors {
 
     pub fn is_open(&self, window: u64) -> bool {
         self.lock().get(&window).is_some_and(|inspector| inspector.open)
+    }
+
+    pub fn window_of_tab(&self, tab: u64) -> Option<u64> {
+        self.lock().iter().find_map(|(window, inspector)| (inspector.open && inspector.tab == Some(tab)).then_some(*window))
     }
 
     pub fn forget(&self, window: u64) {

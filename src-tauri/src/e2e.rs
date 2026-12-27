@@ -170,6 +170,16 @@ pub async fn test_clip_panel(app: AppHandle, window: u64, open: bool) -> Result<
 }
 
 #[tauri::command]
+pub async fn test_devtools(app: AppHandle, window: u64, open: bool) -> Result<Value, String> {
+    if open {
+        crate::devtools::open(&app, window)?;
+    } else {
+        crate::devtools::close(&app, window);
+    }
+    Ok(crate::devtools::state(&app, window))
+}
+
+#[tauri::command]
 pub async fn test_reparent(app: AppHandle, label: String, window: String) -> Result<(), String> {
     let target = match app.get_window(&window) {
         Some(existing) => existing,

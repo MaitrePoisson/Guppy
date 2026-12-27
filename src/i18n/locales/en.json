@@ -119,6 +119,7 @@
   "clip.toast.cut": "Copied, cut because it was too long",
   "clip.toast.empty": "Nothing to copy here",
   "clip.toast.failed": "Capture failed",
+  "devtools.title": "Inspector",
   "page.home.title": "Home",
   "page.error.title": "Page unavailable",
   "page.reader.title": "Reader",

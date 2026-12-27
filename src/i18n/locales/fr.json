@@ -119,6 +119,7 @@
   "clip.toast.cut": "Copié, tronqué (trop long)",
   "clip.toast.empty": "Rien à capturer ici",
   "clip.toast.failed": "Capture échouée",
+  "devtools.title": "Inspecteur",
   "page.home.title": "Accueil",
   "page.error.title": "Page inaccessible",
   "page.reader.title": "Lecture",

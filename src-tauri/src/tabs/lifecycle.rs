@@ -65,6 +65,7 @@ fn leave(app: &AppHandle, id: u64, destroy: bool) -> Result<(), String> {
     crate::auth::closed(app, id);
     crate::prompt::closed(app, id);
     crate::find::tab_closed(app, id);
+    crate::devtools::tab_closed(app, id);
     crate::clip::tab_changed(app, window);
     crate::palette::tab_changed(app, window);
     crate::app_menu::tab_changed(app, window);
@@ -105,6 +106,7 @@ fn transfer_now(app: &AppHandle, id: u64, to: u64, index: Option<usize>) -> Resu
         webview.reparent(&target).map_err(|e| e.to_string())?;
     }
     crate::find::tab_closed(app, id);
+    crate::devtools::tab_closed(app, id);
     crate::auth::closed(app, id);
     crate::prompt::closed(app, id);
     let emptied = {

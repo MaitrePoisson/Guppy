@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::{AppHandle, Emitter, Manager};
 
 pub fn tab_changed(app: &AppHandle, window: u64) {
+    crate::devtools::raise(app, window);
     panel::raise(app, window);
 }
 

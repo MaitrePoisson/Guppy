@@ -23,6 +23,7 @@
     "allow-test-reparent",
     "allow-test-watch",
     "allow-test-cdp-probe",
+    "allow-test-devtools",
     "allow-test-shortcut",
     "allow-test-menu",
     "allow-test-menu-pick",
