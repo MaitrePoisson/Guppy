@@ -73,6 +73,7 @@ Important rule for the developer: **every finished milestone is pushed as a rele
 - **Steps**: `npm run release:bump -- X.Y.Z` (the version files, the README badge and the CHANGELOG), `npm run deliver` when the application code changed, commit `[CHORE] Release - Publish version X.Y.Z`, `npm run release:publish` (annotated tag `vX.Y.Z`, GitHub release with the CHANGELOG notes, installers and SHA-256 sums), then `git push origin main`. [docs/UPDATES.md](docs/UPDATES.md#publishing-a-release) has the details and the checks.
 - **Notes**: the short description of the release is the `## [X.Y.Z]` section of `CHANGELOG.md`; write it as part of the milestone.
 - **If it fails** (no remote, missing authentication, `gh` refused): say so clearly (`BLOCKERS.md`, a task for the owner), never skip the rule silently, and do not start the next milestone until the release exists.
+- **Autonomous builds**: when a request is built milestone by milestone by the automated builder, the release comes out once, after the last milestone of the request, and its notes gather everything under `[Unreleased]`; nothing is published between milestones.
 - The rule starts with version 1.6.0: the earlier milestones are covered by the tags `v1.1.0` to `v1.5.0`.
 
 ## Pull requests
