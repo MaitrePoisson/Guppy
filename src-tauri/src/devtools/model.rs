@@ -21,6 +21,23 @@ pub enum Dock {
     Right,
 }
 
+impl Dock {
+    pub fn name(self) -> &'static str {
+        match self {
+            Dock::Bottom => "bottom",
+            Dock::Right => "right",
+        }
+    }
+
+    pub fn parse(name: &str) -> Option<Dock> {
+        match name {
+            "bottom" => Some(Dock::Bottom),
+            "right" => Some(Dock::Right),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Sizes {
     pub bottom: f64,

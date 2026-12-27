@@ -10,6 +10,7 @@ use crate::app_menu::AppMenu;
 use crate::clip::store::Clips;
 use crate::clip::panel::Panels;
 use crate::clip::toast::Toasts;
+use crate::devtools::state::Inspectors;
 use crate::find::Find;
 use crate::palette::Palette;
 use crate::reader::Reader;
@@ -45,6 +46,8 @@ pub struct AppState {
     pub toast: Toasts,
     pub panel: Panels,
     pub palette: Palette,
+    #[allow(dead_code)]
+    pub inspectors: Inspectors,
     pub app_menu: AppMenu,
     pub adblock: Adblock,
     pub permissions: Permissions,
@@ -92,6 +95,7 @@ impl AppState {
             toast: Toasts::default(),
             panel: Panels::default(),
             palette: Palette::default(),
+            inspectors: Inspectors::new(JsonStore::new(dir.join("devtools.json"), json!({}))),
             app_menu: AppMenu::default(),
             adblock,
             permissions: Permissions::new(JsonStore::new(dir.join("permissions.json"), json!({}))),

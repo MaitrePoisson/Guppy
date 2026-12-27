@@ -1,0 +1,189 @@
+// Copyright (c) 2026 Maître Poisson.
+// All rights reserved except under the conditions of the LICENSE file.
+use super::console::Console;
+use super::model::{Dock, Sizes};
+use super::network::Network;
+use crate::storage::JsonStore;
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::sync::{Mutex, MutexGuard};
+
+pub struct Inspector {
+    pub open: bool,
+    pub dock: Dock,
+    pub sizes: Sizes,
+    pub tab: Option<u64>,
+    pub network: Network,
+    pub console: Console,
+    private: bool,
+}
+
+impl Inspector {
+    fn new(private: bool, dock: Dock, sizes: Sizes) -> Self {
+        Inspector { open: false, dock, sizes, tab: None, network: Network::new(), console: Console::new(), private }
+    }
+
+    pub fn is_private(&self) -> bool {
+        self.private
+    }
+
+    pub fn reset_logs(&mut self) {
+        self.network.reset();
+        self.console.clear();
+    }
+}
+
+fn size_of(value: &Value, key: &str, default: f64) -> f64 {
+    value.get(key).and_then(Value::as_f64).filter(|n| n.is_finite() && *n > 0.0).unwrap_or(default)
+}
+
+fn remembered(store: &JsonStore) -> (Dock, Sizes) {
+    let value = store.read();
+    let dock = value.get("dock").and_then(Value::as_str).and_then(Dock::parse).unwrap_or(Dock::Bottom);
+    let defaults = Sizes::default();
+    (dock, Sizes { bottom: size_of(&value, "bottom", defaults.bottom), right: size_of(&value, "right", defaults.right) })
+}
+
+pub struct Inspectors {
+    windows: Mutex<HashMap<u64, Inspector>>,
+    store: JsonStore,
+}
+
+impl Inspectors {
+    pub fn new(store: JsonStore) -> Self {
+        Inspectors { windows: Mutex::new(HashMap::new()), store }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, HashMap<u64, Inspector>> {
+        self.windows.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn with<R>(&self, window: u64, private: bool, change: impl FnOnce(&mut Inspector) -> R) -> R {
+        let mut windows = self.lock();
+        let inspector = windows.entry(window).or_insert_with(|| {
+            let (dock, sizes) = if private { (Dock::Bottom, Sizes::default()) } else { remembered(&self.store) };
+            Inspector::new(private, dock, sizes)
+        });
+        let (dock, sizes) = (inspector.dock, inspector.sizes);
+        let result = change(inspector);
+        if !inspector.private && (inspector.dock, inspector.sizes) != (dock, sizes) {
+            let _ = self.store.write(&json!({ "dock": inspector.dock.name(), "bottom": inspector.sizes.bottom, "right": inspector.sizes.right }));
+        }
+        result
+    }
+
+    pub fn is_open(&self, window: u64) -> bool {
+        self.lock().get(&window).is_some_and(|inspector| inspector.open)
+    }
+
+    pub fn forget(&self, window: u64) {
+        self.lock().remove(&window);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::storage::testutil::tmp;
+
+    fn inspectors(dir: &std::path::Path) -> Inspectors {
+        Inspectors::new(JsonStore::new(dir.join("devtools.json"), json!({})))
+    }
+
+    #[test]
+    fn a_new_window_starts_closed_with_the_defaults() {
+        let dir = tmp();
+        let all = inspectors(&dir);
+        all.with(1, false, |i| assert_eq!((i.open, i.dock, i.sizes, i.tab, i.network.len(), i.console.len()), (false, Dock::Bottom, Sizes::default(), None, 0, 0)));
+        assert!(!all.is_open(1) && !dir.join("devtools.json").exists());
+    }
+
+    #[test]
+    fn a_new_normal_window_takes_the_last_dock_and_sizes_of_the_profile() {
+        let dir = tmp();
+        let all = inspectors(&dir);
+        all.with(1, false, |i| {
+            i.dock = Dock::Right;
+            i.sizes.set(Dock::Right, 512.0);
+            i.sizes.set(Dock::Bottom, 190.0);
+        });
+        all.with(2, false, |i| assert_eq!((i.dock, i.sizes), (Dock::Right, Sizes { bottom: 190.0, right: 512.0 })));
+        let again = inspectors(&dir);
+        again.with(3, false, |i| assert_eq!((i.dock, i.sizes), (Dock::Right, Sizes { bottom: 190.0, right: 512.0 })));
+    }
+
+    #[test]
+    fn opening_alone_writes_nothing_and_each_window_keeps_its_own_state() {
+        let dir = tmp();
+        let all = inspectors(&dir);
+        all.with(1, false, |i| i.open = true);
+        all.with(2, false, |i| i.tab = Some(7));
+        assert!(all.is_open(1) && !all.is_open(2) && !dir.join("devtools.json").exists());
+        all.with(1, false, |i| assert_eq!(i.tab, None));
+        all.with(2, false, |i| assert_eq!((i.open, i.tab), (false, Some(7))));
+    }
+
+    #[test]
+    fn a_private_window_starts_from_the_defaults_and_never_writes_the_file() {
+        let dir = tmp();
+        let all = inspectors(&dir);
+        all.with(1, false, |i| i.dock = Dock::Right);
+        let before = std::fs::read_to_string(dir.join("devtools.json")).unwrap();
+        all.with(2, true, |i| {
+            assert_eq!((i.dock, i.sizes, i.is_private()), (Dock::Bottom, Sizes::default(), true));
+            i.dock = Dock::Right;
+            i.sizes.set(Dock::Right, 333.0);
+            i.sizes.set(Dock::Bottom, 150.0);
+        });
+        all.with(2, true, |i| assert_eq!((i.dock, i.sizes.right), (Dock::Right, 333.0)));
+        assert_eq!(std::fs::read_to_string(dir.join("devtools.json")).unwrap(), before);
+        all.with(3, false, |i| assert_eq!((i.dock, i.sizes), (Dock::Right, Sizes::default())));
+    }
+
+    #[test]
+    fn a_private_window_alone_leaves_no_file() {
+        let dir = tmp();
+        let all = inspectors(&dir);
+        all.with(4, true, |i| i.dock = Dock::Right);
+        assert!(!dir.join("devtools.json").exists());
+    }
+
+    #[test]
+    fn a_corrupt_or_odd_file_gives_the_defaults() {
+        for text in ["{ not json", "[1, 2]", "42", r#"{"dock":"top","bottom":-3,"right":"wide"}"#, r#"{"dock":7,"bottom":null}"#] {
+            let dir = tmp();
+            std::fs::write(dir.join("devtools.json"), text).unwrap();
+            inspectors(&dir).with(1, false, |i| assert_eq!((i.dock, i.sizes), (Dock::Bottom, Sizes::default()), "{text}"));
+        }
+        let dir = tmp();
+        std::fs::write(dir.join("devtools.json"), r#"{"dock":"right","bottom":"x","right":450}"#).unwrap();
+        inspectors(&dir).with(1, false, |i| assert_eq!((i.dock, i.sizes), (Dock::Right, Sizes { bottom: 280.0, right: 450.0 })));
+    }
+
+    #[test]
+    fn forgetting_a_window_drops_its_state_and_keeps_the_profile() {
+        let dir = tmp();
+        let all = inspectors(&dir);
+        all.with(1, false, |i| {
+            i.open = true;
+            i.tab = Some(4);
+            i.dock = Dock::Right;
+        });
+        all.forget(1);
+        assert!(!all.is_open(1));
+        all.with(1, false, |i| assert_eq!((i.open, i.tab, i.dock), (false, None, Dock::Right)));
+        all.forget(99);
+    }
+
+    #[test]
+    fn the_logs_and_the_budget_reset_together() {
+        let all = inspectors(&tmp());
+        all.with(1, false, |i| {
+            i.console.apply("Runtime.consoleAPICalled", r#"{"type":"log","args":[{"type":"string","value":"hi"}],"timestamp":1}"#);
+            i.network.budget.bytes = 10;
+            assert_eq!(i.console.len(), 1);
+            i.reset_logs();
+            assert_eq!((i.console.len(), i.network.len(), i.network.budget.bytes), (0, 0, 0));
+        });
+    }
+}

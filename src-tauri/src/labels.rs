@@ -26,6 +26,11 @@ pub fn find(window: u64) -> String {
     format!("find-{window}")
 }
 
+#[allow(dead_code)]
+pub fn devtools(window: u64) -> String {
+    format!("devtools-{window}")
+}
+
 pub fn clip(window: u64) -> String {
     format!("clip-{window}")
 }
@@ -59,11 +64,11 @@ fn numbered(label: &str, prefixes: &[&str]) -> bool {
 }
 
 pub fn is_ui(label: &str) -> bool {
-    numbered(label, &["ui-", "find-", "palette-", "split-", "menu-", "clip-toast-", "clip-"])
+    numbered(label, &["ui-", "find-", "palette-", "split-", "menu-", "devtools-", "clip-toast-", "clip-"])
 }
 
 pub fn window_of(label: &str) -> Option<u64> {
-    ["ui-", "find-", "palette-", "split-", "menu-", "clip-toast-", "clip-"].iter().find_map(|prefix| label.strip_prefix(prefix)?.parse().ok())
+    ["ui-", "find-", "palette-", "split-", "menu-", "devtools-", "clip-toast-", "clip-"].iter().find_map(|prefix| label.strip_prefix(prefix)?.parse().ok())
 }
 
 pub fn dialog_of(label: &str) -> Option<u64> {
@@ -94,6 +99,7 @@ mod tests {
         assert_eq!(palette(2), "palette-2");
         assert_eq!((menu(6), window_of(&menu(6)), is_ui(&menu(6)), is_ui("menu-x"), window_number(&menu(6))), ("menu-6".to_string(), Some(6), true, false, None));
         assert_eq!((split(5), window_of(&split(5)), is_ui(&split(5)), is_ui("split-x")), ("split-5".to_string(), Some(5), true, false));
+        assert_eq!((devtools(4), window_of(&devtools(4)), is_ui(&devtools(4)), is_ui("devtools-x"), window_number(&devtools(4))), ("devtools-4".to_string(), Some(4), true, false, None));
         assert_eq!(auth(7), "auth-7");
         assert_eq!(permission(8), "permission-8");
     }
@@ -142,7 +148,7 @@ mod tests {
                 continue;
             }
             let text = fs::read_to_string(&path).unwrap();
-            for literal in ["\"ui\"", "\"find\"", "\"ui-", "\"find-", "\"palette-", "\"menu-", "\"split-", "\"clip-toast-", "\"clip-", "\"auth-", "\"permission-", "\"win-"] {
+            for literal in ["\"ui\"", "\"find\"", "\"ui-", "\"find-", "\"palette-", "\"menu-", "\"devtools-", "\"split-", "\"clip-toast-", "\"clip-", "\"auth-", "\"permission-", "\"win-"] {
                 assert!(!text.contains(literal), "{} spells {literal}", path.display());
             }
         }

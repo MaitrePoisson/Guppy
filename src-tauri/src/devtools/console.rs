@@ -42,7 +42,6 @@ impl Default for Console {
     }
 }
 
-/// One CDP `RemoteObject` as text: the value, the unserializable literal or the description.
 fn remote(object: &Value) -> String {
     if let Some(value) = object.get("value") {
         return match value {
@@ -92,7 +91,6 @@ impl Console {
         self.entries.push(entry);
     }
 
-    /// Returns true when the event added an entry.
     pub fn apply(&mut self, name: &str, json: &str) -> bool {
         let Ok(event) = serde_json::from_str::<Value>(json) else { return false };
         let at = event.get("timestamp").and_then(Value::as_f64).unwrap_or(0.0);
@@ -135,7 +133,6 @@ fn exception_text(details: &Value) -> String {
     described.or_else(|| details.get("text").and_then(Value::as_str)).unwrap_or("Error").to_string()
 }
 
-/// The answer of `Runtime.evaluate` (the `result` of the CDP call) as the text the console shows.
 pub fn format_eval(json: &str) -> EvalResult {
     let Ok(answer) = serde_json::from_str::<Value>(json) else {
         return EvalResult { ok: false, text: "Unreadable answer".to_string() };
@@ -144,7 +141,6 @@ pub fn format_eval(json: &str) -> EvalResult {
         return EvalResult { ok: false, text: truncate(&exception_text(details), MAX_EVAL) };
     }
     let result = answer.get("result").unwrap_or(&Value::Null);
-    // A string result keeps its quotes, like in a browser console, so "" and undefined differ.
     let text = match result.get("value") {
         Some(Value::String(s)) => Value::String(s.clone()).to_string(),
         _ => remote(result),
