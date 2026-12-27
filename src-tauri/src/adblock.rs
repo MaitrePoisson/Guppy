@@ -306,7 +306,7 @@ fn suffixes(host: &str) -> impl Iterator<Item = &str> {
     })
 }
 
-fn registrable(host: &str) -> &str {
+pub fn registrable(host: &str) -> &str {
     if host.starts_with('[') || host.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
         return host;
     }
