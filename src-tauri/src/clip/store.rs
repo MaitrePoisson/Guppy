@@ -63,6 +63,10 @@ impl Clips {
         Ok(clip)
     }
 
+    pub fn clear(&self) -> Result<(), String> {
+        self.save(&[])
+    }
+
     pub fn remove(&self, id: &str) -> Result<bool, String> {
         let mut items = self.list();
         let before = items.len();
@@ -114,6 +118,14 @@ mod tests {
         assert_eq!(ids, ["b", "a"]);
         assert_eq!(open(&file).get("a").unwrap().markdown, text);
         assert!(open(&file).get("zz").is_none());
+    }
+
+    #[test]
+    fn clear_empties_the_file() {
+        let file = tmp().join("clips.json");
+        open(&file).add(clip("a", "https://a.test/", "x")).unwrap();
+        open(&file).clear().unwrap();
+        assert!(open(&file).list().is_empty());
     }
 
     #[test]

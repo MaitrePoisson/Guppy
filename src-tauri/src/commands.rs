@@ -286,6 +286,8 @@ pub fn history_clear(app: AppHandle, state: State<AppState>, webview: Webview) {
         return;
     }
     state.history.clear();
+    let _ = state.with_clips(None, |clips| clips.clear());
+    clip::changed(&app, 0, None);
     let _ = app.emit("history:changed", ());
 }
 

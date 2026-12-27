@@ -13,7 +13,7 @@ Harpon captures the text of a page, or of what you selected, as clean Markdown. 
 
 ## What is kept
 
-The text goes through the same extractor as the reader view (`src/reader/extract.js`): headings, paragraphs, lists, links, tables, code blocks, quotes, emphasis and image descriptions stay; menus, advertising, cookie banners, sidebars and footers go. A link is kept only when it is `http`, `https` or `mailto`; an image becomes its description (`![text](address)` in the Markdown, the description alone in the panel, which never loads a remote image and shows links as plain text; the Markdown copy keeps both).
+The text goes through the same extractor as the reader view (`src/reader/extract.js`): headings, paragraphs, lists, links, tables, code blocks, quotes, emphasis and image descriptions stay; menus, advertising, cookie banners, sidebars and footers go. A link is kept only when it is `http`, `https` or `mailto`; an image becomes its description (`![text](address)` in the Markdown, the description alone in the panel, which never loads a remote image and shows each link as its text followed by its address; the Markdown copy keeps both).
 
 Why the extractor is shared: one copy of the cleaning rules means a page reads the same in the reader view and in a clip, and a fix made for one benefits the other. Harpon adds one small hook to `extract.js`: when the script is started with `globalThis.__harpon = 'selection'` and the page has a non-empty selection outside a text field, the extractor works on the nearest element that holds the whole selection instead of looking for the main article. Without that variable the output is the one of the reader view, byte for byte.
 
@@ -23,7 +23,7 @@ The Markdown is produced in Rust (`src-tauri/src/clip/markdown.rs`), with no dep
 
 - Nothing leaves the computer: no request is made by a capture, the panel loads no remote image or font, and its page has a strict content policy (`default-src 'none'`).
 - The text of a clip is never written to the log.
-- Pinned clips are kept in `clips.json` of the profile folder, in plain text, like the notes and counters of the home page. They hold the page text and its sanitised HTML. Clearing the history does not remove them, because pinning is a deliberate act: remove an item with **Unpin**; deleting the file removes them all.
+- Pinned clips are kept in `clips.json` of the profile folder, in plain text, like the notes and counters of the home page. They hold the page text and its sanitised HTML. Clearing the history from `guppy://history` also empties them; remove a single item with **Unpin**.
 - In a **private window** nothing is pinned to disk: the clips live in memory, separately for each private window, and disappear when it closes. The panel of a normal window never shows them, and the panel of a private window does not show the normal clips. Copying to the clipboard is, as everywhere, outside Guppy's control: other programs can read the clipboard.
 
 ## Limits

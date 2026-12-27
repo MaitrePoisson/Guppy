@@ -67,7 +67,10 @@ let timer;
 
 const inert = (fragment) => {
   for (const img of fragment.querySelectorAll('img')) img.replaceWith(img.alt);
-  for (const link of fragment.querySelectorAll('a')) link.replaceWith(...link.childNodes);
+  for (const link of fragment.querySelectorAll('a')) {
+    const href = link.getAttribute('href');
+    link.replaceWith(...link.childNodes, ...(href && href !== link.textContent ? [` (${href})`] : []));
+  }
   return fragment;
 };
 
