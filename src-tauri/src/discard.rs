@@ -30,16 +30,20 @@ pub fn sweep_window(app: &AppHandle, window: u64) -> usize {
 }
 
 fn sweep_now(app: &AppHandle, pick: impl FnOnce(&crate::windows::Windows) -> Vec<u64>) -> usize {
-    let due = {
+    let due = pick(&app.state::<AppState>().windows());
+    put_to_sleep(app, &due)
+}
+
+pub fn put_to_sleep(app: &AppHandle, due: &[u64]) -> usize {
+    {
         let state = app.state::<AppState>();
         let mut windows = state.windows();
-        let due = pick(&windows);
-        for id in &due {
+        for id in due {
             windows.update_tab(*id, |tab| tab.discarded = true);
         }
-        due
-    };
-    for id in &due {
+    }
+    for id in due {
+        crate::devtools::slept(app, *id);
         if let Some(webview) = app.get_webview(&tabs::tab_label(*id)) {
             let _ = webview.close();
         }

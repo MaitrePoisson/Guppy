@@ -208,7 +208,12 @@ pub async fn test_devtools_stats(app: AppHandle, window: u64) -> Result<Value, S
             Some(json!({ "label": label, "x": position.x, "y": position.y, "width": size.width, "height": size.height }))
         })
         .collect();
-    Ok(json!({ "page": { "x": page.x, "y": page.y, "width": page.width, "height": page.height }, "rects": rects, "dock": crate::devtools::state(&app, window)["dock"] }))
+    Ok(json!({ "page": { "x": page.x, "y": page.y, "width": page.width, "height": page.height }, "rects": rects, "dock": crate::devtools::state(&app, window)["dock"], "inspector": crate::devtools::stats(&app, window) }))
+}
+
+#[tauri::command]
+pub async fn test_sleep_tab(app: AppHandle, id: u64) -> usize {
+    tabs::exclusive(|| crate::discard::put_to_sleep(&app, &[id]))
 }
 
 #[tauri::command]

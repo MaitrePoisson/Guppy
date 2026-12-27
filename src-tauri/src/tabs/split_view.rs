@@ -134,6 +134,7 @@ pub fn pane_focused(app: &AppHandle, tab: u64) {
         crate::clip::tab_changed(app, window);
         crate::palette::tab_changed(app, window);
         crate::app_menu::tab_changed(app, window);
+        crate::devtools::tab_changed(app, window);
         emit_update(app, window);
     }
 }

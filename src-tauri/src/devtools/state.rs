@@ -16,12 +16,13 @@ pub struct Inspector {
     pub refused: Option<&'static str>,
     pub network: Network,
     pub console: Console,
+    pub received: u64,
     private: bool,
 }
 
 impl Inspector {
     fn new(private: bool, dock: Dock, sizes: Sizes) -> Self {
-        Inspector { open: false, dock, sizes, tab: None, refused: None, network: Network::new(), console: Console::new(), private }
+        Inspector { open: false, dock, sizes, tab: None, refused: None, network: Network::new(), console: Console::new(), received: 0, private }
     }
 
     pub fn is_private(&self) -> bool {
@@ -79,6 +80,15 @@ impl Inspectors {
 
     pub fn window_of_tab(&self, tab: u64) -> Option<u64> {
         self.lock().iter().find_map(|(window, inspector)| (inspector.open && inspector.tab == Some(tab)).then_some(*window))
+    }
+
+    pub fn feed(&self, window: u64, tab: u64, name: &str, json: &str) {
+        if let Some(inspector) = self.lock().get_mut(&window) {
+            inspector.received += 1;
+            if inspector.open && inspector.tab == Some(tab) {
+                let _ = inspector.network.apply(name, json) || inspector.console.apply(name, json);
+            }
+        }
     }
 
     pub fn forget(&self, window: u64) {
@@ -178,6 +188,25 @@ mod tests {
         assert!(!all.is_open(1));
         all.with(1, false, |i| assert_eq!((i.open, i.tab, i.dock), (false, None, Dock::Right)));
         all.forget(99);
+    }
+
+    #[test]
+    fn events_feed_only_the_inspected_tab_of_an_open_window_and_are_always_counted() {
+        let all = inspectors(&tmp());
+        let log = r#"{"type":"log","args":[{"type":"string","value":"hi"}],"timestamp":1}"#;
+        all.feed(9, 4, "Runtime.consoleAPICalled", log);
+        all.with(1, false, |i| {
+            i.open = true;
+            i.tab = Some(4);
+        });
+        all.feed(1, 5, "Runtime.consoleAPICalled", log);
+        all.with(1, false, |i| assert_eq!((i.received, i.console.len()), (1, 0)));
+        all.feed(1, 4, "Runtime.consoleAPICalled", log);
+        all.feed(1, 4, "Network.requestWillBeSent", r#"{"requestId":"1","timestamp":1,"type":"Image","request":{"url":"https://a.test/x.png","method":"GET"}}"#);
+        all.with(1, false, |i| assert_eq!((i.received, i.console.len(), i.network.len()), (3, 1, 1)));
+        all.with(1, false, |i| i.open = false);
+        all.feed(1, 4, "Runtime.consoleAPICalled", log);
+        all.with(1, false, |i| assert_eq!((i.received, i.console.len()), (4, 1)));
     }
 
     #[test]

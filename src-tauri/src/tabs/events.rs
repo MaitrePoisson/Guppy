@@ -79,5 +79,6 @@ pub fn navigation_started(app: &AppHandle, id: u64, current: &str, target: &str)
         return;
     }
     app.state::<AppState>().adblock.reset(id);
+    crate::devtools::navigated(app, id, target);
     update(app, id, |tab| tab.blocked = 0);
 }

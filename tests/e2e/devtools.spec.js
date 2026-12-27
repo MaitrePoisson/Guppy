@@ -3,6 +3,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('http');
+const { chromium } = require('playwright-core');
 const { launchApp } = require('../helpers/launch');
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -91,7 +92,7 @@ test('the page shrinks to page minus panel: exact tiling for both docks, resize,
       if (JSON.stringify(labels) !== JSON.stringify([...expected].sort())) return null;
       if (s.rects.some((a, i) => s.rects.some((b, j) => i < j && overlap(a, b)))) return null;
       return Math.abs(s.rects.reduce((sum, r) => sum + area(r), 0) - area(s.page)) <= 1.5 * (s.page.width + s.page.height) ? s : null;
-    }, `tiling ${label}`).catch((e) => { throw new Error(`${e.message} ${JSON.stringify(last)}`); });
+    }, `tiling ${label}`).catch(async (e) => { throw new Error(`${e.message} ${JSON.stringify(last)}`); });
     const cdp = async (title) => {
       const page = await until(async () => (await Promise.all(g.pages().filter((p) => p.url().startsWith(origin)).map(async (p) => [p, await p.title().catch(() => '')]))).find(([, t]) => t === title)?.[0], `page ${title}`);
       return page.evaluate(() => [innerWidth, innerHeight]);
@@ -165,6 +166,109 @@ test('the page shrinks to page minus panel: exact tiling for both docks, resize,
     await dock(false);
     s = await tiled([tab(a.id)], 'closed');
     assert.ok(near(s.rects[0].width, s.page.width) && near(s.rects[0].height, s.page.height), 'closing gives the page back');
+  } finally {
+    await g.close();
+    server.close();
+  }
+});
+
+test('the inspector follows the active tab only: subscribe, switch, navigate, internal page, sleep, crash and close', { timeout: 420000 }, async () => {
+  const page = (title) => `<!doctype html><title>${title}</title><body>${title}`;
+  const server = http.createServer((request, response) => {
+    const path = request.url.split(/[#?]/)[0];
+    if (path.startsWith('/hit/')) {
+      response.setHeader('content-type', 'text/plain');
+      response.end('ok');
+      return;
+    }
+    response.setHeader('content-type', 'text/html; charset=utf-8');
+    response.end(page({ '/a': 'Follow A', '/b': 'Follow B', '/c': 'Follow C' }[path] ?? 'Follow A'));
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const g = await launchApp({ language: 'en' });
+  try {
+    const invoke = (command, args = {}) => g.ui.evaluate(({ c, a }) => window.__TAURI__.core.invoke(c, a), { c: command, a: args });
+    const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
+    const stats = async () => (await invoke('test_devtools_stats', { window: 1 })).inspector;
+    const state = () => invoke('test_devtools', { window: 1, open: true });
+    const subs = async (id) => (await invoke('test_cdp_probe', { id, action: 'reset' })).subscriptions;
+    const pageOf = (path) => until(async () => g.pages().find((p) => p.url() === `${origin}${path}`), `page ${path}`);
+    const loaded = (title) => until(async () => (await tabs()).find((t) => t.title === title && !t.loading), `tab ${title}`);
+    let last;
+    const first = (await until(async () => (await tabs()).find((t) => t.active), 'first tab')).id;
+    await g.ui.evaluate(([i, u]) => window.guppy.tabs.navigate(i, u), [first, `${origin}/a`]);
+    const a = await loaded('Follow A');
+    const b = await g.ui.evaluate((u) => window.guppy.tabs.create(u), `${origin}/b`);
+    await loaded('Follow B');
+    await invoke('tabs_activate', { id: a.id });
+    await until(async () => (await tabs()).find((t) => t.id === a.id && t.active), 'A active');
+
+    assert.deepEqual(await subs(a.id), 0, 'nothing is subscribed before the inspector opens');
+    assert.equal((await invoke('test_devtools', { window: 1, open: true })).tab, a.id);
+    assert.equal(await until(async () => (await subs(a.id)) || null, 'A subscribed'), 6, 'six events, on the active tab');
+    assert.equal(await subs(b), 0, 'a background tab is never subscribed');
+    const pa = await pageOf('/a');
+    await pa.evaluate(() => { console.log('hello-a'); return fetch('/hit/a1'); });
+    let s = await until(async () => { const v = await stats(); return v.messages.includes('hello-a') && v.urls.some((u) => u.endsWith('/hit/a1')) ? v : null; }, 'console and network fed');
+    assert.ok(s.received >= 2, 'events were received');
+
+    await invoke('tabs_activate', { id: b });
+    await until(async () => (await state()).tab === b, 'inspector follows B');
+    assert.equal(await until(async () => (await subs(b)) || null, 'B subscribed'), 6);
+    assert.equal(await subs(a.id), 0, 'the previous tab is unsubscribed');
+    s = await stats();
+    assert.deepEqual(s.messages, [], 'the console was emptied by the switch');
+    assert.ok(!s.urls.some((u) => u.endsWith('/hit/a1')), 'the network log was emptied by the switch');
+
+    const pb = await pageOf('/b');
+    await pb.evaluate(() => { console.log('hello-b'); return Promise.all([fetch('/hit/b1'), fetch('/hit/b2'), fetch('/hit/b3')]); });
+    s = await until(async () => { const v = await stats(); return v.messages.includes('hello-b') && v.requests >= 3 && v.urls.some((u) => u.endsWith('/hit/b3')) ? v : null; }, 'B fed');
+    const before = s.requests;
+    await g.ui.evaluate(([i, u]) => window.guppy.tabs.navigate(i, u), [b, `${origin}/c`]);
+    await loaded('Follow C');
+    s = await until(async () => { const v = await stats(); return v.urls.some((u) => u.endsWith('/c')) ? v : null; }, 'navigation entry');
+    assert.ok(!s.urls.some((u) => u.endsWith('/hit/b1')), 'navigation emptied the network log');
+    assert.ok(s.requests < before, `the budget restarted (${s.requests} < ${before})`);
+    assert.deepEqual(s.messages, ['hello-b'], 'the console survives a navigation');
+    assert.equal(await subs(b), 6, 'still subscribed after a navigation');
+
+    await g.ui.evaluate(([i, u]) => window.guppy.tabs.navigate(i, u), [b, 'guppy://home']);
+    await until(async () => (await state()).refused === 'internal' && (await subs(b)) === 0, 'internal page refused and unsubscribed');
+    await g.ui.evaluate(([i, u]) => window.guppy.tabs.navigate(i, u), [b, `${origin}/c`]);
+    await until(async () => (await state()).refused === null && (await subs(b)) === 6, 'subscribed again on a web page');
+    await loaded('Follow C');
+
+    assert.equal(await invoke('test_sleep_tab', { id: b }), 1);
+    await until(async () => (last = await state()).refused === 'sleeping' && (await stats()).subscriptions === 0, 'sleeping tab refused and unsubscribed').catch(async (e) => { throw new Error(`${e.message} ${JSON.stringify(last)} ${JSON.stringify(await tabs())}`); });
+    await invoke('tabs_activate', { id: a.id });
+    await until(async () => (await state()).tab === a.id && (await subs(a.id)) === 6, 'back on A');
+    await invoke('tabs_activate', { id: b });
+    await until(async () => { const v = await state(); return v.tab === b && v.refused === null && (await subs(b)) === 6; }, 'B woken up and followed');
+
+    const victim = await pageOf('/c');
+    const session = await g.browser.contexts()[0].newCDPSession(victim);
+    await session.send('Page.crash').catch(() => {});
+    await until(async () => (await state()).refused !== null && (await subs(b)) === 0, 'crashed page refused and unsubscribed', 30000);
+    assert.ok((await tabs()).length >= 2, 'the app keeps running');
+    const fresh = await chromium.connectOverCDP(`http://127.0.0.1:${g.port}`);
+    const error = await until(async () => fresh.contexts()[0].pages().find((p) => p.url().includes('guppy.localhost/error')), 'error page', 20000);
+    await error.click('#retry');
+    await until(async () => (await state()).refused === null && (await subs(b)) === 6, 'followed again after the retry', 30000);
+
+    const active = await until(async () => fresh.contexts()[0].pages().find((p) => p.url() === `${origin}/c`), 'reloaded page');
+    await active.evaluate(() => console.log('before-close'));
+    s = await until(async () => { const v = await stats(); return v.messages.includes('before-close') ? v : null; }, 'last message');
+    await invoke('test_devtools', { window: 1, open: false });
+    assert.equal(await subs(b), 0, 'closing unsubscribes');
+    const frozen = (await stats()).received;
+    assert.ok(frozen >= s.received);
+    await active.evaluate(() => { for (let i = 0; i < 5; i++) console.log('after-close', i); return Promise.all([fetch('/hit/z1'), fetch('/hit/z2')]); });
+    await sleep(800);
+    s = await stats();
+    assert.equal(s.received, frozen, 'no event is received after closing');
+    assert.deepEqual([s.console, s.network], [0, 0], 'the logs are released');
+    await fresh.close();
   } finally {
     await g.close();
     server.close();

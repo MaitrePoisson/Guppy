@@ -1,9 +1,12 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
-use super::main_thread::{on_main, text};
+#[cfg(feature = "e2e")]
+use super::main_thread::on_main;
+use super::main_thread::text;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+#[cfg(feature = "e2e")]
 use std::time::Duration;
 use tauri::Webview;
 use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2DevToolsProtocolEventReceiver;
@@ -59,10 +62,12 @@ pub fn unsubscribe(webview: &Webview, tab: u64) {
     let _ = webview.with_webview(move |_| release(tab));
 }
 
+#[cfg(feature = "e2e")]
 pub fn subscriptions(webview: &Webview, tab: u64) -> usize {
     on_main(webview, move |_| REGISTRY.with(|registry| registry.borrow().get(&tab).map_or(0, Vec::len))).unwrap_or(0)
 }
 
+#[cfg(feature = "e2e")]
 pub fn call(webview: &Webview, method: &str, params: &str, timeout: Duration) -> Result<String, String> {
     let (sender, receiver) = std::sync::mpsc::channel();
     let (method, params) = (HSTRING::from(method), HSTRING::from(params));

@@ -65,33 +65,134 @@ pub fn relayout(app: &AppHandle, window: u64, page: Area) {
     raise(app, window);
 }
 
+const EVENTS: [&str; 6] = [
+    "Network.requestWillBeSent",
+    "Network.responseReceived",
+    "Network.loadingFinished",
+    "Network.loadingFailed",
+    "Runtime.consoleAPICalled",
+    "Runtime.exceptionThrown",
+];
+
+fn unfollow(app: &AppHandle, tab: u64) {
+    if let Some(webview) = app.get_webview(&tabs::tab_label(tab)) {
+        webview2::unsubscribe(&webview, tab);
+    }
+}
+
+fn follow(app: &AppHandle, window: u64, tab: u64) {
+    let Some(webview) = app.get_webview(&tabs::tab_label(tab)) else { return };
+    let handle = app.clone();
+    webview2::subscribe(&webview, tab, &EVENTS, move |name, json| handle.state::<AppState>().inspectors.feed(window, tab, name, &json));
+}
+
+fn target(app: &AppHandle, window: u64) -> Option<(u64, Option<&'static str>, String)> {
+    let state = app.state::<AppState>();
+    let windows = state.windows();
+    windows.active(window).and_then(|id| windows.tab(id).map(|tab| (id, refusal(&tab.url, tab.discarded), tab.url.clone())))
+}
+
+fn attach(app: &AppHandle, window: u64) -> Result<(), String> {
+    let (tab, refused, url) = target(app, window).ok_or("no active tab")?;
+    let state = app.state::<AppState>();
+    let private = private(app, window);
+    let previous = state.inspectors.with(window, private, |i| {
+        i.refused = refused;
+        i.tab.replace(tab)
+    });
+    if let Some(previous) = previous {
+        unfollow(app, previous);
+    }
+    state.inspectors.with(window, private, |i| {
+        i.reset_logs();
+        i.network.set_page(&url);
+    });
+    if refused.is_none() {
+        follow(app, window, tab);
+    }
+    Ok(())
+}
+
+pub fn tab_changed(app: &AppHandle, window: u64) {
+    if !app.state::<AppState>().inspectors.is_open(window) {
+        return;
+    }
+    let Some((tab, refused, _)) = target(app, window) else { return };
+    let current = app.state::<AppState>().inspectors.with(window, private(app, window), |i| (i.tab, i.refused));
+    if current != (Some(tab), refused) {
+        let _ = attach(app, window);
+    }
+}
+
+pub fn navigated(app: &AppHandle, tab: u64, url: &str) {
+    let state = app.state::<AppState>();
+    let Some(window) = state.inspectors.window_of_tab(tab) else { return };
+    let refused = refusal(url, false);
+    let was = state.inspectors.with(window, private(app, window), |i| {
+        i.network.reset();
+        i.network.set_page(url);
+        std::mem::replace(&mut i.refused, refused)
+    });
+    match (was, refused) {
+        (None, Some(_)) => unfollow(app, tab),
+        (Some(_), None) => follow(app, window, tab),
+        _ => {}
+    }
+}
+
+fn refuse(app: &AppHandle, tab: u64, reason: &'static str) {
+    let state = app.state::<AppState>();
+    let Some(window) = state.inspectors.window_of_tab(tab) else { return };
+    state.inspectors.with(window, private(app, window), |i| i.refused = Some(reason));
+    unfollow(app, tab);
+}
+
+pub fn slept(app: &AppHandle, tab: u64) {
+    refuse(app, tab, "sleeping");
+}
+
+pub fn crashed(app: &AppHandle, tab: u64) {
+    refuse(app, tab, "crashed");
+}
+
+#[cfg(feature = "e2e")]
+pub fn stats(app: &AppHandle, window: u64) -> Value {
+    let state = app.state::<AppState>();
+    let (tab, mut seen) = state.inspectors.with(window, private(app, window), |i| {
+        let urls: Vec<String> = i.network.entries().map(|e| e.url.clone()).collect();
+        let messages: Vec<String> = i.console.entries().map(|e| e.text.clone()).collect();
+        (i.tab, json!({ "received": i.received, "network": urls.len(), "console": messages.len(), "urls": urls, "messages": messages, "requests": i.network.budget.requests, "bytes": i.network.budget.bytes }))
+    });
+    let subscriptions = tab.and_then(|id| app.get_webview(&tabs::tab_label(id)).map(|webview| webview2::subscriptions(&webview, id))).unwrap_or(0);
+    seen["subscriptions"] = json!(subscriptions);
+    seen
+}
+
 pub fn open(app: &AppHandle, window: u64) -> Result<(), String> {
     let state = app.state::<AppState>();
     let private = private(app, window);
-    if state.inspectors.with(window, private, |i| std::mem::replace(&mut i.open, true)) {
+    let was_open = state.inspectors.with(window, private, |i| {
+        let was = std::mem::replace(&mut i.open, true);
+        if !was {
+            i.received = 0;
+        }
+        was
+    });
+    if was_open {
         raise(app, window);
         return Ok(());
     }
-    let target = {
-        let windows = state.windows();
-        windows.active(window).and_then(|id| windows.tab(id).map(|tab| (id, refusal(&tab.url, tab.discarded))))
-    };
-    let Some((tab, refused)) = target else {
+    if let Err(error) = attach(app, window) {
         state.inspectors.with(window, private, |i| i.open = false);
-        return Err("no active tab".into());
-    };
-    state.inspectors.with(window, private, |i| {
-        i.tab = Some(tab);
-        i.refused = refused;
-        i.reset_logs();
-    });
+        return Err(error);
+    }
     let label = labels::devtools(window);
     let created = app.get_window(&labels::win(window)).ok_or_else(|| "no such window".to_string()).and_then(|frame| {
         let builder = theme::style(app, WebviewBuilder::new(&label, WebviewUrl::App(PAGE.into())));
         frame.add_child(builder, LogicalPosition::new(0.0, 0.0), LogicalSize::new(1.0, 1.0)).map_err(|e| e.to_string())
     });
     if let Err(error) = created {
-        state.inspectors.with(window, private, |i| i.open = false);
+        shut(app, window);
         return Err(error);
     }
     if let Some(webview) = app.get_webview(&label) {
@@ -108,12 +209,15 @@ fn shut(app: &AppHandle, window: u64) {
     if !state.inspectors.is_open(window) {
         return;
     }
-    state.inspectors.with(window, private(app, window), |i| {
+    let tab = state.inspectors.with(window, private(app, window), |i| {
         i.open = false;
-        i.tab = None;
         i.refused = None;
         i.reset_logs();
+        i.tab.take()
     });
+    if let Some(tab) = tab {
+        unfollow(app, tab);
+    }
     if let Some(webview) = app.get_webview(&labels::devtools(window)) {
         let _ = webview.close();
     }

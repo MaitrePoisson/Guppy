@@ -92,6 +92,7 @@ pub fn crashed(app: &AppHandle, id: u64) {
         windows.tab(id).filter(|t| !t.discarded).map(|t| shown_url(&t.url))
     };
     let Some(shown) = shown else { return };
+    crate::devtools::crashed(app, id);
     let target = error_url(&shown, "crashed").unwrap_or(shown);
     let Some(webview) = app.get_webview(&tab_label(id)) else { return };
     if let Ok(parsed) = to_webview_url(&target).parse() {

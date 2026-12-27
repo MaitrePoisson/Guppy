@@ -255,6 +255,7 @@ pub fn run() {
         e2e::test_cdp_probe,
         e2e::test_devtools,
         e2e::test_devtools_stats,
+        e2e::test_sleep_tab,
         e2e::test_shortcut,
         e2e::test_menu,
         e2e::test_menu_pick,

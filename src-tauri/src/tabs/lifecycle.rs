@@ -83,6 +83,7 @@ fn leave(app: &AppHandle, id: u64, destroy: bool) -> Result<(), String> {
         if let Some(id) = active {
             revive(app, id)?;
         }
+        crate::devtools::tab_changed(app, window);
         sync(app, window);
         emit_update(app, window);
     }
@@ -123,6 +124,7 @@ fn transfer_now(app: &AppHandle, id: u64, to: u64, index: Option<usize>) -> Resu
             crate::clip::tab_changed(app, from);
             crate::palette::tab_changed(app, from);
             crate::app_menu::tab_changed(app, from);
+            crate::devtools::tab_changed(app, from);
         }
         sync(app, from);
         emit_update(app, from);
@@ -132,6 +134,7 @@ fn transfer_now(app: &AppHandle, id: u64, to: u64, index: Option<usize>) -> Resu
     crate::palette::tab_changed(app, to);
     crate::app_menu::tab_changed(app, to);
     revive(app, id)?;
+    crate::devtools::tab_changed(app, to);
     sync(app, to);
     if let Some(webview) = webview.or_else(|| app.get_webview(&tab_label(id))) {
         let _ = webview.set_focus();
@@ -156,6 +159,7 @@ pub(super) fn activate_now(app: &AppHandle, id: u64) -> Result<(), String> {
     crate::palette::tab_changed(app, window);
     crate::app_menu::tab_changed(app, window);
     revive(app, id)?;
+    crate::devtools::tab_changed(app, window);
     sync(app, window);
     if let Some(webview) = app.get_webview(&tab_label(id)) {
         let _ = webview.set_focus();

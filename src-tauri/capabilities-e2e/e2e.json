@@ -25,6 +25,7 @@
     "allow-test-cdp-probe",
     "allow-test-devtools",
     "allow-test-devtools-stats",
+    "allow-test-sleep-tab",
     "allow-test-shortcut",
     "allow-test-menu",
     "allow-test-menu-pick",
