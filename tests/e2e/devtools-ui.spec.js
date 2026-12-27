@@ -183,21 +183,21 @@ test('the Network tab: rows, filters, search, keyboard, incremental rendering, s
     assert.equal(await panel.evaluate(() => document.querySelector('.net-badge').classList.contains('blocked')), false);
 
     assert.deepEqual(await pressed(), ['true', 'false', 'false', 'false', 'false']);
-    await panel.locator('[data-filter=errors]').click();
+    await panel.locator('#net-filters [data-filter=errors]').click();
     assert.deepEqual(await pressed(), ['false', 'false', 'true', 'false', 'false']);
     const errors = await visibleRows();
     assert.equal(errors.length, 2, `404 and failure only: ${errors.map((r) => r.url)}`);
-    await panel.locator('[data-filter=scripts]').click();
+    await panel.locator('#net-filters [data-filter=scripts]').click();
     assert.deepEqual((await visibleRows()).map((r) => r.cells[3]), ['Script']);
-    await panel.locator('[data-filter=xhr]').click();
+    await panel.locator('#net-filters [data-filter=xhr]').click();
     assert.equal((await visibleRows()).every((r) => r.cells[3] === 'XHR') && (await visibleRows()).length >= 2, true);
-    await panel.locator('[data-filter=blocked]').click();
+    await panel.locator('#net-filters [data-filter=blocked]').click();
     assert.equal((await visibleRows()).length, 0);
     assert.equal(await panel.locator('#net-nomatch').isVisible(), true, 'a filter with no match says so');
-    await panel.locator('[data-filter=all]').click();
+    await panel.locator('#net-filters [data-filter=all]').click();
     assert.equal(await panel.locator('#net-nomatch').isVisible(), false);
 
-    await panel.locator('[data-filter=all]').focus();
+    await panel.locator('#net-filters [data-filter=all]').focus();
     await panel.keyboard.press('ArrowRight');
     assert.equal(await panel.evaluate(() => document.activeElement.dataset.filter), 'blocked', 'the arrows move between filters');
     await panel.keyboard.press('ArrowRight');
@@ -256,6 +256,136 @@ test('the Network tab: rows, filters, search, keyboard, incremental rendering, s
     assert.equal(await panel.locator('#panel-network p.empty:first-of-type').first().isVisible(), true, 'the empty state is back');
     await web.evaluate(() => fetch('/after.json'));
     await until(async () => (await rows()).length === 1, 'new requests come after a clear');
+  } finally {
+    await g.close();
+    server.close();
+  }
+});
+
+test('the Console tab: levels, literal text, filters, evaluation field with history, cap line and clear', { timeout: 240000 }, async () => {
+  const server = http.createServer((request, response) => {
+    response.setHeader('content-type', 'text/html; charset=utf-8');
+    response.end('<title>Console page</title><h1>console</h1><script>function shout(){ console.error("boom"); }</script>');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const g = await launchApp({ language: 'en' });
+  try {
+    const invoke = (command, args = {}) => g.ui.evaluate(({ c, a }) => window.__TAURI__.core.invoke(c, a), { c: command, a: args });
+    const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
+    const first = (await until(async () => (await tabs()).find((t) => t.active), 'first tab')).id;
+    await g.ui.evaluate(([i, u]) => window.guppy.tabs.navigate(i, u), [first, `${origin}/`]);
+    await until(async () => (await tabs()).find((t) => t.title === 'Console page' && !t.loading), 'page loaded');
+    const web = await until(async () => g.pages().find((p) => p.url() === `${origin}/`), 'web page');
+    await invoke('test_devtools', { window: 1, open: true });
+    const panel = await until(async () => g.pages().find((p) => p.url().includes('/devtools/devtools.html') && p.evaluate(() => document.getElementById('tab-network').getAttribute('aria-selected') !== null)), 'inspector page');
+    const rows = () => panel.evaluate(() => [...document.querySelectorAll('#con-rows .con-row')].map((r) => ({ hidden: r.hidden, level: r.classList[1], text: r.querySelector('.con-text').textContent, src: r.querySelector('.con-src').textContent, time: r.querySelector('.con-time').textContent, label: r.querySelector('svg').getAttribute('aria-label') })));
+    const visibleRows = async () => (await rows()).filter((r) => !r.hidden);
+    const pressed = () => panel.evaluate(() => [...document.querySelectorAll('#con-filters .filter')].map((b) => b.getAttribute('aria-pressed')));
+    const submit = async (code) => { await panel.locator('#con-input').fill(code); await panel.keyboard.press('Enter'); };
+
+    await panel.locator('#tab-console').click();
+    assert.equal(await panel.locator('#panel-console p.empty').first().isVisible(), true, 'empty state with nothing logged');
+    assert.equal(await panel.locator('#con-input').isVisible(), true, 'the evaluation field is always there');
+
+    await web.evaluate(() => {
+      console.log('hello', { a: 1 });
+      console.info('info line');
+      console.warn('careful');
+      shout();
+      console.log('<img src=x onerror="window.pwned=1"><b>bold</b>');
+      setTimeout(() => { throw new Error('thrown on purpose'); }, 0);
+    });
+    await until(async () => (await rows()).length >= 6, 'six messages');
+    const all = await rows();
+    const by = (text) => all.find((r) => r.text.includes(text));
+    assert.equal(by('hello').level, 'log');
+    assert.equal(by('careful').level, 'warn');
+    assert.equal(by('careful').label, 'Warning');
+    assert.equal(by('boom').level, 'error');
+    assert.equal(by('thrown on purpose').level, 'error', 'an uncaught exception is an error row');
+    assert.match(by('boom').src, /:\d+$/, 'source and line');
+    assert.match(by('boom').time, /^\d{2}:\d{2}:\d{2}$/, 'time of day');
+    assert.equal(by('<img').text, '<img src=x onerror="window.pwned=1"><b>bold</b>', 'markup is shown literally');
+    assert.equal(await panel.evaluate(() => document.querySelectorAll('#con-rows img, #con-rows b').length), 0, 'and never becomes an element');
+    assert.equal(await web.evaluate(() => window.pwned), undefined);
+    assert.equal(await panel.evaluate(() => window.pwned), undefined);
+    assert.match(await panel.locator('#con-count').innerText(), /^\d+ of \d+$/);
+
+    assert.deepEqual(await pressed(), ['true', 'false', 'false', 'false']);
+    await panel.locator('#con-filters [data-filter=error]').click();
+    assert.deepEqual((await visibleRows()).map((r) => r.level), ['error', 'error']);
+    await panel.locator('#con-filters [data-filter=warn]').click();
+    assert.deepEqual((await visibleRows()).map((r) => r.text), ['careful']);
+    await panel.locator('#con-filters [data-filter=log]').click();
+    assert.equal((await visibleRows()).every((r) => r.level === 'log' || r.level === 'info'), true);
+    assert.equal((await visibleRows()).length, 3, 'logs include info');
+    await panel.locator('#con-filters [data-filter=all]').focus();
+    await panel.keyboard.press('ArrowRight');
+    assert.equal(await panel.evaluate(() => document.activeElement.dataset.filter), 'error', 'the arrows move between filters');
+    await panel.keyboard.press('Enter');
+    assert.deepEqual(await pressed(), ['false', 'true', 'false', 'false']);
+    await panel.keyboard.press('End');
+    await panel.keyboard.press('ArrowRight');
+    assert.equal(await panel.evaluate(() => document.activeElement.dataset.filter), 'all', 'the arrows wrap');
+    await panel.keyboard.press('Space');
+    assert.equal((await visibleRows()).length, (await rows()).length);
+
+    await submit('1+1');
+    await until(async () => (await rows()).some((r) => r.text === '2' && r.level === 'log'), '1+1 gives 2');
+    assert.equal(await panel.inputValue('#con-input'), '', 'the field is emptied');
+    await submit('document.title');
+    await until(async () => (await rows()).some((r) => r.text === '"Console page"'), 'document.title is evaluated in the page');
+    await submit('nope()');
+    await until(async () => (await rows()).some((r) => r.level === 'error' && /ReferenceError/.test(r.text)), 'an error is shown as an error row');
+    await submit('"<img src=x onerror=1>"');
+    await until(async () => (await rows()).some((r) => r.text.includes('<img src=x onerror=1>')), 'a returned string with markup is literal');
+
+    await panel.locator('#con-input').focus();
+    await panel.keyboard.type('draft');
+    await panel.keyboard.press('ArrowUp');
+    assert.equal(await panel.inputValue('#con-input'), '"<img src=x onerror=1>"', 'ArrowUp recalls the last expression');
+    await panel.keyboard.press('ArrowUp');
+    assert.equal(await panel.inputValue('#con-input'), 'nope()');
+    await panel.keyboard.press('ArrowUp');
+    await panel.keyboard.press('ArrowUp');
+    assert.equal(await panel.inputValue('#con-input'), '1+1');
+    await panel.keyboard.press('ArrowUp');
+    assert.equal(await panel.inputValue('#con-input'), '1+1', 'the oldest stays put');
+    for (let i = 0; i < 4; i += 1) await panel.keyboard.press('ArrowDown');
+    assert.equal(await panel.inputValue('#con-input'), 'draft', 'ArrowDown comes back to what was typed');
+    await panel.keyboard.press('Escape');
+    assert.equal(await panel.inputValue('#con-input'), '', 'Escape in the field clears it first');
+    assert.equal(Boolean((await invoke('test_state')).webviews.find((w) => w.label === 'devtools-1')), true, 'and does not close the inspector');
+
+    await panel.evaluate(() => { document.querySelector('#con-rows .con-row').__mark = 'kept'; });
+    await web.evaluate(() => console.log('one more'));
+    await until(async () => (await rows()).some((r) => r.text === 'one more'), 'one more row');
+    assert.equal(await panel.evaluate(() => document.querySelector('#con-rows .con-row').__mark), 'kept', 'rows are appended, never rebuilt');
+
+    const shots = path.join(SHOTS_DIR, 'devtools-ui');
+    fs.mkdirSync(shots, { recursive: true });
+    for (const theme of ['light', 'dark']) {
+      await panel.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+      await sleep(500);
+      await panel.screenshot({ path: path.join(shots, `console-${theme}.png`) });
+    }
+    await panel.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+
+    await panel.locator('#con-clear').click();
+    await until(async () => (await rows()).length === 0 && (await invoke('test_devtools_stats', { window: 1 })).inspector.console === 0, 'clear empties the list and the host');
+    assert.equal(await panel.locator('#panel-console p.empty').first().isVisible(), true, 'the empty state is back');
+
+    await web.evaluate(() => { for (let i = 0; i < 520; i += 1) console.log(`n${i}`); });
+    await until(async () => (await rows()).some((r) => r.text === 'n519'), 'the burst arrives');
+    const capped = await rows();
+    assert.equal(capped.length, 500, 'the console keeps 500 messages');
+    assert.equal(capped[0].text, 'n20', 'the oldest ones were dropped');
+    assert.equal(await panel.locator('#con-cap').isVisible(), true, 'a line says older messages were dropped');
+    assert.match(await panel.locator('#con-cap').innerText(), /500/);
+    await panel.locator('#con-clear').click();
+    await until(async () => (await rows()).length === 0, 'cleared again');
+    assert.equal(await panel.locator('#con-cap').isVisible(), false, 'the cap line goes with the messages');
   } finally {
     await g.close();
     server.close();

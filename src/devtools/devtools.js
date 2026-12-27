@@ -21,9 +21,8 @@ const FILTERS = {
   xhr: (e) => e.kind === 'xhr',
 };
 const net = { filter: 'all', query: '', rows: new Map(), stick: true };
-const filterButtons = [...document.querySelectorAll('#net-filters .filter')];
 const scroller = $('net-table');
-const model = { view: 'network', dock: 'bottom', refused: null, network: new Map(), console: [], budget: null };
+const model = { view: 'network', dock: 'bottom', refused: null, network: new Map(), budget: null };
 
 const setCount = (name, n) => {
   const count = $(`tab-${name}`).querySelector('.count');
@@ -127,14 +126,31 @@ const repaintAll = () => {
   refreshNetwork();
 };
 
-const setFilter = (name) => {
-  net.filter = name;
-  for (const b of filterButtons) {
-    b.setAttribute('aria-pressed', String(b.dataset.filter === name));
-    b.tabIndex = b.dataset.filter === name ? 0 : -1;
-  }
-  repaintAll();
+const toolbar = (box, pick) => {
+  const buttons = [...box.querySelectorAll('.filter')];
+  for (const b of buttons) b.addEventListener('click', () => pick(b.dataset.filter));
+  box.addEventListener('keydown', (e) => {
+    const at = buttons.indexOf(document.activeElement);
+    const last = buttons.length - 1;
+    const next = { ArrowRight: at >= last ? 0 : at + 1, ArrowLeft: at <= 0 ? last : at - 1, Home: 0, End: last }[e.key];
+    if (at < 0 || next === undefined || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    for (const b of buttons) b.tabIndex = b === buttons[next] ? 0 : -1;
+    buttons[next].focus();
+  });
+  return (name) => {
+    for (const b of buttons) {
+      b.setAttribute('aria-pressed', String(b.dataset.filter === name));
+      b.tabIndex = b.dataset.filter === name ? 0 : -1;
+    }
+  };
 };
+const markNet = toolbar($('net-filters'), (name) => {
+  net.filter = name;
+  markNet(name);
+  repaintAll();
+});
+const con = window.createConsole({ api, el, toolbar, changed: () => render() });
 
 const clearNetwork = () => {
   model.network.clear();
@@ -156,11 +172,12 @@ const render = () => {
     tab.tabIndex = on ? 0 : -1;
     $(`panel-${tab.dataset.view}`).hidden = !on;
   }
-  const empty = { network: model.network.size === 0, console: model.console.length === 0, budget: !model.budget || model.budget.requests === 0 };
+  const empty = { network: model.network.size === 0, console: con.size() === 0, budget: !model.budget || model.budget.requests === 0 };
   for (const name of VIEWS) $(`panel-${name}`).querySelector('.empty').hidden = !empty[name];
   setCount('network', model.network.size);
-  setCount('console', model.console.length);
+  setCount('console', con.size());
   if (model.view === 'network' && net.stick) scroller.scrollTop = scroller.scrollHeight;
+  if (model.view === 'console') con.reveal();
   const label = window.t(DOCK_LABEL[model.dock]);
   $('dock').setAttribute('aria-pressed', String(model.dock === 'right'));
   $('dock').title = $('dock').ariaLabel = label;
@@ -174,7 +191,7 @@ const load = (shot) => {
   const keep = new Set(incoming.map((e) => e.id));
   for (const id of [...net.rows.keys()]) if (!keep.has(id)) dropRow(id);
   upsert(incoming);
-  model.console = shot.console || [];
+  con.set(shot.console || []);
   model.budget = shot.budget || null;
   render();
 };
@@ -207,16 +224,6 @@ document.addEventListener('keydown', (e) => {
   api.close().catch(() => {});
 });
 
-for (const b of filterButtons) b.addEventListener('click', () => setFilter(b.dataset.filter));
-$('net-filters').addEventListener('keydown', (e) => {
-  const at = filterButtons.indexOf(document.activeElement);
-  const last = filterButtons.length - 1;
-  const next = { ArrowRight: at >= last ? 0 : at + 1, ArrowLeft: at <= 0 ? last : at - 1, Home: 0, End: last }[e.key];
-  if (at < 0 || next === undefined || e.altKey || e.ctrlKey || e.metaKey) return;
-  e.preventDefault();
-  for (const b of filterButtons) b.tabIndex = b === filterButtons[next] ? 0 : -1;
-  filterButtons[next].focus();
-});
 $('net-search').addEventListener('input', (e) => {
   net.query = e.target.value.trim().toLowerCase();
   repaintAll();
@@ -238,8 +245,7 @@ api.onNetwork((delta) => {
   render();
 });
 api.onConsole((delta) => {
-  const last = model.console.at(-1)?.id ?? 0;
-  model.console.push(...(delta.entries || []).filter((e) => e.id > last));
+  con.add(delta.entries || []);
   render();
 });
 api.onBudget((budget) => {
@@ -248,5 +254,5 @@ api.onBudget((budget) => {
 });
 api.onState(reload);
 
-window.onLanguage(() => { repaintAll(); render(); });
+window.onLanguage(() => { repaintAll(); con.repaint(); render(); });
 window.i18nReady.then(() => reload());

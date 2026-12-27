@@ -57,8 +57,26 @@
         </div>
       </section>
       <section id="panel-console" class="view" role="tabpanel" aria-labelledby="tab-console" hidden>
+        <div class="net-tools">
+          <div id="con-filters" class="filters" role="toolbar" data-i18n-aria-label="devtools.con.filters" aria-label="Message filters">
+            <button type="button" class="filter" data-filter="all" aria-pressed="true" tabindex="0" data-i18n="devtools.con.filter.all">All</button>
+            <button type="button" class="filter" data-filter="error" aria-pressed="false" tabindex="-1" data-i18n="devtools.con.filter.error">Errors</button>
+            <button type="button" class="filter" data-filter="warn" aria-pressed="false" tabindex="-1" data-i18n="devtools.con.filter.warn">Warnings</button>
+            <button type="button" class="filter" data-filter="log" aria-pressed="false" tabindex="-1" data-i18n="devtools.con.filter.log">Logs</button>
+          </div>
+          <span id="con-count" class="net-count"></span>
+          <button id="con-clear" type="button" class="btn btn-sm" data-i18n="devtools.net.clear">Clear</button>
+        </div>
         <p class="empty" data-i18n="devtools.empty.console">Nothing logged yet</p>
-        <div class="rows"></div>
+        <p id="con-nomatch" class="empty" data-i18n="devtools.con.nomatch" hidden>No message matches</p>
+        <div id="con-list" class="con-list" role="log" data-i18n-aria-label="devtools.con.list" aria-label="Console messages" hidden>
+          <p id="con-cap" class="con-cap" hidden></p>
+          <div id="con-rows"></div>
+        </div>
+        <form id="con-eval" class="con-eval" autocomplete="off">
+          <span class="prompt" aria-hidden="true">&gt;</span>
+          <input id="con-input" type="text" class="field field-sm" spellcheck="false" autocomplete="off" data-i18n-placeholder="devtools.con.eval" data-i18n-aria-label="devtools.con.eval" placeholder="Evaluate JavaScript" aria-label="Evaluate JavaScript">
+        </form>
       </section>
       <section id="panel-budget" class="view" role="tabpanel" aria-labelledby="tab-budget" hidden>
         <p class="empty" data-i18n="devtools.empty.budget">Reload the page to measure its budget</p>
@@ -67,6 +85,7 @@
     </div>
   </section>
   <script src="../internal/i18n.js"></script>
+  <script src="console.js"></script>
   <script src="devtools.js"></script>
 </body>
 </html>
