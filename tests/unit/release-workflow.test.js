@@ -44,3 +44,9 @@ test('the file is plain two-space YAML with English names and the notes say wher
   assert.match(text, /attached by the maintainer from a local build/);
   assert.match(text, /runs-on: ubuntu-latest/);
 });
+
+test('no release is published unless the unit tests pass first', () => {
+  assert.match(text, /^ {2}tests:\n {4}name: .+\n {4}runs-on: windows-latest$/m);
+  assert.match(text, /run: npm test$/m);
+  assert.match(text, /^ {2}release:\n {4}name: .+\n {4}needs: tests$/m);
+});

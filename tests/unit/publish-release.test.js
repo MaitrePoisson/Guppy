@@ -2,9 +2,10 @@
 // All rights reserved except under the conditions of the LICENSE file.
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { changelogNotes, releaseBody, plan } = require('../../tools/publish-release');
+const { changelogNotes, releaseBody, plan, ASSETS } = require('../../tools/publish-release');
 
 const CHANGELOG = ['# Changelog', '', '## [Unreleased]', '', '## [1.5.0] - 2026-12-23', '', 'Intro.', '', '### Added', '- Private browsing', '', '## [1.4.0] - 2026-12-23', '', '- Zoom', '', '## [0.9.0]', '- Oldest'].join('\n');
 
@@ -47,4 +48,12 @@ test('the dry run executes nothing, and a tag that is not the package version is
   const bad = spawnSync(process.execPath, [script, 'v0.0.1', '--dry-run'], { encoding: 'utf8' });
   assert.strictEqual(bad.status, 1);
   assert.match(bad.stderr, /does not match package\.json version/);
+});
+
+test('the names of the published files never change', () => {
+  assert.deepStrictEqual(ASSETS, ['GuppySetup.exe', 'Guppy-win-x64.zip', 'latest.json', 'latest.yml', 'GuppySetup.exe.sig']);
+  const deliverable = fs.readFileSync(path.join(__dirname, '..', '..', 'tools', 'make-deliverable.js'), 'utf8');
+  for (const name of ['GuppySetup.exe', 'Guppy-win-x64.zip']) assert.ok(deliverable.includes(name), name);
+  const feed = fs.readFileSync(path.join(__dirname, '..', '..', 'tools', 'make-update-feed.js'), 'utf8');
+  for (const name of ['latest.json', 'latest.yml']) assert.ok(feed.includes(name), name);
 });

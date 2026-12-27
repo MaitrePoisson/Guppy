@@ -81,4 +81,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { changelogNotes, releaseBody, plan, publish };
+module.exports = { changelogNotes, releaseBody, plan, publish, ASSETS };

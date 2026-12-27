@@ -198,9 +198,10 @@ A common recipe for self-updating tools is a single executable that downloads th
 | Always reopen the application | The installer restarts Guppy; if it cannot, the old version stays installed. |
 | User data never touched | `%APPDATA%\org.guppy.browser` is kept (`tools/test-update.js` checks the profile after a real update). |
 | Clean up after the update | The package lives in memory, so there is no download folder and no `.old` file to remove. |
-| Running from the sources, a second launch | A build that is not installed is `disabled`; a second `update_install` is refused. |
-| Fixed names of the published files | `GuppySetup.exe`, `Guppy-win-x64.zip`, `latest.json`, `latest.yml` and `GuppySetup.exe.sig`, written by `npm run deliver` and uploaded by `npm run release:publish`; their SHA-256 are in the release notes. |
-| Workflow triggered by a `v*` tag | `.github/workflows/release.yml` checks the tag against the version and creates the release; the installer is built and signed on the owner's computer, because the signing key never leaves it. |
+| A second launch (double click) | A second launch hands over to the running window (single-instance lock). |
+| Running from the sources, a second update | A build that is not installed is `disabled`; a second `update_install` is refused. |
+| Fixed names of the published files | `GuppySetup.exe`, `Guppy-win-x64.zip`, `latest.json`, `latest.yml` and `GuppySetup.exe.sig`, written by `npm run deliver` and uploaded by `npm run release:publish`; their SHA-256 are in the release notes. `tests/unit/publish-release.test.js` fails if one of these names changes. |
+| Workflow triggered by a `v*` tag, no release if a test fails | `.github/workflows/release.yml` first runs `npm test` on Windows and only then (`needs: tests`) checks the tag against the version and creates the release; the installer is built and signed on the owner's computer, because the signing key never leaves it. |
 | Test with a local fake server | `tools/update-server.js` with `tools/test-update.js` (a real update to the new version) and `tests/e2e/update-failures.spec.js` (every failure). |
 
 Not provided: Linux and macOS builds (Guppy is a Windows browser), `SHA256SUMS.txt` and build attestation (the signature covers the same ground, and nothing in the application verifies an attestation), and a package-manager command (Guppy is not distributed by one).
