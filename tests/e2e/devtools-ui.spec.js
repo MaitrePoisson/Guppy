@@ -46,7 +46,7 @@ test('the inspector shell: header, tabs, empty and refused states, dock, native 
     assert.equal(await panel.evaluate(() => document.querySelector('[role=tablist]').getAttribute('aria-label')), 'Inspector sections');
     assert.deepEqual(await panel.evaluate(() => [...document.querySelectorAll('[role=tab]')].map((t) => [t.textContent.replace(/\d+$/, ''), t.tabIndex, t.getAttribute('aria-selected')])), [['Network', 0, 'true'], ['Console', -1, 'false'], ['Budget', -1, 'false']]);
     assert.deepEqual((await shown()).panels, ['panel-network']);
-    assert.equal(await text('#panel-network p.empty:first-of-type'), 'No requests yet', 'the empty state is shown with no data');
+    assert.equal(await text('#panel-network p.empty:first-of-type'), 'Reload the page to capture its requests', 'the empty state is shown with no data');
     assert.equal(await visible('#notice'), false);
     assert.equal(await visible('#tab-network .count'), false, 'no counter while empty');
     assert.equal(await text('#full'), 'Full DevTools');
@@ -572,6 +572,7 @@ test('the inspector handle: drag, keys and dock switch keep each size', { timeou
     await wait('right', 400, 'the right dock has its own size');
     near((await view('devtools-1')).width, 400, 'panel width');
     assert.deepEqual(await panel.evaluate(() => { const g = document.getElementById('grip'); const r = g.getBoundingClientRect(); return [g.getAttribute('aria-orientation'), r.width, r.height === window.innerHeight, getComputedStyle(g).cursor, g.getAttribute('aria-valuenow')]; }), ['vertical', 6, true, 'ew-resize', '400']);
+    assert.deepEqual(await panel.evaluate(() => { const bar = document.querySelector('.bar'); const boxes = [...bar.children].filter((c) => c.tagName !== 'H1' && c.offsetWidth).map((c) => c.getBoundingClientRect()); return boxes.filter((b, i) => i && b.left < boxes[i - 1].right - 0.5).length; }), 0, 'no header control overlaps its neighbour at the default right width');
     await drag('right', -80);
     await wait('right', 480, 'a drag of 80 px left widens the panel by 80');
     near((await view('devtools-1')).width, 480, 'panel width after the drag');

@@ -137,6 +137,7 @@ impl AppState {
 
     pub fn forget_private(&self, window: u64) {
         self.private.lock().unwrap_or_else(|e| e.into_inner()).remove(&window);
+        self.adblock.forget_private_rules(window);
     }
 
     pub fn private_window_of_tab(&self, tab: u64) -> Option<u64> {
@@ -208,7 +209,7 @@ impl AppState {
     }
 
     pub fn set_domain_rule(&self, private: Option<u64>, domain: &str, rule: UserRule) -> Result<(), String> {
-        self.adblock.set_user_rule(domain, rule, private.is_none())
+        self.adblock.set_user_rule(domain, rule, private)
     }
 
     pub fn adblock_toggle_patch(&self, host: &str) -> Result<Value, String> {
@@ -404,13 +405,16 @@ mod tests {
         state.set_domain_rule(None, "Ads.Example.org", UserRule::Block).unwrap();
         state.set_domain_rule(None, "ok.example.org", UserRule::Allow).unwrap();
         state.set_domain_rule(Some(7), "hidden-site.example.org", UserRule::Block).unwrap();
-        assert_eq!(state.adblock.user_rule("hidden-site.example.org"), Some(UserRule::Block));
+        assert_eq!(state.adblock.user_rule("hidden-site.example.org", Some(7)), Some(UserRule::Block));
+        assert_eq!(state.adblock.user_rule("hidden-site.example.org", None), None);
+        state.forget_private(7);
+        assert_eq!(state.adblock.user_rule("hidden-site.example.org", Some(7)), None);
         let file = std::fs::read_to_string(dir.join("domain-rules.json")).unwrap();
         assert!(file.contains("ads.example.org") && file.contains("ok.example.org") && !file.contains("private"), "{file}");
         let again = AppState::open(&dir, None).unwrap();
-        assert_eq!(again.adblock.user_rule("x.ads.example.org"), Some(UserRule::Block));
-        assert_eq!(again.adblock.user_rule("ok.example.org"), Some(UserRule::Allow));
-        assert_eq!(again.adblock.user_rule("hidden-site.example.org"), None);
+        assert_eq!(again.adblock.user_rule("x.ads.example.org", None), Some(UserRule::Block));
+        assert_eq!(again.adblock.user_rule("ok.example.org", None), Some(UserRule::Allow));
+        assert_eq!(again.adblock.user_rule("hidden-site.example.org", None), None);
         let before = std::fs::read_to_string(dir.join("domain-rules.json")).unwrap();
         again.set_domain_rule(Some(7), "only-private.org", UserRule::Allow).unwrap();
         assert_eq!(std::fs::read_to_string(dir.join("domain-rules.json")).unwrap(), before);
@@ -422,12 +426,12 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("domain-rules.json"), "{not json").unwrap();
         let state = AppState::open(&dir, None).unwrap();
-        assert_eq!(state.adblock.user_rule("a.com"), None);
+        assert_eq!(state.adblock.user_rule("a.com", None), None);
         assert!(dir.join("domain-rules.json.bak").exists());
         std::fs::write(dir.join("domain-rules.json"), r#"{"blocked":["A.com",3,"bad host","a.com"],"allowed":["a.com","b.com"]}"#).unwrap();
         let state = AppState::open(&dir, None).unwrap();
-        assert_eq!(state.adblock.user_rule("a.com"), Some(UserRule::Allow));
-        assert_eq!(state.adblock.user_rule("b.com"), Some(UserRule::Allow));
+        assert_eq!(state.adblock.user_rule("a.com", None), Some(UserRule::Allow));
+        assert_eq!(state.adblock.user_rule("b.com", None), Some(UserRule::Allow));
         state.set_domain_rule(None, "c.com", UserRule::Block).unwrap();
         assert!(!std::fs::read_to_string(dir.join("domain-rules.json")).unwrap().contains("bad host"));
     }

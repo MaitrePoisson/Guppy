@@ -189,6 +189,14 @@ test('inspector lifecycle: guppy:// page, blank tab, sleeping tab, closed tab, c
     await inspect(1, false);
     await settled([], 0, 'nothing left at the end');
     assert.equal((await stats(1)).subscriptions, 0);
+
+    await Promise.all(Array.from({ length: 10 }, () => invoke('test_shortcut', { chord: 'f12', window: 1 })));
+    await sleep(1500);
+    const views = await inspectorViews();
+    assert.ok(views.length <= 1, `a burst of F12 never leaves two inspectors: ${views}`);
+    if (views.length) await until(async () => (await stats()).subscriptions === SUBS && (await targets()) === 1, 'an open inspector after a burst is complete');
+    else assert.equal((await stats()).subscriptions, 0, 'a closed inspector after a burst holds no subscription');
+    assert.equal((await targets()) , views.length, 'no hidden inspector page survives the burst');
   } finally {
     await g.close();
     server.close();

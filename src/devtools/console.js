@@ -5,18 +5,19 @@ window.createConsole = ({ api, el, toolbar, changed }) => {
   const $ = (id) => document.getElementById(id);
   const CAP = 500;
   const HISTORY = 50;
-  const ICON = { error: 'error', warn: 'warn', log: 'log', info: 'log' };
+  const ICON = { error: 'error', warn: 'warn', log: 'log', info: 'log', input: 'log' };
+  const KNOWN = { '@stopped': 'devtools.con.stopped', '@unreadable': 'devtools.con.unreadable' };
   const FILTERS = {
     all: () => true,
     error: (e) => e.level === 'error',
     warn: (e) => e.level === 'warn',
-    log: (e) => e.level === 'log' || e.level === 'info',
+    log: (e) => e.level === 'log' || e.level === 'info' || e.level === 'input',
   };
   const list = $('con-list');
   const state = { filter: 'all', entries: [], rows: new Map(), stick: true };
   const past = { items: [], at: 0, draft: '' };
 
-  const timeText = (at) => (at ? new Date(at).toLocaleTimeString(undefined, { hour12: false }) : '');
+  const timeText = (at) => (at ? new Date(at).toLocaleTimeString(document.documentElement.lang, { hour12: false }) : '');
 
   const makeRow = (e) => {
     const row = el('div', `con-row ${e.level}`);
@@ -30,7 +31,7 @@ window.createConsole = ({ api, el, toolbar, changed }) => {
     use.setAttribute('href', `../theme/icons.svg#i-${icon.dataset.level}`);
     icon.append(use);
     row.append(icon);
-    el('span', 'con-text', row).textContent = e.text;
+    el('span', 'con-text', row).textContent = e.level === 'input' ? `> ${e.text}` : KNOWN[e.text] ? window.t(KNOWN[e.text]) : e.text;
     const source = el('span', 'con-src', row);
     source.textContent = e.source ? `${e.source}:${e.line}` : '';
     source.title = source.textContent;

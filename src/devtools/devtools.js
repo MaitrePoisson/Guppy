@@ -16,7 +16,7 @@ const COLUMNS = ['method', 'url', 'status', 'kind', 'size', 'time', 'adblock', '
 const FILTERS = {
   all: () => true,
   blocked: (e) => e.blocked,
-  errors: (e) => (e.status ?? 0) >= 400 || Boolean(e.error),
+  errors: (e) => !e.blocked && ((e.status ?? 0) >= 400 || Boolean(e.error)),
   scripts: (e) => e.kind === 'script',
   xhr: (e) => e.kind === 'xhr',
 };
@@ -30,6 +30,7 @@ const RULE_TEXT = {
   off: 'devtools.rule.off',
   none: 'devtools.rule.none',
 };
+const BY = { user: 'devtools.net.by.user', list: 'devtools.net.by.list' };
 const scroller = $('net-table');
 const model = { view: 'network', dock: 'bottom', size: 0, refused: null, network: new Map(), budget: null };
 const grip = $('grip');
@@ -53,10 +54,10 @@ const sizeText = (bytes) => {
   let i = 0;
   let n = bytes;
   while (n >= 1024 && i < 3) { n /= 1024; i += 1; }
-  return `${i ? n.toFixed(1) : n} ${window.t('home.units').split(',')[i]}`;
+  return `${new Intl.NumberFormat(document.documentElement.lang, { maximumFractionDigits: i ? 1 : 0 }).format(n)} ${window.t('home.units').split(',')[i]}`;
 };
 
-const timeText = (ms) => (ms == null ? '—' : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
+const timeText = (ms) => (ms == null ? '—' : ms < 1000 ? `${ms} ms` : `${new Intl.NumberFormat(document.documentElement.lang, { maximumFractionDigits: 1 }).format(ms / 1000)} s`);
 
 const matches = (e) => {
   if (!FILTERS[net.filter](e)) return false;
@@ -67,6 +68,7 @@ const matches = (e) => {
 const makeRow = () => {
   const row = el('div', 'net-grid net-row');
   row.setAttribute('role', 'row');
+  row.tabIndex = 0;
   const cells = {};
   for (const name of COLUMNS) {
     cells[name] = el('span', `c c-${name}`, row);
@@ -87,13 +89,15 @@ const paint = (r, e) => {
   r.url.path.textContent = path;
   r.cells.url.title = e.url;
   r.cells.method.textContent = e.method;
-  r.cells.status.textContent = e.error ? window.t('devtools.net.failed') : e.status ?? '…';
+  r.cells.status.textContent = e.error ? window.t('devtools.net.failed') : e.status ?? (e.blocked ? '—' : '…');
+  r.cells.status.title = e.error || '';
   r.cells.status.classList.toggle('bad', Boolean(e.error) || (e.status ?? 0) >= 400);
   r.cells.kind.textContent = window.t(`devtools.net.kind.${e.kind}`);
-  r.cells.size.textContent = sizeText(e.size);
+  r.cells.size.textContent = e.cached ? window.t('devtools.net.cached') : sizeText(e.size);
   r.cells.time.textContent = timeText(e.duration_ms);
   r.badge.textContent = window.t(e.blocked ? 'devtools.net.blocked' : 'devtools.net.allowed');
   r.badge.classList.toggle('blocked', e.blocked);
+  r.badge.title = e.blocked && BY[e.rule] ? window.t(BY[e.rule]) : '';
   const stopped = net.ruled.has(e.domain) ? net.ruled.get(e.domain) : e.blocked;
   const label = window.t(stopped ? 'devtools.net.allow' : 'devtools.net.block');
   r.id = e.id;
@@ -159,6 +163,7 @@ const upsert = (entries) => {
       r = makeRow();
       r.row.addEventListener('focusin', () => pick(r.id));
       r.row.addEventListener('click', () => pick(r.id));
+      r.row.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target === r.row) explain(r.id); });
       r.button.addEventListener('click', () => setRule(r));
       net.rows.set(entry.id, r);
       fresh.append(r.row);

@@ -11,8 +11,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--gp-sur
 .grip.dragging { background: var(--gp-accent); }
 .grip:focus-visible { outline: var(--gp-focus-width) solid var(--gp-accent); outline-offset: calc(-1 * var(--gp-focus-width)); }
 .bar { flex: none; box-sizing: border-box; display: flex; align-items: center; gap: var(--gp-space-1); height: 36px; padding-inline: var(--gp-space-2); border-bottom: 1px solid var(--gp-border); }
-.tabs { flex: 1; min-width: 0; display: flex; gap: var(--gp-space-1); }
-.tab { display: inline-flex; align-items: center; gap: var(--gp-space-1); height: var(--gp-control-sm); padding: 0 var(--gp-space-3); border: 0; border-radius: var(--gp-radius-pill); background: transparent; color: var(--gp-text-2); font: inherit; font-weight: var(--gp-weight-strong); cursor: pointer; }
+.tabs { flex: 1 1 0; min-width: 0; display: flex; gap: var(--gp-space-1); overflow-x: auto; scrollbar-width: none; }
+.bar > button { flex: none; }
+.tab { flex: none; display: inline-flex; align-items: center; gap: var(--gp-space-1); height: var(--gp-control-sm); padding: 0 var(--gp-space-3); border: 0; border-radius: var(--gp-radius-pill); background: transparent; color: var(--gp-text-2); font: inherit; font-weight: var(--gp-weight-strong); cursor: pointer; }
 .tab:hover { background: var(--gp-hover); color: var(--gp-text); }
 .tab[aria-selected="true"] { background: var(--gp-selected); color: var(--gp-accent); }
 .tab:focus-visible, .bar button:focus-visible { outline: var(--gp-focus-width) solid var(--gp-accent); outline-offset: var(--gp-focus-offset); }

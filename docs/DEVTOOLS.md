@@ -19,7 +19,7 @@ The last dock and the last sizes are kept in `devtools.json` of the profile and 
 
 ## Network
 
-Every request of the page, assembled from the browser's own network events: method, status, type (document, script, style, image, font, XHR, media, other), transfer size, duration and the verdict of the ad blocker (*Allowed* or *Blocked*, text and colour). URLs show the domain in bold and the path dimmed. Filters: all, blocked, errors, scripts, XHR, plus a search field on the URL or the domain (`Esc` clears it). **Clear** empties the table.
+Every HTTP request of the page (WebSocket and EventSource connections are not listed), assembled from the browser's own network events: method, status, type (document, script, style, image, font, XHR, media, other), transfer size (*(cache)* when the answer came from the cache or a service worker: no transfer is measured), duration and the verdict of the ad blocker (*Allowed* or *Blocked*, text and colour; hover the badge for the kind of rule). A blocked request has no status (—) and is not listed under *Errors*. Rows are focusable: `Enter` shows the rule behind the verdict. URLs show the domain in bold and the path dimmed. Filters: all, blocked, errors, scripts, XHR, plus a search field on the URL or the domain (`Esc` clears it). **Clear** empties the table.
 
 - The table keeps the last **500** requests; older ones leave. A URL is cut at 2,048 characters.
 - The log restarts at each navigation of the tab (not on a `#fragment` or `pushState` change).
@@ -37,7 +37,7 @@ What the page writes with `console.log`, `info`, `warn` and `error`, and the unc
 
 A summary of what the page cost since its last navigation: total weight, number of requests, trackers blocked, third-party domains, and a table of the top domains by weight with a proportional bar.
 
-- Weight, requests, blockers and domains are **cumulative and exact**: they keep counting after the Network table reached its 500 lines.
+- Weight, requests, blockers and domains are **cumulative**: they keep counting after the Network table reached its 500 lines. They add up the transfer sizes the browser reports, so responses served from the cache count for 0.
 - A *third-party* domain is one whose registrable domain differs from the page's.
 - *Tab memory* is an **approximation**: the memory of the tab's renderer process, read from WebView2's process list (the method is described in [DASHBOARD.md](DASHBOARD.md)) and sampled every 3 seconds, only while the Budget tab is on screen.
 
@@ -45,16 +45,18 @@ A summary of what the page cost since its last navigation: total weight, number 
 
 Each row of the Network tab has a **Block domain** button (or **Allow** once a verdict is set), visible on hover and on focus. It adds a rule of yours to the ad blocker:
 
-- A rule covers the domain and its subdomains. At most **200** domains per list (blocked, allowed).
+- A rule covers the domain and its subdomains; the most specific rule wins (*Allow* `a.com` with *Block* `b.a.com` blocks `b.a.com` and allows the rest of `a.com`). At most **200** domains per list (blocked, allowed).
 - Order of decisions: the ad blocker off for the whole browser lets everything through (your rules are then ignored); a site you exempted in the settings; a domain you allowed; a domain you blocked (counted as a blocked request); finally the filter lists. So *Allow* beats a filter list and *Block* beats nothing but your own exemptions.
 - A rule only applies to sub-resources: the page you navigate to always loads, as with the lists. Reload the page to see the effect on what it already loaded.
 - Only a domain that appears in the Network log of the window can be given a rule.
-- Rules are kept in `domain-rules.json` of the profile. A private window never writes it: its rules live in memory until Guppy closes. A damaged file is set aside as `domain-rules.json.bak` and the browser starts without rules.
+- Rules are kept in `domain-rules.json` of the profile. A private window never writes it: its rules live in memory, apply to that window only and are forgotten when it closes. A damaged file is set aside as `domain-rules.json.bak` and the browser starts without rules.
 
 ## Limits
 
 - The panel does not show the DOM, the styles, the storage, the performance timeline, request headers or bodies, and has no debugger or breakpoints. For these, **Full DevTools** (or `Ctrl+Shift+I`) opens the native tools on the same tab.
 - It cannot inspect `guppy://` pages (*Not available on Guppy pages*), a sleeping tab (open it again first) or a page that crashed (reload it). A new empty tab (`about:blank`) can be inspected.
+- The Console shows a short preview of objects (two levels, 100 characters per value) and applies `%s %d %i %f %o %O %c`; it does not expand objects or group repeated messages. Evaluated lines are echoed with `>`; a `let` or `const` cannot be declared twice.
+- The Network log and the Budget start again at each navigation; the Console keeps its messages.
 - Opening the Inspector does not slow the page when it is closed: it subscribes to six browser events when it opens and releases them all when it closes; counters and the memory sampler stop with it.
 
 ## Privacy
@@ -70,4 +72,4 @@ Each row of the Network tab has a **Block domain** button (or **Allow** once a v
 - `src-tauri/src/webview2/cdp.rs`: subscription to the browser's events and calls (Windows only).
 - `src-tauri/src/adblock.rs`: your domain rules and the explanation of a verdict.
 - `src/devtools/`: the panel's page, styles and scripts. Texts are in `src/i18n/locales/` (keys `devtools.*`).
-- Tests: `cargo test devtools adblock`, and the end-to-end specs `devtools`, `devtools-ui`, `devtools-adblock` and `devtools-robustness` in `tests/e2e/`.
+- Tests: `cargo test -- devtools adblock`, and the end-to-end specs `devtools`, `devtools-ui`, `devtools-adblock` and `devtools-robustness` in `tests/e2e/`.

@@ -139,10 +139,11 @@ pub(super) fn build(app: &AppHandle, owner: u64, id: u64, target: tauri::Url) ->
         webview2::watch_requests(&webview, move |url, kind| {
             let state = blocker.state::<AppState>();
             let source = state.windows().tab(id).map(|t| shown_url(&if t.loading { t.nav_url.clone().unwrap_or(t.url.clone()) } else { t.url.clone() }));
-            let blocked = state.adblock.decide(id, url, &source.unwrap_or_default(), kind) == crate::adblock::Verdict::Block;
+            let private = state.private_window_of_tab(id);
+            let blocked = state.adblock.decide(private, id, url, &source.unwrap_or_default(), kind) == crate::adblock::Verdict::Block;
             if blocked {
                 blocked_changed(&blocker, id);
-                crate::devtools::blocked(&blocker, id, url, kind, state.adblock.reason_for(url));
+                crate::devtools::blocked(&blocker, id, url, kind, state.adblock.reason_for(url, private));
             }
             blocked
         });

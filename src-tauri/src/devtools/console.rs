@@ -5,6 +5,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 pub const MAX_EVAL: usize = 10_000;
+const PREVIEW_VALUE: usize = 100;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -13,6 +14,7 @@ pub enum Level {
     Info,
     Warn,
     Error,
+    Input,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -42,12 +44,66 @@ impl Default for Console {
     }
 }
 
+fn preview_value(property: &Value) -> String {
+    let text = property.get("value").and_then(Value::as_str).unwrap_or("");
+    let shown = truncate(text, PREVIEW_VALUE);
+    match property.get("type").and_then(Value::as_str) {
+        Some("string") => format!("\"{shown}\""),
+        Some("object") | Some("function") if property.get("subtype").and_then(Value::as_str) != Some("null") => {
+            property.get("valuePreview").and_then(self::preview).unwrap_or(shown)
+        }
+        _ => shown,
+    }
+}
+
+fn preview(object: &Value) -> Option<String> {
+    let description = object.get("description").and_then(Value::as_str).unwrap_or("Object");
+    let more = if object.get("overflow").and_then(Value::as_bool) == Some(true) { ", …" } else { "" };
+    let kind = object.get("subtype").and_then(Value::as_str);
+    let listed = |items: Option<&Vec<Value>>, each: &dyn Fn(&Value) -> String| items.map(|l| l.iter().map(each).collect::<Vec<_>>().join(", "));
+    let properties = object.get("properties").and_then(Value::as_array);
+    match kind {
+        Some("array") | Some("typedarray") => {
+            let items = listed(properties, &preview_value)?;
+            Some(format!("{description} [{items}{more}]"))
+        }
+        Some("map") | Some("set") => {
+            let entries = object.get("entries").and_then(Value::as_array)?;
+            let items = entries
+                .iter()
+                .map(|e| match e.get("key") {
+                    Some(key) => format!("{} => {}", preview_value_of(key), preview_value_of(e.get("value").unwrap_or(&Value::Null))),
+                    None => preview_value_of(e.get("value").unwrap_or(&Value::Null)),
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            Some(format!("{description} {{{items}{more}}}"))
+        }
+        Some(_) => None,
+        None => {
+            let items = listed(properties, &|p| format!("{}: {}", p.get("name").and_then(Value::as_str).unwrap_or("?"), preview_value(p)))?;
+            let head = if description == "Object" { String::new() } else { format!("{description} ") };
+            Some(format!("{head}{{{items}{more}}}"))
+        }
+    }
+}
+
+fn preview_value_of(object: &Value) -> String {
+    let kind = object.get("type").and_then(Value::as_str).unwrap_or("");
+    let text = object.get("description").and_then(Value::as_str).unwrap_or("");
+    let shown = truncate(text, PREVIEW_VALUE);
+    if kind == "string" { format!("\"{shown}\"") } else { shown }
+}
+
 fn remote(object: &Value) -> String {
     if let Some(value) = object.get("value") {
         return match value {
             Value::String(text) => text.clone(),
             other => other.to_string(),
         };
+    }
+    if let Some(shown) = object.get("preview").and_then(preview) {
+        return shown;
     }
     for key in ["unserializableValue", "description"] {
         if let Some(text) = object.get(key).and_then(Value::as_str) {
@@ -91,7 +147,8 @@ impl Console {
         self.entries.push(entry);
     }
 
-    pub fn evaluated(&mut self, result: &EvalResult, at: f64) {
+    pub fn evaluated(&mut self, expression: &str, result: &EvalResult, at: f64) {
+        self.push(Level::Input, expression, String::new(), 0, at);
         let level = if result.ok { Level::Log } else { Level::Error };
         self.push(level, &result.text, String::new(), 0, at);
     }
@@ -115,6 +172,8 @@ impl Console {
                     .unwrap_or_default();
                 if kind == "assert" {
                     parts.insert(0, "Assertion failed:".to_string());
+                } else if parts.len() > 1 && event.pointer("/args/0/type").and_then(Value::as_str) == Some("string") {
+                    parts = apply_format(parts);
                 }
                 let (source, line) = first_frame(event.get("stackTrace"));
                 self.push(level, &parts.join(" "), source, line, at);
@@ -133,6 +192,39 @@ impl Console {
     }
 }
 
+fn apply_format(parts: Vec<String>) -> Vec<String> {
+    let mut rest = parts.into_iter();
+    let template = rest.next().unwrap_or_default();
+    let mut rest: Vec<String> = rest.collect();
+    rest.reverse();
+    let mut out = String::new();
+    let mut chars = template.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '%' {
+            out.push(c);
+            continue;
+        }
+        match chars.peek().copied() {
+            Some('%') => {
+                chars.next();
+                out.push('%');
+            }
+            Some(spec @ ('s' | 'd' | 'i' | 'f' | 'o' | 'O' | 'c')) if !rest.is_empty() => {
+                chars.next();
+                let arg = rest.pop().unwrap_or_default();
+                match spec {
+                    'c' => {}
+                    'd' | 'i' => out.push_str(arg.split('.').next().unwrap_or(&arg)),
+                    _ => out.push_str(&arg),
+                }
+            }
+            _ => out.push('%'),
+        }
+    }
+    rest.reverse();
+    std::iter::once(out).chain(rest).collect()
+}
+
 fn exception_text(details: &Value) -> String {
     let described = details.get("exception").and_then(|e| e.get("description")).and_then(Value::as_str);
     described.or_else(|| details.get("text").and_then(Value::as_str)).unwrap_or("Error").to_string()
@@ -140,7 +232,7 @@ fn exception_text(details: &Value) -> String {
 
 pub fn format_eval(json: &str) -> EvalResult {
     let Ok(answer) = serde_json::from_str::<Value>(json) else {
-        return EvalResult { ok: false, text: "Unreadable answer".to_string() };
+        return EvalResult { ok: false, text: "@unreadable".to_string() };
     };
     if let Some(details) = answer.get("exceptionDetails") {
         return EvalResult { ok: false, text: truncate(&exception_text(details), MAX_EVAL) };
@@ -264,9 +356,29 @@ mod tests {
     #[test]
     fn an_evaluation_adds_a_console_line_with_no_source() {
         let mut console = Console::new();
-        console.evaluated(&format_eval(r#"{"result":{"type":"number","value":2}}"#), 7.0);
-        console.evaluated(&format_eval(r#"{"exceptionDetails":{"text":"Uncaught"}}"#), 8.0);
+        console.evaluated("1+1", &format_eval(r#"{"result":{"type":"number","value":2}}"#), 7.0);
+        console.evaluated("boom", &format_eval(r#"{"exceptionDetails":{"text":"Uncaught"}}"#), 8.0);
         let lines: Vec<_> = console.entries().map(|e| (e.level, e.text.as_str(), e.source.as_str(), e.line)).collect();
-        assert_eq!(lines, [(Level::Log, "2", "", 0), (Level::Error, "Uncaught", "", 0)]);
+        assert_eq!(
+            lines,
+            [(Level::Input, "1+1", "", 0), (Level::Log, "2", "", 0), (Level::Input, "boom", "", 0), (Level::Error, "Uncaught", "", 0)]
+        );
+    }
+
+    #[test]
+    fn objects_arrays_and_maps_show_their_content() {
+        let object = r#"[{"type":"object","description":"Object","preview":{"type":"object","description":"Object","overflow":false,"properties":[{"name":"a","type":"number","value":"1"},{"name":"b","type":"string","value":"x"},{"name":"c","type":"object","value":"Array(2)","valuePreview":{"type":"object","subtype":"array","description":"Array(2)","properties":[{"name":"0","type":"number","value":"1"},{"name":"1","type":"number","value":"2"}]}}]}}]"#;
+        assert_eq!(one("log", object).text, r#"{a: 1, b: "x", c: Array(2) [1, 2]}"#);
+        let array = r#"[{"type":"object","subtype":"array","description":"Array(3)","preview":{"type":"object","subtype":"array","description":"Array(3)","overflow":true,"properties":[{"name":"0","type":"number","value":"1"}]}}]"#;
+        assert_eq!(one("log", array).text, "Array(3) [1, …]");
+        let map = r#"[{"type":"object","subtype":"map","description":"Map(1)","preview":{"type":"object","subtype":"map","description":"Map(1)","overflow":false,"properties":[],"entries":[{"key":{"type":"string","description":"k"},"value":{"type":"number","description":"2"}}]}}]"#;
+        assert_eq!(one("log", map).text, r#"Map(1) {"k" => 2}"#);
+    }
+
+    #[test]
+    fn format_marks_are_applied_and_extra_arguments_follow() {
+        let args = r#"[{"type":"string","value":"%s is %d%% %c styled"},{"type":"string","value":"a"},{"type":"number","value":5},{"type":"string","value":"color:red"},{"type":"string","value":"rest"}]"#;
+        assert_eq!(one("log", args).text, "a is 5%  styled rest");
+        assert_eq!(one("log", r#"[{"type":"string","value":"100%"},{"type":"number","value":1}]"#).text, "100% 1");
     }
 }

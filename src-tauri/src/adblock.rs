@@ -670,25 +670,17 @@ fn normalize_domain(raw: &str) -> Option<String> {
 
 struct UserRules {
     saved: Layer,
-    session: Layer,
+    private: HashMap<u64, Layer>,
     store: crate::storage::JsonStore,
 }
 
 impl UserRules {
-    fn side(&self, domain: &str) -> Option<UserRule> {
-        self.session.side(domain).or_else(|| self.saved.side(domain))
+    fn side(&self, domain: &str, private: Option<u64>) -> Option<UserRule> {
+        private.and_then(|window| self.private.get(&window)).and_then(|layer| layer.side(domain)).or_else(|| self.saved.side(domain))
     }
 
-    fn find(&self, host: &str) -> Option<UserRule> {
-        let mut blocked = false;
-        for suffix in suffixes(host) {
-            match self.side(suffix) {
-                Some(UserRule::Allow) => return Some(UserRule::Allow),
-                Some(UserRule::Block) => blocked = true,
-                _ => {}
-            }
-        }
-        blocked.then_some(UserRule::Block)
+    fn find(&self, host: &str, private: Option<u64>) -> Option<(UserRule, String)> {
+        suffixes(host).find_map(|suffix| self.side(suffix, private).map(|rule| (rule, suffix.to_string())))
     }
 }
 
@@ -721,7 +713,7 @@ impl Adblock {
             source: text,
             enabled: AtomicBool::new(true),
             allowlist: Mutex::new(HashSet::new()),
-            rules: Mutex::new(UserRules { saved: Layer::default(), session: Layer::default(), store: crate::storage::JsonStore::ephemeral(serde_json::json!({})) }),
+            rules: Mutex::new(UserRules { saved: Layer::default(), private: HashMap::new(), store: crate::storage::JsonStore::ephemeral(serde_json::json!({})) }),
             counts: Mutex::new(HashMap::new()),
             total: AtomicU64::new(0),
             stats: crate::blockstats::BlockStats::ephemeral(),
@@ -730,15 +722,15 @@ impl Adblock {
 
     pub fn with_rules(self, store: crate::storage::JsonStore) -> Adblock {
         let saved = Layer::load(&store.read());
-        *self.rules.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = UserRules { saved, session: Layer::default(), store };
+        *self.rules.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = UserRules { saved, private: HashMap::new(), store };
         self
     }
 
-    pub fn set_user_rule(&self, domain: &str, rule: UserRule, persist: bool) -> Result<(), String> {
+    pub fn set_user_rule(&self, domain: &str, rule: UserRule, private: Option<u64>) -> Result<(), String> {
         let domain = normalize_domain(domain).ok_or("invalid host")?;
         let mut rules = self.rules.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        if !persist {
-            return rules.session.set(&domain, rule);
+        if let Some(window) = private {
+            return rules.private.entry(window).or_default().set(&domain, rule);
         }
         let before = (rules.saved.blocked.clone(), rules.saved.allowed.clone());
         rules.saved.set(&domain, rule)?;
@@ -749,13 +741,21 @@ impl Adblock {
         Ok(())
     }
 
-    pub fn user_rule(&self, host: &str) -> Option<UserRule> {
-        let host = host.trim().trim_end_matches('.').to_ascii_lowercase();
-        self.rules.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).find(&host)
+    pub fn forget_private_rules(&self, window: u64) {
+        self.rules.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).private.remove(&window);
     }
 
-    pub fn reason_for(&self, url: &str) -> &'static str {
-        if Target::parse(url).is_some_and(|target| self.user_rule(target.host()) == Some(UserRule::Block)) { "user" } else { "list" }
+    fn matching_rule(&self, host: &str, private: Option<u64>) -> Option<(UserRule, String)> {
+        let host = host.trim().trim_end_matches('.').to_ascii_lowercase();
+        self.rules.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).find(&host, private)
+    }
+
+    pub fn user_rule(&self, host: &str, private: Option<u64>) -> Option<UserRule> {
+        self.matching_rule(host, private).map(|(rule, _)| rule)
+    }
+
+    pub fn reason_for(&self, url: &str, private: Option<u64>) -> &'static str {
+        if Target::parse(url).is_some_and(|target| self.user_rule(target.host(), private) == Some(UserRule::Block)) { "user" } else { "list" }
     }
 
     fn list_line(&self, url: &str, source_host: &str, kind: Kind, exception: bool) -> Option<String> {
@@ -769,7 +769,7 @@ impl Adblock {
         })
     }
 
-    pub fn explain(&self, url: &str, source_url: &str, kind: Kind) -> Explanation {
+    pub fn explain(&self, private: Option<u64>, url: &str, source_url: &str, kind: Kind) -> Explanation {
         let said = |verdict, reason, rule| Explanation { verdict, reason, rule };
         if !self.enabled() {
             return said(Verdict::Allow, "off", None);
@@ -780,9 +780,9 @@ impl Adblock {
             return said(Verdict::Allow, "site", Some(source_host.to_string()));
         }
         let Some(target) = Target::parse(url) else { return said(Verdict::Allow, "none", None) };
-        match self.user_rule(target.host()) {
-            Some(UserRule::Allow) => return said(Verdict::Allow, "user", Some(target.host().to_string())),
-            Some(_) => return said(Verdict::Block, "user", Some(target.host().to_string())),
+        match self.matching_rule(target.host(), private) {
+            Some((UserRule::Allow, domain)) => return said(Verdict::Allow, "user", Some(domain)),
+            Some((_, domain)) => return said(Verdict::Block, "user", Some(domain)),
             None => {}
         }
         match self.engine.hits(url, source_host, kind) {
@@ -825,7 +825,7 @@ impl Adblock {
         allowed
     }
 
-    pub fn decide(&self, tab_id: u64, url: &str, source_url: &str, kind: Kind) -> Verdict {
+    pub fn decide(&self, private: Option<u64>, tab_id: u64, url: &str, source_url: &str, kind: Kind) -> Verdict {
         if !self.enabled() {
             return Verdict::Allow;
         }
@@ -834,7 +834,7 @@ impl Adblock {
         if !source_host.is_empty() && self.is_allowed_site(source_host) {
             return Verdict::Allow;
         }
-        let verdict = match Target::parse(url).and_then(|target| self.user_rule(target.host())) {
+        let verdict = match Target::parse(url).and_then(|target| self.user_rule(target.host(), private)) {
             Some(UserRule::Allow) => return Verdict::Allow,
             Some(_) => Verdict::Block,
             None => self.engine.check(url, source_host, kind),
@@ -1391,7 +1391,7 @@ mod tests {
                 2 => format!("https://cdn.site{}.org/adserver{}/banner{}.png", n % 7, (n % 5000) * 6 + 4, ((n % 5000) * 6 + 4) % 89),
                 _ => format!("https://metrics{}.net/p.gif", (n % 5000) * 6 + 3),
             };
-            if shield.decide(n % 5, &url, "https://page.example.org/", Kind::Script) == Verdict::Block {
+            if shield.decide(None, n % 5, &url, "https://page.example.org/", Kind::Script) == Verdict::Block {
                 blocked += 1;
             }
         }
@@ -1413,12 +1413,12 @@ mod tests {
     fn disabled_allows_without_counting() {
         let s = shield("||ads.com^");
         assert!(s.enabled());
-        assert_eq!(s.decide(1, ADS, PAGE, Kind::Script), Verdict::Block);
+        assert_eq!(s.decide(None, 1, ADS, PAGE, Kind::Script), Verdict::Block);
         s.set_enabled(false);
-        assert_eq!(s.decide(1, ADS, PAGE, Kind::Script), Verdict::Allow);
+        assert_eq!(s.decide(None, 1, ADS, PAGE, Kind::Script), Verdict::Allow);
         assert_eq!((s.count(1), s.total()), (1, 1));
         s.set_enabled(true);
-        assert_eq!(s.decide(1, ADS, PAGE, Kind::Script), Verdict::Block);
+        assert_eq!(s.decide(None, 1, ADS, PAGE, Kind::Script), Verdict::Block);
     }
 
     #[test]
@@ -1429,11 +1429,11 @@ mod tests {
         assert!(s.is_allowed_site("WWW.Site.org."));
         assert!(!s.is_allowed_site("notsite.org"));
         assert!(!s.is_allowed_site("org"));
-        assert_eq!(s.decide(1, ADS, "https://www.site.org/a", Kind::Script), Verdict::Allow);
-        assert_eq!(s.decide(1, ADS, "https://other.org/", Kind::Script), Verdict::Block);
+        assert_eq!(s.decide(None, 1, ADS, "https://www.site.org/a", Kind::Script), Verdict::Allow);
+        assert_eq!(s.decide(None, 1, ADS, "https://other.org/", Kind::Script), Verdict::Block);
         assert_eq!((s.count(1), s.total()), (1, 1));
         s.set_allowlist(Vec::new());
-        assert_eq!(s.decide(1, ADS, PAGE, Kind::Script), Verdict::Block);
+        assert_eq!(s.decide(None, 1, ADS, PAGE, Kind::Script), Verdict::Block);
     }
 
     #[test]
@@ -1441,14 +1441,14 @@ mod tests {
         let s = shield("||ads.com^");
         assert_eq!(s.count(9), 0);
         for _ in 0..3 {
-            s.decide(1, ADS, PAGE, Kind::Script);
+            s.decide(None, 1, ADS, PAGE, Kind::Script);
         }
-        s.decide(2, ADS, PAGE, Kind::Script);
-        s.decide(2, "https://fine.org/x.js", PAGE, Kind::Script);
+        s.decide(None, 2, ADS, PAGE, Kind::Script);
+        s.decide(None, 2, "https://fine.org/x.js", PAGE, Kind::Script);
         assert_eq!((s.count(1), s.count(2), s.total()), (3, 1, 4));
         s.reset(1);
         assert_eq!((s.count(1), s.total()), (0, 4));
-        s.decide(1, ADS, PAGE, Kind::Script);
+        s.decide(None, 1, ADS, PAGE, Kind::Script);
         assert_eq!(s.count(1), 1);
         s.forget(1);
         assert_eq!((s.count(1), s.total()), (0, 5));
@@ -1464,8 +1464,8 @@ mod tests {
                 let s = s.clone();
                 std::thread::spawn(move || {
                     for n in 0..5_000 {
-                        s.decide(n % 3, ADS, PAGE, Kind::Script);
-                        s.decide(thread + 10, "https://fine.org/", PAGE, Kind::Script);
+                        s.decide(None, n % 3, ADS, PAGE, Kind::Script);
+                        s.decide(None, thread + 10, "https://fine.org/", PAGE, Kind::Script);
                     }
                 })
             })
@@ -1481,9 +1481,9 @@ mod tests {
     #[test]
     fn extra_rules_are_added_and_documents_are_never_blocked() {
         let s = Adblock::new("||ads.com^", "||extra.net^");
-        assert_eq!(s.decide(1, "https://extra.net/a", PAGE, Kind::Image), Verdict::Block);
-        assert_eq!(s.decide(1, ADS, PAGE, Kind::Document), Verdict::Allow);
-        assert_eq!(s.decide(1, ADS, "", Kind::Script), Verdict::Block);
+        assert_eq!(s.decide(None, 1, "https://extra.net/a", PAGE, Kind::Image), Verdict::Block);
+        assert_eq!(s.decide(None, 1, ADS, PAGE, Kind::Document), Verdict::Allow);
+        assert_eq!(s.decide(None, 1, ADS, "", Kind::Script), Verdict::Block);
     }
 
     const LIST: &str = include_str!("../filters/guppy-filters.txt");
@@ -1514,14 +1514,14 @@ mod tests {
     fn every_block_feeds_the_statistics_and_nothing_else_does() {
         let s = Adblock::embedded("");
         let page = "https://news.example.org/story";
-        s.decide(1, "https://ad.doubleclick.net/x.js", page, Kind::Script);
-        s.decide(2, "https://zqtk.net/p.gif", page, Kind::Image);
-        s.decide(1, "https://example.org/a.js", page, Kind::Script);
+        s.decide(None, 1, "https://ad.doubleclick.net/x.js", page, Kind::Script);
+        s.decide(None, 2, "https://zqtk.net/p.gif", page, Kind::Image);
+        s.decide(None, 1, "https://example.org/a.js", page, Kind::Script);
         let snap = s.stats.snapshot();
         assert_eq!((snap.session_blocked, snap.total_blocked), (s.total(), s.total()));
         assert_eq!((s.total(), snap.session_saved), (2, 70 * 1024));
         s.set_enabled(false);
-        s.decide(1, "https://ad.doubleclick.net/x.js", page, Kind::Script);
+        s.decide(None, 1, "https://ad.doubleclick.net/x.js", page, Kind::Script);
         assert_eq!(s.stats.snapshot().session_blocked, 2);
     }
 
@@ -1530,13 +1530,13 @@ mod tests {
         let s = Adblock::embedded("");
         let page = "https://news.example.org/story";
         for url in ["https://ad.doubleclick.net/x.js", "https://www.google-analytics.com/analytics.js", "https://zqtk.net/p.gif", "https://cdn.coinhive.com/lib.js"] {
-            assert_eq!(s.decide(1, url, page, Kind::Script), Verdict::Block, "{url}");
+            assert_eq!(s.decide(None, 1, url, page, Kind::Script), Verdict::Block, "{url}");
         }
         for url in ["https://example.org/a.js", "https://github.com/x/y", "https://www.wikipedia.org/", "https://www.paypal.com/sdk.js", "https://www.google.com/recaptcha/api.js"] {
-            assert_eq!(s.decide(1, url, page, Kind::Script), Verdict::Allow, "{url}");
+            assert_eq!(s.decide(None, 1, url, page, Kind::Script), Verdict::Allow, "{url}");
         }
-        assert_eq!(s.decide(1, "https://www.sovrn.com/a.js", "https://www.sovrn.com/", Kind::Script), Verdict::Allow);
-        assert_eq!(s.decide(1, "https://www.sovrn.com/a.js", page, Kind::Script), Verdict::Block);
+        assert_eq!(s.decide(None, 1, "https://www.sovrn.com/a.js", "https://www.sovrn.com/", Kind::Script), Verdict::Allow);
+        assert_eq!(s.decide(None, 1, "https://www.sovrn.com/a.js", page, Kind::Script), Verdict::Block);
         assert!(s.bytes() < 8 * 1024 * 1024);
     }
 
@@ -1598,7 +1598,7 @@ mod tests {
             assert!(list.rules.is_empty(), "{text:?}");
             assert_eq!(list.stats.rules + list.stats.exceptions + list.stats.unsupported, 0, "{text:?}");
             let s = Adblock::new(text, "");
-            assert_eq!(s.decide(1, ADS, PAGE, Kind::Script), Verdict::Allow);
+            assert_eq!(s.decide(None, 1, ADS, PAGE, Kind::Script), Verdict::Allow);
             assert_eq!((s.count(1), s.total()), (0, 0));
             assert!(s.bytes() < 4096);
         }
@@ -1629,7 +1629,7 @@ mod tests {
         let s = Adblock::embedded("");
         for unit in ["adserver-", "analytics-", "pixel-"] {
             let url = format!("https://x.org/{}", unit.repeat(8_000 / unit.len()));
-            let verdict = timed(1500, unit, || s.decide(1, &url, PAGE, Kind::Script));
+            let verdict = timed(1500, unit, || s.decide(None, 1, &url, PAGE, Kind::Script));
             assert_eq!(verdict, Verdict::Allow);
         }
     }
@@ -1639,7 +1639,7 @@ mod tests {
         let s = Adblock::embedded("");
         for unit in ["adserver-", "analytics-", "pixel-"] {
             let url = format!("https://x.org/{}", unit.repeat(100_000 / unit.len()));
-            let verdict = timed(1000, unit, || s.decide(1, &url, PAGE, Kind::Script));
+            let verdict = timed(1000, unit, || s.decide(None, 1, &url, PAGE, Kind::Script));
             assert_eq!(verdict, Verdict::Allow);
         }
     }
@@ -1754,10 +1754,10 @@ mod tests {
             assert!(!s.is_allowed_site(host), "{host:?}");
         }
         assert!(s.is_allowed_site("*"));
-        assert_eq!(s.decide(1, ADS, "https://h7.org/", Kind::Script), Verdict::Allow);
-        assert_eq!(s.decide(1, ADS, "https://x/", Kind::Script), Verdict::Block);
-        assert_eq!(s.decide(1, ADS, "", Kind::Script), Verdict::Block);
-        let burst = timed(3000, "5000 checks with 1000 allowlist entries", || (0..5000).filter(|_| s.decide(2, ADS, PAGE, Kind::Script) == Verdict::Block).count());
+        assert_eq!(s.decide(None, 1, ADS, "https://h7.org/", Kind::Script), Verdict::Allow);
+        assert_eq!(s.decide(None, 1, ADS, "https://x/", Kind::Script), Verdict::Block);
+        assert_eq!(s.decide(None, 1, ADS, "", Kind::Script), Verdict::Block);
+        let burst = timed(3000, "5000 checks with 1000 allowlist entries", || (0..5000).filter(|_| s.decide(None, 2, ADS, PAGE, Kind::Script) == Verdict::Block).count());
         assert_eq!((burst, s.count(2)), (5000, 5000));
     }
 
@@ -1765,7 +1765,7 @@ mod tests {
     fn a_burst_of_five_thousand_is_counted_exactly() {
         let s = shield("||ads.com^");
         for n in 0..5000u64 {
-            assert_eq!(s.decide(3, &format!("https://ads.com/{n}.png"), PAGE, Kind::Image), Verdict::Block);
+            assert_eq!(s.decide(None, 3, &format!("https://ads.com/{n}.png"), PAGE, Kind::Image), Verdict::Block);
         }
         assert_eq!((s.count(3), s.total()), (5000, 5000));
     }
@@ -1830,7 +1830,7 @@ mod tests {
                 let s = s.clone();
                 std::thread::spawn(move || {
                     for n in 0..5_000 {
-                        s.decide(n % 3, ADS, PAGE, Kind::Script);
+                        s.decide(None, n % 3, ADS, PAGE, Kind::Script);
                     }
                 })
             })
@@ -1845,14 +1845,14 @@ mod tests {
         assert!(counted <= 20_000);
         s.set_enabled(true);
         s.set_allowlist(Vec::new());
-        assert_eq!(s.decide(9, ADS, PAGE, Kind::Script), Verdict::Block);
+        assert_eq!(s.decide(None, 9, ADS, PAGE, Kind::Script), Verdict::Block);
     }
 
     #[test]
     fn many_tabs_forgotten_leave_no_counter() {
         let s = shield("||ads.com^");
         for tab in 0..2000u64 {
-            s.decide(tab, ADS, PAGE, Kind::Script);
+            s.decide(None, tab, ADS, PAGE, Kind::Script);
             s.forget(tab);
         }
         assert_eq!(s.total(), 2000);
@@ -1948,24 +1948,24 @@ mod tests {
     fn user_rules_follow_the_priorities_and_cover_subdomains() {
         let s = shield("||ads.com^");
         let tracker = "https://cdn.tracker.net/x.js";
-        assert_eq!(s.decide(1, tracker, PAGE, Kind::Script), Verdict::Allow);
-        s.set_user_rule(" Tracker.NET. ", UserRule::Block, true).unwrap();
-        assert_eq!(s.decide(1, tracker, PAGE, Kind::Script), Verdict::Block);
+        assert_eq!(s.decide(None, 1, tracker, PAGE, Kind::Script), Verdict::Allow);
+        s.set_user_rule(" Tracker.NET. ", UserRule::Block, None).unwrap();
+        assert_eq!(s.decide(None, 1, tracker, PAGE, Kind::Script), Verdict::Block);
         assert_eq!((s.count(1), s.total()), (1, 1));
-        s.set_user_rule("ads.com", UserRule::Allow, true).unwrap();
-        assert_eq!(s.decide(1, ADS, PAGE, Kind::Script), Verdict::Allow);
+        s.set_user_rule("ads.com", UserRule::Allow, None).unwrap();
+        assert_eq!(s.decide(None, 1, ADS, PAGE, Kind::Script), Verdict::Allow);
         assert_eq!((s.count(1), s.total()), (1, 1));
-        s.set_user_rule("cdn.tracker.net", UserRule::Allow, true).unwrap();
-        assert_eq!(s.decide(1, tracker, PAGE, Kind::Script), Verdict::Allow);
-        assert_eq!(s.user_rule("other.tracker.net"), Some(UserRule::Block));
-        assert_eq!(s.user_rule("nottracker.net"), None);
-        s.set_user_rule("ads.com", UserRule::Clear, true).unwrap();
-        assert_eq!(s.decide(1, ADS, PAGE, Kind::Script), Verdict::Block);
+        s.set_user_rule("cdn.tracker.net", UserRule::Allow, None).unwrap();
+        assert_eq!(s.decide(None, 1, tracker, PAGE, Kind::Script), Verdict::Allow);
+        assert_eq!(s.user_rule("other.tracker.net", None), Some(UserRule::Block));
+        assert_eq!(s.user_rule("nottracker.net", None), None);
+        s.set_user_rule("ads.com", UserRule::Clear, None).unwrap();
+        assert_eq!(s.decide(None, 1, ADS, PAGE, Kind::Script), Verdict::Block);
         s.set_allowlist(vec!["site.org".to_string()]);
-        assert_eq!(s.decide(1, "https://other.tracker.net/", PAGE, Kind::Script), Verdict::Allow);
+        assert_eq!(s.decide(None, 1, "https://other.tracker.net/", PAGE, Kind::Script), Verdict::Allow);
         s.set_allowlist(vec![]);
         s.set_enabled(false);
-        assert_eq!(s.decide(1, "https://other.tracker.net/", PAGE, Kind::Script), Verdict::Allow);
+        assert_eq!(s.decide(None, 1, "https://other.tracker.net/", PAGE, Kind::Script), Verdict::Allow);
         assert_eq!((s.count(1), s.total()), (2, 2));
     }
 
@@ -1973,35 +1973,62 @@ mod tests {
     fn user_rules_refuse_bad_hosts_and_stop_at_the_cap() {
         let s = shield("");
         for bad in ["", "a b", "https://x.com", "..", "x..com"] {
-            assert_eq!(s.set_user_rule(bad, UserRule::Block, true), Err("invalid host".to_string()), "{bad}");
+            assert_eq!(s.set_user_rule(bad, UserRule::Block, None), Err("invalid host".to_string()), "{bad}");
         }
         for n in 0..MAX_USER_RULES {
-            s.set_user_rule(&format!("b{n}.com"), UserRule::Block, true).unwrap();
+            s.set_user_rule(&format!("b{n}.com"), UserRule::Block, None).unwrap();
         }
-        assert_eq!(s.set_user_rule("one-more.com", UserRule::Block, true), Err("too many rules".to_string()));
-        s.set_user_rule("b0.com", UserRule::Block, true).unwrap();
-        s.set_user_rule("allowed.com", UserRule::Allow, true).unwrap();
-        s.set_user_rule("b1.com", UserRule::Allow, true).unwrap();
-        s.set_user_rule("one-more.com", UserRule::Block, true).unwrap();
-        assert_eq!(s.user_rule("b1.com"), Some(UserRule::Allow));
+        assert_eq!(s.set_user_rule("one-more.com", UserRule::Block, None), Err("too many rules".to_string()));
+        s.set_user_rule("b0.com", UserRule::Block, None).unwrap();
+        s.set_user_rule("allowed.com", UserRule::Allow, None).unwrap();
+        s.set_user_rule("b1.com", UserRule::Allow, None).unwrap();
+        s.set_user_rule("one-more.com", UserRule::Block, None).unwrap();
+        assert_eq!(s.user_rule("b1.com", None), Some(UserRule::Allow));
+    }
+
+    #[test]
+    fn the_most_specific_user_rule_wins_over_a_parent_rule() {
+        let s = shield("");
+        s.set_user_rule("a.com", UserRule::Allow, None).unwrap();
+        s.set_user_rule("b.a.com", UserRule::Block, None).unwrap();
+        let rule = |host: &str| s.user_rule(host, None);
+        assert_eq!((rule("b.a.com"), rule("x.b.a.com"), rule("a.com"), rule("c.a.com")), (Some(UserRule::Block), Some(UserRule::Block), Some(UserRule::Allow), Some(UserRule::Allow)));
+        assert_eq!(s.decide(None, 1, "https://x.b.a.com/p.js", PAGE, Kind::Script), Verdict::Block);
+        assert_eq!(s.decide(None, 1, "https://c.a.com/p.js", PAGE, Kind::Script), Verdict::Allow);
+        let e = s.explain(None, "https://x.b.a.com/p.js", PAGE, Kind::Script);
+        assert_eq!((e.verdict, e.rule.as_deref()), (Verdict::Block, Some("b.a.com")));
+    }
+
+    #[test]
+    fn a_private_window_rule_stays_in_that_window_and_is_forgotten_with_it() {
+        let s = shield("");
+        let url = "https://cdn.fine.net/x.js";
+        s.set_user_rule("fine.net", UserRule::Block, Some(7)).unwrap();
+        let verdicts = |private| s.decide(private, 1, url, PAGE, Kind::Script);
+        assert_eq!((verdicts(Some(7)), verdicts(Some(8)), verdicts(None)), (Verdict::Block, Verdict::Allow, Verdict::Allow));
+        s.set_user_rule("fine.net", UserRule::Allow, None).unwrap();
+        assert_eq!((verdicts(Some(7)), verdicts(Some(8))), (Verdict::Block, Verdict::Allow));
+        s.forget_private_rules(7);
+        assert_eq!(verdicts(Some(7)), Verdict::Allow);
+        assert_eq!(s.explain(None, url, PAGE, Kind::Script).rule.as_deref(), Some("fine.net"));
     }
 
     #[test]
     fn explain_names_the_deciding_rule_and_never_counts() {
         let s = shield("! comment\n||other.org^\n||ads.com^$script\n@@||ads.com/ok.js^");
-        let said = |url: &str| s.explain(url, PAGE, Kind::Script);
+        let said = |url: &str| s.explain(Some(1), url, PAGE, Kind::Script);
         let e = said(ADS);
         assert_eq!((e.verdict, e.reason, e.rule.as_deref()), (Verdict::Block, "list", Some("||ads.com^$script")));
         let e = said("https://ads.com/ok.js");
         assert_eq!((e.verdict, e.reason, e.rule.as_deref()), (Verdict::Allow, "list", Some("@@||ads.com/ok.js^")));
         assert_eq!(said("https://fine.net/x.js"), Explanation { verdict: Verdict::Allow, reason: "none", rule: None });
-        s.set_user_rule("ads.com", UserRule::Allow, true).unwrap();
+        s.set_user_rule("ads.com", UserRule::Allow, None).unwrap();
         let e = said(ADS);
         assert_eq!((e.verdict, e.reason, e.rule.as_deref()), (Verdict::Allow, "user", Some("ads.com")));
-        s.set_user_rule("fine.net", UserRule::Block, false).unwrap();
+        s.set_user_rule("fine.net", UserRule::Block, Some(1)).unwrap();
         let e = said("https://cdn.fine.net/x.js");
-        assert_eq!((e.verdict, e.reason, e.rule.as_deref()), (Verdict::Block, "user", Some("cdn.fine.net")));
-        assert_eq!((s.reason_for("https://cdn.fine.net/x.js"), s.reason_for(ADS)), ("user", "list"));
+        assert_eq!((e.verdict, e.reason, e.rule.as_deref()), (Verdict::Block, "user", Some("fine.net")));
+        assert_eq!((s.reason_for("https://cdn.fine.net/x.js", Some(1)), s.reason_for("https://cdn.fine.net/x.js", None), s.reason_for(ADS, None)), ("user", "list", "list"));
         s.set_allowlist(vec!["site.org".to_string()]);
         assert_eq!(said(ADS).reason, "site");
         s.set_allowlist(vec![]);

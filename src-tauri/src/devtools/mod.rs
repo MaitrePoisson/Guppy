@@ -12,6 +12,7 @@ use crate::state::AppState;
 use crate::tabs::Area;
 use crate::{labels, nav, reader, shortcuts, tabs, theme, webview2};
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::webview::WebviewBuilder;
 use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, Rect, WebviewUrl};
@@ -267,13 +268,20 @@ pub fn close(app: &AppHandle, window: u64) {
     }
 }
 
+static SWITCHING: AtomicBool = AtomicBool::new(false);
+
 pub fn toggle(app: &AppHandle, window: u64) -> Result<(), String> {
-    if app.state::<AppState>().inspectors.is_open(window) {
+    if SWITCHING.swap(true, Ordering::AcqRel) {
+        return Ok(());
+    }
+    let done = if app.state::<AppState>().inspectors.is_open(window) {
         close(app, window);
         Ok(())
     } else {
         open(app, window)
-    }
+    };
+    SWITCHING.store(false, Ordering::Release);
+    done
 }
 
 pub fn state(app: &AppHandle, window: u64) -> Value {
@@ -334,13 +342,13 @@ pub fn eval(app: &AppHandle, window: u64, expression: &str) -> Result<console::E
         return Err("not available on this page".into());
     }
     let webview = app.get_webview(&tabs::tab_label(tab)).ok_or("no such tab")?;
-    let params = json!({ "expression": expression, "awaitPromise": true, "timeout": 5000, "userGesture": true }).to_string();
+    let params = json!({ "expression": expression, "awaitPromise": true, "timeout": 5000, "userGesture": true, "generatePreview": true }).to_string();
     let result = match webview2::call(&webview, "Runtime.evaluate", &params, Duration::from_secs(6)) {
         Ok(answer) => console::format_eval(&answer),
-        Err(_) => console::EvalResult { ok: false, text: "Evaluation stopped: it failed or took longer than 5 seconds".into() },
+        Err(_) => console::EvalResult { ok: false, text: "@stopped".into() },
     };
     let at = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |d| d.as_millis() as f64);
-    change(app, window, |i| i.console.evaluated(&result, at));
+    change(app, window, |i| i.console.evaluated(expression, &result, at));
     relay::notify(app, window, "console");
     Ok(result)
 }
@@ -365,7 +373,7 @@ pub fn explain(app: &AppHandle, window: u64, id: u64) -> Result<Value, String> {
     let (url, kind) = entry.ok_or("no such request")?;
     let state = app.state::<AppState>();
     let page = tab.and_then(|id| state.windows().tab(id).map(|t| t.url.clone())).unwrap_or_default();
-    let said = state.adblock.explain(&url, &page, kind.to_filter());
+    let said = state.adblock.explain(state.private_window(window), &url, &page, kind.to_filter());
     Ok(json!({ "id": id, "blocked": said.verdict == Verdict::Block, "reason": said.reason, "rule": said.rule }))
 }
 

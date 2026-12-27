@@ -72,6 +72,7 @@ pub struct NetworkEntry {
     pub duration_ms: Option<u64>,
     pub third_party: bool,
     pub blocked: bool,
+    pub cached: bool,
     pub rule: Option<String>,
     pub error: Option<String>,
 }
@@ -202,6 +203,7 @@ impl Network {
             .find(|e| !e.blocked && e.url == shown && (e.status == Some(403) || e.error.is_some() || (e.status.is_none() && pending.values().any(|p| p.id == e.id))));
         if let Some(entry) = settled {
             entry.blocked = true;
+            entry.status = None;
             entry.rule = Some(reason.to_string());
             let id = entry.id;
             self.budget.blocked += 1;
@@ -209,7 +211,6 @@ impl Network {
             return;
         }
         let mut entry = self.register(url, "GET", NetKind::from_filter(kind));
-        entry.status = Some(403);
         entry.size = Some(0);
         entry.blocked = true;
         entry.rule = Some(reason.to_string());
@@ -239,6 +240,7 @@ impl Network {
             duration_ms: None,
             third_party,
             blocked: false,
+            cached: false,
             rule: None,
             error: None,
         }
@@ -284,7 +286,10 @@ impl Network {
     fn answered(&mut self, request: &str, event: &Value) -> bool {
         let Some(pending) = self.pending.get(request).copied() else { return false };
         let Some(entry) = self.entries.iter_mut().rev().find(|e| e.id == pending.id) else { return false };
-        entry.status = event.pointer("/response/status").and_then(Value::as_u64).map(|s| s as u16);
+        if !entry.blocked {
+            entry.status = event.pointer("/response/status").and_then(Value::as_u64).map(|s| s as u16);
+        }
+        entry.cached = ["fromDiskCache", "fromServiceWorker", "fromPrefetchCache"].iter().any(|k| event.pointer(&format!("/response/{k}")).and_then(Value::as_bool) == Some(true));
         if let Some(name) = event.get("type").and_then(Value::as_str) {
             entry.kind = NetKind::from_cdp(name);
         }
@@ -296,7 +301,7 @@ impl Network {
         let Some(pending) = self.pending.remove(request) else { return false };
         let Some(entry) = self.entries.iter_mut().rev().find(|e| e.id == pending.id) else { return false };
         entry.duration_ms = Some(((at - pending.start) * 1000.0).max(0.0).round() as u64);
-        if status.is_some() {
+        if status.is_some() && !entry.blocked {
             entry.status = status;
         }
         if error.is_some() {
@@ -419,8 +424,20 @@ mod tests {
         n.blocked(url, Kind::Image, "list");
         assert_eq!(n.len(), 1);
         let e = n.entries().next().unwrap();
-        assert_eq!((e.blocked, e.rule.as_deref(), e.status), (true, Some("list"), Some(403)));
+        assert_eq!((e.blocked, e.rule.as_deref(), e.status), (true, Some("list"), None));
         assert_eq!((n.budget.requests, n.budget.blocked), (1, 1));
+    }
+
+    #[test]
+    fn a_cached_response_is_flagged_and_a_blocked_one_has_no_status() {
+        let mut n = net();
+        n.apply("Network.requestWillBeSent", &sent("1", "https://cdn.a.com/a.js", "Script", 1.0));
+        n.apply("Network.responseReceived", &received("1", 200, "Script", 1.1).replace(r#""mimeType":"x""#, r#""mimeType":"x","fromDiskCache":true"#));
+        n.apply("Network.loadingFinished", &finished("1", 0.0, 1.2));
+        n.blocked("https://ads.example/p.gif", Kind::Image, "list");
+        let all: Vec<_> = n.entries().collect();
+        assert_eq!((all[0].cached, all[0].status), (true, Some(200)));
+        assert_eq!((all[1].cached, all[1].status, all[1].blocked), (false, None, true));
     }
 
     #[test]
@@ -434,7 +451,7 @@ mod tests {
         n.apply("Network.loadingFinished", &finished("9", 0.0, 1.2));
         assert_eq!(n.len(), 1);
         let e = n.entries().next().unwrap();
-        assert_eq!((e.blocked, e.rule.as_deref(), e.status, e.duration_ms), (true, Some("user"), Some(403), Some(200)));
+        assert_eq!((e.blocked, e.rule.as_deref(), e.status, e.duration_ms), (true, Some("user"), None, Some(200)));
         assert_eq!((n.budget.requests, n.budget.blocked), (1, 1));
     }
 

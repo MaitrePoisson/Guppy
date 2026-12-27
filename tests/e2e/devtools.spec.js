@@ -396,19 +396,19 @@ test('the inspector evaluates JavaScript in the inspected tab and opens the nati
     const failed = (await call('evaluate', 'nope.nothing')).value;
     assert.equal(failed.ok, false);
     assert.match(failed.text, /ReferenceError/);
-    assert.deepEqual(await messages(), ['3', '"hi"', '"Eval"', '42', failed.text], 'every evaluation adds a console line');
-    assert.equal((await call('snapshot')).value.console.length, 5);
+    assert.deepEqual(await messages(), ['1 + 2', '3', '"hi"', '"hi"', 'document.title', '"Eval"', 'new Promise((r) => setTimeout(() => r(42), 100))', '42', 'nope.nothing', failed.text], 'every evaluation echoes its expression then adds its result');
+    assert.equal((await call('snapshot')).value.console.length, 10);
 
     assert.match((await call('evaluate', '')).error, /invalid expression/);
     assert.match((await call('evaluate', '   ')).error, /invalid expression/);
     assert.match((await call('evaluate', '1'.repeat(10001))).error, /invalid expression/);
     assert.equal((await call('evaluate', '1'.repeat(10000))).value.ok, true, 'exactly 10 000 characters is accepted');
-    assert.equal((await messages()).length, 6, 'a refused expression adds no line');
+    assert.equal((await messages()).length, 12, 'a refused expression adds no line');
 
     const infinite = Date.now();
     const stuck = (await call('evaluate', 'while (true) {}')).value;
     assert.equal(stuck.ok, false, 'a loop is stopped by the 5 s timeout');
-    assert.match(stuck.text, /Evaluation stopped/);
+    assert.equal(stuck.text, '@stopped');
     assert.equal((await messages()).at(-1), stuck.text, 'and its failure is a console line');
     assert.ok(Date.now() - infinite < 9000);
 

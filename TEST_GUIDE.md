@@ -217,4 +217,4 @@ Automated: `cargo test updater`, `npm run test:e2e` (`update-ui`, `update-failur
 130. Native tools: `Ctrl+Shift+I` and the **Full DevTools** button open the Chromium DevTools of the active tab; they work together with the panel.
 131. Private window: in a private window (`Ctrl+Shift+N`) inspect a page and block a domain: it works, then close the window and check that `domain-rules.json` and `devtools.json` did not change. A new private window starts from the default size and without that rule.
 132. Languages and themes: switch to French and to the dark theme: the tabs, the buttons and the empty states are translated, the contrast stays readable and the focus ring is visible on the tabs, the handle and the row buttons.
-133. Automated: `cargo test devtools adblock` and `node --test tests/e2e/devtools.spec.js tests/e2e/devtools-ui.spec.js tests/e2e/devtools-adblock.spec.js tests/e2e/devtools-robustness.spec.js`.
+133. Automated: `cargo test -- devtools adblock` and `node --test tests/e2e/devtools.spec.js tests/e2e/devtools-ui.spec.js tests/e2e/devtools-adblock.spec.js tests/e2e/devtools-robustness.spec.js`.
