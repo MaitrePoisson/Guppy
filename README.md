@@ -39,6 +39,7 @@ Guppy is a small desktop web browser for Windows: tabs, a smart address bar (URL
 - **Split view** — `Ctrl+Shift+S` shows two tabs side by side in the window, with a draggable divider and a strip showing the active pane; closing the view closes no tab (see [docs/SPLIT.md](docs/SPLIT.md)). Not saved in the session.
 - **Reader view** — `Ctrl+Alt+R` (or the book button of the toolbar, the ⋮ menu, the palette) turns an article into a single readable column without clutter, with text size from 14 to 28 px and a high-contrast choice kept between sessions; the extraction is heuristic, nothing is read aloud and nothing is saved (see [docs/READER.md](docs/READER.md)).
 - **Harpon (web clipper)** — right-click a page or a selection, **Harpon**, to copy it as clean Markdown (headings, lists, links, tables and code kept, menus and advertising dropped) or to pin it in a small floating panel that stays above the tabs (`Ctrl+Shift+H`); everything stays on the computer (see [docs/HARPON.md](docs/HARPON.md)).
+- **Guppy Inspector** — `F12` opens a compact panel under the page (or to its right) with three tabs: *Network* (every request, its size, its time and the ad blocker's verdict, with **Block domain** / **Allow** buttons), *Console* (messages, errors and a line to evaluate JavaScript) and *Budget* (weight, requests, trackers blocked, third-party domains, memory of the tab). The page shrinks to make room and `Ctrl+Shift+I` still opens the native tools (see [docs/DEVTOOLS.md](docs/DEVTOOLS.md)).
 - **Find in page** — `Ctrl+F` opens a floating bar: every match is highlighted, `n of N` counter, `Enter` / `Shift+Enter` for next / previous, `Esc` to close.
 - **Languages** — English and French, chosen at first launch and changeable at any time (see [Language](#language)).
 - **Zoom per site** — each site keeps its own zoom level (30 to 500 %), set with `Ctrl+=`, `Ctrl+-`, `Ctrl+0` or `Ctrl` + mouse wheel, and applied again on the next visit, even after a restart (see [Zoom per site](#zoom-per-site)).
@@ -183,6 +184,13 @@ Internal pages: `guppy://home`, `guppy://bookmarks`, `guppy://history`, `guppy:/
 - **Pin**: **Pin page** / **Pin selection** keeps the clip in a floating panel above the tabs (`Ctrl+Shift+H` shows or hides it). The panel moves, resizes (mouse or keyboard), collapses to its title bar, copies an item again as Markdown and unpins it. Up to 50 items are kept between sessions (`clips.json`); a private window keeps its clips in memory only.
 - **Local**: no request is made and no clip text is logged. Limits (size, frames, PDF) and the privacy details are in [docs/HARPON.md](docs/HARPON.md).
 
+### Guppy Inspector
+
+- **Open**: `F12`, the ⋮ menu (**Inspector**) or the palette (**Inspect with Guppy**); `F12` or `Esc` closes it. It follows the active tab of its window, docks at the bottom (280 px) or to the right (400 px), and is resized by dragging its handle or with the arrow keys / `Alt+↑` `Alt+↓` (24 px per press).
+- **Network** keeps the last 500 requests, **Console** the last 500 messages, **Budget** counts everything since the last navigation; the memory of the tab is an approximation sampled every 3 seconds while the tab is shown.
+- **Block domain** / **Allow** on a request row adds a rule of yours to the ad blocker (up to 200 domains per list, kept in `domain-rules.json`; a private window keeps them in memory only). The row's detail shows the filter line or the rule behind a verdict.
+- **Limits**: no DOM, no debugger, no `guppy://` pages, no sleeping tabs; **Full DevTools** (`Ctrl+Shift+I`) opens the native tools. Nothing leaves the machine and the logs are never written to disk. Details in [docs/DEVTOOLS.md](docs/DEVTOOLS.md).
+
 ### Language
 
 Guppy speaks English and French. Every text of the interface (window, menus, context menus) and of the internal pages (`guppy://`) is translated.
@@ -244,6 +252,7 @@ Guppy filters the network requests of every page with its own Rust module (`src-
 - **What is never blocked**: the page you navigate to. Typing an address, clicking a link and redirections of the main frame always load, even to a listed host, so no site becomes unreachable. Pages of the application (`guppy://`) are never filtered.
 - **The counter**: a small badge in the address bar shows the number blocked on the current page (`99+` above 99). It is per tab, goes back to 0 on each navigation (not on `#fragment` or `pushState` changes) and is updated at most 5 times per second, so a page that fires thousands of requests never slows the interface. Click it for a menu: *Blocked on this page: N*, and *Disable on this site* / *Enable on this site*.
 - **Settings** (`guppy://settings` → *Ad and tracker blocking*): turn blocking off for everything, see the total blocked since launch, and manage the list of exempt sites (the host and its subdomains are never filtered; up to 200 hosts).
+- **Your own rules**: **Block domain** / **Allow** in the Guppy Inspector adds a domain (and its subdomains) to your rules, applied before the lists: an allowed domain beats a list line, a blocked one counts as a blocked request. They do nothing while blocking is off, and the page you navigate to still always loads.
 - **The lists** (`src-tauri/filters/`): `guppy-filters.txt` (390 rules, EasyList syntax: `||host^`, `|` and `*` patterns, `$third-party`, `$domain=`, resource types, `@@` exceptions) and `hosts.txt` (107 hosts, hosts-file format) were written for Guppy; no rule comes from another list (see [docs/CREDITS.md](docs/CREDITS.md)). They are embedded in the application. Comments and unsupported lines are skipped without error.
 - **Speed**: rules are kept in a compact index (hash tables keyed on the host, then on pattern tokens). Measured on 60 000 synthetic rules in a debug build: 7.6 µs per URL check on average (20 000 checks in 152 ms) and an index of 5.0 MB (`cargo test adblock -- --nocapture`); the embedded lists are far smaller.
 - **Totals on the home page**: the *Blocker* card shows the count since launch (*This session*) and since the first launch (*Total*, kept in `blockstats.json`). The bandwidth is an estimate, not a measure: a blocked request is counted for a fixed size by type (document or frame 50 KB, script or font 30 KB, image 40 KB, style sheet 20 KB, media 200 KB, XHR 5 KB, other 10 KB), because a blocked request is never downloaded and its real size is unknown.
@@ -316,13 +325,13 @@ src-tauri/     Rust back end (Tauri 2, WebView2)
   src/         tabs/ (tabs, one webview each) · windows.rs (window registry) · commands.rs (commands called by the pages) · nav.rs · url.rs (omnibox)
                bookmarks.rs · bookmarks_io.rs (Netscape HTML) · history.rs · settings.rs · storage.rs (atomic JSON, migration) · state.rs
                downloads.rs · auth.rs (HTTP login) · find.rs · palette.rs · updater/ (state machine, failures, plugin feed) · discard.rs (sleeping tabs) · protocol.rs (guppy://)
-               security.rs · adblock.rs (ad and tracker filter) · context_menu.rs · shortcuts.rs · webview2/ (WebView2 calls) · i18n.rs · e2e.rs (test build only)
+               security.rs · adblock.rs (ad and tracker filter) · devtools/ (Guppy Inspector backend) · context_menu.rs · shortcuts.rs · webview2/ (WebView2 calls) · i18n.rs · e2e.rs (test build only)
   filters/     the built-in filter lists (guppy-filters.txt, hosts.txt)
   capabilities/  what each webview may call · commands.txt (the list of commands, checked by cargo test)
   nsis/        installer hooks (replacing an Electron install)
 index.html  renderer.js  styles.css  tauri-bridge.js   # the interface (tab bar, toolbar) and its bridge to the Rust commands
 src/internal/  guppy:// pages (home, bookmarks, history, downloads, settings, error, welcome)
-src/find/      find bar overlay · src/split/ split view divider · src/reader/ reader view extractor · src/palette/ command palette overlay · src/auth/ HTTP sign-in dialog
+src/devtools/  Guppy Inspector panel (network, console, budget) · src/find/ find bar overlay · src/split/ split view divider · src/reader/ reader view extractor · src/palette/ command palette overlay · src/auth/ HTTP sign-in dialog
 src/theme/     tokens.css (colors, type, space, motion) · components.css (buttons, fields, cards...): see docs/THEME.md
 src/i18n/      i18n.js (languages, translator) · locales/en.json, fr.json (all texts)
 tools/         build-ui.js, build-tauri-installer.js, make-deliverable.js, make-icons.js, measure.js, check-*.js (repository checks)
