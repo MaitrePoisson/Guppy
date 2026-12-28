@@ -22,9 +22,9 @@ function changelogNotes(changelog, version) {
 }
 
 function releaseBody({ version, notes, notesFr, sums }) {
-  const head = [`# Guppy ${version}`, '', 'Download `GuppySetup.exe` (installer) or `Guppy-win-x64.zip` (no installation, needs the Microsoft Edge WebView2 Runtime) below. The builds are not Authenticode-signed: Windows SmartScreen may show a warning.', '', 'Téléchargez `GuppySetup.exe` (installeur) ou `Guppy-win-x64.zip` (sans installation, nécessite le runtime Microsoft Edge WebView2) ci-dessous. Les versions ne sont pas signées Authenticode : Windows SmartScreen peut afficher un avertissement.', ''];
+  const head = [`# Guppy ${version}`, '', 'Download `GuppySetup.exe` (installer) or `Guppy-win-x64.zip` (no installation, needs the Microsoft Edge WebView2 Runtime) below. The builds are not Authenticode-signed: Windows SmartScreen may show a warning.', '', 'Téléchargez `GuppySetup.exe` (installeur) ou `Guppy-win-x64.zip` (sans installation, nécessite le runtime Microsoft Edge WebView2) ci-dessous. Les versions ne sont pas signées Authenticode : Windows SmartScreen peut afficher un avertissement.', '']; // check-english: allow
   const hashes = sums.length ? ['', '## SHA-256', '', '```', ...sums.map(([name, sum]) => `${name}  ${sum}`), '```'] : [];
-  return [...head, '## English', '', notes, '', '## Français', '', notesFr, ...hashes, ''].join('\n');
+  return [...head, '## English', '', notes, '', '## Français', '', notesFr, ...hashes, ''].join('\n'); // check-english: allow
 }
 
 function plan({ version, tag, tagExists, releaseExists, assets, body }) {

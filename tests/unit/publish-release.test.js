@@ -20,7 +20,7 @@ test('the notes are the CHANGELOG section of the version', () => {
 test('the release body is English then French, with the SHA-256 of the files at the very bottom', () => {
   const body = releaseBody({ version: '1.5.0', notes: 'N', notesFr: 'F', sums: [['GuppySetup.exe', 'ab'], ['Guppy-win-x64.zip', 'cd']] });
   assert.match(body, /^# Guppy 1\.5\.0/);
-  assert.ok(body.indexOf('## English\n\nN') < body.indexOf('## Français\n\nF') && body.indexOf('## Français') < body.indexOf('## SHA-256'));
+  assert.ok(body.indexOf('## English\n\nN') < body.indexOf('## Français\n\nF') && body.indexOf('## Français') < body.indexOf('## SHA-256')); // check-english: allow
   assert.ok(body.trimEnd().endsWith('```') && body.trimEnd().split('\n').slice(-3, -1).join('|') === 'GuppySetup.exe  ab|Guppy-win-x64.zip  cd');
 });
 

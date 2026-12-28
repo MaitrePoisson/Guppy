@@ -42,6 +42,6 @@ test('an old, equal or malformed version, an empty Unreleased and a missing vers
 });
 
 test('the French changelog is bumped with the English one', () => {
-  const out = bump({ ...files(), changelogFr: '# Journal\n\n## [Unreleased]\n\n### Ajouté\n- Une chose\n\n## [1.5.0] - 2026-12-23\n\n- Ancien\n' }, '1.6.0', '2026-12-24');
-  assert.match(out.changelogFr, /## \[Unreleased\]\n\n## \[1\.6\.0\] - 2026-12-24\n\n### Ajouté\n- Une chose\n/);
+  const out = bump({ ...files(), changelogFr: '# Journal\n\n## [Unreleased]\n\n### Ajouté\n- Une chose\n\n## [1.5.0] - 2026-12-23\n\n- Ancien\n' }, '1.6.0', '2026-12-24'); // check-english: allow
+  assert.match(out.changelogFr, /## \[Unreleased\]\n\n## \[1\.6\.0\] - 2026-12-24\n\n### Ajouté\n- Une chose\n/); // check-english: allow
 });
