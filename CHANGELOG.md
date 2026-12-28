@@ -4,6 +4,9 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Changed
+- Releases: the release text is now in English then French (the `CHANGELOG.md` and `CHANGELOG.fr.md` sections of the version), with the SHA-256 of every attached file at the very bottom, one `name  hash` line each. `npm run release:bump` bumps both changelogs and `npm run release:publish` refuses a version without French notes.
+
 ## [1.18.0] - 2026-12-28
 
 ### Changed

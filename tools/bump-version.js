@@ -12,6 +12,7 @@ const FILES = {
   cargoLock: 'src-tauri/Cargo.lock',
   readme: 'README.md',
   changelog: 'CHANGELOG.md',
+  changelogFr: 'CHANGELOG.fr.md',
 };
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const parts = (v) => v.split('.').map(Number);
@@ -53,6 +54,7 @@ function bump(files, version, date) {
   out.cargoLock = replaceFirst(files.cargoLock, new RegExp(`(name = "guppy"\\r?\\nversion = ")${cur}(")`), (m, a, b) => a + version + b);
   out.readme = files.readme.replace(`alt="Version ${current}"`, `alt="Version ${version}"`).replace(`badge/version-${current}-`, `badge/version-${version}-`);
   out.changelog = moveUnreleased(files.changelog, version, date);
+  if (files.changelogFr !== undefined) out.changelogFr = moveUnreleased(files.changelogFr, version, date);
   for (const key of ['pkg', 'lock', 'conf', 'cargo', 'cargoLock', 'readme']) {
     if (out[key] === files[key]) throw new Error(`${FILES[key]} does not hold version ${current}`);
   }

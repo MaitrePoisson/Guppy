@@ -17,11 +17,19 @@ test('the notes are the CHANGELOG section of the version', () => {
   assert.strictEqual(changelogNotes(CHANGELOG.replace('Intro.', '').replace('### Added\n- Private browsing', ''), '1.5.0'), null);
 });
 
-test('the release body has the notes and the SHA-256 of the installers', () => {
-  const body = releaseBody({ version: '1.5.0', notes: 'N', sums: [['GuppySetup.exe', 'ab']] });
+test('the release body is English then French, with the SHA-256 of the files at the very bottom', () => {
+  const body = releaseBody({ version: '1.5.0', notes: 'N', notesFr: 'F', sums: [['GuppySetup.exe', 'ab'], ['Guppy-win-x64.zip', 'cd']] });
   assert.match(body, /^# Guppy 1\.5\.0/);
-  assert.match(body, /\nN\n/);
-  assert.match(body, /ab \*GuppySetup\.exe/);
+  assert.ok(body.indexOf('## English\n\nN') < body.indexOf('## Français\n\nF') && body.indexOf('## Français') < body.indexOf('## SHA-256'));
+  assert.ok(body.trimEnd().endsWith('```') && body.trimEnd().split('\n').slice(-3, -1).join('|') === 'GuppySetup.exe  ab|Guppy-win-x64.zip  cd');
+});
+
+test('every version in CHANGELOG.fr.md mirrors CHANGELOG.md and the current version has French notes', () => {
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', '..', f), 'utf8');
+  const version = JSON.parse(read('package.json')).version;
+  assert.ok(changelogNotes(read('CHANGELOG.fr.md'), version), 'CHANGELOG.fr.md has no section for ' + version);
+  const bullets = (text) => (text.match(/^- /gm) || []).length;
+  assert.strictEqual(bullets(changelogNotes(read('CHANGELOG.fr.md'), version)), bullets(changelogNotes(read('CHANGELOG.md'), version)));
 });
 
 test('a missing release is created as a published latest release with its tag pushed first', () => {

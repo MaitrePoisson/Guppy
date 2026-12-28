@@ -21,10 +21,10 @@ function changelogNotes(changelog, version) {
   return body || null;
 }
 
-function releaseBody({ version, notes, sums }) {
-  const downloads = [`# Guppy ${version}`, '', 'Download `GuppySetup.exe` (installer) or `Guppy-win-x64.zip` (no installation, needs the Microsoft Edge WebView2 Runtime) below. The builds are not Authenticode-signed: Windows SmartScreen may show a warning.', ''];
-  const hashes = sums.length ? ['', '## SHA-256', '', '```', ...sums.map(([name, sum]) => `${sum} *${name}`), '```'] : [];
-  return [...downloads, notes, ...hashes, ''].join('\n');
+function releaseBody({ version, notes, notesFr, sums }) {
+  const head = [`# Guppy ${version}`, '', 'Download `GuppySetup.exe` (installer) or `Guppy-win-x64.zip` (no installation, needs the Microsoft Edge WebView2 Runtime) below. The builds are not Authenticode-signed: Windows SmartScreen may show a warning.', '', 'Téléchargez `GuppySetup.exe` (installeur) ou `Guppy-win-x64.zip` (sans installation, nécessite le runtime Microsoft Edge WebView2) ci-dessous. Les versions ne sont pas signées Authenticode : Windows SmartScreen peut afficher un avertissement.', ''];
+  const hashes = sums.length ? ['', '## SHA-256', '', '```', ...sums.map(([name, sum]) => `${name}  ${sum}`), '```'] : [];
+  return [...head, '## English', '', notes, '', '## Français', '', notesFr, ...hashes, ''].join('\n');
 }
 
 function plan({ version, tag, tagExists, releaseExists, assets, body }) {
@@ -55,10 +55,12 @@ function publish({ tag, dryRun = false, dir = DOWNLOADS, log = console.log } = {
   if (tag !== `v${version}`) throw new Error(`tag ${tag} does not match package.json version ${version} (expected v${version})`);
   const notes = changelogNotes(fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8'), version);
   if (!notes) throw new Error(`CHANGELOG.md has no section "## [${version}]" with content`);
+  const notesFr = changelogNotes(fs.readFileSync(path.join(root, 'CHANGELOG.fr.md'), 'utf8'), version);
+  if (!notesFr) throw new Error(`CHANGELOG.fr.md has no section "## [${version}]" with content`);
   const present = ASSETS.filter((a) => fs.existsSync(path.join(dir, a)));
   const sums = present.filter((a) => /\.(exe|zip)$/.test(a)).map((a) => [a, crypto.createHash('sha256').update(fs.readFileSync(path.join(dir, a))).digest('hex')]);
   const assets = present.map((a) => path.relative(root, path.join(dir, a)));
-  const steps = plan({ version, tag, tagExists: probe('git', ['rev-parse', '-q', '--verify', `refs/tags/${tag}`]), releaseExists: probe('gh', ['release', 'view', tag]), assets, body: releaseBody({ version, notes, sums }) });
+  const steps = plan({ version, tag, tagExists: probe('git', ['rev-parse', '-q', '--verify', `refs/tags/${tag}`]), releaseExists: probe('gh', ['release', 'view', tag]), assets, body: releaseBody({ version, notes, notesFr, sums }) });
   for (const step of steps) {
     log(`${dryRun ? 'would run' : 'run'}: ${step.cmd} ${step.args.join(' ')}`);
     if (dryRun || run(step)) continue;

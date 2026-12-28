@@ -66,7 +66,9 @@ jobs:
             const notes = changelogNotes(fs.readFileSync('CHANGELOG.md', 'utf8'), process.env.VERSION);
             if (!notes) { console.error('CHANGELOG.md has no section for ' + process.env.VERSION); process.exit(1); }
             const where = 'The installers are attached by the maintainer from a local build, so they appear below this text once uploaded; until then this release only carries the notes.';
-            fs.writeFileSync('release-notes.md', releaseBody({ version: process.env.VERSION, notes: where + '\\n\\n' + notes, sums: [] }));
+            const notesFr = changelogNotes(fs.readFileSync('CHANGELOG.fr.md', 'utf8'), process.env.VERSION);
+            if (!notesFr) { console.error('CHANGELOG.fr.md has no section for ' + process.env.VERSION); process.exit(1); }
+            fs.writeFileSync('release-notes.md', releaseBody({ version: process.env.VERSION, notes: where + '\\n\\n' + notes, notesFr, sums: [] }));
           "
 
       - name: Create or publish the release

@@ -129,13 +129,13 @@ State of 1.5.0 (1.4.0 was tagged locally but never published, so 1.5.0 carries i
 This is the procedure of the rule *A release at every milestone* in [CONTRIBUTING.md](../CONTRIBUTING.md#a-release-at-every-milestone): every finished milestone ends with it.
 
 ```
-npm run release:bump -- X.Y.Z      # 1. Version in the 6 version files; CHANGELOG "Unreleased" moves under "## [X.Y.Z]"; then commit
+npm run release:bump -- X.Y.Z      # 1. Version in the 6 version files; CHANGELOG and CHANGELOG.fr "Unreleased" move under "## [X.Y.Z]"; then commit
 npm run deliver                    # 2. GuppySetup.exe and Guppy-win-x64.zip in deliverable/
 npm run release:publish -- --dry-run   # 3. shows the tag, the notes and the gh commands, changes nothing
 npm run release:publish            # 4. creates and pushes the tag if needed, then the GitHub release with the files
 ```
 
-`tools/publish-release.js` takes the version from `package.json`, the notes from the `## [X.Y.Z]` section of `CHANGELOG.md`, and the files present in `deliverable/` (`GuppySetup.exe`, `Guppy-win-x64.zip`, `latest.json`, `latest.yml`, `GuppySetup.exe.sig`); their SHA-256 are added to the notes. It needs `gh auth status` to be logged in. Run again, it updates the existing release (notes, files with `--clobber`) instead of failing. It refuses a tag that differs from `v<version>` of `package.json`.
+`tools/publish-release.js` takes the version from `package.json`, the notes from the `## [X.Y.Z]` sections of `CHANGELOG.md` (shown under *English*) and `CHANGELOG.fr.md` (under *Français*), and the files present in `deliverable/` (`GuppySetup.exe`, `Guppy-win-x64.zip`, `latest.json`, `latest.yml`, `GuppySetup.exe.sig`); their SHA-256 (`name  hash`, one per line) end the notes. It needs `gh auth status` to be logged in. Run again, it updates the existing release (notes, files with `--clobber`) instead of failing. It refuses a tag that differs from `v<version>` of `package.json`.
 
 Without the script, `git push origin vX.Y.Z` (an annotated tag on the release commit) is enough: `.github/workflows/release.yml` creates the release with the notes of the CHANGELOG and checks that the tag matches the version. It builds nothing and uploads no file, so add the files afterwards with `npm run release:publish` or `gh release upload vX.Y.Z deliverable/GuppySetup.exe deliverable/Guppy-win-x64.zip`. A tag already pushed can be published from the Actions tab (*Release*, *Run workflow*, field `tag`).
 

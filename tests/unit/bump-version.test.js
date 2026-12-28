@@ -40,3 +40,8 @@ test('an old, equal or malformed version, an empty Unreleased and a missing vers
   assert.throws(() => bump({ ...files(), cargo: '[package]\nversion = "0.1.0"\n' }, '1.6.0', 'd'), /Cargo\.toml does not hold/);
   assert.ok(isNewer('1.10.0', '1.9.9') && isNewer('2.0.0', '1.99.99') && !isNewer('1.0.0', '1.0.0'));
 });
+
+test('the French changelog is bumped with the English one', () => {
+  const out = bump({ ...files(), changelogFr: '# Journal\n\n## [Unreleased]\n\n### Ajouté\n- Une chose\n\n## [1.5.0] - 2026-12-23\n\n- Ancien\n' }, '1.6.0', '2026-12-24');
+  assert.match(out.changelogFr, /## \[Unreleased\]\n\n## \[1\.6\.0\] - 2026-12-24\n\n### Ajouté\n- Une chose\n/);
+});

@@ -146,7 +146,7 @@ npm run release:publish -- --dry-run   # shows the tag, the notes and the gh com
 npm run release:publish                # tag, GitHub release, files and SHA-256 sums
 ```
 
-The notes come from the matching `## [X.Y.Z]` section of `CHANGELOG.md`. Pushing a `vX.Y.Z` tag alone also creates the release through `.github/workflows/release.yml` (notes only, no files). A tag without a release shows nothing on the releases page: that is why the earlier versions were missing. Signing the update feeds (`latest.json`, `latest.yml`) needs the owner's minisign key and stays manual: see [docs/UPDATES.md](docs/UPDATES.md#publishing-a-release).
+The notes come from the matching `## [X.Y.Z]` section of `CHANGELOG.md` (English) and `CHANGELOG.fr.md` (French), followed by the SHA-256 of the attached files. Pushing a `vX.Y.Z` tag alone also creates the release through `.github/workflows/release.yml` (notes only, no files). A tag without a release shows nothing on the releases page: that is why the earlier versions were missing. Signing the update feeds (`latest.json`, `latest.yml`) needs the owner's minisign key and stays manual: see [docs/UPDATES.md](docs/UPDATES.md#publishing-a-release).
 
 ## Usage
 

@@ -1,0 +1,14 @@
+# Journal des modifications
+
+Version française de [CHANGELOG.md](CHANGELOG.md) : même structure, même contenu. Elle sert de texte français aux versions publiées sur GitHub (section « Français »). Les versions antérieures à la 1.18.0 ne sont pas traduites ici.
+
+## [Unreleased]
+
+### Modifié
+- Publication : le texte d'une release est désormais en anglais puis en français (les sections de la version dans `CHANGELOG.md` et `CHANGELOG.fr.md`), avec le SHA-256 de chaque fichier joint tout en bas, une ligne `nom  hash` par fichier. `npm run release:bump` met à jour les deux journaux et `npm run release:publish` refuse une version sans notes françaises.
+
+## [1.18.0] - 2026-12-28
+
+### Modifié
+- Page des réglages : refonte. Quatre catégories (Général, Confidentialité, Personnalisation, Système) avec une colonne de navigation (une rangée défilante dans une fenêtre étroite), un libellé et une courte aide à gauche et le contrôle à droite de chaque réglage, des interrupteurs pour les options activées/désactivées, des choix segmentés pour le moteur de recherche et le thème, et « Tout effacer » des permissions dans une zone séparée qui demande un second clic (*Confirmer*). Aucun réglage n'a été ajouté, retiré ni renommé, et les valeurs enregistrées s'affichent comme avant.
+- Tests : `settings-design.spec.js` vérifie que chaque réglage enregistré a un contrôle étiqueté, que les valeurs enregistrées s'affichent inchangées, et que la page n'a aucun débordement horizontal et un contraste du texte d'au moins 4,5:1 en clair et en sombre, à 1280 et 480 px, en anglais et en français.
