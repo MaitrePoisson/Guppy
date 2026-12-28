@@ -224,6 +224,25 @@ const spy = new IntersectionObserver((entries) => {
   if (first) mark(first);
 }, { rootMargin: '0px 0px -60% 0px' });
 document.querySelectorAll('.cat').forEach((c) => spy.observe(c));
+const defaultStatus = document.getElementById('default-status');
+const defaultChoose = document.getElementById('default-choose');
+let isDefault = null;
+
+function renderDefault() {
+  if (isDefault === null) return;
+  defaultStatus.textContent = t(isDefault ? 'settings.default.yes' : 'settings.default.no');
+  defaultChoose.hidden = isDefault;
+}
+
+function loadDefault() {
+  window.guppyInternal.defaultBrowser.get().then((value) => { isDefault = value; renderDefault(); }, () => {});
+}
+
+defaultChoose.addEventListener('click', () => window.guppyInternal.defaultBrowser.choose().catch(() => show('settings.default.failed', true)));
+window.addEventListener('focus', loadDefault);
+document.addEventListener('visibilitychange', () => document.hidden || loadDefault());
+window.i18nReady.then(loadDefault);
+
 const past = document.getElementById('history');
 const pastList = document.getElementById('history-list');
 const pastStatus = document.getElementById('history-status');
@@ -290,4 +309,4 @@ window.i18nReady.then(async () => {
   for (const l of d.languages) language.add(new Option(l.name, l.code));
   language.value = d.lang;
 });
-window.onLanguage((lang) => { language.value = lang; if (last) show(...last); showTotal(); disarm(); renderPermissions(); renderUpdate(); pastList.replaceChildren(); if (past.open) loadHistory(); });
+window.onLanguage((lang) => { language.value = lang; if (last) show(...last); showTotal(); disarm(); renderPermissions(); renderUpdate(); renderDefault(); pastList.replaceChildren(); if (past.open) loadHistory(); });

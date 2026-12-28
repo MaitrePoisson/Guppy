@@ -918,6 +918,20 @@
         "nullable": []
       },
       {
+        "path": "defaultBrowser.get",
+        "params": [],
+        "channel": "default:browserGet",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "defaultBrowser.choose",
+        "params": [],
+        "channel": "default:browserChoose",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
         "path": "update.onState",
         "params": [
           "cb"

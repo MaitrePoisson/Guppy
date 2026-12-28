@@ -352,6 +352,16 @@ pub fn history_clear(app: AppHandle, state: State<AppState>, webview: Webview) {
 }
 
 #[tauri::command]
+pub async fn default_browser_get() -> bool {
+    crate::default_browser::is_default()
+}
+
+#[tauri::command]
+pub async fn default_browser_choose() -> Result<(), String> {
+    crate::default_browser::choose()
+}
+
+#[tauri::command]
 pub async fn data_clear(app: AppHandle, webview: Webview, data: crate::webview2::Data, period: String) -> Result<(), String> {
     if from_private_tab(&app.state::<AppState>(), &webview) {
         return Err("not available in a private window".into());

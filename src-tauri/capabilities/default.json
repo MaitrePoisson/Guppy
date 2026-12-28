@@ -58,6 +58,8 @@
     "allow-history-remove",
     "allow-history-clear",
     "allow-data-clear",
+    "allow-default-browser-get",
+    "allow-default-browser-choose",
     "allow-history-open",
     "allow-downloads-list",
     "allow-downloads-pause",

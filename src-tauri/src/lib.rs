@@ -27,6 +27,7 @@ mod app_menu;
 mod palette;
 mod suggest;
 mod data;
+mod default_browser;
 mod permissions;
 mod private;
 mod prompt;
@@ -82,7 +83,10 @@ fn single_instance_off() -> bool {
 pub fn run() {
     let mut builder = tauri::Builder::default();
     if !single_instance_off() {
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| focus_main(app)));
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            focus_main(app);
+            default_browser::second_launch(app, args);
+        }));
     }
     let builder = builder
         .plugin(tauri_plugin_dialog::init())
@@ -108,6 +112,9 @@ pub fn run() {
         let handle = app.handle().clone();
         tauri::async_runtime::spawn(async move {
             tabs::open_session(&handle);
+            if let Some(link) = default_browser::link_from(std::env::args_os().filter_map(|a| a.into_string().ok())) {
+                default_browser::open_link(&handle, link);
+            }
         });
         updater::setup(app.handle());
         discard::spawn(app.handle().clone());
@@ -178,6 +185,8 @@ pub fn run() {
         commands::history_remove,
         commands::history_clear,
         commands::data_clear,
+        commands::default_browser_get,
+        commands::default_browser_choose,
         commands::history_open,
         commands::bookmarks_list,
         commands::bookmarks_toggle,
@@ -339,6 +348,8 @@ pub fn run() {
         commands::history_remove,
         commands::history_clear,
         commands::data_clear,
+        commands::default_browser_get,
+        commands::default_browser_choose,
         commands::history_open,
         commands::bookmarks_list,
         commands::bookmarks_toggle,

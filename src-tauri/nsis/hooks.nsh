@@ -6,6 +6,9 @@
 
 InstallDirRegKey HKCU "${ELECTRON_APPKEY}" "InstallLocation"
 
+!define BROWSER_KEY "Software\Clients\StartMenuInternet\Guppy"
+!define LINK_KEY "Software\Classes\GuppyURL"
+
 !macro NSIS_HOOK_PREINSTALL
   Push $0
   Push $1
@@ -26,6 +29,21 @@ InstallDirRegKey HKCU "${ELECTRON_APPKEY}" "InstallLocation"
 !macro NSIS_HOOK_POSTINSTALL
   Push $0
   Push $1
+  WriteRegStr HKCU "${LINK_KEY}" "" "Guppy link"
+  WriteRegStr HKCU "${LINK_KEY}" "URL Protocol" ""
+  WriteRegStr HKCU "${LINK_KEY}\DefaultIcon" "" "$INSTDIR\${MAINBINARYNAME}.exe,0"
+  WriteRegStr HKCU "${LINK_KEY}\shell\open\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" "%1"'
+  WriteRegStr HKCU "${BROWSER_KEY}" "" "Guppy"
+  WriteRegStr HKCU "${BROWSER_KEY}\DefaultIcon" "" "$INSTDIR\${MAINBINARYNAME}.exe,0"
+  WriteRegStr HKCU "${BROWSER_KEY}\shell\open\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe"'
+  WriteRegStr HKCU "${BROWSER_KEY}\Capabilities" "ApplicationName" "Guppy"
+  WriteRegStr HKCU "${BROWSER_KEY}\Capabilities" "ApplicationDescription" "Guppy web browser"
+  WriteRegStr HKCU "${BROWSER_KEY}\Capabilities" "ApplicationIcon" "$INSTDIR\${MAINBINARYNAME}.exe,0"
+  WriteRegStr HKCU "${BROWSER_KEY}\Capabilities\StartMenu" "StartMenuInternet" "Guppy"
+  WriteRegStr HKCU "${BROWSER_KEY}\Capabilities\URLAssociations" "http" "GuppyURL"
+  WriteRegStr HKCU "${BROWSER_KEY}\Capabilities\URLAssociations" "https" "GuppyURL"
+  WriteRegStr HKCU "Software\RegisteredApplications" "Guppy" "${BROWSER_KEY}\Capabilities"
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
   ${GetParameters} $0
   ${GetOptions} $0 "--force-run" $1
   ${IfNot} ${Errors}
@@ -39,6 +57,10 @@ InstallDirRegKey HKCU "${ELECTRON_APPKEY}" "InstallLocation"
   ${If} $UpdateMode <> 1
     DeleteRegKey HKCU "Software\${MANUFACTURER}\${PRODUCTNAME}"
     DeleteRegKey /ifempty HKCU "Software\${MANUFACTURER}"
+    DeleteRegValue HKCU "Software\RegisteredApplications" "Guppy"
+    DeleteRegKey HKCU "${BROWSER_KEY}"
+    DeleteRegKey HKCU "${LINK_KEY}"
+    System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
   ${EndIf}
   ${If} $DeleteAppDataCheckboxState = 1
   ${AndIf} $UpdateMode <> 1

@@ -35,6 +35,8 @@
     "allow-history-remove",
     "allow-history-clear",
     "allow-data-clear",
+    "allow-default-browser-get",
+    "allow-default-browser-choose",
     "allow-history-open",
     "allow-bookmarks-list",
     "allow-bookmarks-tree",
