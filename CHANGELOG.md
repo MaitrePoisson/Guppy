@@ -4,6 +4,8 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.18.0] - 2026-12-28
+
 ### Changed
 - Settings page: redesigned. Four categories (General, Privacy, Personalize, System) with a navigation column (a scrolling row on narrow windows), a label and short help on the left and the control on the right of each setting, switches for on/off options, segmented choices for the search engine and the theme, and *Clear all* permissions in a separate box that needs a second click (*Confirm*). No setting was added, removed or renamed, and saved values are shown as before.
 - Tests: `settings-design.spec.js` checks that every stored setting has a labelled control, that saved values are shown unchanged, and that the page has no horizontal overflow and a text contrast of at least 4.5:1 in light and dark, at 1280 and 480 px, in English and French.
