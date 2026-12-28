@@ -4,6 +4,8 @@ Version française de [CHANGELOG.md](CHANGELOG.md) : même structure, même cont
 
 ## [Unreleased]
 
+## [1.19.0] - 2026-12-28
+
 ### Modifié
 - Paramètres : nouvelle présentation en tuiles, catégories en haut ; Bing, Brave, Qwant, Ecosia et Startpage s’ajoutent à DuckDuckGo et Google comme moteurs de recherche.
 - Menu : plus d’espace vide sous la dernière entrée, et des coins légèrement arrondis, sans fond qui dépasse autour.
@@ -19,7 +21,7 @@ Version française de [CHANGELOG.md](CHANGELOG.md) : même structure, même cont
 
 ### Corrigé
 
-- Désinstallation : la suppression des données efface aussi le profil laissé par l’ancienne version Electron, une réinstallation ne rouvre donc plus les anciens onglets.
+- Désinstallation : la suppression des données efface aussi le profil laissé par l’ancienne version, une réinstallation ne rouvre donc plus les anciens onglets.
 
 ## [1.18.0] - 2026-12-28
 

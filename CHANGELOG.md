@@ -4,6 +4,8 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.19.0] - 2026-12-28
+
 ### Changed
 - Settings: a new layout in tiles, with the categories on top; Bing, Brave, Qwant, Ecosia and Startpage join DuckDuckGo and Google as search engines.
 - Menu: no empty space under the last entry, and slightly rounded corners, with no background showing around them.
@@ -19,7 +21,7 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ### Fixed
 
-- Uninstall: deleting the application data also removes the profile left by the former Electron version, so a new installation no longer reopens old tabs.
+- Uninstall: deleting the application data also removes the profile left by the former version, so a new installation no longer reopens old tabs.
 
 ## [1.18.0] - 2026-12-28
 
