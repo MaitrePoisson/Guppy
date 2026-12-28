@@ -26,13 +26,18 @@
       <div class="cat-list">
         <section class="cat" id="cat-general" aria-labelledby="cat-general-title">
           <h2 class="cat-title" id="cat-general-title" data-i18n="settings.cat.general">General</h2>
-          <section class="card">
+          <section class="card wide">
             <h3 class="card-title" id="engine-title" data-i18n="settings.engine.title">Search engine</h3>
             <div class="setting">
               <span class="setting-text"><span class="setting-help" data-i18n="settings.engine.hint">Used by the address bar and the home page.</span></span>
-              <div class="seg" role="radiogroup" aria-labelledby="engine-title">
+              <div class="seg engines" role="radiogroup" aria-labelledby="engine-title">
                 <label class="seg-opt check-row"><input class="check" type="radio" name="engine" value="duckduckgo">DuckDuckGo</label>
                 <label class="seg-opt check-row"><input class="check" type="radio" name="engine" value="google">Google</label>
+                <label class="seg-opt check-row"><input class="check" type="radio" name="engine" value="bing">Bing</label>
+                <label class="seg-opt check-row"><input class="check" type="radio" name="engine" value="brave">Brave</label>
+                <label class="seg-opt check-row"><input class="check" type="radio" name="engine" value="qwant">Qwant</label>
+                <label class="seg-opt check-row"><input class="check" type="radio" name="engine" value="ecosia">Ecosia</label>
+                <label class="seg-opt check-row"><input class="check" type="radio" name="engine" value="startpage">Startpage</label>
               </div>
             </div>
           </section>
@@ -52,7 +57,7 @@
         </section>
         <section class="cat" id="cat-privacy" aria-labelledby="cat-privacy-title">
           <h2 class="cat-title" id="cat-privacy-title" data-i18n="settings.cat.privacy">Privacy</h2>
-          <section class="card">
+          <section class="card wide">
             <h3 class="card-title" data-i18n="settings.adblock.title">Ad and tracker blocking</h3>
             <p class="muted" data-i18n="settings.adblock.hint">Blocks requests to known ad and tracking hosts before they leave the browser. Nothing is sent anywhere.</p>
             <label class="opt check-row setting"><span class="setting-text"><span data-i18n="settings.adblock.enable">Block ads and trackers</span><span class="setting-help" id="blocked-total"></span></span><input class="check switch" type="checkbox" role="switch" id="adblockEnabled"></label>
@@ -64,7 +69,7 @@
               <button type="submit" class="btn-primary" data-i18n="settings.adblock.add">Add a site</button>
             </form>
           </section>
-          <section class="card" id="permissions">
+          <section class="card wide" id="permissions">
             <h3 class="card-title" data-i18n="settings.permissions.title">Site permissions</h3>
             <p class="muted" data-i18n="settings.permissions.hint">Sites for which you chose Allow or Block. Every other site asks first.</p>
             <div class="perm-scroll"><table class="perm-table table" id="perm-table">
@@ -109,7 +114,7 @@
           <h2 class="cat-title" id="cat-system-title" data-i18n="settings.cat.system">System</h2>
           <section class="card">
             <h3 class="card-title" data-i18n="settings.update.title">Updates</h3>
-            <p class="muted" data-i18n="settings.update.hint">Updates download in the background; restart from the toolbar to install them.</p>
+            <p class="muted" data-i18n="settings.update.hint">A new version is downloaded only when you click the update button in the toolbar.</p>
             <label class="opt check-row setting"><span class="setting-text"><span data-i18n="settings.update.auto">Check for updates automatically</span></span><input class="check switch" type="checkbox" role="switch" id="autoUpdate"></label>
             <div class="row row-status">
               <button type="button" id="update-check" class="btn-secondary" data-i18n="settings.update.check">Check now</button>

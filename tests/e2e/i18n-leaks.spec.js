@@ -8,7 +8,7 @@ const en = require('../../src/i18n/locales/en.json');
 const fr = require('../../src/i18n/locales/fr.json');
 
 const DICT = { en, fr };
-const WHITELIST = ['Guppy', 'Zoom', 'Menu', 'DuckDuckGo', 'Google', 'English', 'Fran\u00e7ais'];
+const WHITELIST = ['Guppy', 'Zoom', 'Menu', 'DuckDuckGo', 'Google', 'Bing', 'Brave', 'Qwant', 'Ecosia', 'Startpage', 'English', 'Fran\u00e7ais'];
 
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

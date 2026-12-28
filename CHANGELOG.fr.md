@@ -5,6 +5,7 @@ Version française de [CHANGELOG.md](CHANGELOG.md) : même structure, même cont
 ## [Unreleased]
 
 ### Modifié
+- Paramètres : nouvelle présentation en tuiles, catégories en haut ; Bing, Brave, Qwant, Ecosia et Startpage s’ajoutent à DuckDuckGo et Google comme moteurs de recherche.
 - Menu : plus d’espace vide sous la dernière entrée, et des coins légèrement arrondis, sans fond qui dépasse autour.
 - Identité : nouveau logo (un poisson blanc sur dégradé corail) pour les pages et l’icône de l’application, et le mot *Guppy* en Sora.
 - Apparence : le motif d’écailles derrière la barre d’onglets, les pages internes et les petites fenêtres est retiré ; il ressemblait à du grain.

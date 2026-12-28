@@ -5,6 +5,7 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 ## [Unreleased]
 
 ### Changed
+- Settings: a new layout in tiles, with the categories on top; Bing, Brave, Qwant, Ecosia and Startpage join DuckDuckGo and Google as search engines.
 - Menu: no empty space under the last entry, and slightly rounded corners, with no background showing around them.
 - Identity: a new logo (a white fish on a coral gradient) for the pages and the application icon, and the *Guppy* wordmark in Sora.
 - Appearance: the scale pattern behind the tab bar, the internal pages and the small windows is gone; it looked like grain.

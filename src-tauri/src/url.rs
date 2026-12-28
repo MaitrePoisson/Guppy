@@ -5,6 +5,11 @@ use url::Url;
 
 const DUCKDUCKGO: &str = "https://duckduckgo.com/?q=";
 const GOOGLE: &str = "https://www.google.com/search?q=";
+const BING: &str = "https://www.bing.com/search?q=";
+const BRAVE: &str = "https://search.brave.com/search?q=";
+const QWANT: &str = "https://www.qwant.com/?q=";
+const ECOSIA: &str = "https://www.ecosia.org/search?q=";
+const STARTPAGE: &str = "https://www.startpage.com/do/search?q=";
 const OPEN_SCHEMES: [&str; 4] = ["http", "https", "file", "guppy"];
 
 fn is_space(c: char) -> bool {
@@ -24,7 +29,15 @@ pub fn encode_component(text: &str) -> String {
 }
 
 pub fn search_url(text: &str, engine: &str) -> String {
-    let base = if engine == "google" { GOOGLE } else { DUCKDUCKGO };
+    let base = match engine {
+        "google" => GOOGLE,
+        "bing" => BING,
+        "brave" => BRAVE,
+        "qwant" => QWANT,
+        "ecosia" => ECOSIA,
+        "startpage" => STARTPAGE,
+        _ => DUCKDUCKGO,
+    };
     format!("{base}{}", encode_component(text))
 }
 
@@ -112,6 +125,15 @@ mod tests {
 
     fn ddg(q: &str) -> String {
         format!("{DDG}{q}")
+    }
+
+    #[test]
+    fn every_listed_engine_has_its_own_search_address() {
+        let mut seen: Vec<String> = crate::settings::ENGINES.iter().map(|e| search_url("a b", e)).collect();
+        assert!(seen.iter().all(|u| u.starts_with("https://") && u.ends_with("?q=a%20b")));
+        seen.sort();
+        seen.dedup();
+        assert_eq!(seen.len(), crate::settings::ENGINES.len());
     }
 
     #[test]

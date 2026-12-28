@@ -4,7 +4,7 @@ use crate::storage::JsonStore;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 
-pub const ENGINES: [&str; 2] = ["duckduckgo", "google"];
+pub const ENGINES: [&str; 7] = ["duckduckgo", "google", "bing", "brave", "qwant", "ecosia", "startpage"];
 pub const LANGUAGES: [&str; 2] = ["en", "fr"];
 pub const THEMES: [&str; 2] = ["light", "dark"];
 pub const HOME: &str = "guppy://home";
@@ -228,7 +228,7 @@ mod tests {
     fn invalid_values_and_keys_are_rejected_and_nothing_is_written() {
         let (s, file) = make(None);
         let bad = [
-            json!({"searchEngine": "bing"}),
+            json!({"searchEngine": "altavista"}),
             json!({"homepage": "javascript:alert(1)"}),
             json!({"homepage": "file:///c:/"}),
             json!({"homepage": "abc"}),
@@ -251,7 +251,7 @@ mod tests {
 
     #[test]
     fn an_invalid_stored_value_is_ignored_in_favor_of_the_default() {
-        let (s, _) = make(Some(json!({"searchEngine": "bing", "homepage": "https://a.b"})));
+        let (s, _) = make(Some(json!({"searchEngine": "altavista", "homepage": "https://a.b"})));
         assert_eq!(s.get(), Settings { homepage: "https://a.b".into(), ..base() });
     }
 

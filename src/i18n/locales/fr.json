@@ -387,7 +387,7 @@
   "update.error.other": "La mise à jour a échoué : Guppy réessaiera plus tard",
   "update.confirm": "Guppy va redémarrer pour installer la mise à jour. Continuer ?",
   "settings.update.title": "Mises à jour",
-  "settings.update.hint": "Les mises à jour se téléchargent en arrière-plan ; redémarrez depuis la barre d’outils pour les installer.",
+  "settings.update.hint": "Une nouvelle version n’est téléchargée que quand vous cliquez sur le bouton de mise à jour dans la barre d’outils.",
   "settings.update.auto": "Rechercher les mises à jour automatiquement",
   "settings.update.check": "Vérifier maintenant",
   "settings.update.status.checking": "Vérification…",

@@ -387,7 +387,7 @@
   "update.error.other": "The update failed: Guppy will try again later",
   "update.confirm": "Guppy will restart to install the update. Continue?",
   "settings.update.title": "Updates",
-  "settings.update.hint": "Updates download in the background; restart from the toolbar to install them.",
+  "settings.update.hint": "A new version is downloaded only when you click the update button in the toolbar.",
   "settings.update.auto": "Check for updates automatically",
   "settings.update.check": "Check now",
   "settings.update.status.checking": "Checking…",

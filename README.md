@@ -24,7 +24,7 @@ Guppy is a small desktop web browser for Windows: tabs, a smart address bar (URL
 - **Private browsing** — `Ctrl+Shift+N` opens a private window that keeps no history, cookies, site data or download list, and erases them when it closes (see [Private browsing](#private-browsing)).
 - **Window** — no native title bar: the tab bar reaches the top edge and holds minimize, maximize/restore and close at its right end (its empty zone moves the window); the ⋮ menu is the app's own card, in four groups with icons, and the home page leaves the address field empty.
 - **Windows** — `Ctrl+N` opens another window; move a tab between windows by dragging it or from its context menu, with the page kept as it is.
-- **Omnibox** — one field for addresses and searches: `example.com` opens `https://example.com`, `localhost:3000` opens over `http`, anything else is a web search (DuckDuckGo by default, Google optional).
+- **Omnibox** — one field for addresses and searches: `example.com` opens `https://example.com`, `localhost:3000` opens over `http`, anything else is a web search (DuckDuckGo by default; Google, Bing, Brave, Qwant, Ecosia or Startpage on request).
 - **Bookmarks** — star a page or press `Ctrl+D`; folders, renaming and reordering on `guppy://bookmarks`; a bar under the address bar with `Ctrl+Shift+B`; import and export (see [Bookmarks](#bookmarks)).
 - **Downloads** — `guppy://downloads` (`Ctrl+J`): progress, pause / resume, cancel, open the file or its folder (see [Downloads](#downloads)).
 - **HTTP authentication** — a modal sign-in dialog for sites and proxies that ask for a login; nothing is written to disk (see [HTTP authentication](#http-authentication)).
