@@ -23,7 +23,7 @@ test('settings and history commands answer the interface and persist in the prof
     const set = await invoke(g.ui, 'settings_set', { patch: { searchEngine: 'google', discardAfterMinutes: 45 } });
     assert.equal(set.ok.searchEngine, 'google');
     assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')).discardAfterMinutes, 45);
-    assert.match((await invoke(g.ui, 'settings_set', { patch: { searchEngine: 'bing' } })).err, /invalid value for searchEngine/);
+    assert.match((await invoke(g.ui, 'settings_set', { patch: { searchEngine: 'altavista' } })).err, /invalid value for searchEngine/);
     assert.match((await invoke(g.ui, 'settings_set', { patch: { nope: 1 } })).err, /unknown setting: nope/);
     assert.equal((await invoke(g.ui, 'theme_get')).ok, 'light');
     await g.ui.evaluate(() => { window.__themes = []; window.__TAURI__.event.listen('theme:changed', (e) => window.__themes.push(e.payload)); });

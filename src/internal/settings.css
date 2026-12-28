@@ -1,7 +1,7 @@
 /* Copyright (c) 2026 Maître Poisson. */
 /* All rights reserved except under the conditions of the LICENSE file. */
 main { max-width: 1120px; padding-top: var(--gp-space-6); }
-main > h1 { text-align: center; font-family: var(--gp-font-brand); }
+main > h1 { width: fit-content; margin-inline: auto; text-align: center; font-family: var(--gp-font-brand); }
 .cats { position: sticky; top: 0; z-index: 1; display: flex; justify-content: safe center; gap: var(--gp-space-2); overflow-x: auto; margin-bottom: var(--gp-space-5); padding: var(--gp-space-2) var(--gp-space-1); background: var(--gp-bg); }
 .cats a { flex: none; white-space: nowrap; padding: var(--gp-space-2) var(--gp-space-4); border: 1px solid var(--gp-border); border-radius: var(--gp-radius-pill); background: var(--gp-surface); color: var(--gp-text-2); font-weight: var(--gp-weight-strong); text-decoration: none; }
 .cats a:hover { background: var(--gp-raised); color: var(--gp-text); }
@@ -12,6 +12,7 @@ main > h1 { text-align: center; font-family: var(--gp-font-brand); }
 .cat > .card { min-width: 0; margin: 0; padding: var(--gp-space-5); box-shadow: var(--gp-shadow-raised); }
 .cat > .wide { grid-column: 1 / -1; }
 .engines { flex-wrap: wrap; }
+@media (forced-colors: active) { :where(#history > summary, .release > summary) { outline: 1px solid ButtonText; } }
 #history > summary { margin: 0; cursor: pointer; }
 .release { border-top: 1px solid var(--gp-border); padding: var(--gp-space-2) 0; overflow-wrap: anywhere; font-size: var(--gp-text-sm); }
 .release > summary { cursor: pointer; font-weight: var(--gp-weight-strong); font-size: var(--gp-text-md); }

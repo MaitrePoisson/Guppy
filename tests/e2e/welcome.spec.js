@@ -146,7 +146,10 @@ test('welcome page: keyboard-only choice, instant preview, nothing stored before
     await a.g.screenshot('m87-welcome-small', page);
 
     await page.focus('input:checked');
-    await page.keyboard.press('Enter');
+    for (let step = 0; step < 4; step++) {
+      await page.keyboard.press('Enter');
+      await sleep(200);
+    }
     await until(async () => (await a.settings()).language === 'en', 'language stored');
     await until(async () => (await a.tabs()).some((t) => t.url === 'guppy://home'), 'home page');
     assert.equal((await a.g.ui.evaluate(() => window.guppy.i18n.get())).lang, 'en');

@@ -30,7 +30,7 @@ function show(index) {
   back.hidden = index === 0;
   skip.hidden = index === steps.length - 1;
   label();
-  steps[index].querySelector('input:checked, input, button')?.focus();
+  (steps[index].querySelector('input:checked') || next).focus();
 }
 
 async function finish() {

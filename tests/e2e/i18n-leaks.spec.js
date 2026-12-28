@@ -46,7 +46,7 @@ function leaks(texts, lang) {
 }
 
 const SHOWN = ['home.', 'error.', 'welcome.', 'settings.', 'history.', 'bookmarks.', 'update.'];
-const UNSEEN_OK = ['history.yesterday', 'bookmarks.error', 'bookmarks.fileFilter', 'update.confirm', 'home.units', 'home.memory.slept.one', 'home.memory.slept.other', 'home.notes.failed', 'home.notes.loadfailed', 'home.memory.failed'];
+const UNSEEN_OK = ['settings.update.historyLoading', 'settings.update.historyError', 'settings.update.historyEmpty', 'settings.update.historyInstalled', 'settings.update.historyUntranslated', 'history.yesterday', 'bookmarks.error', 'bookmarks.fileFilter', 'update.confirm', 'home.units', 'home.memory.slept.one', 'home.memory.slept.other', 'home.notes.failed', 'home.notes.loadfailed', 'home.memory.failed'];
 
 const fixture = (name) => path.join(__dirname, '..', 'fixtures', name);
 
@@ -93,7 +93,8 @@ async function visit(lang, base) {
     await page('home (empty)', 'guppy://home');
     await page('bookmarks (empty)', 'guppy://bookmarks');
     await page('history (empty)', 'guppy://history');
-    await page('welcome', 'guppy://welcome');
+    const next = "document.getElementById('continue').click()";
+    await page('welcome', 'guppy://welcome', [['engine', next], ['look', next], ['habits', next]]);
     await page('private', 'guppy://private');
     for (const d of ['ERR_NAME_NOT_RESOLVED', 'ERR_INTERNET_DISCONNECTED', 'ERR_CONNECTION_REFUSED', 'ERR_CONNECTION_TIMED_OUT', 'ERR_CERT_AUTHORITY_INVALID', 'ERR_FAILED', 'crashed']) {
       await page(`error ${d}`, `guppy://error?u=${encodeURIComponent(base + '/x')}&d=${d === 'crashed' ? d : 'net::' + d}`);

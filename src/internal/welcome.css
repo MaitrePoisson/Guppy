@@ -20,6 +20,6 @@
 .tile:has(input:focus-visible) { outline: 2px solid var(--gp-accent); outline-offset: 2px; }
 .actions { display: flex; justify-content: center; gap: var(--gp-space-3); }
 #skip { display: block; margin: var(--gp-space-3) auto 0; border: 0; background: none; color: var(--gp-text-2); font: inherit; font-size: var(--gp-text-sm); text-decoration: underline; cursor: pointer; }
-@media (forced-colors: active) { .welcome .tile:has(input:checked) { border-color: Highlight; outline: 2px solid Highlight; } .dots i.on { background: Highlight; } }
+@media (forced-colors: active) { :where(#skip) { outline: 1px solid ButtonText; } .welcome .tile:has(input:checked) { border-color: Highlight; outline: 2px solid Highlight; } .dots i.on { background: Highlight; } }
 @media (max-height: 460px) { .dots { margin-bottom: var(--gp-space-2); } .welcome p { margin-bottom: var(--gp-space-2); } .welcome .tile { width: 128px; padding: var(--gp-space-1); font-size: var(--gp-text-sm); } #skip { margin-top: var(--gp-space-1); } }
 @media (max-height: 460px) { .welcome .brand { margin-bottom: var(--gp-space-3); } .welcome .brand svg { display: none; } .welcome .brand h1 { font-size: var(--gp-text-xl); } main.welcome { padding-top: var(--gp-space-4); } }
