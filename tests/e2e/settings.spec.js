@@ -45,6 +45,12 @@ test('settings: engine, home page, language, restore, auto update, settings:chan
 
     await go('guppy://settings', 'Settings');
     await until(() => inSettings('document.querySelector("input[name=engine]:checked")?.value === "duckduckgo" && document.getElementById("homepage").value === "guppy://home"'), 'initial state');
+    assert.deepEqual(await inSettings('[...document.querySelectorAll("nav.cats a")].map((a) => a.textContent + ":" + document.querySelector(a.getAttribute("href")).querySelectorAll(".card").length)'), ['General:3', 'Privacy:2', 'Personalize:2', 'System:2']);
+    assert.equal(await inSettings('[...document.querySelectorAll("input[type=checkbox]")].every((c) => c.getAttribute("role") === "switch" && c.labels.length === 1 && c.labels[0].textContent.trim())'), true, 'every on/off option is a labelled switch');
+    assert.deepEqual(await inSettings('[...document.querySelectorAll("[role=radiogroup]")].map((g) => g.getAttribute("aria-labelledby") + ":" + g.querySelectorAll("input[type=radio]").length)'), ['engine-title:2', 'theme-title:2']);
+    assert.equal(await inSettings('document.querySelector("nav.cats").getAttribute("aria-label") + document.querySelectorAll("nav.cats a[aria-current]").length'), 'Settings categories1');
+    assert.equal(await inSettings('(() => { const a = document.querySelector("nav.cats a[href=\'#cat-system\']"); a.click(); return location.hash; })()'), '');
+    await until(() => inSettings('document.querySelector("nav.cats a[aria-current]").getAttribute("href") === "#cat-system"'), 'category link follows the click');
     assert.equal(await inSettings('document.getElementById("restore").checked && document.getElementById("autoUpdate").checked && document.getElementById("language").value'), 'en');
     await inSettings('document.querySelector("input[name=engine][value=google]").click()');
     await until(() => inSettings('document.getElementById("status").textContent === "Saved."'), 'engine saved');

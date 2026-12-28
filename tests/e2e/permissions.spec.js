@@ -565,11 +565,21 @@ test('permissions: the settings page lists the stored sites, resets one, clears 
     await call('set', 'three.test', 'notifications', 'allow');
     await until(async () => (await rows()).length === 2, 'third site');
     await g.ui.evaluate(() => window.guppy.settings.set({ language: 'fr' }));
-    await until(() => page.evaluate((title) => document.querySelector('#permissions h2').textContent === title, FR['settings.permissions.title']), 'French title');
+    await until(() => page.evaluate((title) => document.querySelector('#permissions .card-title').textContent === title, FR['settings.permissions.title']), 'French title');
     assert.deepEqual((await rows())[0], ['three.test', ...['ask', 'ask', 'ask', 'allow'].map((state) => FR[`lock.state.${state}`])]);
     assert.equal(await page.evaluate(() => document.getElementById('perm-clear').textContent), FR['settings.permissions.clear']);
     assert.equal(await page.evaluate(() => [...document.querySelectorAll('#permissions [data-i18n]')].every((e) => !/^(settings|lock)\./.test(e.textContent))), true, 'no raw key');
 
+    await page.locator('#perm-clear').click();
+    assert.equal(await page.evaluate(() => document.getElementById('perm-clear').textContent), FR['settings.confirm']);
+    assert.equal((await rows()).length, 2, 'the first click only asks for confirmation');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(() => document.getElementById('perm-clear').textContent), FR['settings.permissions.clear']);
+    await page.locator('#perm-clear').click();
+    await page.locator('h1').click();
+    assert.equal(await page.evaluate(() => document.getElementById('perm-clear').textContent), FR['settings.permissions.clear'], 'a click elsewhere cancels');
+    assert.equal((await rows()).length, 2);
+    await page.locator('#perm-clear').click();
     await page.locator('#perm-clear').click();
     await until(async () => (await rows()).length === 0, 'cleared');
     assert.deepEqual(onDisk(), {});

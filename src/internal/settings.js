@@ -125,7 +125,8 @@ function renderPermissions() {
     return tr;
   }));
   document.getElementById('perm-table').hidden = !sites.length;
-  document.getElementById('perm-clear').hidden = !sites.length;
+  clearAll.hidden = !sites.length;
+  clearAll.closest('.danger-zone').hidden = !sites.length;
   document.getElementById('perm-empty').hidden = sites.length > 0;
 }
 
@@ -134,7 +135,25 @@ async function loadPermissions() {
   renderPermissions();
 }
 
-document.getElementById('perm-clear').addEventListener('click', () => window.guppyInternal.permissions.clear().catch(() => {}));
+const clearAll = document.getElementById('perm-clear');
+function disarm() {
+  if (!clearAll.dataset.armed) return;
+  delete clearAll.dataset.armed;
+  clearAll.textContent = t('settings.permissions.clear');
+}
+clearAll.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (!clearAll.dataset.armed) {
+    clearAll.dataset.armed = '1';
+    clearAll.textContent = t('settings.confirm');
+    return;
+  }
+  disarm();
+  window.guppyInternal.permissions.clear().catch(() => {});
+});
+clearAll.addEventListener('blur', disarm);
+document.addEventListener('click', disarm);
+document.addEventListener('keydown', (e) => e.key === 'Escape' && disarm());
 window.guppyInternal.permissions.onChange(() => loadPermissions().catch(() => {}));
 loadPermissions().catch(() => {});
 
@@ -162,6 +181,23 @@ document.getElementById('allow-form').addEventListener('submit', async (e) => {
 });
 discard.addEventListener('change', () => save({ discardAfterMinutes: discard.valueAsNumber }));
 language.addEventListener('change', () => save({ language: language.value }));
+const cats = [...document.querySelectorAll('.cats a')];
+const mark = (link) => cats.forEach((a) => (a === link ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
+for (const a of cats) {
+  a.addEventListener('click', (e) => {
+    e.preventDefault();
+    mark(a);
+    document.querySelector(a.getAttribute('href')).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  });
+}
+mark(cats[0]);
+const seen = new Set();
+const spy = new IntersectionObserver((entries) => {
+  for (const en of entries) en.isIntersecting ? seen.add(en.target.id) : seen.delete(en.target.id);
+  const first = cats.find((a) => seen.has(a.getAttribute('href').slice(1)));
+  if (first) mark(first);
+}, { rootMargin: '0px 0px -60% 0px' });
+document.querySelectorAll('.cat').forEach((c) => spy.observe(c));
 api.get().then(render);
 window.guppyInternal.update.onState(setUpdate);
 window.guppyInternal.update.get().then(setUpdate, () => {});
@@ -171,4 +207,4 @@ window.i18nReady.then(async () => {
   for (const l of d.languages) language.add(new Option(l.name, l.code));
   language.value = d.lang;
 });
-window.onLanguage((lang) => { language.value = lang; if (last) show(...last); showTotal(); renderPermissions(); renderUpdate(); });
+window.onLanguage((lang) => { language.value = lang; if (last) show(...last); showTotal(); disarm(); renderPermissions(); renderUpdate(); });

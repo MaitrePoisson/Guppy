@@ -1134,7 +1134,7 @@ test('M299-3: in both themes no field, box, select, scrollbar or text is left to
           }
         }
         if (name === 'settings') {
-          await page.click('#perm-clear').catch(() => {});
+          await page.click('#perm-clear').catch(() => {}); await page.click('#perm-clear').catch(() => {});
         }
       }
     });

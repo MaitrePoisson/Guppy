@@ -336,7 +336,7 @@ mod tests {
             for attr in ["src=\"", "href=\""] {
                 for part in html.split(attr).skip(1) {
                     let target = part.split('"').next().unwrap();
-                    if target.starts_with("http") || target.starts_with("data:") {
+                    if target.starts_with("http") || target.starts_with("data:") || target.starts_with('#') {
                         continue;
                     }
                     let name = target.trim_start_matches("../");
