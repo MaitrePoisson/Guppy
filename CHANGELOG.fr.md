@@ -4,6 +4,8 @@ Version française de [CHANGELOG.md](CHANGELOG.md) : même structure, même cont
 
 ## [Unreleased]
 
+## [1.20.0] - 2026-12-28
+
 ### Ajouté
 
 - Paramètres : la sélection glisse comme de l’eau d’un choix à l’autre.

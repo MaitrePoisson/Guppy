@@ -4,6 +4,8 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.20.0] - 2026-12-28
+
 ### Added
 
 - Settings: the selection flows like water from one choice to the next.
