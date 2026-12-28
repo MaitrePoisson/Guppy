@@ -40,4 +40,10 @@ InstallDirRegKey HKCU "${ELECTRON_APPKEY}" "InstallLocation"
     DeleteRegKey HKCU "Software\${MANUFACTURER}\${PRODUCTNAME}"
     DeleteRegKey /ifempty HKCU "Software\${MANUFACTURER}"
   ${EndIf}
+  ${If} $DeleteAppDataCheckboxState = 1
+  ${AndIf} $UpdateMode <> 1
+    SetShellVarContext current
+    RmDir /r "$APPDATA\Guppy"
+    RmDir /r "$LOCALAPPDATA\guppy-updater"
+  ${EndIf}
 !macroend

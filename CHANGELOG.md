@@ -17,6 +17,10 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 - First launch: four steps (language, search engine, look and privacy, bookmarks) with a way to skip, and *Run the setup again* in the settings.
 - Settings: *Past updates* lists the published releases with their notes, in the language of the browser when the release has it.
 
+### Fixed
+
+- Uninstall: deleting the application data also removes the profile left by the former Electron version, so a new installation no longer reopens old tabs.
+
 ## [1.18.0] - 2026-12-28
 
 ### Changed

@@ -17,6 +17,10 @@ Version française de [CHANGELOG.md](CHANGELOG.md) : même structure, même cont
 - Premier démarrage : quatre étapes (langue, moteur de recherche, apparence et confidentialité, favoris) que l’on peut passer, et *Revoir la configuration de départ* dans les paramètres.
 - Paramètres : *Mises à jour passées* liste les versions publiées avec leurs notes, dans la langue du navigateur quand la version les propose.
 
+### Corrigé
+
+- Désinstallation : la suppression des données efface aussi le profil laissé par l’ancienne version Electron, une réinstallation ne rouvre donc plus les anciens onglets.
+
 ## [1.18.0] - 2026-12-28
 
 ### Modifié
