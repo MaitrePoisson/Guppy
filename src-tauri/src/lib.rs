@@ -84,7 +84,6 @@ pub fn run() {
     }
     let builder = builder
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .register_uri_scheme_protocol(protocol::SCHEME, |ctx, request| protocol::handle(ctx.app_handle(), &request))
         .setup(|app| {
         #[allow(unused_mut)]

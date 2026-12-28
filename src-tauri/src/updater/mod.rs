@@ -5,6 +5,7 @@ mod config;
 mod failure;
 mod machine;
 mod model;
+mod release;
 
 pub use app_feed::{fake_requested, AppFeed};
 pub use config::Config;

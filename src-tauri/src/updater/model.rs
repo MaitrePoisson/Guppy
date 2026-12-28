@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
+use super::failure::Failure;
 use serde::Serialize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -42,4 +43,11 @@ pub enum Event {
     NotAvailable,
     Progress(f64),
     Downloaded(Option<String>),
+}
+
+pub trait Feed {
+    fn start_check(&mut self, run: u64);
+    fn download(&mut self, run: u64);
+    fn cancel(&mut self);
+    fn install(&mut self) -> Result<(), Failure>;
 }

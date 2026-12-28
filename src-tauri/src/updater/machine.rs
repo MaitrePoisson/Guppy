@@ -2,14 +2,8 @@
 // All rights reserved except under the conditions of the LICENSE file.
 use super::config::{Config, ERROR_SHOWN_MS, EVERY_MS, GUARD_MARGIN_MS, RETRIES, RETRY_MS};
 use super::failure::Failure;
-use super::model::{Event, Status, UpdateState};
+use super::model::{Event, Feed, Status, UpdateState};
 use std::time::Duration;
-
-pub trait Feed {
-    fn start_check(&mut self, run: u64);
-    fn cancel(&mut self);
-    fn install(&mut self) -> Result<(), Failure>;
-}
 
 type Notify = Box<dyn FnMut(&UpdateState) + Send>;
 
@@ -28,12 +22,14 @@ pub struct Updater<F: Feed> {
     clock: u64,
     checked_at: Option<u64>,
     started: bool,
+    wanted: bool,
+    downloaded: bool,
     notify: Option<Notify>,
 }
 
 impl<F: Feed> Updater<F> {
     pub fn new(feed: F, config: Config) -> Self {
-        Self { feed, config, state: UpdateState::of(Status::Idle), first_at: None, loop_at: None, error_until: None, retry_at: None, retries: 0, run: 0, manual: true, phase_at: 0, clock: 0, checked_at: None, started: false, notify: None }
+        Self { feed, config, state: UpdateState::of(Status::Idle), first_at: None, loop_at: None, error_until: None, retry_at: None, retries: 0, run: 0, manual: true, phase_at: 0, clock: 0, checked_at: None, started: false, wanted: false, downloaded: false, notify: None }
     }
 
     pub fn set_notify(&mut self, notify: Notify) {
@@ -77,7 +73,7 @@ impl<F: Feed> Updater<F> {
     }
 
     fn in_flight(&self) -> bool {
-        matches!(self.state.status, Status::Checking | Status::Available | Status::Downloading)
+        matches!(self.state.status, Status::Checking | Status::Downloading)
     }
 
     pub fn is_current(&self, run: u64) -> bool {
@@ -106,13 +102,19 @@ impl<F: Feed> Updater<F> {
             }
             Event::Downloaded(version) => {
                 let version = version.or_else(|| self.state.version.clone());
+                self.downloaded = true;
                 self.set(UpdateState { version, ..UpdateState::of(Status::Ready) });
+                if std::mem::take(&mut self.wanted) {
+                    self.install_now();
+                }
             }
         }
     }
 
     fn fail(&mut self, failure: Failure, now: u64, background: bool) {
-        if failure == Failure::NoRelease {
+        let version = if self.state.status == Status::Downloading { self.state.version.clone() } else { None };
+        self.wanted = false;
+        if failure == Failure::NoRelease && version.is_none() {
             self.retries = 0;
             self.checked_at = Some(super::wall_ms());
             let status = self.rest();
@@ -131,7 +133,7 @@ impl<F: Feed> Updater<F> {
             }
             return;
         }
-        self.show_error(failure, now, None);
+        self.show_error(failure, now, version);
     }
 
     fn show_error(&mut self, failure: Failure, now: u64, version: Option<String>) {
@@ -150,6 +152,8 @@ impl<F: Feed> Updater<F> {
         }
         self.run += 1;
         self.manual = manual;
+        self.wanted = false;
+        self.downloaded = false;
         self.phase_at = self.clock;
         self.set(UpdateState::of(Status::Checking));
         true
@@ -203,7 +207,7 @@ impl<F: Feed> Updater<F> {
     fn overdue(&self, now: u64) -> bool {
         let limit = match self.state.status {
             Status::Checking => self.config.check_timeout_ms,
-            Status::Available | Status::Downloading => self.config.download_timeout_ms,
+            Status::Downloading => self.config.download_timeout_ms,
             _ => return false,
         };
         now.saturating_sub(self.phase_at) > limit + GUARD_MARGIN_MS
@@ -250,7 +254,7 @@ impl<F: Feed> Updater<F> {
             self.error_until = None;
             if self.state.status == Status::Error {
                 let next = match self.state.version.clone() {
-                    Some(version) if self.enabled() => UpdateState { version: Some(version), ..UpdateState::of(Status::Ready) },
+                    Some(version) if self.enabled() => UpdateState { version: Some(version), ..UpdateState::of(if self.downloaded { Status::Ready } else { Status::Available }) },
                     _ => UpdateState::of(self.rest()),
                 };
                 self.set(next);
@@ -271,10 +275,18 @@ impl<F: Feed> Updater<F> {
     }
 
     pub fn install_now(&mut self) -> bool {
-        if self.state.status != Status::Ready || !self.enabled() {
+        if !matches!(self.state.status, Status::Available | Status::Ready) || !self.enabled() {
             return false;
         }
         let version = self.state.version.clone();
+        if self.state.status == Status::Available {
+            self.wanted = true;
+            self.manual = true;
+            self.phase_at = self.clock;
+            self.set(UpdateState { progress: Some(0), version, ..UpdateState::of(Status::Downloading) });
+            self.feed.download(self.run);
+            return true;
+        }
         self.set(UpdateState { version: version.clone(), ..UpdateState::of(Status::Installing) });
         match self.feed.install() {
             Ok(()) => true,
@@ -298,6 +310,7 @@ mod tests {
     struct Fake {
         checks: usize,
         installs: usize,
+        downloads: usize,
         install_fails: bool,
         cancels: usize,
         last_run: u64,
@@ -306,6 +319,11 @@ mod tests {
     impl Feed for Fake {
         fn start_check(&mut self, run: u64) {
             self.checks += 1;
+            self.last_run = run;
+        }
+
+        fn download(&mut self, run: u64) {
+            self.downloads += 1;
             self.last_run = run;
         }
 
@@ -459,7 +477,8 @@ mod tests {
     fn downloading(u: &mut Updater<Fake>) -> u64 {
         assert!(u.check());
         let run = u.feed.last_run;
-        u.event_of(run, Event::Available(version("2.0.0")));
+        u.finish_run(run, Ok(vec![Event::Available(version("2.0.0"))]), 0);
+        assert!(u.install_now());
         u.event_of(run, Event::Progress(10.0));
         assert_eq!(u.get().status, Status::Downloading);
         run
@@ -631,7 +650,7 @@ mod tests {
         u.event(Event::Available(version("2.0.0")));
         u.event(Event::Progress(5.0));
         u.finish_check(Err(Failure::Signature), 0);
-        assert_eq!(u.get(), UpdateState { error: Some("invalid signature".into()), kind: Some("signature"), checked_at: u.get().checked_at, ..UpdateState::of(Status::Error) });
+        assert_eq!(u.get(), UpdateState { version: version("2.0.0"), error: Some("invalid signature".into()), kind: Some("signature"), checked_at: u.get().checked_at, ..UpdateState::of(Status::Error) });
         assert!(u.check());
         assert_eq!(u.feed.checks, 2);
     }
@@ -656,6 +675,32 @@ mod tests {
         assert_eq!(u.get().status, Status::Disabled);
         u.tick(ERROR_SHOWN_MS);
         assert_eq!(u.get().status, Status::Disabled);
+    }
+
+    #[test]
+    fn nothing_is_downloaded_until_the_user_asks_then_it_installs() {
+        let (mut u, _) = std_setup();
+        run(&mut u, Ok(vec![Event::Available(version("2.0.0"))]));
+        u.tick(EVERY_MS * 2);
+        assert_eq!((u.get().status, u.feed.downloads), (Status::Available, 0));
+        assert!(u.install_now());
+        assert!(!u.install_now());
+        assert_eq!((u.get().status, u.feed.downloads, u.feed.installs), (Status::Downloading, 1, 0));
+        let run = u.feed.last_run;
+        u.finish_run(run, Ok(vec![Event::Downloaded(version("2.0.0"))]), 0);
+        assert_eq!((u.get().status, u.feed.installs), (Status::Installing, 1));
+    }
+
+    #[test]
+    fn a_failed_download_goes_back_to_available_and_can_be_retried() {
+        let (mut u, _) = std_setup();
+        let run = downloading(&mut u);
+        u.finish_run(run, Err(Failure::Interrupted), 0);
+        assert_eq!(u.get().status, Status::Error);
+        u.tick(ERROR_SHOWN_MS);
+        assert_eq!((u.get().status, u.get().version), (Status::Available, version("2.0.0")));
+        assert!(u.install_now());
+        assert_eq!(u.feed.downloads, 2);
     }
 
     #[test]
@@ -729,7 +774,7 @@ mod tests {
 
     #[test]
     fn install_now_is_refused_in_every_other_state() {
-        for status in [Status::Idle, Status::Checking, Status::Available, Status::Downloading, Status::Installing, Status::Error, Status::Disabled] {
+        for status in [Status::Idle, Status::Checking, Status::Downloading, Status::Installing, Status::Error, Status::Disabled] {
             let (mut u, _) = std_setup();
             u.state = UpdateState::of(status);
             assert!(!u.install_now(), "{status:?}");
@@ -789,12 +834,13 @@ mod tests {
         assert!(u.check());
         let run = u.feed.last_run;
         u.tick(CHECK_LIMIT);
-        u.event_of(run, Event::Available(version("2.0.0")));
+        u.finish_run(run, Ok(vec![Event::Available(version("2.0.0"))]), CHECK_LIMIT);
+        assert!(u.install_now());
         u.event_of(run, Event::Progress(5.0));
         u.tick(CHECK_LIMIT + DOWNLOAD_LIMIT);
         assert_eq!(u.get().status, Status::Downloading);
         u.tick(CHECK_LIMIT + DOWNLOAD_LIMIT + 1);
-        assert!(timed_out(&u));
+        assert_eq!((u.get().status, u.get().kind, u.get().version), (Status::Error, Some("timeout"), version("2.0.0")));
         assert_eq!(u.feed.cancels, 1);
     }
 

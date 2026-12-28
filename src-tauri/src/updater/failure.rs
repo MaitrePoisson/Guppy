@@ -1,7 +1,5 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
-use tauri_plugin_updater::Error;
-
 const DETAIL_CHARS: usize = 120;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -53,22 +51,16 @@ fn first_line(message: &str) -> String {
     line.chars().take(DETAIL_CHARS).collect()
 }
 
-impl From<Error> for Failure {
-    fn from(error: Error) -> Self {
-        match error {
-            Error::ReleaseNotFound => Self::NoRelease,
-            Error::Reqwest(e) if e.is_timeout() => Self::Timeout,
-            Error::Reqwest(e) if e.is_connect() || e.is_request() => Self::Offline,
-            Error::Reqwest(e) if e.is_body() || e.is_decode() => Self::Interrupted,
-            Error::Network(_) => Self::Server,
-            Error::Minisign(_) | Error::Base64(_) | Error::SignatureUtf8(_) | Error::SignedVersionMismatch { .. } | Error::MissingSignedVersion => Self::Signature,
-            Error::FailedToDetermineExtractPath
-            | Error::TempDirNotOnSameMountPoint
-            | Error::PreviousAppNotRestored(_)
-            | Error::BinaryNotFoundInArchive
-            | Error::TempDirNotFound
-            | Error::InvalidUpdaterFormat => Self::Install(error.to_string()),
-            other => Self::Other(other.to_string()),
+impl From<reqwest::Error> for Failure {
+    fn from(error: reqwest::Error) -> Self {
+        if error.is_timeout() {
+            Self::Timeout
+        } else if error.is_connect() || error.is_request() {
+            Self::Offline
+        } else if error.is_body() || error.is_decode() {
+            Self::Interrupted
+        } else {
+            Self::Other(first_line(&error.to_string()))
         }
     }
 }
@@ -114,7 +106,7 @@ mod tests {
             }
         })
         .unwrap_err();
-        Error::from(error).into()
+        error.into()
     }
 
     #[test]
@@ -146,37 +138,8 @@ mod tests {
     }
 
     #[test]
-    fn a_non_2xx_download_is_a_server_failure() {
-        let failure = Failure::from(Error::Network("Download request failed with status: 500".into()));
-        assert_eq!((failure.kind(), failure.is_quiet()), ("server", false));
-    }
-
-    #[test]
-    fn a_missing_release_is_no_release_and_no_text_is_read() {
-        assert_eq!(Failure::from(Error::ReleaseNotFound), Failure::NoRelease);
-        assert_eq!(Failure::from(Error::Network("port 404 error 404".into())), Failure::Server);
-        assert_eq!(Failure::from(Error::Io(std::io::Error::other("Could not fetch a valid release JSON from the remote"))).kind(), "other");
-        assert_eq!(Failure::NoRelease.kind(), "no_release");
-    }
-
-    #[test]
-    fn every_signature_error_is_a_signature_failure() {
-        let minisign = minisign_verify::PublicKey::decode("garbage").unwrap_err();
-        for error in [Error::Minisign(minisign), Error::SignatureUtf8("x".into()), Error::MissingSignedVersion, Error::SignedVersionMismatch { signed: "1".into(), announced: "2".into() }] {
-            let failure = Failure::from(error);
-            assert_eq!((failure.kind(), failure.is_quiet()), ("signature", false));
-        }
-    }
-
-    #[test]
-    fn installation_errors_carry_their_message() {
-        assert_eq!(Failure::from(Error::TempDirNotFound), Failure::Install("failed to create temporary directory".into()));
-        assert_eq!(Failure::Install("x".into()).kind(), "install");
-    }
-
-    #[test]
     fn other_errors_keep_their_first_line_cut_to_120_characters() {
-        let failure = Failure::from(Error::EmptyEndpoints);
+        let failure = Failure::Other("boom".into());
         assert_eq!((failure.kind(), failure.is_quiet()), ("other", false));
         assert_eq!(Failure::Other("\u{e9}".repeat(300)).detail().chars().count(), 120);
         assert_eq!(Failure::Other(String::new()).detail(), "error");

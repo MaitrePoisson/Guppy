@@ -367,7 +367,7 @@ function syncUpdate() {
   }[status];
   upd.hidden = !text || (status === 'error' && updDismissed === error);
   upd.classList.toggle('error', status === 'error');
-  upd.setAttribute('aria-disabled', String(status === 'available' || status === 'downloading' || status === 'installing'));
+  upd.setAttribute('aria-disabled', String(status === 'downloading' || status === 'installing'));
   updText.textContent = text ?? '';
   upd.title = !text ? '' : status === 'error' ? [cause, error].filter(Boolean).join('\n') : text;
   if (upd.hidden) { updSeen = null; updLive.textContent = ''; return; }
@@ -379,7 +379,7 @@ function syncUpdate() {
 }
 upd.onclick = () => {
   if (updState.status === 'error') { updDismissed = updState.error; syncUpdate(); }
-  else if (updState.status === 'ready') Promise.resolve(confirm(tr('update.confirm', 'Guppy will restart to install the update. Continue?'))).then((ok) => ok && window.guppy.update.install(), () => {});
+  else if (updState.status === 'available' || updState.status === 'ready') Promise.resolve(confirm(tr('update.confirm', 'Guppy will restart to install the update. Continue?'))).then((ok) => ok && window.guppy.update.install(), () => {});
 };
 const onUpdate = (s) => { updState = s; if (s.status !== 'error') updDismissed = null; syncUpdate(); };
 let updPushed = false;
