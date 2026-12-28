@@ -46,6 +46,9 @@ function showTotal() {
   blockedTotal.textContent = t('settings.adblock.total', { n: total });
 }
 
+const drops = [...document.querySelectorAll('.seg')].map((seg) => window.liquid(seg, () => seg.querySelector('.check:checked')?.closest('.seg-opt')));
+const placeDrops = () => drops.forEach((place) => place());
+
 function render(s) {
   for (const r of document.querySelectorAll('input[name=engine]')) r.checked = r.value === s.searchEngine;
   for (const r of document.querySelectorAll('input[name=theme]')) r.checked = r.value === s.theme;
@@ -54,6 +57,7 @@ function render(s) {
   autoUpdate.checked = s.autoUpdate;
   discard.value = s.discardAfterMinutes;
   adblockOn.checked = s.adblockEnabled;
+  placeDrops();
   allowList.replaceChildren(...s.adblockAllowlist.map((host) => {
     const li = document.createElement('li');
     li.className = 'list-row';
@@ -208,22 +212,34 @@ document.getElementById('allow-form').addEventListener('submit', async (e) => {
 discard.addEventListener('change', () => save({ discardAfterMinutes: discard.valueAsNumber }));
 language.addEventListener('change', () => save({ language: language.value }));
 const cats = [...document.querySelectorAll('.cats a')];
-const mark = (link) => cats.forEach((a) => (a === link ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
-for (const a of cats) {
-  a.addEventListener('click', (e) => {
-    e.preventDefault();
-    mark(a);
-    document.querySelector(a.getAttribute('href')).scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-  });
+const placeCat = window.liquid(document.querySelector('.cats'), () => document.querySelector('.cats a[aria-current]'));
+const mark = (link) => {
+  cats.forEach((a) => (a === link ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current')));
+  placeCat();
+};
+const sections = cats.map((a) => document.querySelector(a.getAttribute('href')));
+const bar = document.querySelector('.cats');
+let chosen = false;
+
+function follow() {
+  if (chosen) return;
+  const line = bar.getBoundingClientRect().bottom + 48;
+  const atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+  const reached = sections.filter((section) => section.getBoundingClientRect().top <= line).length;
+  mark(cats[atEnd ? cats.length - 1 : Math.max(0, reached - 1)]);
 }
+
+cats.forEach((a, i) => a.addEventListener('click', (e) => {
+  e.preventDefault();
+  chosen = true;
+  mark(a);
+  sections[i].scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}));
+for (const type of ['wheel', 'touchstart', 'mousedown', 'keydown']) {
+  document.addEventListener(type, (e) => { if (!bar.contains(e.target)) chosen = false; }, { passive: true });
+}
+window.addEventListener('scroll', follow, { passive: true });
 mark(cats[0]);
-const seen = new Set();
-const spy = new IntersectionObserver((entries) => {
-  for (const en of entries) en.isIntersecting ? seen.add(en.target.id) : seen.delete(en.target.id);
-  const first = cats.find((a) => seen.has(a.getAttribute('href').slice(1)));
-  if (first) mark(first);
-}, { rootMargin: '0px 0px -60% 0px' });
-document.querySelectorAll('.cat').forEach((c) => spy.observe(c));
 const defaultStatus = document.getElementById('default-status');
 const defaultChoose = document.getElementById('default-choose');
 let isDefault = null;

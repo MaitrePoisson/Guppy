@@ -6,10 +6,15 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ### Added
 
+- Settings: the selection flows like water from one choice to the next.
 - Search engines: each one shows its logo in the settings and in the first-launch setup.
 - Default browser: Guppy registers with Windows, opens the links it receives, and the settings lead to the Windows choice.
 - Settings: clear the browsing history, cookies and site data, or cache over a chosen time range.
 - Address bar: suggestions from the bookmarks and the history while typing (bookmarks only in a private window); arrows to choose, Escape to close.
+
+### Fixed
+
+- Settings: choosing a category in the header no longer leaves the previous one selected.
 
 ## [1.19.0] - 2026-12-28
 

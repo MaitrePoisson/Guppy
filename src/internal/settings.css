@@ -37,6 +37,17 @@ main > h1 { width: fit-content; margin-inline: auto; text-align: center; font-fa
 .seg-opt:hover { background: var(--gp-raised); color: var(--gp-text); }
 .seg-opt:has(:checked) { background: var(--gp-accent); color: var(--gp-on-accent); }
 .seg-opt .check { appearance: none; position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; background: transparent; }
+.liquid { position: relative; }
+.liquid > .drop { position: absolute; z-index: 0; inset: 0; pointer-events: none; filter: url("#goo"); }
+.liquid > .drop[hidden] { display: none; }
+.drop > i { position: absolute; background: var(--gp-accent); border-radius: var(--gp-radius-pill); }
+.goo-defs { position: absolute; }
+.cats.liquid { position: sticky; }
+.cats.liquid a, .liquid .seg-opt { position: relative; z-index: 1; }
+.cats.flowing a[aria-current], .flowing .seg-opt:has(:checked) { color: var(--gp-text); transition: color var(--gp-duration); }
+.cats.flowing.inked a[aria-current], .flowing.inked .seg-opt:has(:checked) { color: var(--gp-on-accent); }
+.cats.flowing a[aria-current] { border-color: transparent; background: transparent; }
+.flowing .seg-opt:has(:checked) { background: transparent; }
 .danger-zone { display: flex; align-items: center; justify-content: space-between; gap: var(--gp-space-4); margin-top: var(--gp-space-3); padding: var(--gp-space-3) var(--gp-space-4); border: 1px solid var(--gp-danger); border-radius: var(--gp-radius-md); }
 .danger-zone .btn-danger { flex: none; } .danger-zone[hidden] { display: none; }
 @media (max-width: 600px) {
@@ -45,6 +56,8 @@ main > h1 { width: fit-content; margin-inline: auto; text-align: center; font-fa
   .setting > .seg { align-self: flex-start; }
 }
 @media (forced-colors: active) {
+  .liquid > .drop { display: none; }
+  .flowing .seg-opt:has(:checked) { background: Highlight; }
   .switch { background: ButtonFace; border: 1px solid ButtonText; }
   .switch::before { background: ButtonText; }
   .switch:checked { background: Highlight; }

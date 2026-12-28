@@ -66,6 +66,7 @@
 
   --gp-duration: 120ms;
   --gp-duration-enter: 180ms;
+  --gp-duration-flow: 850ms;
   --gp-ease: ease-out;
   --gp-focus-width: 2px;
   --gp-focus-offset: 2px;

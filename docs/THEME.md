@@ -88,6 +88,7 @@ Space, shape, depth and motion:
 | `--gp-scales` | Surface pattern, `none` in both themes (the scale pattern was removed: it looked like grain); an SVG `data:` image put back must stay under 8 % opacity; use it through `.scales` (the page needs `img-src data:`) |
 | `--gp-duration` | Transition length |
 | `--gp-duration-enter` | Length of the entrance animations of `motion.css` (cards, new tab, bookmark star), 200 ms at most |
+| `--gp-duration-flow` | Length of the liquid slide of a selection (settings), skipped when the system asks for reduced motion |
 | `--gp-ease` | Transition curve |
 | `--gp-focus-width` | Focus ring thickness |
 | `--gp-focus-offset` | Gap between control and focus ring |
