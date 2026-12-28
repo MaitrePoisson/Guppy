@@ -5,6 +5,7 @@ Version française de [CHANGELOG.md](CHANGELOG.md) : même structure, même cont
 ## [Unreleased]
 
 ### Modifié
+- Menu : plus d’espace vide sous la dernière entrée, et des coins légèrement arrondis, sans fond qui dépasse autour.
 - Identité : nouveau logo (un poisson blanc sur dégradé corail) pour les pages et l’icône de l’application, et le mot *Guppy* en Sora.
 - Apparence : le motif d’écailles derrière la barre d’onglets, les pages internes et les petites fenêtres est retiré ; il ressemblait à du grain.
 - Mises à jour : Guppy lit la dernière release GitHub et ne télécharge l’installeur que si vous le demandez ; le fichier est vérifié par son SHA-256 au lieu d’une signature.

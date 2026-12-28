@@ -1,8 +1,8 @@
 /* Copyright (c) 2026 Maître Poisson. */
 /* All rights reserved except under the conditions of the LICENSE file. */
-html, body { margin: 0; height: 100%; overflow: hidden; background: var(--gp-bg); color: var(--gp-text); font-family: var(--gp-font); font-size: var(--gp-text-sm); }
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; color: var(--gp-text); font-family: var(--gp-font); font-size: var(--gp-text-sm); }
 .i18n-pending body { visibility: hidden; }
-.card { box-sizing: border-box; height: 100%; overflow-y: auto; padding: var(--gp-space-1); border: 1.5px solid var(--gp-ink); border-radius: var(--gp-radius-fin); background: var(--gp-raised) var(--gp-scales); outline: none; }
+.card { box-sizing: border-box; height: 100%; overflow-y: auto; padding: var(--gp-space-1); border: 1.5px solid var(--gp-ink); border-radius: var(--gp-radius-md); background: var(--gp-raised) var(--gp-scales); outline: none; }
 html[data-private="true"] .card { background: var(--gp-private-bg) var(--gp-scales); border-color: var(--gp-private-badge); }
 .card { scroll-padding-block: var(--gp-space-1); }
 @media (max-height: 460px) { .item { height: 28px; } .zoom { height: 28px; } }

@@ -5,6 +5,7 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 ## [Unreleased]
 
 ### Changed
+- Menu: no empty space under the last entry, and slightly rounded corners, with no background showing around them.
 - Identity: a new logo (a white fish on a coral gradient) for the pages and the application icon, and the *Guppy* wordmark in Sora.
 - Appearance: the scale pattern behind the tab bar, the internal pages and the small windows is gone; it looked like grain.
 - Updates: Guppy reads the latest GitHub release and downloads the installer only when you ask for it; the file is checked by its SHA-256 instead of a signature.

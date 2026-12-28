@@ -8,13 +8,14 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
-use tauri::webview::WebviewBuilder;
+use tauri::webview::{Color, WebviewBuilder};
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, WebviewUrl};
 
 const PAGE: &str = "src/menu/menu.html";
 pub const WIDTH: f64 = 288.0;
-pub const HEIGHT: f64 = 528.0;
+pub const HEIGHT: f64 = 518.0;
 const GAP: f64 = 4.0;
+const CLEAR: Color = Color(0, 0, 0, 0);
 const COORDINATE_MAX: f64 = 20000.0;
 const REOPEN_DELAY: Duration = Duration::from_millis(400);
 
@@ -113,7 +114,7 @@ pub fn open(app: &AppHandle, window: u64, right: f64, bottom: f64) -> Result<(),
         return Ok(());
     }
     let (area, mine) = (menu_area(size.width, size.height, right, bottom), state.app_menu.epoch(window));
-    let builder = theme::style(app, WebviewBuilder::new(&label, WebviewUrl::App(PAGE.into())));
+    let builder = theme::style(app, WebviewBuilder::new(&label, WebviewUrl::App(PAGE.into()))).transparent(true).background_color(CLEAR);
     if let Err(error) = frame.add_child(builder, LogicalPosition::new(area.x, area.y), LogicalSize::new(area.width, area.height)) {
         state.app_menu.end(window, false);
         return Err(error.to_string());
