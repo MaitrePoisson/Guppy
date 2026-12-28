@@ -20,7 +20,7 @@ const emitter = (g) => (name, arg) => invokeIn(g.ui, 'test_update_event', { name
 const installs = (g) => invokeIn(g.ui, 'test_log', { kind: 'update-install' }).then((l) => l.length);
 const get = (page) => page.evaluate(() => window.guppy.update.get());
 const fake = { GUPPY_TEST_UPDATER: 'fake' };
-const quiet = { GUPPY_UPDATE_URL: 'http://127.0.0.1:9/latest.json', GUPPY_UPDATE_DELAY_MS: '3600000' };
+const quiet = { GUPPY_UPDATE_URL: 'http://127.0.0.1:9/releases/latest', GUPPY_UPDATE_DELAY_MS: '3600000' };
 const LINE = (lang, cause) => (lang === 'en' ? `Update failed: ${cause}` : `\u00c9chec de la mise \u00e0 jour\u00a0: ${cause}`);
 const OFFLINE = { en: 'No connection: Guppy will try again later', fr: 'Pas de connexion : Guppy r\u00e9essaiera plus tard' };
 const FAILED = { en: 'Update failed', fr: '\u00c9chec de la mise \u00e0 jour' };
@@ -44,7 +44,7 @@ async function closedPort(host = '127.0.0.1') {
   await new Promise((r) => s.listen(0, '127.0.0.1', r));
   const { port } = s.address();
   await new Promise((r) => s.close(r));
-  return `http://${host}:${port}/latest.json`;
+  return `http://${host}:${port}/releases/latest`;
 }
 
 function feedServer({ version = current, delay = 0, slowPackage = false } = {}) {
@@ -53,8 +53,8 @@ function feedServer({ version = current, delay = 0, slowPackage = false } = {}) 
   const CHUNK = 80 * 1024;
   const server = http.createServer((req, res) => {
     feed.hits.push(req.url);
-    if (req.url.endsWith('/latest.json')) {
-      const body = JSON.stringify({ version, notes: 'test', pub_date: '2026-01-01T00:00:00Z', platforms: { 'windows-x86_64': { signature: Buffer.from('not a signature').toString('base64'), url: `http://127.0.0.1:${server.address().port}/Guppy-${version}.exe` } } });
+    if (req.url.endsWith('/releases/latest')) {
+      const body = JSON.stringify({ tag_name: `v${version}`, assets: [{ name: 'GuppySetup.exe', browser_download_url: `http://127.0.0.1:${server.address().port}/GuppySetup.exe`, size: TOTAL, digest: `sha256:${'0'.repeat(64)}` }] });
       setTimeout(() => { res.setHeader('content-type', 'application/json'); res.end(body); }, feed.delay);
       return;
     }
@@ -69,7 +69,7 @@ function feedServer({ version = current, delay = 0, slowPackage = false } = {}) 
     res.on('close', () => { clearInterval(timer); if (sent < TOTAL) feed.aborted += 1; });
   });
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => {
-    feed.url = `http://127.0.0.1:${server.address().port}/latest.json`;
+    feed.url = `http://127.0.0.1:${server.address().port}/releases/latest`;
     feed.close = () => new Promise((r) => { server.close(r); server.closeAllConnections(); });
     resolve(feed);
   }));
@@ -115,6 +115,8 @@ test('Update review: turning the option off during a download abandons it', { ti
   const g = await launchApp({ env: { GUPPY_UPDATE_URL: feed.url, GUPPY_UPDATE_DELAY_MS: '500' } });
   try {
     await watch(g.ui);
+    await until(async () => (await get(g.ui)).status === 'available', 'offered', 30000);
+    assert.strictEqual(await invokeIn(g.ui, 'update_install'), true);
     await until(async () => (await get(g.ui)).status === 'downloading', 'downloading', 30000);
     assert.match(await text(g.ui), /^Downloading \d+%$/);
     await sleep(400);

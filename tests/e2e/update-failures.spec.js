@@ -17,7 +17,7 @@ async function until(fn, label, ms = 15000) {
 
 const pkg = Buffer.concat([Buffer.from('MZ'), crypto.randomBytes(4096)]);
 const NEXT = '99.0.0';
-const feedOf = (url) => `${url}/latest.json`;
+const feedOf = (url) => `${url}/releases/latest`;
 const envFor = (url, timeout) => ({ GUPPY_UPDATE_URL: feedOf(url), GUPPY_UPDATE_DELAY_MS: '500', GUPPY_TEST_UPDATE_TIMEOUT_MS: String(timeout) });
 
 async function closedPort() {
@@ -72,7 +72,7 @@ test('Update failures: a closed port is quiet in the background and "offline" wh
 });
 
 test('Update failures: a silent server is quiet in the background, "timeout" when asked, and a second check starts again', { timeout: 120000 }, async () => {
-  const s = await startUpdateServer({ version: NEXT, pkg, signature: 'x', hang: true });
+  const s = await startUpdateServer({ version: NEXT, pkg, hang: true });
   try {
     await withApp(s.url, async (app) => {
       await until(() => s.requests.length === 1, 'background check asked');
@@ -100,6 +100,10 @@ test('Update failures: a package that fails (500, cut body, wrong signature) is 
     const s = await startUpdateServer({ version: NEXT, pkg, ...options });
     try {
       await withApp(s.url, async (app) => {
+        await until(async () => (await app.state()).status === 'available', 'offered', 20000);
+        await sleep(500);
+        assert.deepStrictEqual(s.requests.filter((r) => r.endsWith('.exe')), [], 'nothing is downloaded before the user asks');
+        assert.strictEqual(await app.install(), true);
         const state = await until(async () => { const x = await app.state(); return x.status === 'error' && x; }, `error ${kind}`, 20000);
         assert.strictEqual(state.kind, kind);
         assert.ok(!(await app.statuses()).includes('ready'));
@@ -132,6 +136,7 @@ test('Update failures: versions are compared as numbers, 1.100.0 is offered and 
   try {
     await withApp(offered.url, async (app) => {
       await until(async () => (await app.statuses()).includes('available'), '1.100.0 offered');
+      assert.strictEqual(await app.install(), true);
       await until(() => offered.requests.some((r) => r.endsWith('.exe')), 'package requested');
     });
   } finally { await offered.close(); }

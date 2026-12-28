@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
 const http = require('http');
+const crypto = require('crypto');
 const { latestYml, latestJson, sha512 } = require('./make-update-feed');
 
 function startUpdateServer({ version, pkg, name = 'GuppySetup.exe', served = pkg, port = 0, signature, notes = '', tamper = false, status = 200, packageStatus = 200, hang = false, truncate = false, badSignature = false }) {
@@ -14,6 +15,11 @@ function startUpdateServer({ version, pkg, name = 'GuppySetup.exe', served = pkg
     if (p !== '/' + name) {
       if (hang) return;
       if (status !== 200) { res.writeHead(status); return res.end(); }
+    }
+    if (p === '/releases/latest') {
+      const digest = `sha256:${badSignature ? '0'.repeat(64) : crypto.createHash('sha256').update(pkg).digest('hex')}`;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ tag_name: `v${version}`, assets: [{ name, browser_download_url: `http://${req.headers.host}/${name}`, size: pkg.length, digest }] }));
     }
     if (p === '/latest.yml') { res.writeHead(200, { 'Content-Type': 'text/yaml' }); return res.end(yml); }
     if (p === '/latest.json' && signature) { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(latestJson({ version, notes, signature, url: `http://${req.headers.host}/${name}` })); }

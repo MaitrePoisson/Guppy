@@ -33,7 +33,6 @@ function buildInstaller(version, pubkey, out) {
   check(fs.existsSync(built), `${built} missing after tauri build`);
   fs.copyFileSync(built, out);
 }
-const sign = (file, keyFile) => { node([tauriCli, 'signer', 'sign', '-f', keyFile, '-p', PASSWORD, file]); return fs.readFileSync(file + '.sig', 'utf8').trim(); };
 
 function run(exe, args, label) {
   const r = spawnSync(exe, args, { windowsVerbatimArguments: true, timeout: 180000 });
@@ -58,6 +57,10 @@ async function session({ dir, profile, url, until, timeout = 60000, extraWait = 
   await sleep(extraWait);
   return { g, invoke, states, statuses: states.map((s) => s.status), final: await invoke('update_get') };
 }
+async function until(cond, msg, ms = 120000) {
+  const end = Date.now() + ms;
+  while (!(await cond())) { check(Date.now() < end, msg); await sleep(1000); }
+}
 const stop = async (g) => { killTree(g.pid); await g.browser.close().catch(() => {}); await sleep(1500); };
 
 async function main() {
@@ -72,36 +75,35 @@ async function main() {
   const server = [];
   try {
     const key = makeKey({ out: path.join(tmp, 'test.key'), password: PASSWORD, writeConfig: false });
-    const other = makeKey({ out: path.join(tmp, 'other.key'), password: PASSWORD, writeConfig: false });
     const old = path.join(tmp, `Guppy_${current}.exe`); const newer = path.join(tmp, `Guppy_${NEWER}.exe`);
     node(['tools/build-ui.js']);
     buildInstaller(current, key.pubkey, old);
     buildInstaller(NEWER, key.pubkey, newer);
-    const sig = sign(newer, key.privateKeyFile);
-    const otherSig = sign(newer, other.privateKeyFile);
     const pkg = fs.readFileSync(newer);
-    const name = path.basename(newer);
+    const name = 'GuppySetup.exe';
     const serve = async (opts) => { const s = await startUpdateServer({ name, pkg, ...opts }); server.push(s); return s; };
-    console.log(`UPDATE (test builds ${current} and ${NEWER} signed with a throwaway key): OK`);
+    console.log(`UPDATE (test builds ${current} and ${NEWER} with a throwaway key): OK`);
 
     run(old, ['/S', `/D=${dir}`], `installer ${current}`);
     const exe = path.join(dir, 'Guppy.exe');
     check(exeVersion(exe) === current, `installed exe is ${exeVersion(exe)}, expected ${current}`);
 
-    for (const [label, opts] of [['tampered installer', { version: NEWER, signature: sig, tamper: true }], ['signature of another key', { version: NEWER, signature: otherSig }]]) {
-      const s = await serve(opts);
-      const r = await session({ dir, profile, url: `${s.url}/latest.json`, until: (st) => st.some((x) => x.status === 'error') });
-      check(!r.statuses.includes('ready') && r.final.status === 'error', `${label}: expected error and never ready, got ${JSON.stringify(r.final)} / ${r.statuses}`);
-      check(await r.invoke('update_install') === false, `${label}: update_install accepted`);
+    for (const [label, opts] of [['tampered installer', { tamper: true }], ['wrong SHA-256', { badSignature: true }]]) {
+      const s = await serve({ version: NEWER, ...opts });
+      const r = await session({ dir, profile, url: `${s.url}/releases/latest`, until: (st) => st.some((x) => x.status === 'available') });
+      check(await r.invoke('update_install') === true, `${label}: update_install refused`);
+      await until(async () => (await r.invoke('update_get')).status === 'error', `${label}: no error`);
+      const final = await r.invoke('update_get');
+      check(await r.invoke('update_install') === false, `${label}: update_install accepted after the error`);
       await stop(r.g);
       await s.close();
       check(exeVersion(exe) === current, `${label}: exe is now ${exeVersion(exe)}`);
-      console.log(`UPDATE (${label}: state error "${r.final.error}", never ready, still ${current}): OK`);
+      console.log(`UPDATE (${label}: state error "${final.error}", still ${current}): OK`);
     }
 
     for (const version of [current, LOWER]) {
-      const s = await serve({ version, signature: sig });
-      const r = await session({ dir, profile, url: `${s.url}/latest.json`, until: () => s.requests.includes('/latest.json'), extraWait: 3000 });
+      const s = await serve({ version });
+      const r = await session({ dir, profile, url: `${s.url}/releases/latest`, until: () => s.requests.includes('/releases/latest'), extraWait: 3000 });
       check(r.final.status === 'idle' && !r.statuses.some((x) => ['available', 'downloading', 'ready', 'error'].includes(x)), `${version}: ${JSON.stringify(r.final)} / ${r.statuses}`);
       check(!s.requests.includes('/' + name), `${version}: the package was downloaded`);
       await stop(r.g);
@@ -109,24 +111,16 @@ async function main() {
     }
     console.log(`UPDATE (same or lower version than ${current}: no update): OK`);
 
-    const s = await serve({ version: NEWER, signature: sig });
-    const feed = `${s.url}/latest.json`;
-    let r = await session({ dir, profile, url: feed, until: (st) => st.some((x) => x.status === 'ready') });
-    check(r.final.status === 'ready' && r.final.version === NEWER, `newer: states ${r.statuses}, final ${JSON.stringify(r.final)}`);
-    check(s.requests.includes('/' + name), 'newer: the installer was not requested');
-    await sleep(2000);
-    check(exeVersion(exe) === current, `newer: the exe changed before any install (${exeVersion(exe)})`);
-    execFileSync('taskkill', ['/PID', String(r.g.pid)], { stdio: 'ignore' });
-    await sleep(5000);
-    await stop(r.g);
-    check(exeVersion(exe) === current && fs.existsSync(path.join(dir, 'uninstall.exe')), `newer: closing the app installed something (${exeVersion(exe)})`);
-    console.log(`UPDATE (${current} -> ${NEWER}: detected, downloaded, signature verified, ready; closing the app installs nothing): OK`);
+    const s = await serve({ version: NEWER });
+    const r = await session({ dir, profile, url: `${s.url}/releases/latest`, until: (st) => st.some((x) => x.status === 'available') });
+    await sleep(3000);
+    check(!s.requests.includes('/' + name), 'newer: downloaded before the user asked');
+    check(r.final.version === NEWER && exeVersion(exe) === current, `newer: ${JSON.stringify(r.final)}, exe ${exeVersion(exe)}`);
+    console.log(`UPDATE (${current} -> ${NEWER}: offered, nothing downloaded before the click): OK`);
 
-    r = await session({ dir, profile, url: feed, until: (st) => st.some((x) => x.status === 'ready') });
-    check(await r.invoke('update_install').catch(() => true) !== false, 'update_install refused a ready update');
-    const t0 = Date.now();
-    while (exeVersion(exe) !== NEWER && Date.now() - t0 < 120000) await sleep(1000);
-    check(exeVersion(exe) === NEWER, `after update_install the exe is ${exeVersion(exe)}, expected ${NEWER}`);
+    check(await r.invoke('update_install').catch(() => true) !== false, 'update_install refused an available update');
+    await until(() => exeVersion(exe) === NEWER, `after update_install the exe is not ${NEWER}`);
+    check(s.requests.includes('/' + name), 'newer: the installer was not requested');
     await sleep(5000);
     check(ps(`(Get-ItemProperty 'Registry::${uninstallKey}').DisplayVersion`) === NEWER && guppyKeys() === 1, `uninstall entry: version ${ps(`(Get-ItemProperty 'Registry::${uninstallKey}').DisplayVersion`)}, ${guppyKeys()} entries`);
     check(fs.existsSync(path.join(dir, 'uninstall.exe')) && fs.existsSync(path.join(profile, 'settings.json')), 'update: uninstaller or profile missing');

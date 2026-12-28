@@ -50,8 +50,14 @@ test('Update UI: available, downloading, ready (confirmation, install), error, s
     await until(async () => !(await hidden()), 'button visible');
     assert.strictEqual((await btn.textContent()).trim(), 'Update available');
     assert.strictEqual(await live(), 'Update available');
-    await btn.click({ force: true });
-    assert.strictEqual((await asked()).length + await installs(g), 0);
+    assert.strictEqual(await btn.getAttribute('aria-disabled'), 'false');
+    await answer(false);
+    await btn.click();
+    await until(async () => (await asked()).length === 1, 'confirmation before the download');
+    await sleep(300);
+    assert.strictEqual((await invokeIn(win, 'test_log', { kind: 'update-download' })).length, 0, 'nothing is downloaded without consent');
+    assert.strictEqual(await status(), 'available');
+    await answer(true);
 
     await emit('download-progress', { percent: 41.6 });
     await until(async () => (await btn.textContent()).trim() === 'Downloading 42%', 'progress');
@@ -65,8 +71,8 @@ test('Update UI: available, downloading, ready (confirmation, install), error, s
     await g.screenshot('tauri-update-ready');
     await answer(false);
     await btn.click();
-    await until(async () => (await asked()).length === 1, 'confirmation shown');
-    assert.match((await asked())[0], /restart to install the update/);
+    await until(async () => (await asked()).length === 2, 'confirmation shown');
+    assert.match((await asked())[1], /restart to install the update/);
     await sleep(300);
     assert.strictEqual(await installs(g), 0);
     await answer(true);
@@ -184,10 +190,10 @@ function feedServer({ failDownload = false } = {}) {
   const hits = [];
   const server = http.createServer((req, res) => {
     hits.push(req.url);
-    if (req.url.endsWith('/latest.json')) {
+    if (req.url.endsWith('/releases/latest')) {
       const base = `http://127.0.0.1:${server.address().port}`;
       res.setHeader('content-type', 'application/json');
-      res.end(JSON.stringify({ version: '9.9.9', notes: 'test', pub_date: '2026-01-01T00:00:00Z', platforms: { 'windows-x86_64': { signature: Buffer.from('not a signature').toString('base64'), url: `${base}/Guppy-9.9.9.exe` } } }));
+      res.end(JSON.stringify({ tag_name: 'v9.9.9', assets: [{ name: 'GuppySetup.exe', browser_download_url: `${base}/GuppySetup.exe`, size: 2048, digest: `sha256:${'0'.repeat(64)}` }] }));
     } else if (failDownload) {
       res.statusCode = 404;
       res.end();
@@ -195,19 +201,22 @@ function feedServer({ failDownload = false } = {}) {
       res.end(Buffer.alloc(2048, 1));
     }
   });
-  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, hits, url: `http://127.0.0.1:${server.address().port}/latest.json` })));
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, hits, url: `http://127.0.0.1:${server.address().port}/releases/latest` })));
 }
 
-test('Update UI: the real plugin reads the feed and refuses a package whose signature is wrong', { timeout: 120000 }, async () => {
+test('Update UI: the real feed offers a release and refuses a package whose SHA-256 is wrong', { timeout: 120000 }, async () => {
   const feed = await feedServer();
   const g = await launchApp({ env: { GUPPY_UPDATE_URL: feed.url, GUPPY_UPDATE_DELAY_MS: '1500' } });
   try {
-    await until(async () => (await g.ui.evaluate(() => window.guppy.update.get())).status === 'error', 'error after the check', 30000);
+    await until(async () => (await g.ui.evaluate(() => window.guppy.update.get())).status === 'available', 'offered after the check', 30000);
+    assert.deepStrictEqual(feed.hits.filter((u) => u.endsWith('.exe')), []);
+    assert.strictEqual(await invokeIn(g.ui, 'update_install'), true);
+    await until(async () => (await g.ui.evaluate(() => window.guppy.update.get())).status === 'error', 'error after the download', 30000);
     const state = await g.ui.evaluate(() => window.guppy.update.get());
     assert.strictEqual(state.kind, 'signature');
     assert.strictEqual(state.error, 'invalid signature');
     assert.strictEqual(await g.ui.evaluate(() => document.getElementById('update').hidden), false);
-    assert.strictEqual(feed.hits.filter((u) => u.endsWith('/latest.json')).length, 1);
+    assert.strictEqual(feed.hits.filter((u) => u.endsWith('/releases/latest')).length, 1);
     await g.screenshot('tauri-update-real-feed-error');
   } finally {
     await g.close();
@@ -306,7 +315,7 @@ test('Update UI: a feed with no release is not an error', { timeout: 120000 }, a
   const hits = [];
   const server = http.createServer((req, res) => { hits.push(req.url); res.statusCode = 404; res.end(); });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const g = await launchApp({ env: { GUPPY_UPDATE_URL: `http://127.0.0.1:${server.address().port}/latest.json`, GUPPY_UPDATE_DELAY_MS: '1500' } });
+  const g = await launchApp({ env: { GUPPY_UPDATE_URL: `http://127.0.0.1:${server.address().port}/releases/latest`, GUPPY_UPDATE_DELAY_MS: '1500' } });
   try {
     await until(() => hits.length > 0, 'the feed was asked', 30000);
     await sleep(1000);
