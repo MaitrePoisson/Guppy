@@ -71,3 +71,4 @@ main > h1 { width: fit-content; margin-inline: auto; text-align: center; font-fa
 .perm-table[hidden] { display: none; }
 #update-status { margin: 0; align-self: center; }
 #update-check[aria-disabled="true"] { cursor: default; }
+.engine-logo { flex: none; width: 20px; height: 20px; border-radius: var(--gp-radius-sm); }

@@ -6,6 +6,7 @@ Version française de [CHANGELOG.md](CHANGELOG.md) : même structure, même cont
 
 ### Ajouté
 
+- Moteurs de recherche : chacun affiche son logo dans les paramètres et la configuration de départ.
 - Navigateur par défaut : Guppy s’inscrit auprès de Windows, ouvre les liens reçus, et les paramètres mènent au choix dans Windows.
 - Paramètres : effacer l’historique, les cookies et données de sites ou le cache sur une période au choix.
 - Barre d’adresse : suggestions tirées des favoris et de l’historique pendant la saisie (favoris seuls en fenêtre privée) ; flèches pour choisir, Échap pour fermer.
