@@ -46,6 +46,7 @@
     'update.get': ['update_get'],
     'update.check': ['update_check'],
     'update.history': ['update_history'],
+    'data.clear': ['data_clear', 'data', 'period'],
   };
 
   const CHANNELS = {

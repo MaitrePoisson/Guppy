@@ -6,6 +6,7 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ### Added
 
+- Settings: clear the browsing history, cookies and site data, or cache over a chosen time range.
 - Address bar: suggestions from the bookmarks and the history while typing (bookmarks only in a private window); arrows to choose, Escape to close.
 
 ## [1.19.0] - 2026-12-28

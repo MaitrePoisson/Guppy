@@ -39,6 +39,7 @@ i18n_get page
 history_list page
 history_remove page
 history_clear page
+data_clear page
 history_open page
 bookmarks_list page
 bookmarks_tree page

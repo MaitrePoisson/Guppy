@@ -6,6 +6,7 @@ Version française de [CHANGELOG.md](CHANGELOG.md) : même structure, même cont
 
 ### Ajouté
 
+- Paramètres : effacer l’historique, les cookies et données de sites ou le cache sur une période au choix.
 - Barre d’adresse : suggestions tirées des favoris et de l’historique pendant la saisie (favoris seuls en fenêtre privée) ; flèches pour choisir, Échap pour fermer.
 
 ## [1.19.0] - 2026-12-28

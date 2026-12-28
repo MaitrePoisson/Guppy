@@ -70,6 +70,27 @@
               <button type="submit" class="btn-primary" data-i18n="settings.adblock.add">Add a site</button>
             </form>
           </section>
+          <section class="card wide" id="data">
+            <h3 class="card-title" data-i18n="settings.data.title">Clear browsing data</h3>
+            <p class="muted" data-i18n="settings.data.hint">Bookmarks, downloaded files and pinned clips are kept.</p>
+            <div class="setting">
+              <label class="setting-help" for="data-period" data-i18n="settings.data.period">Time range</label>
+              <select class="field" id="data-period">
+                <option value="hour" data-i18n="settings.data.hour">Last hour</option>
+                <option value="day" data-i18n="settings.data.day">Last 24 hours</option>
+                <option value="week" data-i18n="settings.data.week">Last 7 days</option>
+                <option value="month" data-i18n="settings.data.month">Last 4 weeks</option>
+                <option value="all" data-i18n="settings.data.all">All time</option>
+              </select>
+            </div>
+            <label class="opt check-row setting"><span class="setting-text"><span data-i18n="settings.data.history">Browsing history</span></span><input class="check switch" type="checkbox" role="switch" id="data-history" checked></label>
+            <label class="opt check-row setting"><span class="setting-text"><span data-i18n="settings.data.cookies">Cookies and site data (signs you out of sites)</span></span><input class="check switch" type="checkbox" role="switch" id="data-cookies" checked></label>
+            <label class="opt check-row setting"><span class="setting-text"><span data-i18n="settings.data.cache">Cached files and images</span></span><input class="check switch" type="checkbox" role="switch" id="data-cache" checked></label>
+            <div class="danger-zone">
+              <span class="setting-text"><span class="setting-help" data-i18n="settings.data.warning">This cannot be undone.</span></span>
+              <button type="button" id="data-clear" class="btn-danger" data-i18n="settings.data.clear">Clear data</button>
+            </div>
+          </section>
           <section class="card wide" id="permissions">
             <h3 class="card-title" data-i18n="settings.permissions.title">Site permissions</h3>
             <p class="muted" data-i18n="settings.permissions.hint">Sites for which you chose Allow or Block. Every other site asks first.</p>

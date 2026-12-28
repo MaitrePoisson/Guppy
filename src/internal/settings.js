@@ -136,22 +136,48 @@ async function loadPermissions() {
 }
 
 const clearAll = document.getElementById('perm-clear');
+const dataClear = document.getElementById('data-clear');
+const dataPeriod = document.getElementById('data-period');
+const dataKinds = ['history', 'cookies', 'cache'].map((name) => [name, document.getElementById(`data-${name}`)]);
+
 function disarm() {
-  if (!clearAll.dataset.armed) return;
-  delete clearAll.dataset.armed;
-  clearAll.textContent = t('settings.permissions.clear');
-}
-clearAll.addEventListener('click', (e) => {
-  e.stopPropagation();
-  if (!clearAll.dataset.armed) {
-    clearAll.dataset.armed = '1';
-    clearAll.textContent = t('settings.confirm');
-    return;
+  for (const button of [clearAll, dataClear]) {
+    if (!button.dataset.armed) continue;
+    delete button.dataset.armed;
+    button.textContent = t(button.dataset.i18n);
   }
-  disarm();
-  window.guppyInternal.permissions.clear().catch(() => {});
+}
+
+function confirmed(button, run) {
+  button.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const armed = button.dataset.armed;
+    disarm();
+    if (armed) return run();
+    button.dataset.armed = '1';
+    button.textContent = t('settings.confirm');
+  });
+  button.addEventListener('blur', disarm);
+}
+
+confirmed(clearAll, () => window.guppyInternal.permissions.clear().catch(() => {}));
+confirmed(dataClear, async () => {
+  dataClear.disabled = true;
+  try {
+    await window.guppyInternal.data.clear(Object.fromEntries(dataKinds.map(([name, box]) => [name, box.checked])), dataPeriod.value);
+    show('settings.data.done');
+  } catch {
+    show('settings.data.failed', true);
+  }
+  syncDataButton();
 });
-clearAll.addEventListener('blur', disarm);
+
+function syncDataButton() {
+  dataClear.disabled = !dataKinds.some(([, box]) => box.checked);
+}
+
+for (const [, box] of dataKinds) box.addEventListener('change', () => { disarm(); syncDataButton(); });
+dataPeriod.addEventListener('change', disarm);
 document.addEventListener('click', disarm);
 document.addEventListener('keydown', (e) => e.key === 'Escape' && disarm());
 window.guppyInternal.permissions.onChange(() => loadPermissions().catch(() => {}));

@@ -26,6 +26,7 @@ mod notes;
 mod app_menu;
 mod palette;
 mod suggest;
+mod data;
 mod permissions;
 mod private;
 mod prompt;
@@ -176,6 +177,7 @@ pub fn run() {
         commands::history_list,
         commands::history_remove,
         commands::history_clear,
+        commands::data_clear,
         commands::history_open,
         commands::bookmarks_list,
         commands::bookmarks_toggle,
@@ -336,6 +338,7 @@ pub fn run() {
         commands::history_list,
         commands::history_remove,
         commands::history_clear,
+        commands::data_clear,
         commands::history_open,
         commands::bookmarks_list,
         commands::bookmarks_toggle,

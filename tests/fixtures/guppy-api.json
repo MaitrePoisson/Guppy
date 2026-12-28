@@ -908,6 +908,16 @@
         "nullable": []
       },
       {
+        "path": "data.clear",
+        "params": [
+          "data",
+          "period"
+        ],
+        "channel": "data:clear",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
         "path": "update.onState",
         "params": [
           "cb"

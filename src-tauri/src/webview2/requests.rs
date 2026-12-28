@@ -18,6 +18,7 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET,
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST,
     ICoreWebView2Profile2, ICoreWebView2_13, ICoreWebView2_2, COREWEBVIEW2_BROWSING_DATA_KINDS, COREWEBVIEW2_BROWSING_DATA_KINDS_CACHE_STORAGE, COREWEBVIEW2_BROWSING_DATA_KINDS_DISK_CACHE,
+    COREWEBVIEW2_BROWSING_DATA_KINDS_ALL_DOM_STORAGE, COREWEBVIEW2_BROWSING_DATA_KINDS_BROWSING_HISTORY, COREWEBVIEW2_BROWSING_DATA_KINDS_COOKIES,
 };
 use webview2_com::{ClearBrowsingDataCompletedHandler, NavigationStartingEventHandler, WebResourceRequestedEventHandler};
 use windows::Win32::System::Com::IStream;
@@ -93,7 +94,32 @@ where
     });
 }
 
+#[derive(Clone, Copy, Debug, Default, serde::Deserialize)]
+pub struct Data {
+    pub history: bool,
+    pub cookies: bool,
+    pub cache: bool,
+}
+
+fn kinds_of(data: Data) -> COREWEBVIEW2_BROWSING_DATA_KINDS {
+    let mut kinds = 0;
+    if data.history {
+        kinds |= COREWEBVIEW2_BROWSING_DATA_KINDS_BROWSING_HISTORY.0;
+    }
+    if data.cookies {
+        kinds |= COREWEBVIEW2_BROWSING_DATA_KINDS_COOKIES.0 | COREWEBVIEW2_BROWSING_DATA_KINDS_ALL_DOM_STORAGE.0;
+    }
+    if data.cache {
+        kinds |= COREWEBVIEW2_BROWSING_DATA_KINDS_DISK_CACHE.0 | COREWEBVIEW2_BROWSING_DATA_KINDS_CACHE_STORAGE.0;
+    }
+    COREWEBVIEW2_BROWSING_DATA_KINDS(kinds)
+}
+
 pub async fn clear_cache(webview: &Webview) -> Result<(), String> {
+    clear_data(webview, Data { cache: true, ..Data::default() }, None).await
+}
+
+pub async fn clear_data(webview: &Webview, data: Data, range: Option<(i64, i64)>) -> Result<(), String> {
     let (tx, mut rx) = tauri::async_runtime::channel::<Result<(), String>>(1);
     let failed = tx.clone();
     webview
@@ -105,19 +131,22 @@ pub async fn clear_cache(webview: &Webview) -> Result<(), String> {
                 .and_then(|core| core.Profile())
                 .and_then(|profile| profile.cast::<ICoreWebView2Profile2>())
                 .and_then(|profile| {
-                    let kinds = COREWEBVIEW2_BROWSING_DATA_KINDS(COREWEBVIEW2_BROWSING_DATA_KINDS_DISK_CACHE.0 | COREWEBVIEW2_BROWSING_DATA_KINDS_CACHE_STORAGE.0);
+                    let kinds = kinds_of(data);
                     let done = ClearBrowsingDataCompletedHandler::create(Box::new(move |result| {
                         let _ = tx.try_send(result.map_err(|e| e.to_string()));
                         Ok(())
                     }));
-                    profile.ClearBrowsingData(kinds, &done)
+                    match range {
+                        Some((from, to)) => profile.ClearBrowsingDataInTimeRange(kinds, from as f64 / 1000.0, to as f64 / 1000.0 + 60.0, &done),
+                        None => profile.ClearBrowsingData(kinds, &done),
+                    }
                 });
             if let Err(e) = started {
                 let _ = failed.try_send(Err(e.to_string()));
             }
         })
         .map_err(|e| e.to_string())?;
-    rx.recv().await.unwrap_or_else(|| Err("cache clearing was cancelled".into()))
+    rx.recv().await.unwrap_or_else(|| Err("data clearing was cancelled".into()))
 }
 
 

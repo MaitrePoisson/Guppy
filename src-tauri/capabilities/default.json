@@ -57,6 +57,7 @@
     "allow-history-list",
     "allow-history-remove",
     "allow-history-clear",
+    "allow-data-clear",
     "allow-history-open",
     "allow-downloads-list",
     "allow-downloads-pause",

@@ -34,6 +34,7 @@
     "allow-history-list",
     "allow-history-remove",
     "allow-history-clear",
+    "allow-data-clear",
     "allow-history-open",
     "allow-bookmarks-list",
     "allow-bookmarks-tree",

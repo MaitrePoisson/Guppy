@@ -41,6 +41,6 @@ pub use lockdown::lock_down_state;
 pub use lockdown::{lock_down, memory_target};
 pub use permissions::{permission_name, release_permissions};
 pub use processes::{processes, source};
-pub use requests::{clear_cache, watch_requests};
+pub use requests::{clear_cache, clear_data, watch_requests, Data};
 pub use main_thread::{retry, READY_ATTEMPTS, READY_WAIT};
 pub use script::{execute_script, watch_wheel, DENIED_QUERIES, HIDE_TAURI, WHEEL_ZOOM};

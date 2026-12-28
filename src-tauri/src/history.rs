@@ -135,6 +135,17 @@ impl History {
             .unwrap_or(false)
     }
 
+    pub fn clear_since(&self, from: i64) -> bool {
+        self.store
+            .update(|raw| {
+                let items = parse_all(&raw);
+                let next: Vec<Entry> = items.iter().filter(|h| h.visited_at < from).cloned().collect();
+                let removed = next.len() != items.len();
+                (removed.then(|| to_value(&next)), removed)
+            })
+            .unwrap_or(false)
+    }
+
     pub fn clear(&self) -> bool {
         self.store.write(&Value::Array(Vec::new())).is_ok()
     }
@@ -147,6 +158,16 @@ mod tests {
     use serde_json::json;
     use std::fs;
     use std::path::PathBuf;
+
+    #[test]
+    fn clearing_a_period_keeps_the_older_visits() {
+        let (h, _) = make();
+        h.record("https://old.example/", None, 1000);
+        h.record("https://new.example/", None, 5000);
+        assert!(h.clear_since(2000));
+        assert_eq!(urls(&h), ["https://old.example/"]);
+        assert!(!h.clear_since(2000));
+    }
 
     fn make() -> (History, PathBuf) {
         let file = tmp().join("history.json");

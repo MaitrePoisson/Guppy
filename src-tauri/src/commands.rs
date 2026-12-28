@@ -352,6 +352,14 @@ pub fn history_clear(app: AppHandle, state: State<AppState>, webview: Webview) {
 }
 
 #[tauri::command]
+pub async fn data_clear(app: AppHandle, webview: Webview, data: crate::webview2::Data, period: String) -> Result<(), String> {
+    if from_private_tab(&app.state::<AppState>(), &webview) {
+        return Err("not available in a private window".into());
+    }
+    crate::data::clear(&app, &webview, data, &period).await
+}
+
+#[tauri::command]
 pub async fn history_open(app: AppHandle, state: State<'_, AppState>, webview: Webview, id: String) -> Result<(), String> {
     let entry = state.history.get(&id).ok_or("unknown entry")?;
     let tab = tabs::id_of_label(webview.label()).ok_or("not a tab")?;
