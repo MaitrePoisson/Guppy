@@ -173,7 +173,7 @@ Automated: `cargo test updater`, `npm run test:e2e` (`update-ui`, `update-failur
 
 ## Lagon redesign checks
 99. First launch: delete the profile folder (`%APPDATA%\org.guppy.browser`) with Windows set to dark mode and start Guppy: the window, the home page and the settings are **light** (cream background, teal and coral accents), the native fields and scroll bars too. Compare with `docs/screenshots/before-after-light.png`: the difference is obvious.
-100. Identity: the home and error pages show the guppy illustration; titles are in the serif font (Fraunces), the rest in Figtree; tabs, toolbar and bookmarks bar use the same icons, no raw emoji or default control anywhere on the nine `guppy://` pages and the small windows (sign-in, permission, find, palette, split).
+100. Identity: the home and error pages show the guppy illustration; the *Guppy* wordmark is in Sora, titles are in the serif font (Fraunces), the rest in Figtree; tabs, toolbar and bookmarks bar use the same icons, no raw emoji or default control anywhere on the nine `guppy://` pages and the small windows (sign-in, permission, find, palette, split).
 101. Dark: choose **Dark** in the settings: every window and page switches at once, text stays readable and every field keeps a visible border; choose **Light** again.
 102. Motion: cards fade in on the home page, a new tab fades in; with Windows "Show animations" off nothing moves (only the loading spinner of a tab turns). Automated: `node --test tests/e2e/theme.spec.js tests/e2e/theme-review.spec.js`, `node tools/check-theme.js`.
 

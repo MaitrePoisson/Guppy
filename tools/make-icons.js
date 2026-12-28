@@ -5,25 +5,44 @@ const path = require('path');
 const zlib = require('zlib');
 
 const N = 256;
-const BG = [0x1d, 0x20, 0x26], TEAL = [0x2d, 0xd4, 0xbf], DARK = [0x14, 0x16, 0x1a], FIN = [0x1a, 0x9e, 0x8f];
+const STOPS = [[0xff, 0xc9, 0x4a], [0xff, 0x6b, 0x4a], [0xd6, 0x33, 0x6c]];
+const WHITE = [255, 255, 255], PINK = STOPS[2];
+const FISH = [[34, 128], [[62, 82], [112, 80], [146, 124]], [[162, 100], [188, 72], [218, 70]], [[206, 104], [206, 152], [218, 186]], [[188, 184], [162, 156], [146, 132]], [[112, 176], [62, 174], [34, 128]]];
 const hex = (c) => '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('');
+
+function outline([start, ...curves], steps = 24) {
+  const points = [start];
+  for (const [a, b, c] of curves) {
+    const from = points.at(-1);
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps, u = 1 - t;
+      points.push([0, 1].map((k) => u * u * u * from[k] + 3 * u * u * t * a[k] + 3 * u * t * t * b[k] + t * t * t * c[k]));
+    }
+  }
+  return points;
+}
+
+const gradient = (x, y) => {
+  const t = Math.min(Math.max((x + y - 16) / 480, 0), 1) * 2;
+  const i = Math.min(Math.floor(t), 1);
+  return STOPS[i].map((v, k) => v + (STOPS[i + 1][k] - v) * (t - i));
+};
+
 const SHAPES = [
-  { t: 'rect', x: 8, y: 8, w: 240, h: 240, r: 56, c: BG },
-  { t: 'poly', p: [[170, 128], [226, 80], [212, 128], [226, 176]], c: TEAL },
-  { t: 'poly', p: [[96, 90], [140, 56], [152, 94]], c: FIN },
-  { t: 'ellipse', cx: 110, cy: 130, rx: 70, ry: 46, c: TEAL },
-  { t: 'ellipse', cx: 118, cy: 160, rx: 22, ry: 11, c: FIN },
-  { t: 'circle', cx: 74, cy: 120, r: 9, c: DARK },
-  { t: 'circle', cx: 77, cy: 117, r: 3, c: [255, 255, 255] },
+  { t: 'rect', x: 8, y: 8, w: 240, h: 240, r: 58, c: gradient },
+  { t: 'poly', p: outline(FISH), c: WHITE },
+  { t: 'circle', cx: 76, cy: 118, r: 11, c: PINK },
 ];
 
-const svg = () => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${N} ${N}" width="${N}" height="${N}">\n` + SHAPES.map((s) => {
-  const f = `fill="${hex(s.c)}"`;
-  if (s.t === 'rect') return `  <rect x="${s.x}" y="${s.y}" width="${s.w}" height="${s.h}" rx="${s.r}" ${f}/>`;
-  if (s.t === 'poly') return `  <polygon points="${s.p.map((q) => q.join(',')).join(' ')}" ${f}/>`;
-  if (s.t === 'ellipse') return `  <ellipse cx="${s.cx}" cy="${s.cy}" rx="${s.rx}" ry="${s.ry}" ${f}/>`;
-  return `  <circle cx="${s.cx}" cy="${s.cy}" r="${s.r}" ${f}/>`;
-}).join('\n') + '\n</svg>\n';
+const outlineData = ([start, ...curves]) => `M${start.join(' ')}` + curves.map((c) => `C${c.map((q) => q.join(' ')).join(' ')}`).join('') + 'Z';
+
+const svg = () => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${N} ${N}" width="${N}" height="${N}">
+  <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">${STOPS.map((c, i) => `<stop offset="${i / 2}" stop-color="${hex(c)}"/>`).join('')}</linearGradient>
+  <rect x="8" y="8" width="240" height="240" rx="58" fill="url(#g)"/>
+  <path d="${outlineData(FISH)}" fill="${hex(WHITE)}"/>
+  <circle cx="76" cy="118" r="11" fill="${hex(PINK)}"/>
+</svg>
+`;
 
 function inside(s, x, y) {
   if (s.t === 'circle') return (x - s.cx) ** 2 + (y - s.cy) ** 2 <= s.r ** 2;
@@ -48,7 +67,10 @@ function raster() {
     let r = 0, g = 0, b = 0, a = 0;
     for (let sy = 0; sy < SS; sy++) for (let sx = 0; sx < SS; sx++) {
       const x = px + (sx + 0.5) / SS, y = py + (sy + 0.5) / SS;
-      for (let k = SHAPES.length - 1; k >= 0; k--) if (inside(SHAPES[k], x, y)) { r += SHAPES[k].c[0]; g += SHAPES[k].c[1]; b += SHAPES[k].c[2]; a++; break; }
+      for (let k = SHAPES.length - 1; k >= 0; k--) if (inside(SHAPES[k], x, y)) {
+        const c = typeof SHAPES[k].c === 'function' ? SHAPES[k].c(x, y) : SHAPES[k].c;
+        r += c[0]; g += c[1]; b += c[2]; a++; break;
+      }
     }
     const o = (py * N + px) * 4;
     if (a) { rgba[o] = Math.round(r / a); rgba[o + 1] = Math.round(g / a); rgba[o + 2] = Math.round(b / a); rgba[o + 3] = Math.round((255 * a) / (SS * SS)); }

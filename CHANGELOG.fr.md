@@ -5,6 +5,7 @@ Version française de [CHANGELOG.md](CHANGELOG.md) : même structure, même cont
 ## [Unreleased]
 
 ### Modifié
+- Identité : nouveau logo (un poisson blanc sur dégradé corail) pour les pages et l’icône de l’application, et le mot *Guppy* en Sora.
 - Apparence : le motif d’écailles derrière la barre d’onglets, les pages internes et les petites fenêtres est retiré ; il ressemblait à du grain.
 - Mises à jour : Guppy lit la dernière release GitHub et ne télécharge l’installeur que si vous le demandez ; le fichier est vérifié par son SHA-256 au lieu d’une signature.
 - Publication : le texte d'une release est désormais en anglais puis en français (les sections de la version dans `CHANGELOG.md` et `CHANGELOG.fr.md`), avec le SHA-256 de chaque fichier joint tout en bas, une ligne `nom  hash` par fichier. `npm run release:bump` met à jour les deux journaux et `npm run release:publish` refuse une version sans notes françaises.

@@ -56,6 +56,7 @@ Type:
 | Token | Use |
 |---|---|
 | `--gp-font` | Text font stack: Figtree (embedded), then `system-ui` if the file is missing |
+| `--gp-font-brand` | The *Guppy* wordmark: Sora (embedded), then `system-ui` |
 | `--gp-font-display` | Heading font stack: Fraunces (embedded), then Georgia and `serif` |
 | `--gp-text-xs` | 12 px: badges, table headings |
 | `--gp-text-sm` | 13 px: buttons, status |
@@ -80,6 +81,10 @@ Space, shape, depth and motion:
 | `--gp-shadow-raised` | Menus, hovered cards |
 | `--gp-shadow-float` | Floating windows |
 | `--gp-shadow-sticker` | Solid 2 px offset shadow of the sticker buttons; it flattens when pressed |
+| `--gp-logo-1` | Start of the logo gradient (sun) |
+| `--gp-logo-2` | Middle of the logo gradient (coral) |
+| `--gp-logo-3` | End of the logo gradient and the eye of the fish |
+| `--gp-logo-fish` | Body of the fish in the logo, the same in both themes |
 | `--gp-scales` | Surface pattern, `none` in both themes (the scale pattern was removed: it looked like grain); an SVG `data:` image put back must stay under 8 % opacity; use it through `.scales` (the page needs `img-src data:`) |
 | `--gp-duration` | Transition length |
 | `--gp-duration-enter` | Length of the entrance animations of `motion.css` (cards, new tab, bookmark star), 200 ms at most |
@@ -170,4 +175,4 @@ The images of the README (`docs/screenshots/`) are made by the real application:
 
 ## Fonts
 
-Fraunces (headings) and Figtree (text) are variable `woff2` files, latin subset, under the SIL Open Font License (`src/theme/fonts/`, licences next to them, credits in `docs/CREDITS.md`). `src/theme/fonts.css` declares them with flat `url()` (`font-display: swap`); the UI build copies the files next to the stylesheet, so the window and every `guppy://` page load them from their own origin (`font-src 'self'`, plus `img-src data:` in the small windows for the scale pattern).
+Sora (the wordmark, weight 700), Fraunces (headings) and Figtree (text) are `woff2` files, latin subset, under the SIL Open Font License (`src/theme/fonts/`, licences next to them, credits in `docs/CREDITS.md`). `src/theme/fonts.css` declares them with flat `url()` (`font-display: swap`); the UI build copies the files next to the stylesheet, so the window and every `guppy://` page load them from their own origin (`font-src 'self'`, plus `img-src data:` in the small windows for the scale pattern).

@@ -8,14 +8,10 @@ a { color: var(--gp-accent); }
 .muted { color: var(--gp-text-2); }
 .brand { display: flex; flex-direction: column; align-items: center; gap: var(--gp-space-2); margin-bottom: var(--gp-space-5); }
 .brand h1 { margin: 0; font-size: var(--gp-text-2xl); }
-.guppy { display: block; margin: 0 auto var(--gp-space-3); overflow: visible; }
-.guppy path, .guppy circle { stroke: var(--gp-ink); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.guppy .gup-body { fill: var(--gp-accent); }
-.guppy .gup-tail { fill: var(--gp-coral); }
-.guppy .gup-fin { fill: var(--gp-sun); }
-.guppy .gup-ray { fill: none; stroke-opacity: 0.55; stroke-width: 1.5; }
-.guppy .gup-ray { stroke: var(--gp-on-accent); }
-.guppy .gup-tail + .gup-ray { stroke: var(--gp-ink); }
-.guppy .gup-eye { fill: var(--gp-surface); }
-.guppy .gup-pupil { fill: var(--gp-ink); stroke: none; }
-.guppy .gup-bubble { fill: none; stroke: var(--gp-accent); stroke-width: 1.5; }
+.brand h1.wordmark { font-family: var(--gp-font-brand); }
+.guppy { display: block; margin: 0 auto var(--gp-space-3); }
+.guppy .gup-stop-1 { stop-color: var(--gp-logo-1); }
+.guppy .gup-stop-2 { stop-color: var(--gp-logo-2); }
+.guppy .gup-stop-3 { stop-color: var(--gp-logo-3); }
+.guppy .gup-fish { fill: var(--gp-logo-fish); }
+.guppy .gup-eye { fill: var(--gp-logo-3); }

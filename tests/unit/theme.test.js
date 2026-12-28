@@ -171,16 +171,16 @@ test('the normal reading set only references existing tokens, so it follows the 
   for (const name of ['bg', 'text', 'text-2', 'link', 'link-visited', 'border', 'quote-bar', 'code-bg', 'focus']) assert.match(dark[`reader-${name}`], /^var\(--gp-[a-z0-9-]+\)$/, name);
 });
 
-test('fonts: two latin woff2 files under 250 KB with their OFL licences, flat url() in fonts.css, system-ui fallback in the stacks', () => {
+test('fonts: three latin woff2 files under 250 KB with their OFL licences, flat url() in fonts.css, system-ui fallback in the stacks', () => {
   const dir = path.join(root, 'src/theme/fonts');
-  const names = ['fraunces.woff2', 'figtree.woff2'];
+  const names = ['fraunces.woff2', 'figtree.woff2', 'sora.woff2'];
   const sizes = names.map((n) => fs.statSync(path.join(dir, n)).size);
   assert.ok(sizes.every((s) => s > 5000) && sizes[0] + sizes[1] <= 250 * 1024, sizes.join(','));
   for (const n of names) assert.equal(fs.readFileSync(path.join(dir, n)).subarray(0, 4).toString(), 'wOF2');
-  for (const n of ['LICENSE-Fraunces.txt', 'LICENSE-Figtree.txt']) assert.match(fs.readFileSync(path.join(dir, n), 'utf8'), /SIL OPEN FONT LICENSE Version 1\.1/i);
+  for (const n of ['LICENSE-Fraunces.txt', 'LICENSE-Figtree.txt', 'LICENSE-Sora.txt']) assert.match(fs.readFileSync(path.join(dir, n), 'utf8'), /SIL OPEN FONT LICENSE Version 1\.1/i);
   const css = fs.readFileSync(path.join(root, 'src/theme/fonts.css'), 'utf8');
   assert.deepEqual([...css.matchAll(/url\("([^"]+)"\)/g)].map((m) => m[1]), names);
-  assert.equal((css.match(/font-display: swap/g) || []).length, 2);
+  assert.equal((css.match(/font-display: swap/g) || []).length, 3);
   assert.match(tokens, /--gp-font: "Figtree", system-ui/);
   assert.match(tokens, /--gp-font-display: "Fraunces", Georgia/);
 });
