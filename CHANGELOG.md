@@ -14,6 +14,7 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ### Added
 
+- First launch: four steps (language, search engine, look and privacy, bookmarks) with a way to skip, and *Run the setup again* in the settings.
 - Settings: *Past updates* lists the published releases with their notes, in the language of the browser when the release has it.
 
 ## [1.18.0] - 2026-12-28

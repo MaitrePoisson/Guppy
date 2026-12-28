@@ -254,6 +254,7 @@ async function loadHistory() {
 }
 
 past.addEventListener('toggle', () => { if (past.open && !pastList.childElementCount) loadHistory(); });
+document.getElementById('welcome-again').addEventListener('click', () => window.guppyInternal.openUrl('guppy://welcome'));
 api.get().then(render);
 window.guppyInternal.update.onState(setUpdate);
 window.guppyInternal.update.get().then(setUpdate, () => {});

@@ -5,4 +5,21 @@
 .welcome label { min-width: 220px; border: 1.5px solid var(--gp-border-strong); border-radius: var(--gp-radius-fin); background: var(--gp-surface); font-size: var(--gp-text-lg); padding: var(--gp-space-2) var(--gp-space-4); }
 .welcome label:hover { background: var(--gp-raised); }
 .welcome label:has(input:checked) { border-color: var(--gp-ink); background-image: linear-gradient(var(--gp-selected), var(--gp-selected)); box-shadow: var(--gp-shadow-sticker); font-weight: var(--gp-weight-strong); }
+.welcome [hidden] { display: none; }
+.welcome h2 { margin: 0 0 var(--gp-space-1); font-family: var(--gp-font-brand); font-size: var(--gp-text-lg); }
+.welcome p { margin: 0 0 var(--gp-space-3); }
+.dots { display: flex; justify-content: center; gap: var(--gp-space-2); margin-bottom: var(--gp-space-4); }
+.dots i { width: var(--gp-space-5); height: var(--gp-space-1); border-radius: var(--gp-radius-pill); background: var(--gp-border); }
+.dots i.on { background: var(--gp-accent); }
+.tiles { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--gp-space-2); margin-bottom: var(--gp-space-3); }
+.welcome .tile { position: relative; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 160px; min-width: 0; padding: var(--gp-space-2); border: 1.5px solid var(--gp-border); border-radius: var(--gp-radius-md); background: var(--gp-surface); color: var(--gp-text); font: inherit; font-size: var(--gp-text-md); font-weight: var(--gp-weight-strong); cursor: pointer; }
+.welcome .tile:hover { background: var(--gp-raised); }
+.welcome .tile small { font-size: var(--gp-text-xs); font-weight: var(--gp-weight-normal); color: var(--gp-text-2); }
+.tile input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.welcome .tile:has(input:checked) { border-color: var(--gp-accent); background: var(--gp-selected); box-shadow: none; }
+.tile:has(input:focus-visible) { outline: 2px solid var(--gp-accent); outline-offset: 2px; }
+.actions { display: flex; justify-content: center; gap: var(--gp-space-3); }
+#skip { display: block; margin: var(--gp-space-3) auto 0; border: 0; background: none; color: var(--gp-text-2); font: inherit; font-size: var(--gp-text-sm); text-decoration: underline; cursor: pointer; }
+@media (forced-colors: active) { .welcome .tile:has(input:checked) { border-color: Highlight; outline: 2px solid Highlight; } .dots i.on { background: Highlight; } }
+@media (max-height: 460px) { .dots { margin-bottom: var(--gp-space-2); } .welcome p { margin-bottom: var(--gp-space-2); } .welcome .tile { width: 128px; padding: var(--gp-space-1); font-size: var(--gp-text-sm); } #skip { margin-top: var(--gp-space-1); } }
 @media (max-height: 460px) { .welcome .brand { margin-bottom: var(--gp-space-3); } .welcome .brand svg { display: none; } .welcome .brand h1 { font-size: var(--gp-text-xl); } main.welcome { padding-top: var(--gp-space-4); } }

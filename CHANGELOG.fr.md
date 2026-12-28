@@ -14,6 +14,7 @@ Version française de [CHANGELOG.md](CHANGELOG.md) : même structure, même cont
 
 ### Ajouté
 
+- Premier démarrage : quatre étapes (langue, moteur de recherche, apparence et confidentialité, favoris) que l’on peut passer, et *Revoir la configuration de départ* dans les paramètres.
 - Paramètres : *Mises à jour passées* liste les versions publiées avec leurs notes, dans la langue du navigateur quand la version les propose.
 
 ## [1.18.0] - 2026-12-28

@@ -81,7 +81,7 @@ test('first launch shows the welcome page until a language is validated (4 launc
     assert.ok(list[1].active);
     const page = await a.g.page('guppy.localhost/welcome');
     await until(async () => (await welcomeState(page)).names.length, 'welcome rendered');
-    await page.click('#continue');
+    await page.click('#skip');
     await until(async () => (await a.tabs())[1].url === 'guppy://home', 'welcome to home');
     assert.equal((await a.settings()).language, 'fr');
   } finally {
