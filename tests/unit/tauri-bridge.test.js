@@ -15,7 +15,7 @@ const COMMAND_EXCEPTIONS = {
   'split:i18n': 'i18n_get',
 };
 
-const NO_PAYLOAD = ['permissions:changed', 'bookmarks:changed', 'ui:focus-omnibox', 'downloads:changed', 'history:changed', 'find:focus', 'palette:focus', 'menu:focus', 'ui:focus-menu'];
+const NO_PAYLOAD = ['permissions:changed', 'bookmarks:changed', 'ui:focus-omnibox', 'downloads:changed', 'history:changed', 'find:focus', 'palette:focus', 'menu:focus', 'ui:focus-menu', 'suggest:changed'];
 
 const SURFACES = [
   { kind: 'ui', location: { protocol: 'http:', hostname: 'tauri.localhost', pathname: '/index.html' } },
@@ -26,6 +26,7 @@ const SURFACES = [
   { kind: 'split', location: { protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/split/split.html' } },
   { kind: 'palette', location: { protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/palette/palette.html' } },
   { kind: 'menu', location: { protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/menu/menu.html' } },
+  { kind: 'suggest', location: { protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/suggest/suggest.html' } },
 ];
 
 const expectedCommand = (channel) => COMMAND_EXCEPTIONS[channel]
@@ -155,7 +156,7 @@ test('bridge: page picks the surface from its location', () => {
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'tauri.localhost', pathname: '/src/permission/permission.html' }), 'permission');
   assert.strictEqual(pick({ protocol: 'guppy:', hostname: 'history', pathname: '/' }), 'internal');
   assert.strictEqual(pick({ protocol: 'http:', hostname: 'guppy.localhost', pathname: '/home.html' }), 'internal');
-  assert.deepStrictEqual(Object.keys(CHANNELS).sort(), ['auth', 'clip', 'devtools', 'find', 'internal', 'menu', 'palette', 'permission', 'split', 'toast', 'ui']);
+  assert.deepStrictEqual(Object.keys(CHANNELS).sort(), ['auth', 'clip', 'devtools', 'find', 'internal', 'menu', 'palette', 'permission', 'split', 'suggest', 'toast', 'ui']);
 });
 
 test('bridge: data-theme on <html> follows theme_get and theme:changed, on every surface', async () => {

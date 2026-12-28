@@ -107,6 +107,11 @@ palette_ready ui
 palette_query ui
 palette_run ui
 palette_close ui
+suggest_query ui
+suggest_select ui
+suggest_hide ui
+suggest_rows ui
+suggest_pick ui
 auth_info auth
 auth_answer auth
 permission_info permission

@@ -72,6 +72,9 @@
           'bookmarks.itemMenu': ['bookmarks_item_menu', 'id', 'x', 'y'],
           'bookmarks.overflowMenu': ['bookmarks_overflow_menu', 'ids', 'x', 'y'],
           'ui.menuToggle': ['menu_toggle', 'right', 'bottom'],
+          'suggest.query': ['suggest_query', 'text', 'x', 'y', 'width'],
+          'suggest.select': ['suggest_select', 'index?'],
+          'suggest.hide': ['suggest_hide'],
           'update.get': ['update_get'],
           'update.check': ['update_check'],
           'update.install': ['update_install'],
@@ -222,6 +225,12 @@
         events: { onFocus: ['menu:focus', false] },
       },
     },
+    suggest: {
+      guppySuggest: {
+        calls: { rows: ['suggest_rows'], pick: ['suggest_pick', 'index'] },
+        events: { onChange: ['suggest:changed', false] },
+      },
+    },
     permission: {
       guppyPermission: {
         calls: {
@@ -297,6 +306,7 @@
     if (file === 'split.html') return 'split';
     if (file === 'palette.html') return 'palette';
     if (file === 'menu.html') return 'menu';
+    if (file === 'suggest.html') return 'suggest';
     if (file === 'auth.html') return 'auth';
     if (file === 'permission.html') return 'permission';
     return loc.protocol === 'guppy:' || /(^|\.)guppy\.localhost$/.test(loc.hostname) ? 'internal' : 'ui';

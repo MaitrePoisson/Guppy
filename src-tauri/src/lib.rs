@@ -25,6 +25,7 @@ mod nav;
 mod notes;
 mod app_menu;
 mod palette;
+mod suggest;
 mod permissions;
 mod private;
 mod prompt;
@@ -122,6 +123,7 @@ pub fn run() {
         match event {
             WindowEvent::Resized(_) => {
                 app_menu::window_resized(app, id);
+                suggest::hide(app, id);
                 tabs::resized(app, id);
                 windows::emit_state(app, id);
             }
@@ -246,6 +248,11 @@ pub fn run() {
         commands::palette_query,
         commands::palette_run,
         commands::palette_close,
+        commands::suggest_query,
+        commands::suggest_select,
+        commands::suggest_hide,
+        commands::suggest_rows,
+        commands::suggest_pick,
         e2e::test_nav,
         e2e::test_reader_has,
         e2e::test_reader_set,
@@ -400,7 +407,12 @@ pub fn run() {
         commands::palette_ready,
         commands::palette_query,
         commands::palette_run,
-        commands::palette_close
+        commands::palette_close,
+        commands::suggest_query,
+        commands::suggest_select,
+        commands::suggest_hide,
+        commands::suggest_rows,
+        commands::suggest_pick
     ]));
     builder
         .build(tauri::generate_context!())

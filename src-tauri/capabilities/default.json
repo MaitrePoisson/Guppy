@@ -10,6 +10,7 @@
     "devtools-*",
     "palette-*",
     "menu-*",
+    "suggest-*",
     "split-*"
   ],
   "permissions": [
@@ -123,6 +124,11 @@
     "allow-palette-ready",
     "allow-palette-query",
     "allow-palette-run",
-    "allow-palette-close"
+    "allow-palette-close",
+    "allow-suggest-query",
+    "allow-suggest-select",
+    "allow-suggest-hide",
+    "allow-suggest-rows",
+    "allow-suggest-pick"
   ]
 }

@@ -199,6 +199,36 @@
         "nullable": []
       },
       {
+        "path": "suggest.query",
+        "params": [
+          "text",
+          "x",
+          "y",
+          "width"
+        ],
+        "channel": "suggest:query",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "suggest.select",
+        "params": [
+          "index"
+        ],
+        "channel": "suggest:select",
+        "kind": "invoke",
+        "nullable": [
+          "index"
+        ]
+      },
+      {
+        "path": "suggest.hide",
+        "params": [],
+        "channel": "suggest:hide",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
         "path": "ui.onBookmarksBar",
         "params": [
           "cb"
@@ -1067,6 +1097,35 @@
           "cb"
         ],
         "channel": "palette:focus",
+        "kind": "on",
+        "nullable": []
+      }
+    ]
+  },
+  "suggest": {
+    "guppySuggest": [
+      {
+        "path": "rows",
+        "params": [],
+        "channel": "suggest:rows",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "pick",
+        "params": [
+          "index"
+        ],
+        "channel": "suggest:pick",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "onChange",
+        "params": [
+          "cb"
+        ],
+        "channel": "suggest:changed",
         "kind": "on",
         "nullable": []
       }

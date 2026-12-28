@@ -776,6 +776,34 @@ pub async fn split_reset(app: AppHandle, webview: Webview) -> Result<(), String>
 }
 
 #[tauri::command]
+pub async fn suggest_query(app: AppHandle, webview: Webview, text: String, x: f64, y: f64, width: f64) -> Result<Vec<crate::suggest::Row>, String> {
+    crate::suggest::query(&app, own_ui(&app, &webview)?, &text, x, y, width)
+}
+
+#[tauri::command]
+pub async fn suggest_select(app: AppHandle, webview: Webview, index: Option<usize>) -> Result<(), String> {
+    crate::suggest::select(&app, own_ui(&app, &webview)?, index);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn suggest_hide(app: AppHandle, webview: Webview) -> Result<(), String> {
+    crate::suggest::hide(&app, own_ui(&app, &webview)?);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn suggest_rows(app: AppHandle, webview: Webview) -> Result<crate::suggest::Shown, String> {
+    let state = app.state::<AppState>();
+    Ok(state.suggest.shown(caller_window(&state, &webview)?))
+}
+
+#[tauri::command]
+pub async fn suggest_pick(app: AppHandle, webview: Webview, index: usize) -> Result<(), String> {
+    crate::suggest::pick(&app, caller_window(&app.state::<AppState>(), &webview)?, index)
+}
+
+#[tauri::command]
 pub async fn palette_ready(app: AppHandle, webview: Webview) -> Result<(), String> {
     crate::palette::ready(&app, caller_window(&app.state::<AppState>(), &webview)?);
     Ok(())

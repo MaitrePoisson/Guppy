@@ -397,6 +397,7 @@ pub fn closed(app: &AppHandle, id: u64) {
     crate::clip::panel::window_closed(app, id);
     crate::devtools::window_closed(app, id);
     crate::app_menu::window_closed(app, id);
+    crate::suggest::hide(app, id);
     crate::palette::window_closed(app, id);
     for tab in &ids {
         auth::closed(app, *tab);

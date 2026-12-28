@@ -263,7 +263,7 @@ const onTabs = (list) => {
   const prev = active;
   render(list);
   active = list.find((t) => t.active) || null;
-  if (active?.id !== prev?.id) editing = false;
+  if (active?.id !== prev?.id) { editing = false; closeSuggestions(); }
   if (!editing) omnibox.value = shownAddress();
   syncToolbar();
   syncStar();
@@ -292,12 +292,54 @@ $('menu').onclick = () => {
 window.guppy.ui.onFocusMenu(() => $('menu').focus());
 window.guppy.ui.onFocusOmnibox(() => { omnibox.focus(); omnibox.select(); });
 omnibox.addEventListener('focus', () => omnibox.select());
-omnibox.addEventListener('input', () => { editing = true; });
-omnibox.addEventListener('blur', () => { if (editing) restoreOmnibox(); });
+let suggested = [];
+let picked = -1;
+let suggestRun = 0;
+let typed = '';
+
+function closeSuggestions() {
+  suggestRun += 1;
+  if (!suggested.length) return;
+  suggested = [];
+  picked = -1;
+  window.guppy.suggest.hide().catch(() => {});
+}
+
+async function suggest() {
+  const run = ++suggestRun;
+  const r = omnibox.getBoundingClientRect();
+  typed = omnibox.value;
+  const rows = await window.guppy.suggest.query(typed, Math.round(r.left), Math.round(r.bottom), Math.round(r.width)).catch(() => []);
+  if (run !== suggestRun) {
+    if (!suggested.length) window.guppy.suggest.hide().catch(() => {});
+    return;
+  }
+  suggested = rows;
+  picked = -1;
+}
+
+function move(step) {
+  const count = suggested.length + 1;
+  picked = ((picked + 1 + step + count) % count) - 1;
+  omnibox.value = picked < 0 ? typed : suggested[picked].url;
+  window.guppy.suggest.select(picked < 0 ? null : picked).catch(() => {});
+}
+
+omnibox.addEventListener('input', () => { editing = true; suggest(); });
+omnibox.addEventListener('blur', () => {
+  setTimeout(() => {
+    if (document.activeElement === omnibox && document.hasFocus()) return;
+    closeSuggestions();
+    if (editing) restoreOmnibox();
+  }, 150);
+});
 omnibox.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') { restoreOmnibox(); omnibox.select(); }
+  if (suggested.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); move(e.key === 'ArrowDown' ? 1 : -1); }
+  else if (e.key === 'Escape' && suggested.length) { omnibox.value = typed; closeSuggestions(); }
+  else if (e.key === 'Escape') { restoreOmnibox(); omnibox.select(); }
   else if (e.key === 'Enter') {
     const text = omnibox.value.trim();
+    closeSuggestions();
     if (!text || !active) { restoreOmnibox(); return; }
     editing = false;
     window.guppy.tabs.navigate(active.id, text);

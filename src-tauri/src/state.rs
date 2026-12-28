@@ -7,6 +7,7 @@ use crate::bookmarks::Bookmarks;
 use crate::notes::Notes;
 use crate::downloads::Downloads;
 use crate::app_menu::AppMenu;
+use crate::suggest::Suggest;
 use crate::clip::store::Clips;
 use crate::clip::panel::Panels;
 use crate::clip::toast::Toasts;
@@ -49,6 +50,7 @@ pub struct AppState {
     #[allow(dead_code)]
     pub inspectors: Inspectors,
     pub app_menu: AppMenu,
+    pub suggest: Suggest,
     pub adblock: Adblock,
     pub permissions: Permissions,
     pub zoom: Zoom,
@@ -97,6 +99,7 @@ impl AppState {
             palette: Palette::default(),
             inspectors: Inspectors::new(JsonStore::new(dir.join("devtools.json"), json!({}))),
             app_menu: AppMenu::default(),
+            suggest: Suggest::default(),
             adblock,
             permissions: Permissions::new(JsonStore::new(dir.join("permissions.json"), json!({}))),
             zoom: Zoom::new(JsonStore::new(dir.join("zoom.json"), json!({}))),

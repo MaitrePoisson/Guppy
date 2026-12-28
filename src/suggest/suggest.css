@@ -1,0 +1,11 @@
+/* Copyright (c) 2026 Maître Poisson. */
+/* All rights reserved except under the conditions of the LICENSE file. */
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; color: var(--gp-text); font-family: var(--gp-font); font-size: var(--gp-text-sm); }
+#list { box-sizing: border-box; height: 100%; margin: 0; padding: var(--gp-space-1); overflow: hidden; list-style: none; border: 1px solid var(--gp-ink); border-radius: var(--gp-radius-md); background: var(--gp-raised); box-shadow: none; }
+.row { display: flex; align-items: center; gap: var(--gp-space-3); height: 40px; box-sizing: border-box; padding: 0 var(--gp-space-3); border-radius: var(--gp-radius-sm); cursor: pointer; white-space: nowrap; }
+.row:hover { background: var(--gp-hover); }
+.row[aria-selected="true"] { background: var(--gp-selected); }
+.ico { flex: none; width: 16px; height: 16px; color: var(--gp-text-2); }
+.row .title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.row .url { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--gp-text-2); font-size: var(--gp-text-xs); }
+@media (forced-colors: active) { .row:hover, .row[aria-selected="true"] { outline: 2px solid Highlight; outline-offset: -2px; } }

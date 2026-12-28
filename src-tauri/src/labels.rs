@@ -47,6 +47,10 @@ pub fn palette(window: u64) -> String {
     format!("palette-{window}")
 }
 
+pub fn suggest(window: u64) -> String {
+    format!("suggest-{window}")
+}
+
 pub fn menu(window: u64) -> String {
     format!("menu-{window}")
 }
@@ -64,11 +68,11 @@ fn numbered(label: &str, prefixes: &[&str]) -> bool {
 }
 
 pub fn is_ui(label: &str) -> bool {
-    numbered(label, &["ui-", "find-", "palette-", "split-", "menu-", "devtools-", "clip-toast-", "clip-"])
+    numbered(label, &["ui-", "find-", "palette-", "split-", "menu-", "devtools-", "clip-toast-", "clip-", "suggest-"])
 }
 
 pub fn window_of(label: &str) -> Option<u64> {
-    ["ui-", "find-", "palette-", "split-", "menu-", "devtools-", "clip-toast-", "clip-"].iter().find_map(|prefix| label.strip_prefix(prefix)?.parse().ok())
+    ["ui-", "find-", "palette-", "split-", "menu-", "devtools-", "clip-toast-", "clip-", "suggest-"].iter().find_map(|prefix| label.strip_prefix(prefix)?.parse().ok())
 }
 
 pub fn dialog_of(label: &str) -> Option<u64> {
