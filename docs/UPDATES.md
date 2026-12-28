@@ -1,12 +1,12 @@
 # Automatic updates
 
-Guppy updates itself with [`tauri-plugin-updater`](https://v2.tauri.app/plugin/updater/): a signed `latest.json` feed and a minisign signature on every installer. Updates apply to the **installed Windows build** only: running from source or from the portable zip never updates. `electron-updater` is gone from the product; it only survives on the installed Guppy 1.2.0 (Electron), which the bridge in [Upgrading from 1.2.0](#upgrading-from-120-electron) replaces by the Tauri build.
+Guppy reads the latest release of the repository from the GitHub API and installs its `GuppySetup.exe` when the user asks for it. Updates apply to the **installed Windows build** only: running from source or from the portable zip never updates. `electron-updater` is gone from the product; it only survives on the installed Guppy 1.2.0 (Electron), which the bridge in [Upgrading from 1.2.0](#upgrading-from-120-electron) replaces by the Tauri build.
 
 ## How it works
 
 1. 30 seconds after start, then every 6 hours, Guppy asks the update server for the newest version. Two checks never run at once. A background thread wakes the state machine (`src-tauri/src/updater/`) every 250 ms.
-2. A newer version is downloaded in the background and its minisign signature is verified against the public key built into the application. The toolbar button shows *Update available*, then *Downloading N%*; it stays hidden while nothing is happening.
-3. When the download is complete the button says *Restart to update*. Clicking it asks for confirmation, then runs the installer and restarts Guppy on the new version. Closing Guppy without clicking installs nothing. While the installer is being launched the state is `installing` and the button reads *Installing…* (`aria-disabled`, announced once in the live region): a second click, or a second `update_install`, is refused with `false`, not as an error. The downloaded package stays in memory during the install (it is borrowed, never taken), so when the plugin reports a failure the state is `error` of kind `install` for a minute with the version kept, then goes back to `ready` and the install can be tried again; the old version keeps running. **Limit**: on Windows `Update::install` starts the NSIS installer and then exits the application, so only a failure before or at the launch (signature check, installer not started) comes back as an `install` error; if the NSIS installer itself fails, nothing comes back, Guppy is already closed and the installed version stays the old one.
+2. A newer version only shows *Update available*: nothing is downloaded yet. A click, confirmed, downloads `GuppySetup.exe`, the button shows *Downloading N%*, and its size and SHA-256 are compared with those GitHub gives for the file.
+3. When the file matches, Guppy starts it and closes (*Installing…*); the installer restarts Guppy on the new version. If the installer cannot be started, the button offers *Restart to update* again. A failed download goes back to *Update available*. **Limit**: if the installer itself fails after Guppy has closed, the installed version stays the old one.
 4. A failed check or download shows *Update failed* for a minute; the tooltip and the screen-reader announcement give the cause in plain words, chosen by `kind` (for example *No connection: Guppy will try again later*, *The update could not be verified and was not installed*), then the raw detail on a second line (an unknown `kind` reads as `other`); the next scheduled check tries again. A scheduled check that comes due while the error is shown waits for it to leave the screen (it runs right after, never cutting the minute short). Nothing loops. Every failure is typed from the plugin's error variant, never from its text: `offline`, `timeout`, `server`, `signature`, `interrupted`, `install`, `other` (the state carries it as `kind`). A missing release means "up to date", never an error. The plugin treats any non-2xx answer of the feed as "no release" (a 500 included), so a feed answering 500 also reads as "up to date"; only the package download reports a non-2xx answer, as `server`.
 
 5. Every check carries a run number. Turning the automatic updates off during a check, a download or with an update ready abandons the run: the state becomes *disabled*, the downloaded package is dropped and the background task is cancelled (otherwise the download would finish unseen); any late result of that run is ignored. Turning them back on checks again at the next tick (within 250 ms) instead of waiting for 6 hours.
@@ -99,15 +99,18 @@ There is no downgrade and no second copy of the application. What can be undone 
 
 ## Where updates come from
 
-- **GitHub Releases (default)**: `plugins.updater.endpoints` in `src-tauri/tauri.conf.json` points to `https://github.com/MaitrePoisson/Guppy/releases/latest/download/latest.json`.
-- **Generic server**: set `GUPPY_UPDATE_URL` in the environment of the running app, the full address of a `latest.json` (https anywhere; plain http only towards this computer, for tests). The installer named by the feed must be reachable from it.
+- **GitHub Releases (default)**: `https://api.github.com/repos/MaitrePoisson/Guppy/releases/latest`, the release shown at `https://github.com/MaitrePoisson/Guppy/releases/latest`. Its tag is the version; the file must be named `GuppySetup.exe`.
+- **Test server**: set `GUPPY_UPDATE_URL` to the full address of a JSON answer of the same shape (https anywhere; plain http only towards this computer).
 
 ## Security
 
-- **Integrity and origin**: the installer is accepted only when its minisign signature, written in `latest.json`, verifies against the public key of `tauri.conf.json`. A package with other bytes, signed by another key, or with a forged signature comment is rejected (state *Update failed*, nothing kept, `update_install` refused).
-- Only a version **higher** than the running one is offered; the same or a lower version is ignored.
-- The renderer can only read the state and ask to check or install: the update URL and the files are never given by a page.
-- The minisign signature is independent of the Authenticode signature of the executable (see [SIGNING.md](SIGNING.md)): an unsigned build still verifies every update.
+- **Integrity**: the installer is run only when its size and SHA-256 match the `digest` GitHub publishes for the file. A release without that file or digest is not offered.
+- **What this does not protect**: the checksum comes from the same place as the file, so whoever controls the GitHub account can publish an installer that is accepted.
+- Only a version **higher** than the running one is offered. The renderer can only read the state and ask to check or install.
+
+## Feeds for older installs
+
+Guppy 1.18.0 and earlier read `latest.json`, signed with the minisign key below, and 1.2.0 reads `latest.yml`. The first release with this update system must still carry them so those installs can reach it. Later releases do not need them.
 
 ## The signing key
 
@@ -172,7 +175,7 @@ Like `tools/test-installer.js` it writes to HKCU and the Start Menu, so it refus
 
 ## Failures against a real local server: `tests/e2e/update-failures.spec.js`
 
-The spec runs the application with the real plugin (not `GUPPY_TEST_UPDATER=fake`), `GUPPY_UPDATE_DELAY_MS=500` and `GUPPY_TEST_UPDATE_TIMEOUT_MS=1500` against `tools/update-server.js` set to fail. It checks that, in the background, a 404 or a 500 on the feed (the plugin reads a 5xx on the check as "no version"), a closed port and a silent server all end as `idle` with no error; that a manual check on a closed port is `error` / `offline`, on a silent server `error` / `timeout` in under 10 s (and a second manual check starts again, no more stuck check); that an installer served as a 500, with a cut body or with a wrong signature is `error` / `server`, `interrupted` or `signature`, never `ready`, and `update_install` is refused; that the same or a lower version is `idle` and the installer is never requested; and that no process is left behind. The closed-port case uses a 6 s delay because Windows takes about 2 s to refuse a connection, which a 1.5 s delay would report as a timeout.
+The spec runs the application with the real download (not `GUPPY_TEST_UPDATER=fake`), `GUPPY_UPDATE_DELAY_MS=500` and `GUPPY_TEST_UPDATE_TIMEOUT_MS=1500` against `tools/update-server.js` set to fail. It checks that, in the background, a 404 or a 500 on the feed (a 5xx on the check reads as "no version"), a closed port and a silent server all end as `idle` with no error; that a manual check on a closed port is `error` / `offline`, on a silent server `error` / `timeout` in under 10 s (and a second manual check starts again, no more stuck check); that an installer served as a 500, with a cut body or with a wrong SHA-256 is `error` / `server`, `interrupted` or `signature`, never `ready`, and `update_install` is refused; that the same or a lower version is `idle` and the installer is never requested; and that no process is left behind. The closed-port case uses a 6 s delay because Windows takes about 2 s to refuse a connection, which a 1.5 s delay would report as a timeout.
 
 ## One update state for every window
 
@@ -188,23 +191,23 @@ A common recipe for self-updating tools is a single executable that downloads th
 
 | Requirement of the model | In Guppy |
 | --- | --- |
-| Read the latest published version, no account | `latest.json` of the latest GitHub release; see [Where updates come from](#where-updates-come-from). |
+| Read the latest published version, no account | The latest release read from the GitHub API; see [Where updates come from](#where-updates-come-from). |
 | First check shortly after start, then regularly | 30 seconds after start, then every 6 hours. |
 | Numeric version comparison, only newer offered | The plugin compares versions as semantic versions: `1.100.0` is offered to `1.16.0` and `1.9.0` is not (`tests/e2e/update-failures.spec.js`). Drafts and pre-releases are never `latest`. |
 | 15 second limit, network failure harmless | 20 seconds for a check, 15 minutes for a download; a failure in the background is silent and retried; see [Delays](#delays). |
 | Option to turn it off, manual check | *Check for updates automatically* and *Check now* in Settings. |
-| Size, checksum and start-up test of the download | The minisign signature of the installer replaces the SHA-256 sum: it proves the origin as well as the content, and a missing or wrong signature is refused. Guppy applies no size limit (the plugin has none). |
+| Size, checksum and start-up test of the download | Size and SHA-256 are compared with what GitHub publishes for the file; 100 MB at most. There is no start-up test. |
 | Atomic replacement, rollback if it fails | The installer replaces the files after Guppy exits; a failure before that keeps the old version and the package; see [Rolling back](#rolling-back). |
 | Always reopen the application | The installer restarts Guppy; if it cannot, the old version stays installed. |
 | User data never touched | `%APPDATA%\org.guppy.browser` is kept (`tools/test-update.js` checks the profile after a real update). |
-| Clean up after the update | The package lives in memory, so there is no download folder and no `.old` file to remove. |
+| Clean up after the update | The installer is written to `guppy-update` in the temporary folder and overwritten by the next update. |
 | A second launch (double click) | A second launch hands over to the running window (single-instance lock). |
 | Running from the sources, a second update | A build that is not installed is `disabled`; a second `update_install` is refused. |
 | Fixed names of the published files | `GuppySetup.exe`, `Guppy-win-x64.zip`, `latest.json`, `latest.yml` and `GuppySetup.exe.sig`, written by `npm run deliver` and uploaded by `npm run release:publish`; their SHA-256 are in the release notes. `tests/unit/publish-release.test.js` fails if one of these names changes. |
 | Workflow triggered by a `v*` tag, no release if a test fails | `.github/workflows/release.yml` first runs `npm test` on Windows and only then (`needs: tests`) checks the tag against the version and creates the release; the installer is built and signed on the owner's computer, because the signing key never leaves it. |
 | Test with a local fake server | `tools/update-server.js` with `tools/test-update.js` (a real update to the new version) and `tests/e2e/update-failures.spec.js` (every failure). |
 
-Not provided: Linux and macOS builds (Guppy is a Windows browser), `SHA256SUMS.txt` and build attestation (the signature covers the same ground, and nothing in the application verifies an attestation), and a package-manager command (Guppy is not distributed by one).
+Not provided: Linux and macOS builds (Guppy is a Windows browser), `SHA256SUMS.txt` and build attestation (GitHub publishes a digest per file, and nothing in the application verifies an attestation), and a package-manager command (Guppy is not distributed by one).
 
 ## Upgrading from 1.2.0 (Electron)
 

@@ -28,7 +28,7 @@ Guppy is a small desktop web browser for Windows: tabs, a smart address bar (URL
 - **Bookmarks** — star a page or press `Ctrl+D`; folders, renaming and reordering on `guppy://bookmarks`; a bar under the address bar with `Ctrl+Shift+B`; import and export (see [Bookmarks](#bookmarks)).
 - **Downloads** — `guppy://downloads` (`Ctrl+J`): progress, pause / resume, cancel, open the file or its folder (see [Downloads](#downloads)).
 - **HTTP authentication** — a modal sign-in dialog for sites and proxies that ask for a login; nothing is written to disk (see [HTTP authentication](#http-authentication)).
-- **Updates and signing** — automatic updates checked with a minisign signature, and Authenticode-signed Windows builds (see [Updates and signing](#updates-and-signing)).
+- **Updates and signing** — updates from the latest GitHub release, checked by SHA-256, and Authenticode-signed Windows builds (see [Updates and signing](#updates-and-signing)).
 - **Sleeping tabs** — an inactive tab is closed to free its memory after 30 minutes (configurable) and comes back when selected (see [Memory and size](#memory-and-size)).
 - **Ad and tracker blocking** — requests to advertising and tracking hosts are cancelled before they leave the browser; a counter in the address bar shows how many were blocked on the page (see [Ad and tracker blocking](#ad-and-tracker-blocking)).
 - **Site permissions** — camera, microphone, location and notifications are allowed, blocked or asked for each site, from a lock in the address bar and from the settings (see [Site permissions](#site-permissions)).
@@ -240,7 +240,7 @@ When a site (Basic or Digest) or a proxy asks for a login, Guppy shows a modal d
 
 ### Updates and signing
 
-- **Updates**: Guppy checks for a new release 30 seconds after start and every 6 hours, downloads it in the background and installs it when you click **Restart to update**. A discreet toolbar button appears only when something is happening (*Update available*, *Downloading N%*, *Restart to update*, *Update failed*); it is the same in every window. **Settings → Updates** has a **Check now** button and a status line (up to date and when, available, downloading, restart, or the cause of a failure), and turns it all off. A failed check while offline stays silent and is tried again 15 minutes later (3 times at most). Installed builds only. Every package is checked against a minisign signature whose public key ships with the application. See [docs/UPDATES.md](docs/UPDATES.md).
+- **Updates**: Guppy reads the latest GitHub release 30 seconds after start and every 6 hours. When a newer version exists, a toolbar button shows *Update available*; nothing is downloaded until you click it and confirm, then Guppy downloads the installer, checks its SHA-256 and installs it. **Settings → Updates** has a **Check now** button and a status line, and turns it all off. Installed builds only. See [docs/UPDATES.md](docs/UPDATES.md).
 - **From 1.2.0**: the 1.2.0 release was built on Electron. It finds this version through a `latest.yml` feed, replaces itself in the same folder and keeps your bookmarks, history and settings (copied to the new data folder at the first launch). Version 1.3.0 is the first Tauri release; version 1.5.0 (which includes everything of the never-published 1.4.0) is published as the [v1.5.0 release](https://github.com/MaitrePoisson/Guppy/releases/tag/v1.5.0) with `GuppySetup.exe` and `Guppy-win-x64.zip`. Only the signed update feed (`latest.json`, `latest.yml`) is still to be added by the owner (see [UPDATES.md](docs/UPDATES.md#publishing-a-release)).
 - **Signing**: `CSC_LINK` and `CSC_KEY_PASSWORD` sign `Guppy.exe` and the installer with Authenticode; without them the build is unsigned and says so. See [docs/SIGNING.md](docs/SIGNING.md).
 
@@ -324,7 +324,7 @@ Without flattering: the weight is the clear win, but Guppy does not embed a brow
 src-tauri/     Rust back end (Tauri 2, WebView2)
   src/         tabs/ (tabs, one webview each) · windows.rs (window registry) · commands.rs (commands called by the pages) · nav.rs · url.rs (omnibox)
                bookmarks.rs · bookmarks_io.rs (Netscape HTML) · history.rs · settings.rs · storage.rs (atomic JSON, migration) · state.rs
-               downloads.rs · auth.rs (HTTP login) · find.rs · palette.rs · updater/ (state machine, failures, plugin feed) · discard.rs (sleeping tabs) · protocol.rs (guppy://)
+               downloads.rs · auth.rs (HTTP login) · find.rs · palette.rs · updater/ (state machine, failures, GitHub release) · discard.rs (sleeping tabs) · protocol.rs (guppy://)
                security.rs · adblock.rs (ad and tracker filter) · devtools/ (Guppy Inspector backend) · context_menu.rs · shortcuts.rs · webview2/ (WebView2 calls) · i18n.rs · e2e.rs (test build only)
   filters/     the built-in filter lists (guppy-filters.txt, hosts.txt)
   capabilities/  what each webview may call · commands.txt (the list of commands, checked by cargo test)

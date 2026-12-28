@@ -5,6 +5,7 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 ## [Unreleased]
 
 ### Changed
+- Updates: Guppy reads the latest GitHub release and downloads the installer only when you ask for it; the file is checked by its SHA-256 instead of a signature.
 - Releases: the release text is now in English then French (the `CHANGELOG.md` and `CHANGELOG.fr.md` sections of the version), with the SHA-256 of every attached file at the very bottom, one `name  hash` line each. `npm run release:bump` bumps both changelogs and `npm run release:publish` refuses a version without French notes.
 
 ## [1.18.0] - 2026-12-28
