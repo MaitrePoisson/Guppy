@@ -55,6 +55,7 @@
     "allow-reader-get",
     "allow-reader-exit",
     "allow-update-get",
-    "allow-update-check"
+    "allow-update-check",
+    "allow-update-history"
   ]
 }

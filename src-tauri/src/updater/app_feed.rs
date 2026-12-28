@@ -74,7 +74,7 @@ impl Feed for AppFeed {
 }
 
 #[allow(deprecated)]
-fn client() -> Result<reqwest::Client, Failure> {
+pub(super) fn client() -> Result<reqwest::Client, Failure> {
     let _ = rustls::crypto::ring::default_provider().install_default();
     Ok(reqwest::Client::builder().user_agent("Guppy").build()?)
 }

@@ -75,6 +75,7 @@ nav_action ui
 nav_zoom ui
 update_get page
 update_check page
+update_history page
 update_install ui
 window_id ui
 frame_minimize ui

@@ -3,12 +3,14 @@
 mod app_feed;
 mod config;
 mod failure;
+mod history;
 mod machine;
 mod model;
 mod release;
 
 pub use app_feed::{fake_requested, AppFeed};
 pub use config::Config;
+pub use history::{history, PastRelease};
 #[cfg(feature = "e2e")]
 pub use failure::Failure;
 #[cfg(feature = "e2e")]

@@ -45,6 +45,7 @@
     'reader.exit': ['reader_exit'],
     'update.get': ['update_get'],
     'update.check': ['update_check'],
+    'update.history': ['update_history'],
   };
 
   const CHANNELS = {

@@ -126,6 +126,13 @@
             <p class="muted" data-i18n="settings.discard.hint">Free the memory of tabs you have not used for a while. They stay in the bar and reload when you open them.</p>
             <label class="opt check-row setting"><span class="setting-text"><span data-i18n="settings.discard.label">Put inactive tabs to sleep after (minutes, 0 = never)</span></span> <input class="field" type="number" id="discard" min="0" max="1440" step="1" data-i18n-aria-label="settings.discard.label" aria-label="Minutes"></label>
           </section>
+          <section class="card wide">
+            <details id="history">
+              <summary class="card-title" data-i18n="settings.update.history">Past updates</summary>
+              <p id="history-status" class="muted" role="status"></p>
+              <div id="history-list"></div>
+            </details>
+          </section>
         </section>
       </div>
     </div>

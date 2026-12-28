@@ -92,6 +92,7 @@
     "allow-nav-zoom",
     "allow-update-get",
     "allow-update-check",
+    "allow-update-history",
     "allow-update-install",
     "allow-window-id",
     "allow-frame-minimize",

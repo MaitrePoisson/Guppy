@@ -12,6 +12,10 @@ Version française de [CHANGELOG.md](CHANGELOG.md) : même structure, même cont
 - Mises à jour : Guppy lit la dernière release GitHub et ne télécharge l’installeur que si vous le demandez ; le fichier est vérifié par son SHA-256 au lieu d’une signature.
 - Publication : le texte d'une release est désormais en anglais puis en français (les sections de la version dans `CHANGELOG.md` et `CHANGELOG.fr.md`), avec le SHA-256 de chaque fichier joint tout en bas, une ligne `nom  hash` par fichier. `npm run release:bump` met à jour les deux journaux et `npm run release:publish` refuse une version sans notes françaises.
 
+### Ajouté
+
+- Paramètres : *Mises à jour passées* liste les versions publiées avec leurs notes, dans la langue du navigateur quand la version les propose.
+
 ## [1.18.0] - 2026-12-28
 
 ### Modifié

@@ -198,6 +198,62 @@ const spy = new IntersectionObserver((entries) => {
   if (first) mark(first);
 }, { rootMargin: '0px 0px -60% 0px' });
 document.querySelectorAll('.cat').forEach((c) => spy.observe(c));
+const past = document.getElementById('history');
+const pastList = document.getElementById('history-list');
+const pastStatus = document.getElementById('history-status');
+let pastRun = 0;
+
+const plain = (text) => text.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\*\*|`/g, '').replace(/(^|[\s(])\*([^*\s](?:[^*]*[^*\s])?)\*/g, '$1$2');
+
+function notesNodes(markdown) {
+  const nodes = [];
+  let list = null;
+  let open = null;
+  for (const line of markdown.split('\n')) {
+    const title = /^#{2,4} (.*)/.exec(line);
+    const item = /^\s*[-*] (.*)/.exec(line);
+    if (title || !line.trim()) {
+      list = open = null;
+      if (title) nodes.push(Object.assign(document.createElement('h4'), { textContent: plain(title[1]) }));
+    } else if (item) {
+      if (!list) nodes.push(list = document.createElement('ul'));
+      list.append(open = Object.assign(document.createElement('li'), { textContent: plain(item[1]) }));
+    } else if (open) {
+      open.textContent += ` ${plain(line.trim())}`;
+    } else {
+      list = null;
+      nodes.push(open = Object.assign(document.createElement('p'), { textContent: plain(line.trim()) }));
+    }
+  }
+  return nodes;
+}
+
+function releaseNode(release) {
+  const node = document.createElement('details');
+  node.className = 'release';
+  const date = release.date ? new Date(release.date).toLocaleDateString(document.documentElement.lang) : '';
+  const mark = release.installed ? t('settings.update.historyInstalled') : '';
+  node.append(Object.assign(document.createElement('summary'), { textContent: [release.version, date, mark].filter(Boolean).join(' \u00b7 ') }));
+  if (!release.translated) node.append(Object.assign(document.createElement('p'), { className: 'muted', textContent: t('settings.update.historyUntranslated') }));
+  node.append(...notesNodes(release.notes));
+  return node;
+}
+
+async function loadHistory() {
+  const run = ++pastRun;
+  pastStatus.textContent = t('settings.update.historyLoading');
+  pastList.replaceChildren();
+  try {
+    const releases = await window.guppyInternal.update.history();
+    if (run !== pastRun) return;
+    pastStatus.textContent = releases.length ? '' : t('settings.update.historyEmpty');
+    pastList.replaceChildren(...releases.map(releaseNode));
+  } catch {
+    if (run === pastRun) pastStatus.textContent = t('settings.update.historyError');
+  }
+}
+
+past.addEventListener('toggle', () => { if (past.open && !pastList.childElementCount) loadHistory(); });
 api.get().then(render);
 window.guppyInternal.update.onState(setUpdate);
 window.guppyInternal.update.get().then(setUpdate, () => {});
@@ -207,4 +263,4 @@ window.i18nReady.then(async () => {
   for (const l of d.languages) language.add(new Option(l.name, l.code));
   language.value = d.lang;
 });
-window.onLanguage((lang) => { language.value = lang; if (last) show(...last); showTotal(); disarm(); renderPermissions(); renderUpdate(); });
+window.onLanguage((lang) => { language.value = lang; if (last) show(...last); showTotal(); disarm(); renderPermissions(); renderUpdate(); pastList.replaceChildren(); if (past.open) loadHistory(); });

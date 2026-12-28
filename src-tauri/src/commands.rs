@@ -603,6 +603,12 @@ pub fn update_check(state: State<AppState>) -> UpdateState {
 }
 
 #[tauri::command]
+pub async fn update_history(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<Vec<crate::updater::PastRelease>, String> {
+    let language = state.language();
+    crate::updater::history(&language, &app.package_info().version.to_string()).await
+}
+
+#[tauri::command]
 pub fn update_install(state: State<AppState>) -> bool {
     state.updater().install_now()
 }

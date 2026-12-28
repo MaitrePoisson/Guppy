@@ -871,6 +871,13 @@
         "nullable": []
       },
       {
+        "path": "update.history",
+        "params": [],
+        "channel": "internal:update:history",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
         "path": "update.onState",
         "params": [
           "cb"

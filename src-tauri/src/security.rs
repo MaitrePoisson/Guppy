@@ -360,7 +360,7 @@ mod tests {
     fn a_guppy_page_reads_and_checks_the_update_but_only_the_interface_installs_it() {
         let (ui, page) = ("http://tauri.localhost/index.html", "http://guppy.localhost/settings");
         let interface = labels::ui(labels::MAIN_ID);
-        for command in ["update_get", "update_check"] {
+        for command in ["update_get", "update_check", "update_history"] {
             assert!(is_authorized(command, "main", "tab-3", page), "{command} from a guppy page");
             assert!(is_authorized(command, "main", &interface, ui), "{command} from the interface");
         }
