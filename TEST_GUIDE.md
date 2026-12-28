@@ -113,7 +113,7 @@
 54. Limits (expected): `www.example.org` and `example.org` are two sites; a frame of another site follows its page's zoom; no zoom indicator and no list of stored sites. Automated: `cargo test --manifest-path src-tauri/Cargo.toml zoom` and `node --test tests/e2e/zoom.spec.js` (16 end-to-end tests).
 
 ## Visual review
-55. Look: open `guppy://home`, `guppy://bookmarks`, `guppy://history`, `guppy://downloads` and `guppy://settings`. Same light surfaces (cream background, scale pattern), same sticker buttons with an ink outline and offset shadow, same fin-shaped cards and fields, same title size and column width on every page; nothing cut off, no stray light or default-gray control.
+55. Look: open `guppy://home`, `guppy://bookmarks`, `guppy://history`, `guppy://downloads` and `guppy://settings`. Same light surfaces (plain cream background), same sticker buttons with an ink outline and offset shadow, same fin-shaped cards and fields, same title size and column width on every page; nothing cut off, no stray light or default-gray control.
 56. States: on each page tab through the controls (a teal ring around the focused one, never cut off), hover and press a button and a row (a lighter layer), disable one (dimmed, arrow cursor). Open a sign-in, a permission and a find window: same buttons, fields and ring.
 57. Narrow: shrink the window to 600×400 and back to about 360 px wide on the settings, downloads and permissions pages: no horizontal scroll, buttons stay at least 32 px high, long titles wrap or are cut with an ellipsis.
 58. Accessibility: turn on Windows contrast themes (Alt+Left Shift+Print Screen) and "Show animations" off: text stays readable, controls keep a border, focus stays visible, nothing animates.

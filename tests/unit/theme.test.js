@@ -46,10 +46,11 @@ test('a weak dark color or a forgotten dark token is reported', () => {
   assert.ok(contrastErrors(tokens.replace(/\n  --gp-success: #86efac;/, '')).some((e) => e === 'dark: --gp-success is not redefined'));
 });
 
-test('the scale pattern stays under 8 % and a text over it is checked at full coverage', () => {
-  assert.deepEqual(contrastErrors(tokens.replace(/stroke-opacity='0\.07'/g, "stroke-opacity='0.12'")).filter((e) => /scales/.test(e)).slice(0, 1), ['--gp-scales opacity 0.12 must stay under 0.08']);
+test('the surfaces carry no scale pattern, and one put back stays under 8 %', () => {
+  for (const theme of ['light', 'dark']) assert.strictEqual(parseTokens(tokens, theme).scales, 'none');
+  const loud = tokens.replace(/--gp-scales: none;/g, `--gp-scales: url("data:image/svg+xml,%3Cpath stroke='%2308605a' stroke-opacity='0.12'/%3E");`);
+  assert.deepEqual(contrastErrors(loud).filter((e) => /scales/.test(e)).slice(0, 1), ['--gp-scales opacity 0.12 must stay under 0.08']);
   assert.ok(contrastErrors(tokens.replace(/\n  --gp-scales: [^\n]*/, '\n')).some((e) => /^dark: --gp-scales is not redefined|scales/.test(e)));
-  for (const theme of ['light', 'dark']) assert.match(parseTokens(tokens, theme).scales, /^url\("data:image\/svg\+xml,/);
 });
 
 test('the Lagon shapes exist: fin radius, sticker shadow and the sun and coral accents', () => {

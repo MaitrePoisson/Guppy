@@ -85,6 +85,7 @@ const SCALED = ['text', 'text-2', 'accent'];
 const SCALED_COMPONENTS = ['border-strong', 'ink', 'coral'];
 
 function scalesInk(tokens) {
+  if ((tokens.scales || '').trim() === 'none') return { r: 0, g: 0, b: 0, a: 0 };
   const svg = decodeURIComponent(tokens.scales || '');
   const stroke = /stroke='#([0-9a-f]{6})'/i.exec(svg);
   const opacity = /stroke-opacity='([\d.]+)'/.exec(svg);

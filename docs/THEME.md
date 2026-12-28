@@ -80,7 +80,7 @@ Space, shape, depth and motion:
 | `--gp-shadow-raised` | Menus, hovered cards |
 | `--gp-shadow-float` | Floating windows |
 | `--gp-shadow-sticker` | Solid 2 px offset shadow of the sticker buttons; it flattens when pressed |
-| `--gp-scales` | Scale pattern (overlapping circles) as an SVG `data:` image, under 8 % opacity, defined in both themes; use it through `.scales` (the page needs `img-src data:`) |
+| `--gp-scales` | Surface pattern, `none` in both themes (the scale pattern was removed: it looked like grain); an SVG `data:` image put back must stay under 8 % opacity; use it through `.scales` (the page needs `img-src data:`) |
 | `--gp-duration` | Transition length |
 | `--gp-duration-enter` | Length of the entrance animations of `motion.css` (cards, new tab, bookmark star), 200 ms at most |
 | `--gp-ease` | Transition curve |
@@ -136,7 +136,7 @@ Each component has the same look, hover, pressed, focus and disabled states ever
 | `.check` | Checkbox |
 | `.check-row` | A checkbox with its label, as one clickable row |
 | `.card` | Surface that groups content (fin corners) |
-| `.scales` | Puts the scale pattern on any surface |
+| `.scales` | Puts the `--gp-scales` pattern on any surface |
 | `.card-title` | Title of a card |
 | `.list-row` | Row of a list; `aria-selected="true"` selects it |
 | `.table` | Table with a quiet header |
