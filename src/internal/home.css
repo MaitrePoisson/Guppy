@@ -31,3 +31,4 @@
 .status { font-size: var(--gp-text-xs); }
 .notes textarea { border-radius: var(--gp-radius-md); width: 100%; box-sizing: border-box; height: auto; min-height: 112px; padding: var(--gp-space-3); resize: vertical; font: inherit; line-height: var(--gp-leading); }
 .notes .status { display: block; min-height: 1.4em; margin-top: var(--gp-space-1); }
+.fav .ico img { width: 20px; height: 20px; }

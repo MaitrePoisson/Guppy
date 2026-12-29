@@ -18,6 +18,7 @@ unsafe extern "system" {
     fn sqlite3_prepare_v2(db: *mut c_void, sql: *const c_char, bytes: c_int, statement: *mut *mut c_void, tail: *mut *const c_char) -> c_int;
     fn sqlite3_step(statement: *mut c_void) -> c_int;
     fn sqlite3_column_text(statement: *mut c_void, column: c_int) -> *const u8;
+    fn sqlite3_column_blob(statement: *mut c_void, column: c_int) -> *const u8;
     fn sqlite3_column_bytes(statement: *mut c_void, column: c_int) -> c_int;
     fn sqlite3_column_int64(statement: *mut c_void, column: c_int) -> i64;
     fn sqlite3_finalize(statement: *mut c_void) -> c_int;
@@ -37,6 +38,17 @@ impl Row {
             }
             let length = sqlite3_column_bytes(self.0, column).max(0) as usize;
             String::from_utf8_lossy(std::slice::from_raw_parts(start, length)).into_owned()
+        }
+    }
+
+    pub fn bytes(&self, column: i32) -> Vec<u8> {
+        unsafe {
+            let start = sqlite3_column_blob(self.0, column);
+            if start.is_null() {
+                return Vec::new();
+            }
+            let length = sqlite3_column_bytes(self.0, column).max(0) as usize;
+            std::slice::from_raw_parts(start, length).to_vec()
         }
     }
 

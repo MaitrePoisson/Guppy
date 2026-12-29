@@ -7,25 +7,42 @@ document.getElementById('search').addEventListener('submit', (e) => {
 });
 
 const favs = document.getElementById('favorites');
-window.guppyInternal.bookmarks.list().then((items) => {
-  if (!items.length) return;
-  favs.replaceChildren(...items.slice(0, 24).map((b) => {
-    const a = document.createElement('a');
-    a.className = 'list-row fav';
-    a.href = b.url;
-    a.title = b.url;
-    const ico = document.createElement('div');
-    ico.className = 'ico';
-    const letter = (b.title || '').match(/[\p{L}\p{N}]/u);
-    if (letter) ico.textContent = letter[0].toUpperCase();
-    else ico.innerHTML = '<svg width="20" height="20" aria-hidden="true"><use href="icons.svg#i-star"/></svg>';
-    const t = document.createElement('div');
-    t.className = 't';
-    t.textContent = b.title;
-    a.append(ico, t);
-    a.addEventListener('click', (e) => { e.preventDefault(); window.guppyInternal.openUrl(b.url); });
+const siteName = (url) => { try { return new URL(url).hostname.replace(/^www\./, '') || url; } catch { return url; } };
+const glyph = (name) => `<svg width="20" height="20" aria-hidden="true"><use href="icons.svg#i-${name}"/></svg>`;
+
+function tile(label, picture, open) {
+  const a = document.createElement('a');
+  a.className = 'list-row fav';
+  a.href = '#';
+  const ico = document.createElement('div');
+  ico.className = 'ico';
+  if (picture.src) ico.append(Object.assign(document.createElement('img'), { src: picture.src, alt: '' }));
+  else if (picture.svg) ico.innerHTML = glyph(picture.svg);
+  else ico.textContent = picture.letter;
+  const name = document.createElement('div');
+  name.className = 't';
+  name.textContent = label;
+  a.append(ico, name);
+  a.addEventListener('click', (e) => { e.preventDefault(); open(); });
+  return a;
+}
+
+function showFavorites(nodes, parents = []) {
+  const tiles = nodes.map((n) => {
+    if (n.type === 'folder') return tile(n.title, { svg: 'folder' }, () => showFavorites(n.children, [...parents, nodes]));
+    const label = n.title === n.url ? siteName(n.url) : n.title;
+    const letter = label.match(/[\p{L}\p{N}]/u)?.[0].toUpperCase();
+    const a = tile(label, n.icon ? { src: n.icon } : letter ? { letter } : { svg: 'star' }, () => window.guppyInternal.openUrl(n.url));
+    a.href = n.url;
+    a.title = n.url;
     return a;
-  }));
+  });
+  if (parents.length) tiles.unshift(tile(window.t('toolbar.back'), { svg: 'back' }, () => showFavorites(parents.at(-1), parents.slice(0, -1))));
+  favs.replaceChildren(...tiles);
+}
+
+window.guppyInternal.bookmarks.tree().then((nodes) => {
+  if (nodes.length) showFavorites(nodes);
 });
 
 const api = window.guppyInternal;

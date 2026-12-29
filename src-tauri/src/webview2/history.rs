@@ -1,5 +1,12 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
+use crate::favicons::{data_uri, MAX_ICON_BYTES};
+use crate::state::AppState;
+use crate::tabs::shown_url;
+use tauri::Manager;
+use webview2_com::GetFaviconCompletedHandler;
+use webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG;
+use windows::Win32::System::Com::IStream;
 use super::main_thread::text;
 use crate::tabs;
 use tauri::{AppHandle, Webview};
@@ -46,6 +53,48 @@ fn push_title(app: &AppHandle, id: u64, core: &ICoreWebView2) {
 pub(super) fn push_favicon(app: &AppHandle, id: u64, core: &ICoreWebView2) {
     let icon = favicon(core);
     tabs::update(app, id, |tab| tab.favicon = icon);
+    fetch_icon(app, id, core);
+}
+
+fn fetch_icon(app: &AppHandle, id: u64, core: &ICoreWebView2) {
+    let Ok(icons) = core.cast::<ICoreWebView2_15>() else { return };
+    let handle = app.clone();
+    let done = GetFaviconCompletedHandler::create(Box::new(move |status, stream| {
+        if let Some(icon) = stream.filter(|_| status.is_ok()).and_then(|s| data_uri(&read_all(&s))) {
+            keep_icon(&handle, id, icon);
+        }
+        Ok(())
+    }));
+    let _ = unsafe { icons.GetFavicon(COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG, &done) };
+}
+
+fn read_all(stream: &IStream) -> Vec<u8> {
+    let mut all = Vec::new();
+    let mut chunk = [0u8; 4096];
+    while all.len() <= MAX_ICON_BYTES {
+        let mut read = 0u32;
+        let status = unsafe { stream.Read(chunk.as_mut_ptr().cast(), chunk.len() as u32, Some(&mut read)) };
+        if status.is_err() || read == 0 {
+            break;
+        }
+        all.extend_from_slice(&chunk[..read as usize]);
+    }
+    all
+}
+
+fn keep_icon(app: &AppHandle, id: u64, icon: String) {
+    let state = app.state::<AppState>();
+    let url = {
+        let mut windows = state.windows();
+        let private = windows.is_private_tab(id);
+        windows.update_tab(id, |tab| tab.icon = Some(icon.clone()));
+        windows.tab(id).filter(|_| !private).map(|tab| shown_url(&tab.url))
+    };
+    if let Some(url) = url.filter(|url| state.bookmarks.has(url)) {
+        if state.favicons.set(vec![(url, icon)]) > 0 {
+            state.bookmarks.touch();
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

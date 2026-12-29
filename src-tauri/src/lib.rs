@@ -15,6 +15,7 @@ mod context_menu;
 mod devtools;
 mod discard;
 mod downloads;
+mod favicons;
 mod find;
 #[cfg(feature = "e2e")]
 mod e2e;

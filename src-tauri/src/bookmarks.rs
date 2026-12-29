@@ -235,6 +235,12 @@ impl Bookmarks {
         Ok(outcome.1)
     }
 
+    pub fn touch(&self) {
+        for f in self.listeners.lock().unwrap_or_else(|e| e.into_inner()).iter() {
+            f();
+        }
+    }
+
     pub fn tree(&self) -> Vec<Value> {
         let items = self.items();
         children(&items, None).map(|i| node(&items, i)).collect()

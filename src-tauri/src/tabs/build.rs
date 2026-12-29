@@ -83,6 +83,7 @@ pub(super) fn build(app: &AppHandle, owner: u64, id: u64, target: tauri::Url) ->
                 tab.loading = started;
                 if started {
                     tab.favicon = None;
+                    tab.icon = None;
                     if !same_page {
                         tab.title = None;
                     }

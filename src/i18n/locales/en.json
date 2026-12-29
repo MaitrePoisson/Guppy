@@ -427,7 +427,7 @@
   "settings.permissions.empty": "No site has stored permissions.",
   "settings.permissions.clear": "Clear all",
   "settings.import.title": "Import from another browser",
-  "settings.import.hint": "Brings over bookmarks and history. Passwords and cookies stay there.",
+  "settings.import.hint": "Brings over the bookmarks of the profile you pick and the history of this computer. Passwords and cookies stay there.",
   "settings.import.none": "Neither Chrome nor Edge was found.",
   "import.from": "Import from {name}",
   "import.hint": "Bookmarks and history",

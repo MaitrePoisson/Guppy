@@ -209,6 +209,12 @@ fn bar_label(title: &str) -> String {
     shown.replace('&', "&&")
 }
 
+fn menu_title(node: &Value) -> String {
+    let title = node["title"].as_str().unwrap_or_default();
+    let site = node["url"].as_str().filter(|url| *url == title).and_then(|url| ::url::Url::parse(url).ok());
+    site.as_ref().and_then(|u| u.host_str()).map_or(title, |host| host.strip_prefix("www.").unwrap_or(host)).to_string()
+}
+
 pub fn bookmark_entries(lang: &str, nodes: &[Value]) -> Vec<Entry> {
     if nodes.is_empty() {
         return vec![item(lang, "bm:none", "bookmarksBar.empty", false)];
@@ -216,7 +222,7 @@ pub fn bookmark_entries(lang: &str, nodes: &[Value]) -> Vec<Entry> {
     nodes
         .iter()
         .map(|n| {
-            let label = bar_label(n["title"].as_str().unwrap_or_default());
+            let label = bar_label(&menu_title(n));
             match (n["type"].as_str(), n["children"].as_array()) {
                 (Some("folder"), Some(children)) => Entry::Submenu { label, items: bookmark_entries(lang, children) },
                 _ => Entry::Item { id: format!("bm:open:{}", n["id"].as_str().unwrap_or_default()), label, accel: None, enabled: true, checked: None, icon: None },

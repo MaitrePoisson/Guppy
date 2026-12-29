@@ -427,7 +427,7 @@
   "settings.permissions.empty": "Aucun site n’a d’autorisation enregistrée.",
   "settings.permissions.clear": "Tout effacer",
   "settings.import.title": "Importer depuis un autre navigateur",
-  "settings.import.hint": "Reprend les favoris et l’historique. Les mots de passe et les cookies y restent.",
+  "settings.import.hint": "Reprend les favoris du profil choisi et l’historique de cet ordinateur. Les mots de passe et les cookies y restent.",
   "settings.import.none": "Ni Chrome ni Edge n’ont été trouvés.",
   "import.from": "Importer depuis {name}",
   "import.hint": "Favoris et historique",

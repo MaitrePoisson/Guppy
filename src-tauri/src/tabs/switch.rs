@@ -77,14 +77,20 @@ pub fn open_internal(app: &AppHandle, window: u64, name: &str) -> Result<(), Str
 }
 
 pub fn toggle_bookmark(state: &AppState, window: u64) -> Result<bool, String> {
-    let (url, title) = {
+    let (url, title, icon) = {
         let windows = state.windows();
         let tab = windows.active(window).and_then(|id| windows.tab(id)).ok_or("no active tab")?;
         let shown = shown_url(&tab.url);
         let title = display_title(&tab.url, &shown, tab.title.as_deref(), state.language());
-        (shown, title)
+        (shown, title, tab.icon.clone())
     };
-    state.bookmarks.toggle(&url, Some(&title))
+    let added = state.bookmarks.toggle(&url, Some(&title))?;
+    if let Some(icon) = icon.filter(|_| added) {
+        if state.favicons.set(vec![(url, icon)]) > 0 {
+            state.bookmarks.touch();
+        }
+    }
+    Ok(added)
 }
 
 #[cfg(test)]

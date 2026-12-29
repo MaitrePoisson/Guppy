@@ -6,8 +6,13 @@ Version française de [CHANGELOG.md](CHANGELOG.md) : même structure, même cont
 
 ### Ajouté
 
-- Import depuis Chrome ou Edge en un clic (favoris et historique), dans les paramètres et au premier démarrage.
+- Import depuis Chrome ou Edge en un clic (favoris du profil choisi et historique de cet ordinateur), dans les paramètres et au premier démarrage.
+- Favoris : logos des sites dans la barre, la page des favoris et l’accueil, repris de Chrome et d’Edge puis mis à jour en naviguant ; l’accueil affiche les dossiers.
 - Onglets : un haut-parleur montre l’onglet qui fait du bruit ; un clic, ou le menu de l’onglet, coupe son son.
+
+### Modifié
+
+- Page des favoris : dossiers sur le côté et liste compacte, avec les actions sur la ligne survolée.
 
 ### Corrigé
 

@@ -98,6 +98,7 @@ html[data-private="true"] #tabbar { background: var(--gp-private-bg) var(--gp-sc
 #bm-items { flex: 1; min-width: 0; display: flex; gap: 2px; overflow: hidden; }
 .bm { border-width: 0; height: calc(var(--gp-control-sm) - var(--gp-space-2)); max-width: 180px; flex: none; gap: 6px; padding: 0 var(--gp-space-2); border-radius: var(--gp-radius-pill); font-size: var(--gp-text-xs); font-weight: var(--gp-weight-normal); }
 .bm[hidden] { display: none; }
+.bm .bm-icon { width: 14px; height: 14px; flex: none; }
 .bm svg { flex: none; color: var(--gp-text-2); }
 .bm span { line-height: 1.3; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #content { flex: 1; background: var(--gp-bg); }

@@ -381,7 +381,7 @@ pub async fn browsers_import(app: AppHandle, webview: Webview, browser: String) 
     if from_private_tab(&state, &webview) {
         return Err("not available in a private window".into());
     }
-    Ok(crate::browser_import::import(&browser, &state.bookmarks, &state.history))
+    Ok(crate::browser_import::import(&browser, &state.bookmarks, &state.history, &state.favicons))
 }
 
 #[tauri::command]
@@ -467,8 +467,10 @@ pub fn downloads_clear_finished(app: AppHandle, state: State<AppState>, webview:
 }
 
 #[tauri::command]
-pub fn bookmarks_list(state: State<AppState>) -> Vec<Item> {
-    state.bookmarks.list()
+pub fn bookmarks_list(state: State<AppState>) -> Vec<Value> {
+    let mut items: Vec<Value> = state.bookmarks.list().iter().filter_map(|i| serde_json::to_value(i).ok()).collect();
+    state.favicons.decorate(&mut items);
+    items
 }
 
 #[tauri::command]
@@ -500,7 +502,9 @@ pub async fn bookmarks_overflow_menu(app: AppHandle, window: Window, ids: Vec<St
 
 #[tauri::command]
 pub fn bookmarks_tree(state: State<AppState>) -> Vec<Value> {
-    state.bookmarks.tree()
+    let mut tree = state.bookmarks.tree();
+    state.favicons.decorate(&mut tree);
+    tree
 }
 
 #[tauri::command]

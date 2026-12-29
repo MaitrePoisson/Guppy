@@ -370,14 +370,19 @@ function fitBar() {
   for (let i = all.length; i > 0 && items.scrollWidth > items.clientWidth; ) all[--i].hidden = true;
 }
 
+const siteName = (url) => { try { return new URL(url).hostname.replace(/^www\./, '') || url; } catch { return url; } };
+
 function renderBar() {
   items.textContent = '';
   for (const n of barNodes) {
     const b = document.createElement('button');
     b.className = 'bm btn-ghost btn-sm';
     b.dataset.id = n.id;
-    b.innerHTML = n.type === 'folder' ? FOLDER_SVG : PAGE_SVG;
-    b.append(Object.assign(document.createElement('span'), { textContent: n.title }));
+    const unnamed = n.type !== 'folder' && n.title === n.url;
+    if (n.icon) b.append(Object.assign(document.createElement('img'), { className: 'bm-icon', src: n.icon, alt: '' }));
+    else b.innerHTML = n.type === 'folder' ? FOLDER_SVG : PAGE_SVG;
+    if (!unnamed || !n.icon) b.append(Object.assign(document.createElement('span'), { textContent: unnamed ? siteName(n.url) : n.title }));
+    if (unnamed) b.setAttribute('aria-label', siteName(n.url));
     b.title = n.type === 'folder' ? n.title : n.url;
     if (n.type === 'folder') b.setAttribute('aria-haspopup', 'menu');
     b.onclick = () => {
