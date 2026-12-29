@@ -7,4 +7,4 @@ Data: %APPDATA%\org.guppy.browser, the same folder as the installed version (boo
 Language: English or French, asked at first launch; change it in Settings > Language.
 Updates: checked automatically (Settings > Updates to turn off); an update is installed with the installer, not in this folder.
 Windows SmartScreen may show a warning while the program is not digitally signed ("More info" > "Run anyway").
-License: source-available, non-commercial, copyright Maître Poisson (see the LICENSE file). Browsing with Guppy is allowed to everyone, at work included; commercial use needs written permission.
+License: source-available, non-commercial, copyright Maitre Poisson (see the LICENSE file). Browsing with Guppy is allowed to everyone, at work included; commercial use needs written permission.

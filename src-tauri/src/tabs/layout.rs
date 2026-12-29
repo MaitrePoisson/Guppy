@@ -1,4 +1,4 @@
-// Copyright (c) 2026 Maître Poisson.
+// Copyright (c) 2026 Maitre Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
 use super::fullscreen::{page_covers_window, release_closed_fullscreen};
 use super::split_view::{emit_split, shown_split};

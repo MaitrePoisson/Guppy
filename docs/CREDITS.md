@@ -1,6 +1,6 @@
 # Credits
 
-Guppy itself is licensed under the source-available [Guppy license](../LICENSE) of Maître Poisson. The components below keep their own licenses.
+Guppy itself is licensed under the source-available [Guppy license](../LICENSE) of Maitre Poisson. The components below keep their own licenses.
 
 Runtime and application (Rust, `src-tauri/Cargo.toml`; versions in `src-tauri/Cargo.lock`):
 

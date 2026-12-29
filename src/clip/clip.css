@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 Maître Poisson. */
+/* Copyright (c) 2026 Maitre Poisson. */
 /* All rights reserved except under the conditions of the LICENSE file. */
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--gp-clip-bg); color: var(--gp-clip-text); font-family: var(--gp-font); font-size: var(--gp-text-sm); }
 .i18n-pending body { visibility: hidden; }

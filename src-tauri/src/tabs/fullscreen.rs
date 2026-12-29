@@ -1,4 +1,4 @@
-// Copyright (c) 2026 Maître Poisson.
+// Copyright (c) 2026 Maitre Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
 use super::{pane_focused, sync, window_of_tab};
 use crate::labels;

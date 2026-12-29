@@ -1,4 +1,4 @@
-// Copyright (c) 2026 Maître Poisson.
+// Copyright (c) 2026 Maitre Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
 use super::failure::{load_error, note_failure, take_download_nav, take_failure, CONNECTION_ABORTED};
 use super::focus::watch_got_focus;

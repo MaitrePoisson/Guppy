@@ -1,10 +1,10 @@
-// Copyright (c) 2026 Maître Poisson.
+// Copyright (c) 2026 Maitre Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
 const root = path.join(__dirname, '..');
-const LINES = ['Copyright (c) 2026 Maître Poisson.', 'All rights reserved except under the conditions of the LICENSE file.'];
+const LINES = ['Copyright (c) 2026 Maitre Poisson.', 'All rights reserved except under the conditions of the LICENSE file.'];
 const SLASHES = ['// ', ''];
 const HASH = ['# ', ''];
 const STYLES = { '.js': SLASHES, '.rs': SLASHES, '.css': ['/* ', ' */'], '.html': ['<!-- ', ' -->'], '.ps1': HASH, '.py': HASH, '.toml': HASH, '.yaml': HASH, '.nsh': ['; ', ''] };

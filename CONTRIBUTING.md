@@ -109,4 +109,4 @@ Example: `[FIX] Tabs - Keep the active tab when closing a neighbour`.
 
 ## License
 
-By contributing, you agree that your contributions are released under the [Guppy license](LICENSE) (source-available, non-commercial), and that Maître Poisson may use them under it.
+By contributing, you agree that your contributions are released under the [Guppy license](LICENSE) (source-available, non-commercial), and that Maitre Poisson may use them under it.

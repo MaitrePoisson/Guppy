@@ -362,10 +362,10 @@ tests/         unit/ · e2e/ · helpers/ · fixtures/
 
 ## License
 
-Copyright (c) 2026 Maître Poisson. Guppy is **source-available, not open source**: see [LICENSE](LICENSE) (English, authoritative) or [LICENSE.fr](LICENSE.fr) (French).
+Copyright (c) 2026 Maitre Poisson. Guppy is **source-available, not open source**: see [LICENSE](LICENSE) (English, authoritative) or [LICENSE.fr](LICENSE.fr) (French).
 
 - **You may** use Guppy and modify its code freely for non-commercial purposes: personal use, education, research and personal projects. Browsing the web with it is allowed to everyone, at work included.
-- **You may not** use it commercially without the prior written permission of Maître Poisson.
-- **Conditions:** keep the name "Maître Poisson", the copyright header of each source file and the license in every copy, modified version or redistribution; the notice cannot be removed.
+- **You may not** use it commercially without the prior written permission of Maitre Poisson.
+- **Conditions:** keep the name "Maitre Poisson", the copyright header of each source file and the license in every copy, modified version or redistribution; the notice cannot be removed.
 - **No warranty:** the software is provided "as is".
 - Versions v1.0.0 to v1.3.0 were released earlier under the MIT License and keep it for the copies already distributed.

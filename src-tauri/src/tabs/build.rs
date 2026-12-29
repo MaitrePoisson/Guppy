@@ -1,4 +1,4 @@
-// Copyright (c) 2026 Maître Poisson.
+// Copyright (c) 2026 Maitre Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
 use super::address::{new_tab_url, shown_url, tab_label, tidy_url};
 use super::events::blocked_changed;

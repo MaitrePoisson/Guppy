@@ -1,10 +1,10 @@
-# Copyright (c) 2026 Maître Poisson.
+# Copyright (c) 2026 Maitre Poisson.
 # All rights reserved except under the conditions of the LICENSE file.
 [package]
 name = "guppy"
 version = "1.20.0"
 description = "Guppy, a small minimalist web browser"
-authors = ["Maître Poisson"]
+authors = ["Maitre Poisson"]
 license-file = "../LICENSE"
 edition = "2021"
 rust-version = "1.92"

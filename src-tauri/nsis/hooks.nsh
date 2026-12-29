@@ -1,4 +1,4 @@
-; Copyright (c) 2026 Maître Poisson.
+; Copyright (c) 2026 Maitre Poisson.
 ; All rights reserved except under the conditions of the LICENSE file.
 !define ELECTRON_GUID "8ed09cb1-e3aa-5a24-9df2-28e89597667a"
 !define ELECTRON_APPKEY "Software\${ELECTRON_GUID}"
@@ -8,6 +8,7 @@ InstallDirRegKey HKCU "${ELECTRON_APPKEY}" "InstallLocation"
 
 !define BROWSER_KEY "Software\Clients\StartMenuInternet\Guppy"
 !define LINK_KEY "Software\Classes\GuppyURL"
+!define OLD_OWNER_KEY "Software\Ma${U+00EE}tre Poisson"
 
 !macro NSIS_HOOK_PREINSTALL
   Push $0
@@ -20,6 +21,14 @@ InstallDirRegKey HKCU "${ELECTRON_APPKEY}" "InstallLocation"
   ${EndIf}
   DeleteRegKey HKCU "${ELECTRON_UNINSTKEY}"
   DeleteRegKey HKCU "${ELECTRON_APPKEY}"
+  ReadRegStr $0 HKCU "${OLD_OWNER_KEY}\Guppy" ""
+  ${If} $0 != ""
+  ${AndIf} $INSTDIR == "$LOCALAPPDATA\Guppy"
+  ${AndIf} ${FileExists} "$0\uninstall.exe"
+    StrCpy $INSTDIR $0
+  ${EndIf}
+  DeleteRegKey HKCU "${OLD_OWNER_KEY}\Guppy"
+  DeleteRegKey /ifempty HKCU "${OLD_OWNER_KEY}"
   CreateDirectory "$INSTDIR"
   SetOutPath "$INSTDIR"
   Pop $1

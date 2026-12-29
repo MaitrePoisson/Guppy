@@ -1,8 +1,8 @@
 Licence Guppy « Source-Available » Non Commerciale
 
-Copyright (c) 2026 Maître Poisson. Tous droits réservés sauf conditions de la licence ci-dessous.
+Copyright (c) 2026 Maitre Poisson. Tous droits réservés sauf conditions de la licence ci-dessous.
 
-Auteur et titulaire des droits : Maître Poisson (le « Titulaire »).
+Auteur et titulaire des droits : Maitre Poisson (le « Titulaire »).
 
 Cette licence n'est PAS une licence open source. Guppy est « source-available » : tout le monde peut lire, utiliser et modifier le code, mais uniquement dans les conditions de ce fichier. Les versions de Guppy publiées avant cette licence (v1.0.0 à v1.3.0) l'ont été sous une licence permissive antérieure et y restent soumises pour les copies déjà distribuées ; la présente licence s'applique à toutes les versions suivantes.
 
@@ -20,7 +20,7 @@ Vous ne pouvez pas
 - Présenter le Logiciel comme open source.
 
 Conditions
-1. Mention : toute copie, version modifiée et redistribution, sous forme de code source ou de binaire, doit conserver le nom « Maître Poisson », la mention de copyright en haut de chaque fichier source et ce fichier LICENSE. Ces mentions sont persistantes et ne peuvent pas être retirées.
+1. Mention : toute copie, version modifiée et redistribution, sous forme de code source ou de binaire, doit conserver le nom « Maitre Poisson », la mention de copyright en haut de chaque fichier source et ce fichier LICENSE. Ces mentions sont persistantes et ne peuvent pas être retirées.
 2. Les versions modifiées doivent indiquer clairement qu'elles ont été modifiées, sans retirer la mention d'origine.
 3. L'usage commercial exige l'autorisation écrite préalable du Titulaire. L'autorisation donnée pour un usage ne vaut pas pour un autre.
 4. Les composants tiers gardent leurs propres licences (voir docs/CREDITS.md). Cette licence ne s'applique pas à eux.

@@ -1,11 +1,11 @@
-// Copyright (c) 2026 Maître Poisson.
+// Copyright (c) 2026 Maitre Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
 const { execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
 const SKIP_FILES = new Set(['package-lock.json', 'tools/check-english.js', 'CHANGELOG.fr.md', 'tools/publish-release.js', 'tests/unit/publish-release.test.js', 'tests/unit/bump-version.test.js', 'LICENSE.fr', 'tests/fixtures/reader/lang-fr.html']);
-const OWNER = /Ma\u00eetre Poisson/g;
+const OWNER = /Maitre Poisson/g;
 const SKIP_EXT = /\.(png|ico|svg|zip|jpe?g|gif|webp|woff2?|ttf|exe|dll|asar)$/i;
 const FRENCH_WIZARD = { 'tools/test-installer.js': /Choisissez le dossier|Fin de l'installation|Lancer Guppy/, 'tools/wizard-capture.ps1': /Lancer|Terminer/, 'tests/e2e/update-ui.spec.js': /Pas de connexion/ };
 const ACCENTS = /[àâçéèêëîïôùûüœÀÂÇÉÈÊËÎÏÔÙÛÜŒ«»]/;
