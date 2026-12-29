@@ -849,8 +849,8 @@ pub async fn menu_entries(app: AppHandle, webview: Webview) -> Result<Value, Str
 }
 
 #[tauri::command]
-pub async fn menu_run(app: AppHandle, webview: Webview, id: String) -> Result<(), String> {
-    crate::app_menu::run(&app, caller_window(&app.state::<AppState>(), &webview)?, &id)
+pub async fn menu_run(app: AppHandle, webview: Webview, id: String, title: Option<String>) -> Result<(), String> {
+    crate::app_menu::run(&app, caller_window(&app.state::<AppState>(), &webview)?, &id, title.as_deref())
 }
 
 #[tauri::command]

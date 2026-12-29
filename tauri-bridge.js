@@ -237,7 +237,7 @@
         events: { 'i18n.onChange': ['i18n:changed', true] },
       },
       guppyMenu: {
-        calls: { entries: ['menu_entries'], run: ['menu_run', 'id'], close: ['menu_close', 'toButton?'] },
+        calls: { entries: ['menu_entries'], run: ['menu_run', 'id', 'title?'], close: ['menu_close', 'toButton?'] },
         events: { onFocus: ['menu:focus', false] },
       },
     },

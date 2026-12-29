@@ -372,7 +372,7 @@ pub fn popup_bookmarks(app: &AppHandle, window: Window, kind: &str, ids: &[Strin
         "kind": "bookmarks",
         "item": kind == "item",
         "nodes": nodes,
-        "labels": {"empty": tr("bookmarksBar.empty"), "openNewTab": tr("bookmarksBar.openNewTab"), "rename": tr("bookmarksBar.rename"), "delete": tr("bookmarksBar.delete"), "back": tr("toolbar.back")},
+        "labels": {"empty": tr("bookmarksBar.empty"), "openNewTab": tr("bookmarksBar.openNewTab"), "rename": tr("bookmarksBar.rename"), "delete": tr("bookmarksBar.delete"), "back": tr("toolbar.back"), "name": tr("bookmarks.nameLabel"), "save": tr("home.dock.save")},
     });
     crate::app_menu::open_bar(app, window_number, x, y, rows, content)
 }

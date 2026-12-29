@@ -73,10 +73,21 @@ const row = (label, picture, act, more) => {
 const pictureOf = (node) => (node.type === 'folder' ? { symbol: 'folder' } : node.icon ? { src: node.icon } : { symbol: 'star' });
 const pick = (action, node) => menu.run(`bm:${action}:${node.id}`).catch(() => {});
 
+const renameForm = (node) => {
+  const form = el('form', 'rename');
+  const field = Object.assign(el('input', 'field'), { value: node.title === node.url ? '' : node.title, maxLength: 200, autocomplete: 'off', spellcheck: false });
+  field.setAttribute('aria-label', shown.labels.name);
+  field.required = node.type === 'folder';
+  const save = Object.assign(el('button', 'btn btn-primary btn-sm', shown.labels.save), { type: 'submit' });
+  form.append(field, save);
+  form.addEventListener('submit', (e) => { e.preventDefault(); menu.run(`bm:rename:${node.id}`, field.value.trim() || node.url).catch(() => {}); });
+  return form;
+};
+
 const actions = (node) => {
   const { labels } = shown;
   const found = node.type === 'folder' ? [] : [row(labels.openNewTab, { symbol: 'plus' }, () => pick('tab', node))];
-  found.push(row(labels.rename, { symbol: 'edit' }, () => pick('rename', node)), row(labels.delete, { symbol: 'close' }, () => pick('delete', node)));
+  found.push(row(labels.rename, { symbol: 'edit' }, () => step({ rename: node })), row(labels.delete, { symbol: 'close' }, () => pick('delete', node)));
   return found;
 };
 
@@ -97,12 +108,13 @@ const draw = () => {
   if (at) {
     const back = row(shown.labels.back, { symbol: 'back' }, () => { trail.pop(); draw(); });
     const head = el('div', 'group');
-    head.append(back, el('div', 'heading', (at.context ?? at).label));
+    head.append(back, el('div', 'heading', (at.context ?? at.rename ?? at).label));
     list.append(head);
   }
   const group = el('div', 'group');
   group.setAttribute('role', 'group');
-  if (shown.item) group.append(...actions(shown.nodes[0]));
+  if (at?.rename) group.append(renameForm(at.rename));
+  else if (shown.item) group.append(...actions(shown.nodes[0]));
   else if (at?.context) group.append(...actions(at.context));
   else {
     const nodes = at ? at.children : shown.nodes;
@@ -110,7 +122,10 @@ const draw = () => {
   }
   list.append(group);
   list.scrollTop = 0;
-  list.focus();
+  const field = list.querySelector('.rename input');
+  if (!field) return list.focus();
+  field.focus();
+  field.select();
 };
 
 const step = (to) => { trail.push(to); draw(); };
@@ -154,6 +169,7 @@ const move = (to) => {
 
 document.addEventListener('keydown', (e) => {
   if (e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.target.closest('.rename') && e.key !== 'Escape') return;
   const inZoom = document.activeElement?.closest('.zoom');
   const to = { Home: 'first', End: 'last', ArrowDown: 'next', ArrowUp: 'prev', Tab: e.shiftKey ? 'prev' : 'next' }[e.key];
   if (e.key === 'Escape') { e.preventDefault(); menu.close(!shown); return; }
@@ -172,5 +188,5 @@ document.addEventListener('keydown', (e) => {
 });
 window.onLanguage(load);
 document.addEventListener('click', (e) => { if (shown && !list.contains(e.target)) menu.close(false); });
-const listeners = [menu.onFocus(() => load().then(() => list.focus()))];
+const listeners = [menu.onFocus(() => load().then(() => (list.querySelector('.rename input') ?? list).focus()))];
 load().then(() => Promise.all(listeners.map((off) => off.ready))).then(() => window.__TAURI__.core.invoke('menu_ready'));

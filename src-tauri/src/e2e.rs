@@ -298,7 +298,7 @@ pub fn test_menu(app: AppHandle) -> Value {
 
 #[tauri::command]
 pub fn test_menu_pick(app: AppHandle, id: String, window: Option<u64>) -> bool {
-    crate::app_menu::run(&app, window.unwrap_or_else(|| tabs::window_for(&app, None)), &id).is_ok()
+    crate::app_menu::run(&app, window.unwrap_or_else(|| tabs::window_for(&app, None)), &id, None).is_ok()
 }
 
 #[tauri::command]

@@ -1296,7 +1296,8 @@
       {
         "path": "run",
         "params": [
-          "id"
+          "id",
+          "title"
         ],
         "channel": "menu:run",
         "kind": "invoke",

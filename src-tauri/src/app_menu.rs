@@ -229,9 +229,12 @@ pub fn entries(app: &AppHandle, window: u64) -> Value {
     json!({ "language": language, "private": state.windows().is_private(window), "entries": shortcuts::menu_entries(language, bar) })
 }
 
-pub fn run(app: &AppHandle, window: u64, id: &str) -> Result<(), String> {
+pub fn run(app: &AppHandle, window: u64, id: &str, title: Option<&str>) -> Result<(), String> {
     if id.starts_with("bm:") && app.state::<AppState>().app_menu.bar().contains_key(&window) {
         dismiss(app, window, false);
+        if let Some((node, title)) = id.strip_prefix("bm:rename:").zip(title) {
+            return app.state::<AppState>().bookmarks.rename(node, title).map(|_| ());
+        }
         crate::context_menu::on_menu(app, id);
         return Ok(());
     }
