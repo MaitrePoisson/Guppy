@@ -15,6 +15,8 @@ const PAGE: &str = "src/menu/menu.html";
 pub const WIDTH: f64 = 288.0;
 pub const HEIGHT: f64 = 518.0;
 const GAP: f64 = 4.0;
+const ROW: f64 = 32.0;
+const PADDING: f64 = 16.0;
 const CLEAR: Color = Color(0, 0, 0, 0);
 const COORDINATE_MAX: f64 = 20000.0;
 const REOPEN_DELAY: Duration = Duration::from_millis(400);
@@ -36,7 +38,7 @@ struct Inner {
 }
 
 #[derive(Default)]
-pub struct AppMenu(Mutex<HashMap<u64, Inner>>);
+pub struct AppMenu(Mutex<HashMap<u64, Inner>>, Mutex<HashMap<u64, Value>>);
 
 impl AppMenu {
     fn lock(&self) -> MutexGuard<'_, HashMap<u64, Inner>> {
@@ -45,6 +47,16 @@ impl AppMenu {
 
     pub fn is_open(&self, window: u64) -> bool {
         self.lock().get(&window).is_some_and(|i| i.open)
+    }
+
+    fn bar(&self) -> MutexGuard<'_, HashMap<u64, Value>> {
+        self.1.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn renew(&self, window: u64) {
+        if let Some(inner) = self.lock().get_mut(&window) {
+            inner.epoch = EPOCH.fetch_add(1, Ordering::SeqCst) + 1;
+        }
     }
 
     fn epoch(&self, window: u64) -> u64 {
@@ -77,6 +89,7 @@ fn dismiss(app: &AppHandle, window: u64, lost: bool) -> bool {
     if !app.state::<AppState>().app_menu.end(window, lost) {
         return false;
     }
+    app.state::<AppState>().app_menu.bar().remove(&window);
     if let Some(overlay) = app.get_webview(&labels::menu(window)) {
         let _ = overlay.close();
     }
@@ -100,20 +113,59 @@ pub fn close_to_button(app: &AppHandle, window: u64) {
     }
 }
 
+fn valid(x: f64, y: f64) -> bool {
+    x.is_finite() && y.is_finite() && (0.0..=COORDINATE_MAX).contains(&x) && (0.0..=COORDINATE_MAX).contains(&y)
+}
+
+fn window_size(app: &AppHandle, window: u64) -> Result<(f64, f64), String> {
+    let frame = app.get_window(&labels::win(window)).ok_or("no such window")?;
+    let size = frame.inner_size().ok().zip(frame.scale_factor().ok()).map(|(size, scale)| size.to_logical::<f64>(scale)).ok_or("no window size")?;
+    Ok((size.width, size.height))
+}
+
+pub fn bar_area(window_width: f64, window_height: f64, left: f64, bottom: f64, rows: usize) -> Area {
+    let width = WIDTH.min(window_width.max(0.0));
+    let x = left.clamp(0.0, (window_width - width).max(0.0));
+    let y = (bottom + GAP).clamp(0.0, window_height.max(0.0));
+    Area { x, y, width, height: (rows as f64 * ROW + PADDING).min((window_height - y).max(0.0)) }
+}
+
 pub fn open(app: &AppHandle, window: u64, right: f64, bottom: f64) -> Result<(), String> {
-    if !(right.is_finite() && bottom.is_finite() && (0.0..=COORDINATE_MAX).contains(&right) && (0.0..=COORDINATE_MAX).contains(&bottom)) {
+    if !valid(right, bottom) {
         return Err("invalid coordinates".into());
     }
+    let (width, height) = window_size(app, window)?;
+    app.state::<AppState>().app_menu.bar().remove(&window);
+    show(app, window, menu_area(width, height, right, bottom))
+}
+
+pub fn open_bar(app: &AppHandle, window: u64, left: f64, bottom: f64, rows: usize, content: Value) -> Result<(), String> {
+    if !valid(left, bottom) {
+        return Err("invalid coordinates".into());
+    }
+    let (width, height) = window_size(app, window)?;
+    app.state::<AppState>().app_menu.bar().insert(window, content);
+    show(app, window, bar_area(width, height, left, bottom, rows))
+}
+
+fn show(app: &AppHandle, window: u64, area: Area) -> Result<(), String> {
     let state = app.state::<AppState>();
     let label = labels::menu(window);
     let frame = app.get_window(&labels::win(window)).ok_or("no such window")?;
-    let size = frame.inner_size().ok().zip(frame.scale_factor().ok()).map(|(size, scale)| size.to_logical::<f64>(scale)).ok_or("no window size")?;
+    let bounds = Rect { position: LogicalPosition::new(area.x, area.y).into(), size: LogicalSize::new(area.width, area.height).into() };
     crate::find::close(app, window);
     crate::palette::close(app, window);
     if !state.app_menu.begin(window) {
+        state.app_menu.renew(window);
+        if let Some(webview) = app.get_webview(&label) {
+            let _ = webview.set_bounds(bounds);
+            let _ = webview2::raise(&webview);
+            let _ = webview.set_focus();
+            let _ = app.emit_to(label.as_str(), "menu:focus", ());
+        }
         return Ok(());
     }
-    let (area, mine) = (menu_area(size.width, size.height, right, bottom), state.app_menu.epoch(window));
+    let mine = state.app_menu.epoch(window);
     let builder = theme::style(app, WebviewBuilder::new(&label, WebviewUrl::App(PAGE.into()))).transparent(true).background_color(CLEAR);
     if let Err(error) = frame.add_child(builder, LogicalPosition::new(area.x, area.y), LogicalSize::new(area.width, area.height)) {
         state.app_menu.end(window, false);
@@ -126,12 +178,12 @@ pub fn open(app: &AppHandle, window: u64, right: f64, bottom: f64) -> Result<(),
         return Ok(());
     }
     if let Some(webview) = app.get_webview(&label) {
-        let _ = webview.set_bounds(Rect { position: LogicalPosition::new(area.x, area.y).into(), size: LogicalSize::new(area.width, area.height).into() });
+        let _ = webview.set_bounds(bounds);
         webview2::lock_down(&webview, None);
         shortcuts::watch(app, &webview);
         crate::context_menu::watch(app, &webview);
-        let (sink, epoch) = (app.clone(), state.app_menu.epoch(window));
-        webview2::watch_lost_focus(&webview, move || lost_focus(&sink, window, epoch));
+        let sink = app.clone();
+        webview2::watch_lost_focus(&webview, move || lost_focus(&sink, window, sink.state::<AppState>().app_menu.epoch(window)));
         let _ = webview2::raise(&webview);
         let _ = webview.set_focus();
     }
@@ -152,7 +204,8 @@ fn lost_focus(app: &AppHandle, window: u64, epoch: u64) {
 
 pub fn toggle(app: &AppHandle, window: u64, right: f64, bottom: f64) -> Result<(), String> {
     let state = app.state::<AppState>();
-    if state.app_menu.is_open(window) {
+    let showing_bar = state.app_menu.bar().contains_key(&window);
+    if state.app_menu.is_open(window) && !showing_bar {
         dismiss(app, window, false);
         give_back(app, window);
         return Ok(());
@@ -169,11 +222,19 @@ pub fn ready(app: &AppHandle, window: u64) {
 
 pub fn entries(app: &AppHandle, window: u64) -> Value {
     let state = app.state::<AppState>();
+    if let Some(content) = state.app_menu.bar().get(&window) {
+        return content.clone();
+    }
     let (language, bar) = (state.language(), state.settings.get().bookmarks_bar);
     json!({ "language": language, "private": state.windows().is_private(window), "entries": shortcuts::menu_entries(language, bar) })
 }
 
 pub fn run(app: &AppHandle, window: u64, id: &str) -> Result<(), String> {
+    if id.starts_with("bm:") && app.state::<AppState>().app_menu.bar().contains_key(&window) {
+        dismiss(app, window, false);
+        crate::context_menu::on_menu(app, id);
+        return Ok(());
+    }
     if !shortcuts::is_menu_item(id) {
         return Err("unknown entry".into());
     }
@@ -217,6 +278,13 @@ mod tests {
             let a = menu_area(w, h, right, bottom);
             assert!(inside(a, w, h), "{a:?} in {w}x{h}");
         }
+    }
+
+    #[test]
+    fn a_folder_menu_starts_under_its_button_and_stays_in_the_window() {
+        let a = bar_area(1280.0, 800.0, 100.0, 120.0, 5);
+        assert_eq!((a.x, a.y, a.width, a.height), (100.0, 120.0 + GAP, WIDTH, 5.0 * ROW + PADDING));
+        assert!(inside(bar_area(1280.0, 800.0, 1270.0, 120.0, 100), 1280.0, 800.0));
     }
 
     #[test]

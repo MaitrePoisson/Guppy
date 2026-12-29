@@ -15,6 +15,7 @@ Version française de [CHANGELOG.md](CHANGELOG.md) : même structure, même cont
 
 ### Modifié
 
+- Barre de favoris : les dossiers s’ouvrent dans un menu Guppy avec les logos des sites, et un clic droit sur une entrée propose de l’ouvrir dans un nouvel onglet, de la renommer ou de la supprimer.
 - Page d’accueil : une horloge, la recherche, une rangée de huit sites, et le bloqueur, la mémoire et les notes derrière des boutons en bas, avec un raccourci vers les thèmes.
 - La barre de favoris s’affiche d’elle-même dès qu’il y a un favori, sauf si vous l’avez masquée.
 - Page des favoris : dossiers sur le côté et liste compacte, avec les actions sur la ligne survolée.

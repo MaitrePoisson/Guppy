@@ -54,7 +54,78 @@ const zoomRow = (entry) => {
   return row;
 };
 
-const render = ({ entries, private: isPrivate }) => {
+let trail = [];
+let shown = null;
+
+const row = (label, picture, act, more) => {
+  const button = el('button', 'item');
+  button.type = 'button';
+  button.tabIndex = -1;
+  button.setAttribute('role', 'menuitem');
+  button.title = label;
+  const mark = picture.src ? Object.assign(el('img', 'ico'), { src: picture.src, alt: '' }) : icon(picture.symbol);
+  button.append(mark, el('span', 'label', label));
+  if (more) button.append(icon('right'));
+  button.addEventListener('click', (e) => { e.stopPropagation(); act(); });
+  return button;
+};
+
+const pictureOf = (node) => (node.type === 'folder' ? { symbol: 'folder' } : node.icon ? { src: node.icon } : { symbol: 'star' });
+const pick = (action, node) => menu.run(`bm:${action}:${node.id}`).catch(() => {});
+
+const actions = (node) => {
+  const { labels } = shown;
+  const found = node.type === 'folder' ? [] : [row(labels.openNewTab, { symbol: 'plus' }, () => pick('tab', node))];
+  found.push(row(labels.rename, { symbol: 'edit' }, () => pick('rename', node)), row(labels.delete, { symbol: 'close' }, () => pick('delete', node)));
+  return found;
+};
+
+const entryOf = (node) => {
+  const folder = node.type === 'folder';
+  const button = row(node.label, pictureOf(node), () => (folder ? step(node) : pick('open', node)), folder);
+  button.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); step({ context: node }); });
+  button.addEventListener('keydown', (e) => {
+    if (folder && e.key === 'ArrowRight') { e.preventDefault(); step(node); }
+    if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) { e.preventDefault(); step({ context: node }); }
+  });
+  return button;
+};
+
+const draw = () => {
+  list.replaceChildren();
+  const at = trail.at(-1);
+  if (at) {
+    const back = row(shown.labels.back, { symbol: 'back' }, () => { trail.pop(); draw(); });
+    const head = el('div', 'group');
+    head.append(back, el('div', 'heading', (at.context ?? at).label));
+    list.append(head);
+  }
+  const group = el('div', 'group');
+  group.setAttribute('role', 'group');
+  if (shown.item) group.append(...actions(shown.nodes[0]));
+  else if (at?.context) group.append(...actions(at.context));
+  else {
+    const nodes = at ? at.children : shown.nodes;
+    group.append(...(nodes.length ? nodes.map(entryOf) : [el('div', 'heading', shown.labels.empty)]));
+  }
+  list.append(group);
+  list.scrollTop = 0;
+  list.focus();
+};
+
+const step = (to) => { trail.push(to); draw(); };
+
+const render = (content) => {
+  const bookmarks = content.kind === 'bookmarks';
+  document.documentElement.dataset.kind = bookmarks ? 'bookmarks' : 'app';
+  if (bookmarks) {
+    shown = content;
+    trail = [];
+    draw();
+    return;
+  }
+  shown = null;
+  const { entries, private: isPrivate } = content;
   document.documentElement.dataset.private = String(!!isPrivate);
   list.replaceChildren();
   let group = el('div', 'group');
@@ -85,7 +156,8 @@ document.addEventListener('keydown', (e) => {
   if (e.altKey || e.ctrlKey || e.metaKey) return;
   const inZoom = document.activeElement?.closest('.zoom');
   const to = { Home: 'first', End: 'last', ArrowDown: 'next', ArrowUp: 'prev', Tab: e.shiftKey ? 'prev' : 'next' }[e.key];
-  if (e.key === 'Escape') { e.preventDefault(); menu.close(true); return; }
+  if (e.key === 'Escape') { e.preventDefault(); menu.close(!shown); return; }
+  if (e.key === 'ArrowLeft' && shown && trail.length) { e.preventDefault(); trail.pop(); draw(); return; }
   if (to) { e.preventDefault(); move(to); return; }
   if (inZoom && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
     e.preventDefault();
@@ -99,5 +171,6 @@ document.addEventListener('keydown', (e) => {
   }
 });
 window.onLanguage(load);
-const listeners = [menu.onFocus(() => list.focus())];
+document.addEventListener('click', (e) => { if (shown && !list.contains(e.target)) menu.close(false); });
+const listeners = [menu.onFocus(() => load().then(() => list.focus()))];
 load().then(() => Promise.all(listeners.map((off) => off.ready))).then(() => window.__TAURI__.core.invoke('menu_ready'));

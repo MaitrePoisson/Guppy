@@ -15,6 +15,7 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ### Changed
 
+- Bookmarks bar: folders open in a Guppy menu with the site logos, and a right click on an entry offers to open it in a new tab, rename or delete it.
 - Home page: a clock, the search, a row of eight sites, and the blocker, memory and notes behind buttons at the bottom, with a shortcut to the themes.
 - The bookmarks bar shows by itself as soon as there is a bookmark, unless you hid it.
 - Bookmarks page: folders on the side and a compact list, with the actions on the row you point at.

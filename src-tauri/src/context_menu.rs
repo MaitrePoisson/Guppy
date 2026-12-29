@@ -255,7 +255,7 @@ fn window_id(app: &AppHandle, window: &Window) -> u64 {
     labels::window_number(window.label()).unwrap_or_else(|| tabs::window_for(app, None))
 }
 
-fn present(app: &AppHandle, window: Window, at: tauri::Position, entries: Vec<Entry>, pending: Pending) -> Result<(), String> {
+fn record(entries: &[Entry], pending: &Pending) {
     *LAST.lock().unwrap_or_else(|e| e.into_inner()) = json!({
         "entries": entries,
         "webview": pending.webview,
@@ -265,6 +265,10 @@ fn present(app: &AppHandle, window: Window, at: tauri::Position, entries: Vec<En
         "selection": pending.target.selection,
         "editable": pending.target.editable,
     });
+}
+
+fn present(app: &AppHandle, window: Window, at: tauri::Position, entries: Vec<Entry>, pending: Pending) -> Result<(), String> {
+    record(&entries, &pending);
     *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(pending);
     if cfg!(feature = "e2e") {
         return Ok(());
@@ -315,6 +319,21 @@ fn popup_at(app: &AppHandle, window: Window, x: f64, y: f64, entries: Vec<Entry>
     present(app, window, LogicalPosition::new(x, y).into(), entries, pending)
 }
 
+const MIN_ROWS: usize = 5;
+
+fn label_nodes(nodes: &mut [Value]) {
+    for node in nodes {
+        node["label"] = menu_title(node).into();
+        if let Some(children) = node.get_mut("children").and_then(Value::as_array_mut) {
+            label_nodes(children);
+        }
+    }
+}
+
+fn rows_of(nodes: &[Value]) -> usize {
+    nodes.iter().filter_map(|n| n["children"].as_array()).map(|children| rows_of(children) + 1).fold(nodes.len().max(1), usize::max)
+}
+
 pub fn popup_bookmarks(app: &AppHandle, window: Window, kind: &str, ids: &[String], x: f64, y: f64) -> Result<(), String> {
     let state = app.state::<AppState>();
     let tree = state.bookmarks.tree();
@@ -333,7 +352,29 @@ pub fn popup_bookmarks(app: &AppHandle, window: Window, kind: &str, ids: &[Strin
             bookmark_entries(lang, &roots)
         }
     };
-    popup_at(app, window, x, y, entries, None)
+    let window_number = window_id(app, &window);
+    let pending = Pending { window: window_number, webview: None, tab: None, target: Target::default() };
+    record(&entries, &pending);
+    *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(pending);
+    if cfg!(feature = "e2e") {
+        return Ok(());
+    }
+    let mut nodes: Vec<Value> = match kind {
+        "folder" => find(&tree, &ids[0]).and_then(|n| n["children"].as_array().cloned()).unwrap_or_default(),
+        "item" => find(&tree, &ids[0]).cloned().into_iter().collect(),
+        _ => tree.iter().filter(|n| n["id"].as_str().is_some_and(|i| ids.iter().any(|x| x == i))).cloned().collect(),
+    };
+    state.favicons.decorate(&mut nodes);
+    label_nodes(&mut nodes);
+    let rows = if kind == "item" { MIN_ROWS } else { rows_of(&nodes).max(MIN_ROWS) };
+    let tr = |key: &str| i18n::translate(lang, key, &[]);
+    let content = json!({
+        "kind": "bookmarks",
+        "item": kind == "item",
+        "nodes": nodes,
+        "labels": {"empty": tr("bookmarksBar.empty"), "openNewTab": tr("bookmarksBar.openNewTab"), "rename": tr("bookmarksBar.rename"), "delete": tr("bookmarksBar.delete"), "back": tr("toolbar.back")},
+    });
+    crate::app_menu::open_bar(app, window_number, x, y, rows, content)
 }
 
 pub fn open_bookmark(app: &AppHandle, window: u64, id: &str, new_tab: bool) -> Result<(), String> {
