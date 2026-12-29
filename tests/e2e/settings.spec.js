@@ -45,7 +45,7 @@ test('settings: engine, home page, language, restore, auto update, settings:chan
 
     await go('guppy://settings', 'Settings');
     await until(() => inSettings('document.querySelector("input[name=engine]:checked")?.value === "duckduckgo" && document.getElementById("homepage").value === "guppy://home"'), 'initial state');
-    assert.deepEqual(await inSettings('[...document.querySelectorAll("nav.cats a")].map((a) => a.textContent + ":" + document.querySelector(a.getAttribute("href")).querySelectorAll(".card").length)'), ['General:3', 'Privacy:3', 'Personalize:2', 'System:4']);
+    assert.deepEqual(await inSettings('[...document.querySelectorAll("nav.cats a")].map((a) => a.textContent + ":" + document.querySelector(a.getAttribute("href")).querySelectorAll(".card").length)'), ['General:3', 'Privacy:3', 'Personalize:2', 'System:5']);
     assert.equal(await inSettings('[...document.querySelectorAll("input[type=checkbox]")].every((c) => c.getAttribute("role") === "switch" && c.labels.length === 1 && c.labels[0].textContent.trim())'), true, 'every on/off option is a labelled switch');
     assert.deepEqual(await inSettings('[...document.querySelectorAll("[role=radiogroup]")].map((g) => g.getAttribute("aria-labelledby") + ":" + g.querySelectorAll("input[type=radio]").length)'), ['engine-title:7', 'theme-title:2']);
     assert.equal(await inSettings('document.querySelector("nav.cats").getAttribute("aria-label") + document.querySelectorAll("nav.cats a[aria-current]").length'), 'Settings categories1');

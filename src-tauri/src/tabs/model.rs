@@ -26,6 +26,8 @@ pub struct Tab {
     pub superseded: u64,
     pub downloading: bool,
     pub blocked: u64,
+    pub muted: bool,
+    pub audible: bool,
     pub fresh: bool,
     pub inactive_since: Option<Instant>,
 }
@@ -49,6 +51,8 @@ impl Tab {
             superseded: 0,
             downloading: false,
             blocked: 0,
+            muted: false,
+            audible: false,
             fresh: true,
             inactive_since: None,
         }
@@ -195,7 +199,7 @@ impl TabList {
         self.tabs
             .iter()
             .filter(|t| self.active != Some(t.id) && !self.split.is_some_and(|s| s.has(t.id)))
-            .filter(|t| !t.discarded && !t.loading && !t.downloading)
+            .filter(|t| !t.discarded && !t.loading && !t.downloading && (t.muted || !t.audible))
             .filter(|t| t.inactive_since.is_some_and(idle))
             .map(|t| t.id)
             .collect()

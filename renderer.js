@@ -70,7 +70,7 @@ function makeTab(id) {
   el.className = 'tab';
   el.draggable = true;
   el.dataset.id = id;
-  el.innerHTML = '<span class="spinner"></span><img class="favicon" alt=""><span class="title"></span><button class="close btn-icon btn-sm"></button>';
+  el.innerHTML = '<span class="spinner"></span><img class="favicon" alt=""><span class="title"></span><button class="audio btn-icon btn-sm" hidden></button><button class="close btn-icon btn-sm"></button>';
   el.querySelector('.close').innerHTML = CLOSE_SVG;
   labelClose(el.querySelector('.close'));
   el.querySelector('.favicon').onerror = (e) => { e.target.hidden = true; };
@@ -98,6 +98,7 @@ function makeTab(id) {
   el.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); });
   el.addEventListener('auxclick', (e) => { if (e.button === 1) window.guppy.tabs.close(id); });
   el.querySelector('.close').addEventListener('click', (e) => { e.stopPropagation(); window.guppy.tabs.close(id); });
+  el.querySelector('.audio').addEventListener('click', (e) => { e.stopPropagation(); window.guppy.tabs.action(id, 'mute'); });
   return el;
 }
 
@@ -155,6 +156,13 @@ tabbar.addEventListener('drop', (e) => {
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drag) { drag.cancelled = true; endDrag(); } });
 
+function syncAudio(button, t) {
+  button.hidden = !t.audible && !t.muted;
+  const name = t.muted ? 'muted' : 'sound';
+  if (button.dataset.icon !== name) { button.dataset.icon = name; button.innerHTML = icon(name, 12); }
+  button.title = button.ariaLabel = t.muted ? tr('tabs.unmute', 'Unmute tab') : tr('tabs.mute', 'Mute tab');
+}
+
 function render(list) {
   const ids = new Set(list.map((t) => t.id));
   for (const [id, el] of els) if (!ids.has(id)) { el.remove(); els.delete(id); }
@@ -171,6 +179,7 @@ function render(list) {
     el.querySelector('.title').textContent = t.title;
     const img = el.querySelector('.favicon');
     if (img.getAttribute('src') !== (t.favicon || '')) { img.hidden = !t.favicon; if (t.favicon) img.src = t.favicon; else img.removeAttribute('src'); }
+    syncAudio(el.querySelector('.audio'), t);
   });
 }
 

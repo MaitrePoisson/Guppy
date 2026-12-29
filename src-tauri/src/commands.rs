@@ -361,6 +361,29 @@ pub async fn default_browser_choose() -> Result<(), String> {
     crate::default_browser::choose()
 }
 
+fn setup_page(webview: &Webview) -> Result<(), String> {
+    match webview.url() {
+        Ok(url) if matches!(url.path(), "/settings" | "/welcome") => Ok(()),
+        _ => Err("only the settings and welcome pages may import from a browser".into()),
+    }
+}
+
+#[tauri::command]
+pub async fn browsers_list(webview: Webview) -> Result<Vec<Value>, String> {
+    setup_page(&webview)?;
+    Ok(crate::browser_import::detected())
+}
+
+#[tauri::command]
+pub async fn browsers_import(app: AppHandle, webview: Webview, browser: String) -> Result<Value, String> {
+    setup_page(&webview)?;
+    let state = app.state::<AppState>();
+    if from_private_tab(&state, &webview) {
+        return Err("not available in a private window".into());
+    }
+    Ok(crate::browser_import::import(&browser, &state.bookmarks, &state.history))
+}
+
 #[tauri::command]
 pub async fn data_clear(app: AppHandle, webview: Webview, data: crate::webview2::Data, period: String) -> Result<(), String> {
     if from_private_tab(&app.state::<AppState>(), &webview) {
@@ -497,8 +520,8 @@ pub fn bookmarks_move(state: State<AppState>, id: String, parent_id: Option<Stri
 
 fn bookmarks_page(webview: &Webview) -> Result<(), String> {
     match webview.url() {
-        Ok(url) if url.path() == "/bookmarks" => Ok(()),
-        _ => Err("only the bookmarks page may import or export".into()),
+        Ok(url) if matches!(url.path(), "/bookmarks" | "/welcome") => Ok(()),
+        _ => Err("only the bookmarks page and the setup may import or export".into()),
     }
 }
 

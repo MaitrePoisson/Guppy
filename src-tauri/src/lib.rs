@@ -6,6 +6,7 @@ mod auth;
 mod bookmarks;
 mod blockstats;
 mod bookmarks_io;
+mod browser_import;
 #[allow(dead_code)]
 mod clip;
 mod commands;
@@ -37,6 +38,7 @@ mod security;
 mod settings;
 mod shortcuts;
 mod split;
+mod sqlite;
 mod state;
 mod storage;
 mod theme;
@@ -185,6 +187,8 @@ pub fn run() {
         commands::history_remove,
         commands::history_clear,
         commands::data_clear,
+        commands::browsers_list,
+        commands::browsers_import,
         commands::default_browser_get,
         commands::default_browser_choose,
         commands::history_open,
@@ -348,6 +352,8 @@ pub fn run() {
         commands::history_remove,
         commands::history_clear,
         commands::data_clear,
+        commands::browsers_list,
+        commands::browsers_import,
         commands::default_browser_get,
         commands::default_browser_choose,
         commands::history_open,

@@ -47,6 +47,8 @@
     'update.check': ['update_check'],
     'update.history': ['update_history'],
     'data.clear': ['data_clear', 'data', 'period'],
+    'browsers.list': ['browsers_list'],
+    'browsers.import': ['browsers_import', 'browser'],
     'defaultBrowser.get': ['default_browser_get'],
     'defaultBrowser.choose': ['default_browser_choose'],
   };

@@ -20,6 +20,7 @@ pub fn attach(webview: &Webview, app: AppHandle, id: u64) {
     let _ = webview.with_webview(move |platform| unsafe {
         let Ok(core) = platform.controller().CoreWebView2() else { return };
         let mut token = Default::default();
+        super::audio::listen(&app, id, &core);
         let handle = app.clone();
         let _ = core.add_HistoryChanged(
             &HistoryChangedEventHandler::create(Box::new(move |sender, _| {

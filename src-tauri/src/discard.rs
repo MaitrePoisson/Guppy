@@ -39,7 +39,10 @@ pub fn put_to_sleep(app: &AppHandle, due: &[u64]) -> usize {
         let state = app.state::<AppState>();
         let mut windows = state.windows();
         for id in due {
-            windows.update_tab(*id, |tab| tab.discarded = true);
+            windows.update_tab(*id, |tab| {
+                tab.discarded = true;
+                tab.audible = false;
+            });
         }
     }
     for id in due {

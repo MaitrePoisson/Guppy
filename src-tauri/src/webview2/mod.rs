@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
 mod attach;
+mod audio;
 mod auth;
 mod cdp;
 mod context_menu;
@@ -19,6 +20,7 @@ mod requests;
 mod script;
 
 pub use attach::attach;
+pub use audio::set_muted;
 pub use auth::{challenge_field, watch_auth};
 pub use cdp::call;
 #[cfg(feature = "e2e")]

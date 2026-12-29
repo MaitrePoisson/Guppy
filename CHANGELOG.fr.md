@@ -4,6 +4,15 @@ Version française de [CHANGELOG.md](CHANGELOG.md) : même structure, même cont
 
 ## [Unreleased]
 
+### Ajouté
+
+- Import depuis Chrome ou Edge en un clic (favoris et historique), dans les paramètres et au premier démarrage.
+- Onglets : un haut-parleur montre l’onglet qui fait du bruit ; un clic, ou le menu de l’onglet, coupe son son.
+
+### Corrigé
+
+- Premier démarrage : l’import d’un fichier de favoris n’est plus refusé comme fichier non valide.
+
 ## [1.20.0] - 2026-12-28
 
 ### Ajouté

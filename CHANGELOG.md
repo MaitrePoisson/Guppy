@@ -4,6 +4,15 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+
+- Import from Chrome or Edge in one click (bookmarks and history), from the settings and the first-launch setup.
+- Tabs: a speaker shows which tab plays sound; click it, or use the tab menu, to mute it.
+
+### Fixed
+
+- First launch: importing a bookmarks file is no longer refused as an invalid file.
+
 ## [1.20.0] - 2026-12-28
 
 ### Added

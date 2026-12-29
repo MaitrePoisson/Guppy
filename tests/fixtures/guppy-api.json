@@ -908,6 +908,22 @@
         "nullable": []
       },
       {
+        "path": "browsers.list",
+        "params": [],
+        "channel": "browsers:list",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "browsers.import",
+        "params": [
+          "browser"
+        ],
+        "channel": "browsers:import",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
         "path": "data.clear",
         "params": [
           "data",

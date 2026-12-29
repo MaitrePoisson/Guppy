@@ -40,6 +40,8 @@ history_list page
 history_remove page
 history_clear page
 data_clear page
+browsers_list page
+browsers_import page
 default_browser_get page
 default_browser_choose page
 history_open page

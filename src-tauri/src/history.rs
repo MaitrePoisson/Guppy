@@ -4,6 +4,7 @@
 use crate::storage::JsonStore;
 use serde::Serialize;
 use serde_json::Value;
+use std::collections::HashSet;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const MAX_ENTRIES: usize = 5000;
@@ -17,6 +18,12 @@ pub struct Entry {
     pub id: String,
     pub title: String,
     pub url: String,
+    pub visited_at: i64,
+}
+
+pub struct Visit {
+    pub url: String,
+    pub title: String,
     pub visited_at: i64,
 }
 
@@ -106,6 +113,27 @@ impl History {
                 (Some(to_value(&items)), true)
             })
             .unwrap_or(false)
+    }
+
+    pub fn import(&self, visits: Vec<Visit>) -> usize {
+        self.store
+            .update(|raw| {
+                let mut items = parse_all(&raw);
+                let mut known: HashSet<String> = items.iter().map(|h| h.url.clone()).collect();
+                let mut fresh = HashSet::new();
+                for visit in visits.iter().filter(|v| is_recordable(&v.url)) {
+                    if known.insert(visit.url.clone()) {
+                        let id = uuid::Uuid::new_v4().to_string();
+                        fresh.insert(id.clone());
+                        items.push(Entry { id, title: clean(Some(&visit.title), &visit.url), url: visit.url.clone(), visited_at: visit.visited_at });
+                    }
+                }
+                items.sort_by_key(|h| std::cmp::Reverse(h.visited_at));
+                items.truncate(MAX_ENTRIES);
+                let added = items.iter().filter(|h| fresh.contains(&h.id)).count();
+                ((added > 0).then(|| to_value(&items)), added)
+            })
+            .unwrap_or(0)
     }
 
     pub fn set_title(&self, url: &str, title: Option<&str>) -> bool {

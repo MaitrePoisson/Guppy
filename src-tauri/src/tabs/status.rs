@@ -30,6 +30,8 @@ pub fn states(state: &AppState, window: u64) -> Vec<Value> {
                 "bookmarked": state.bookmarks.has(&shown),
                 "discarded": tab.discarded,
                 "blocked": tab.blocked,
+                "muted": tab.muted,
+                "audible": tab.audible,
                 "inSplit": split.is_some_and(|s| s.has(tab.id)),
                 "reader": crate::reader::is_reader(&tab.url),
                 "error": is_error_page(&tab.url),

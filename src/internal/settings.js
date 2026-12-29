@@ -326,3 +326,22 @@ window.i18nReady.then(async () => {
   language.value = d.lang;
 });
 window.onLanguage((lang) => { language.value = lang; if (last) show(...last); showTotal(); disarm(); renderPermissions(); renderUpdate(); renderDefault(); pastList.replaceChildren(); if (past.open) loadHistory(); });
+
+const importButtons = document.getElementById('import-browsers');
+const importResult = document.getElementById('import-result');
+
+window.guppyInternal.browsers.list().then((browsers) => {
+  document.getElementById('import-none').hidden = browsers.length > 0;
+  for (const { id, name } of browsers) {
+    const button = Object.assign(document.createElement('button'), { type: 'button', className: 'btn-secondary', textContent: name });
+    button.dataset.browser = id;
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      const result = await window.guppyInternal.browsers.import(id).catch(() => ({ status: 'error' }));
+      const message = { ok: 'import.ok', partial: 'import.partial' }[result.status] ?? 'import.error';
+      importResult.textContent = t(message, { ...result, name });
+      button.disabled = false;
+    });
+    importButtons.append(button);
+  }
+}).catch(() => {});

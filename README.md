@@ -26,6 +26,8 @@ Guppy is a small desktop web browser for Windows: tabs, a smart address bar (URL
 - **Windows** — `Ctrl+N` opens another window; move a tab between windows by dragging it or from its context menu, with the page kept as it is.
 - **Omnibox** — one field for addresses and searches: `example.com` opens `https://example.com`, `localhost:3000` opens over `http`, anything else is a web search (DuckDuckGo by default; Google, Bing, Brave, Qwant, Ecosia or Startpage on request).
 - **Bookmarks** — star a page or press `Ctrl+D`; folders, renaming and reordering on `guppy://bookmarks`; a bar under the address bar with `Ctrl+Shift+B`; import and export (see [Bookmarks](#bookmarks)).
+- **Import** — bring the bookmarks and the history of Chrome or Edge in one click, from the settings or the first-launch setup; passwords and cookies are not read.
+- **Tab sound** — a speaker marks the tab that plays sound; click it or use the tab menu to mute it.
 - **Downloads** — `guppy://downloads` (`Ctrl+J`): progress, pause / resume, cancel, open the file or its folder (see [Downloads](#downloads)).
 - **HTTP authentication** — a modal sign-in dialog for sites and proxies that ask for a login; nothing is written to disk (see [HTTP authentication](#http-authentication)).
 - **Updates and signing** — updates from the latest GitHub release, checked by SHA-256, and Authenticode-signed Windows builds (see [Updates and signing](#updates-and-signing)).

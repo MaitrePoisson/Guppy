@@ -67,7 +67,9 @@ html[data-private="true"] #tabbar { background: var(--gp-private-bg) var(--gp-sc
   animation: spin 800ms linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
-.tab .close { width: 18px; height: 18px; flex: none; color: inherit; visibility: hidden; }
+.tab .audio, .tab .close { width: 18px; height: 18px; flex: none; color: inherit; }
+.tab .audio[hidden] { display: none; }
+.tab .close { visibility: hidden; }
 .tab:hover .close, .tab.active .close, .tab .close:focus-visible { visibility: visible; }
 #newtab { width: 26px; height: 26px; margin-bottom: 3px; flex: none; color: var(--gp-text-2); }
 #newtab:hover { color: var(--gp-accent); }

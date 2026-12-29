@@ -46,7 +46,7 @@ function leaks(texts, lang) {
 }
 
 const SHOWN = ['home.', 'error.', 'welcome.', 'settings.', 'history.', 'bookmarks.', 'update.'];
-const UNSEEN_OK = ['settings.update.historyLoading', 'settings.update.historyError', 'settings.update.historyEmpty', 'settings.update.historyInstalled', 'settings.update.historyUntranslated', 'history.yesterday', 'bookmarks.error', 'bookmarks.fileFilter', 'update.confirm', 'home.units', 'home.memory.slept.one', 'home.memory.slept.other', 'home.notes.failed', 'home.notes.loadfailed', 'home.memory.failed', 'settings.data.done', 'settings.data.failed', 'settings.default.yes', 'settings.default.failed'];
+const UNSEEN_OK = ['settings.update.historyLoading', 'settings.update.historyError', 'settings.update.historyEmpty', 'settings.update.historyInstalled', 'settings.update.historyUntranslated', 'history.yesterday', 'bookmarks.error', 'bookmarks.fileFilter', 'update.confirm', 'home.units', 'home.memory.slept.one', 'home.memory.slept.other', 'home.notes.failed', 'home.notes.loadfailed', 'home.memory.failed', 'settings.data.done', 'settings.data.failed', 'settings.default.yes', 'settings.default.failed', 'settings.import.none'];
 
 const fixture = (name) => path.join(__dirname, '..', 'fixtures', name);
 

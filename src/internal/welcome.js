@@ -66,6 +66,26 @@ langs.addEventListener('change', async (e) => { window.i18nPreview(await api.i18
 form.addEventListener('change', (e) => { if (e.target.name === 'theme') document.documentElement.dataset.theme = e.target.value; });
 back.addEventListener('click', () => show(current - 1));
 skip.addEventListener('click', finish);
+api.browsers.list().then((browsers) => {
+  for (const { id, name } of browsers) {
+    const tile = Object.assign(document.createElement('button'), { type: 'button', className: 'tile' });
+    tile.dataset.browser = id;
+    const label = document.createElement('span');
+    const hint = document.createElement('small');
+    const write = () => { label.textContent = t('import.from', { name }); hint.textContent = t('import.hint'); };
+    write();
+    window.onLanguage(write);
+    tile.append(label, hint);
+    tile.addEventListener('click', async () => {
+      tile.disabled = true;
+      const result = await api.browsers.import(id).catch(() => ({ status: 'error' }));
+      const message = { ok: 'import.ok', partial: 'import.partial' }[result.status] ?? 'import.error';
+      importStatus.textContent = t(message, { ...result, name });
+      tile.disabled = false;
+    });
+    document.getElementById('import-browsers').append(tile);
+  }
+}).catch(() => {});
 document.getElementById('import').addEventListener('click', async () => {
   const result = await api.bookmarks.import().catch(() => ({ status: 'invalid' }));
   if (result.status === 'canceled') return;
