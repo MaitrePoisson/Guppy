@@ -51,6 +51,8 @@
     'browsers.import': ['browsers_import', 'browser'],
     'defaultBrowser.get': ['default_browser_get'],
     'defaultBrowser.choose': ['default_browser_choose'],
+    'dock.get': ['dock_get'],
+    'dock.set': ['dock_set', 'sites?'],
     'skins.list': ['skins_list'],
     'skins.save': ['skins_save', 'theme'],
     'skins.apply': ['skins_apply', 'id?'],

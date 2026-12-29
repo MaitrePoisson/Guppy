@@ -35,6 +35,29 @@ pub fn theme_get(state: State<AppState>) -> String {
     state.settings.get().theme
 }
 
+fn home_page(webview: &Webview) -> Result<(), String> {
+    match webview.url() {
+        Ok(url) if url.path() == "/home" => Ok(()),
+        _ => Err("only the home page may change its shortcuts".into()),
+    }
+}
+
+#[tauri::command]
+pub async fn dock_get(app: AppHandle, webview: Webview) -> Result<Option<Vec<Value>>, String> {
+    home_page(&webview)?;
+    let state = app.state::<AppState>();
+    Ok(state.dock.get().map(|mut sites| {
+        state.favicons.decorate(&mut sites);
+        sites
+    }))
+}
+
+#[tauri::command]
+pub async fn dock_set(app: AppHandle, webview: Webview, sites: Option<Vec<crate::dock::Site>>) -> Result<(), String> {
+    home_page(&webview)?;
+    if app.state::<AppState>().dock.set(sites) { Ok(()) } else { Err("these shortcuts cannot be saved".into()) }
+}
+
 #[tauri::command]
 pub fn skin_get(state: State<AppState>) -> Option<crate::skins::Skin> {
     state.skins.active()

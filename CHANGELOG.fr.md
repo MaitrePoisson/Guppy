@@ -6,6 +6,7 @@ Version française de [CHANGELOG.md](CHANGELOG.md) : même structure, même cont
 
 ### Ajouté
 
+- Page d’accueil : un bouton « Modifier » pour choisir, ajouter, renommer, retirer et réordonner les huit raccourcis sans toucher aux favoris.
 - Thèmes : image de fond et couleur principale pour la fenêtre et les pages guppy://, quatre thèmes fournis, les vôtres, et des fichiers `.guppytheme` pour les partager.
 - Import depuis Chrome ou Edge en un clic (favoris du profil choisi et historique de cet ordinateur), dans les paramètres et au premier démarrage.
 - Favoris : logos des sites dans la barre, la page des favoris et l’accueil, repris de Chrome et d’Edge puis mis à jour en naviguant ; l’accueil affiche les dossiers.

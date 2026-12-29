@@ -149,5 +149,13 @@ $('import').addEventListener('click', () => run(async () => {
   if (r.status === 'ok') resultBox.textContent = t('themes.imported');
   else if (r.status === 'invalid') errorBox.textContent = t('themes.invalid');
 }));
+const appearance = $('appearance');
+const showAppearance = () => {
+  const mode = document.documentElement.dataset.theme || 'light';
+  appearance.querySelector(`input[value="${mode}"]`).checked = true;
+};
+new MutationObserver(showAppearance).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+showAppearance();
+appearance.addEventListener('change', (e) => run(() => window.guppyInternal.settings.set({ theme: e.target.value })));
 window.i18nReady.then(load);
 window.onLanguage(render);

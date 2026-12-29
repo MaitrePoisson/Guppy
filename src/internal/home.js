@@ -11,32 +11,165 @@ const favs = document.getElementById('favorites');
 const siteName = (url) => { try { return new URL(url).hostname.replace(/^www\./, '') || url; } catch { return url; } };
 const star = '<svg width="20" height="20" aria-hidden="true"><use href="icons.svg#i-star"/></svg>';
 
-function tile(n) {
-  const label = n.title === n.url ? siteName(n.url) : n.title;
-  const a = document.createElement('a');
+let known = [];
+let chosen = null;
+let editing = false;
+let changing = null;
+
+const bookmarksOf = (nodes) => [...nodes.filter((n) => n.type !== 'folder'), ...nodes.filter((n) => n.type === 'folder').flatMap((n) => bookmarksOf(n.children))];
+const labelOf = (n) => (!n.title || n.title === n.url ? siteName(n.url) : n.title);
+const shown = () => chosen ?? known.slice(0, DOCK);
+
+let pull = null;
+
+const slotAt = (x, y) => document.elementFromPoint(x, y)?.closest('.fav[data-index]');
+const clearDrop = () => favs.querySelectorAll('.drop, .dragging').forEach((el) => el.classList.remove('drop', 'dragging'));
+
+function moveSite(sites, from, to) {
+  if (to < 0 || to >= sites.length || to === from) return;
+  const next = [...sites];
+  next.splice(to, 0, ...next.splice(from, 1));
+  save(next, to);
+}
+
+function draggable(el, index, sites) {
+  el.tabIndex = 0;
+  el.dataset.index = index;
+  el.addEventListener('keydown', (e) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (!step || e.target !== el) return;
+    e.preventDefault();
+    moveSite(sites, index, index + step);
+  });
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('button')) return;
+    pull = { x: e.clientX, y: e.clientY, moved: false };
+    el.setPointerCapture(e.pointerId);
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (!pull) return;
+    pull.moved ||= Math.hypot(e.clientX - pull.x, e.clientY - pull.y) > 6;
+    if (!pull.moved) return;
+    clearDrop();
+    el.classList.add('dragging');
+    const over = slotAt(e.clientX, e.clientY);
+    if (over && over !== el) over.classList.add('drop');
+  });
+  el.addEventListener('pointerup', (e) => {
+    const over = pull?.moved ? slotAt(e.clientX, e.clientY) : null;
+    pull = null;
+    clearDrop();
+    if (over) moveSite(sites, index, Number(over.dataset.index));
+  });
+  el.addEventListener('pointercancel', () => { pull = null; clearDrop(); });
+}
+
+const retitle = (id, key) => {
+  const el = document.getElementById(id);
+  el.dataset.i18n = key;
+  el.textContent = window.t(key);
+};
+
+function openForm(index) {
+  const site = index === null ? null : shown()[index];
+  changing = index;
+  document.getElementById('add-url').value = site?.url ?? '';
+  document.getElementById('add-name').value = site && site.title !== site.url ? site.title : '';
+  document.getElementById('add-error').textContent = '';
+  retitle('add-title', site ? 'home.dock.change' : 'home.dock.add');
+  retitle('add-confirm', site ? 'home.dock.save' : 'home.dock.confirm');
+  document.getElementById('panel-add').showPopover();
+  document.getElementById('add-url').focus();
+}
+
+function tile(n, index, sites) {
+  const label = labelOf(n);
+  const a = document.createElement(editing ? 'div' : 'a');
   a.className = 'list-row fav';
-  a.href = n.url;
-  a.title = n.url;
   const ico = document.createElement('div');
   ico.className = 'ico';
   const letter = label.match(/[\p{L}\p{N}]/u)?.[0].toUpperCase();
-  if (n.icon) ico.append(Object.assign(document.createElement('img'), { src: n.icon, alt: '' }));
+  if (n.icon) ico.append(Object.assign(document.createElement('img'), { src: n.icon, alt: '', draggable: false }));
   else if (letter) ico.textContent = letter;
   else ico.innerHTML = star;
   const name = document.createElement('div');
   name.className = 't';
   name.textContent = label;
   a.append(ico, name);
-  a.addEventListener('click', (e) => { e.preventDefault(); window.guppyInternal.openUrl(n.url); });
+  if (!editing) {
+    a.href = n.url;
+    a.title = n.url;
+    a.addEventListener('click', (e) => { e.preventDefault(); window.guppyInternal.openUrl(n.url); });
+    return a;
+  }
+  draggable(a, index, sites);
+  a.title = window.t('home.dock.hint');
+  const remove = Object.assign(document.createElement('button'), { type: 'button', className: 'fav-remove', textContent: '\u00d7' });
+  remove.dataset.act = 'remove';
+  remove.title = remove.ariaLabel = `${window.t('home.dock.remove')}: ${label}`;
+  remove.addEventListener('click', () => save(sites.filter((_, i) => i !== index), Math.max(0, index - 1)));
+  const change = Object.assign(document.createElement('button'), { type: 'button', className: 'fav-change' });
+  change.dataset.act = 'change';
+  change.innerHTML = '<svg width="11" height="11" aria-hidden="true"><use href="icons.svg#i-edit"/></svg>';
+  change.title = change.ariaLabel = `${window.t('home.dock.change')}: ${label}`;
+  change.addEventListener('click', () => openForm(index));
+  a.append(change, remove);
   return a;
 }
 
-const bookmarksOf = (nodes) => [...nodes.filter((n) => n.type !== 'folder'), ...nodes.filter((n) => n.type === 'folder').flatMap((n) => bookmarksOf(n.children))];
+function renderDock() {
+  const sites = shown();
+  const tiles = sites.map(tile);
+  if (editing && sites.length < DOCK) {
+    const add = Object.assign(document.createElement('button'), { type: 'button', className: 'list-row fav fav-add' });
+    add.addEventListener('click', () => openForm(null));
+    const plus = Object.assign(document.createElement('div'), { className: 'ico', textContent: '+' });
+    add.append(plus, Object.assign(document.createElement('div'), { className: 't', textContent: window.t('home.dock.confirm') }));
+    tiles.push(add);
+  }
+  if (!tiles.length) tiles.push(Object.assign(document.createElement('p'), { className: 'empty muted', textContent: window.t('home.empty') }));
+  favs.replaceChildren(...tiles);
+  const toggle = document.getElementById('dock-edit');
+  toggle.title = toggle.ariaLabel = window.t(editing ? 'home.dock.done' : 'home.dock.edit');
+  favs.classList.toggle('editing', editing);
+  toggle.setAttribute('aria-pressed', String(editing));
+  document.getElementById('dock-auto').hidden = !editing || !chosen;
+}
 
-window.guppyInternal.bookmarks.tree().then((nodes) => {
-  const found = bookmarksOf(nodes).slice(0, DOCK);
-  if (found.length) favs.replaceChildren(...found.map(tile));
+async function save(sites, focus) {
+  await window.guppyInternal.dock.set(sites && sites.map(({ title, url }) => ({ title, url })));
+  await loadDock();
+  if (focus !== undefined) favs.children[focus]?.focus();
+}
+
+async function loadDock() {
+  const [nodes, own] = await Promise.all([window.guppyInternal.bookmarks.tree(), window.guppyInternal.dock.get().catch(() => null)]);
+  known = bookmarksOf(nodes);
+  chosen = own;
+  document.getElementById('known').replaceChildren(...known.map((n) => Object.assign(document.createElement('option'), { value: n.url, label: labelOf(n) })));
+  renderDock();
+}
+
+document.getElementById('dock-edit').innerHTML = '<svg width="16" height="16" aria-hidden="true"><use href="icons.svg#i-edit"/></svg>';
+document.getElementById('dock-edit').addEventListener('click', () => { editing = !editing; renderDock(); });
+document.getElementById('dock-auto').addEventListener('click', () => save(null));
+document.getElementById('panel-add').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const field = document.getElementById('add-url');
+  const error = document.getElementById('add-error');
+  const typed = field.value.trim();
+  const url = /^https?:\/\//i.test(typed) ? typed : `https://${typed}`;
+  if (!URL.canParse(url) || !new URL(url).hostname.includes('.')) { error.textContent = window.t('home.dock.invalid'); return; }
+  const title = document.getElementById('add-name').value.trim() || known.find((n) => n.url === url)?.title || '';
+  error.textContent = '';
+  e.target.hidePopover();
+  e.target.reset();
+  const sites = [...shown()];
+  const at = changing ?? sites.length;
+  sites[at] = { title, url };
+  await save(sites, at);
 });
+window.i18nReady.then(() => { loadDock(); window.onLanguage(renderDock); });
 
 function tick() {
   const now = new Date();

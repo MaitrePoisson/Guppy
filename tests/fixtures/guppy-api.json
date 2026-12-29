@@ -908,6 +908,22 @@
         "nullable": []
       },
       {
+        "path": "dock.get",
+        "params": [],
+        "channel": "dock:get",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "dock.set",
+        "params": [
+          "sites"
+        ],
+        "channel": "dock:set",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
         "path": "skins.list",
         "params": [],
         "channel": "skins:list",

@@ -22,6 +22,9 @@
     <form class="search" id="search">
       <input id="q" class="field" type="text" autofocus autocomplete="off" spellcheck="false" data-i18n-placeholder="omnibox.placeholder" data-i18n-aria-label="omnibox.placeholder" placeholder="Search or enter an address" aria-label="Search or enter an address">
     </form>
+    <div class="dock-tools">
+      <button type="button" class="chip" id="dock-auto" data-i18n="home.dock.auto" hidden>Automatic</button>
+    </div>
     <section class="favorites" id="favorites" data-i18n-aria-label="menu.bookmarks" aria-label="Bookmarks"><p class="empty muted" data-i18n="home.empty">No bookmarks yet.</p></section>
     <div class="cards" id="cards">
       <article class="card panel" id="panel-blocker" popover aria-labelledby="blk-title">
@@ -50,13 +53,24 @@
         <span class="muted status" id="note-state" role="status"></span>
       </article>
     </div>
+    <form class="card panel dock-add" id="panel-add" popover aria-labelledby="add-title">
+      <h2 class="card-title" id="add-title" data-i18n="home.dock.add">Add a shortcut</h2>
+      <label><span data-i18n="home.dock.address">Address or bookmark</span><input class="field" id="add-url" list="known" maxlength="2048" required autocomplete="off" spellcheck="false"></label>
+      <datalist id="known"></datalist>
+      <label><span data-i18n="home.dock.name">Name (optional)</span><input class="field" id="add-name" maxlength="80" autocomplete="off"></label>
+      <p class="status status-error" id="add-error" role="alert"></p>
+      <button type="submit" class="btn btn-primary" id="add-confirm" data-i18n="home.dock.confirm">Add</button>
+    </form>
     <nav class="tray">
       <div class="chips">
         <button type="button" class="chip" popovertarget="panel-blocker"><span data-i18n="home.blocker.title">Blocker</span> <b id="chip-blocker"></b></button>
         <button type="button" class="chip" popovertarget="panel-memory"><span data-i18n="home.memory.title">Memory</span> <b id="chip-memory"></b></button>
         <button type="button" class="chip" popovertarget="panel-notes"><span data-i18n="home.notes.title">Notes</span></button>
       </div>
-      <a class="chip themes-link" href="themes" data-i18n="page.themes.title">Themes</a>
+      <div class="tray-end">
+        <button type="button" class="chip chip-icon" id="dock-edit" aria-pressed="false" data-i18n-title="home.dock.edit" data-i18n-aria-label="home.dock.edit" title="Edit shortcuts" aria-label="Edit shortcuts"></button>
+        <a class="chip themes-link" href="themes" data-i18n="page.themes.title">Themes</a>
+      </div>
     </nav>
   </main>
   <script src="i18n.js"></script>

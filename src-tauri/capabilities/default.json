@@ -19,6 +19,8 @@
     "allow-settings-get",
     "allow-theme-get",
     "allow-skin-get",
+    "allow-dock-get",
+    "allow-dock-set",
     "allow-skins-list",
     "allow-skins-save",
     "allow-skins-apply",

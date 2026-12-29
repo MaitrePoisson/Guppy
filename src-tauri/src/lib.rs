@@ -14,6 +14,7 @@ mod context_menu;
 #[allow(dead_code)]
 mod devtools;
 mod discard;
+mod dock;
 mod downloads;
 mod favicons;
 mod find;
@@ -151,6 +152,8 @@ pub fn run() {
     let builder = builder.invoke_handler(security::guard(tauri::generate_handler![
         commands::settings_get,
         commands::theme_get,
+        commands::dock_get,
+        commands::dock_set,
         commands::skin_get,
         commands::skins_list,
         commands::skins_save,
@@ -323,6 +326,8 @@ pub fn run() {
     let builder = builder.invoke_handler(security::guard(tauri::generate_handler![
         commands::settings_get,
         commands::theme_get,
+        commands::dock_get,
+        commands::dock_set,
         commands::skin_get,
         commands::skins_list,
         commands::skins_save,

@@ -6,6 +6,7 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ### Added
 
+- Home page: an edit button to choose, add, rename, remove and reorder the eight shortcuts without touching the bookmarks.
 - Themes: a background image and a main color for the window and the guppy:// pages, four built-in themes, your own, and `.guppytheme` files to share them.
 - Import from Chrome or Edge in one click (the bookmarks of the chosen profile and the history of this computer), from the settings and the first-launch setup.
 - Bookmarks: site logos in the bar, on the bookmarks page and on the home page, imported from Chrome and Edge and picked up while browsing; the home page shows the folders.

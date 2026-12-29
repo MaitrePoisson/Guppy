@@ -1,6 +1,8 @@
 settings_get page
 theme_get any
 skin_get any
+dock_get page
+dock_set page
 skins_list page
 skins_save page
 skins_apply page
