@@ -9,7 +9,7 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 - Home page: an edit button to choose, add, rename, remove and reorder the eight shortcuts without touching the bookmarks.
 - Themes: a background image and a main color for the window and the guppy:// pages, four built-in themes, your own, and `.guppytheme` files to share them.
 - Import from Chrome or Edge in one click (the bookmarks of the chosen profile and the history of this computer), from the settings and the first-launch setup.
-- Bookmarks: site logos in the bar, on the bookmarks page and on the home page, imported from Chrome and Edge and picked up while browsing; the home page shows the folders.
+- Bookmarks: site logos in the bar, on the bookmarks page and on the home page, imported from Chrome and Edge and picked up while browsing.
 - Tabs: a speaker shows which tab plays sound; click it, or use the tab menu, to mute it.
 
 ### Changed
@@ -20,6 +20,7 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ### Fixed
 
+- Windows: dragging tabs and bookmarks with the mouse works.
 - First launch: importing a bookmarks file is no longer refused as an invalid file.
 
 ## [1.20.0] - 2026-12-28

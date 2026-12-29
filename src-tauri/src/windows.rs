@@ -263,7 +263,7 @@ pub fn open(app: &AppHandle, id: u64, wish: Option<Wish>) -> tauri::Result<()> {
     }
     let size = window.inner_size()?.to_logical::<f64>(window.scale_factor()?);
     let ui = window.add_child(
-        crate::theme::style(app, private::configure(WebviewBuilder::new(labels::ui(id), WebviewUrl::App("index.html".into())), id, private)),
+        crate::theme::style(app, private::configure(WebviewBuilder::new(labels::ui(id), WebviewUrl::App("index.html".into())), id, private)).disable_drag_drop_handler(),
         LogicalPosition::new(0.0, 0.0),
         LogicalSize::new(size.width, tabs::UI_HEIGHT.min(size.height)),
     )?;

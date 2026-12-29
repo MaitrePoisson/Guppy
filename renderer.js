@@ -129,6 +129,12 @@ function endDrag() {
 }
 
 const isTabDrag = (e) => e.dataTransfer?.types.includes(TAB_MIME);
+const isOutside = (e) => !isTabDrag(e) && ['Files', 'text/uri-list'].some((type) => e.dataTransfer?.types.includes(type));
+for (const type of ['dragover', 'drop']) window.addEventListener(type, (e) => {
+  if (!isOutside(e)) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'none';
+});
 tabbar.addEventListener('dragover', (e) => {
   if (drag ? drag.cancelled : !isTabDrag(e)) return;
   e.preventDefault();

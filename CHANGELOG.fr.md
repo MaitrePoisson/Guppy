@@ -9,7 +9,7 @@ Version française de [CHANGELOG.md](CHANGELOG.md) : même structure, même cont
 - Page d’accueil : un bouton « Modifier » pour choisir, ajouter, renommer, retirer et réordonner les huit raccourcis sans toucher aux favoris.
 - Thèmes : image de fond et couleur principale pour la fenêtre et les pages guppy://, quatre thèmes fournis, les vôtres, et des fichiers `.guppytheme` pour les partager.
 - Import depuis Chrome ou Edge en un clic (favoris du profil choisi et historique de cet ordinateur), dans les paramètres et au premier démarrage.
-- Favoris : logos des sites dans la barre, la page des favoris et l’accueil, repris de Chrome et d’Edge puis mis à jour en naviguant ; l’accueil affiche les dossiers.
+- Favoris : logos des sites dans la barre, la page des favoris et l’accueil, repris de Chrome et d’Edge puis mis à jour en naviguant.
 - Onglets : un haut-parleur montre l’onglet qui fait du bruit ; un clic, ou le menu de l’onglet, coupe son son.
 
 ### Modifié
@@ -20,6 +20,7 @@ Version française de [CHANGELOG.md](CHANGELOG.md) : même structure, même cont
 
 ### Corrigé
 
+- Windows : le glisser-déposer des onglets et des favoris à la souris fonctionne.
 - Premier démarrage : l’import d’un fichier de favoris n’est plus refusé comme fichier non valide.
 
 ## [1.20.0] - 2026-12-28
