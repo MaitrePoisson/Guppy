@@ -26,6 +26,13 @@ Conditions
 4. Third-party components keep their own licenses (see docs/CREDITS.md). This license does not apply to them.
 5. If you break these conditions, your rights under this license end automatically.
 
+Name and logo
+The name "Guppy" and the Guppy logo belong to the Owner and are not licensed by this file.
+- You may redistribute unmodified copies of the Software under its name and logo, for non-commercial purposes.
+- A modified version that you distribute must use a different name and a different logo, and must not suggest that it is made or endorsed by the Owner.
+- You may state that your version is based on Guppy.
+- Any other use of the name or the logo requires the prior written permission of the Owner.
+
 No warranty
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE OWNER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 

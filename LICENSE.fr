@@ -26,6 +26,13 @@ Conditions
 4. Les composants tiers gardent leurs propres licences (voir docs/CREDITS.md). Cette licence ne s'applique pas à eux.
 5. Si vous ne respectez pas ces conditions, vos droits au titre de cette licence prennent fin automatiquement.
 
+Nom et logo
+Le nom « Guppy » et le logo Guppy appartiennent au Titulaire et ne sont pas concédés par le présent fichier.
+- Vous pouvez redistribuer des copies non modifiées du Logiciel sous son nom et son logo, à des fins non commerciales.
+- Une version modifiée que vous distribuez doit porter un autre nom et un autre logo, et ne doit pas laisser croire qu’elle est réalisée ou approuvée par le Titulaire.
+- Vous pouvez indiquer que votre version est basée sur Guppy.
+- Tout autre usage du nom ou du logo exige l’autorisation écrite préalable du Titulaire.
+
 Absence de garantie
 LE LOGICIEL EST FOURNI « EN L'ÉTAT », SANS GARANTIE D'AUCUNE SORTE, EXPLICITE OU IMPLICITE, Y COMPRIS, SANS LIMITATION, LES GARANTIES DE QUALITÉ MARCHANDE, D'ADAPTATION À UN USAGE PARTICULIER ET D'ABSENCE DE CONTREFAÇON. EN AUCUN CAS LE TITULAIRE NE POURRA ÊTRE TENU RESPONSABLE D'UNE RÉCLAMATION, DE DOMMAGES OU D'UNE AUTRE RESPONSABILITÉ, QUE CE SOIT DANS LE CADRE D'UN CONTRAT, D'UN DÉLIT OU AUTREMENT, DÉCOULANT DU LOGICIEL OU DE SON UTILISATION.
 

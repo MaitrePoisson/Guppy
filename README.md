@@ -367,5 +367,6 @@ Copyright (c) 2026 Maitre Poisson. Guppy is **source-available, not open source*
 - **You may** use Guppy and modify its code freely for non-commercial purposes: personal use, education, research and personal projects. Browsing the web with it is allowed to everyone, at work included.
 - **You may not** use it commercially without the prior written permission of Maitre Poisson.
 - **Conditions:** keep the name "Maitre Poisson", the copyright header of each source file and the license in every copy, modified version or redistribution; the notice cannot be removed.
+- **Name and logo:** "Guppy" and its logo are not covered by the license; a modified version you distribute must use another name and logo, and may say it is based on Guppy.
 - **No warranty:** the software is provided "as is".
 - Versions v1.0.0 to v1.3.0 were released earlier under the MIT License and keep it for the copies already distributed.
