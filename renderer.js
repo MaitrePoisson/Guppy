@@ -384,6 +384,45 @@ function fitBar() {
 
 const siteName = (url) => { try { return new URL(url).hostname.replace(/^www\./, '') || url; } catch { return url; } };
 
+const ENTRY_MIME = 'application/x-guppy-bookmark';
+let entry = null;
+
+const clearDrop = () => items.querySelectorAll('.drop-before, .drop-after, .drop-into').forEach((b) => b.classList.remove('drop-before', 'drop-after', 'drop-into'));
+
+function dropAt(e) {
+  const over = e.target.closest('.bm');
+  const others = barNodes.filter((n) => n.id !== entry);
+  if (!over || !items.contains(over)) return { parentId: null, index: others.length };
+  if (over.dataset.id === entry) return null;
+  const node = barNodes.find((n) => n.id === over.dataset.id);
+  if (!node) return null;
+  const r = over.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width;
+  if (node.type === 'folder' && x > 0.25 && x < 0.75) return { over, mark: 'drop-into', parentId: node.id, index: node.children.filter((n) => n.id !== entry).length };
+  const after = x >= 0.5;
+  return { over, mark: after ? 'drop-after' : 'drop-before', parentId: null, index: others.indexOf(node) + (after ? 1 : 0) };
+}
+
+bar.addEventListener('dragover', (e) => {
+  if (!entry) return;
+  clearDrop();
+  const to = dropAt(e);
+  if (!to) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  to.over?.classList.add(to.mark);
+});
+bar.addEventListener('dragleave', (e) => { if (!bar.contains(e.relatedTarget)) clearDrop(); });
+bar.addEventListener('drop', (e) => {
+  if (!entry) return;
+  e.preventDefault();
+  const to = dropAt(e);
+  const id = entry;
+  entry = null;
+  clearDrop();
+  if (to) window.guppy.bookmarks.move(id, to.parentId, to.index).catch(() => {});
+});
+
 function renderBar() {
   items.textContent = '';
   for (const n of barNodes) {
@@ -391,7 +430,7 @@ function renderBar() {
     b.className = 'bm btn-ghost btn-sm';
     b.dataset.id = n.id;
     const unnamed = n.type !== 'folder' && n.title === n.url;
-    if (n.icon) b.append(Object.assign(document.createElement('img'), { className: 'bm-icon', src: n.icon, alt: '' }));
+    if (n.icon) b.append(Object.assign(document.createElement('img'), { className: 'bm-icon', src: n.icon, alt: '', draggable: false }));
     else b.innerHTML = n.type === 'folder' ? FOLDER_SVG : PAGE_SVG;
     if (!unnamed || !n.icon) b.append(Object.assign(document.createElement('span'), { textContent: unnamed ? siteName(n.url) : n.title }));
     if (unnamed) b.setAttribute('aria-label', siteName(n.url));
@@ -401,6 +440,14 @@ function renderBar() {
       if (n.type === 'folder') { const r = b.getBoundingClientRect(); window.guppy.bookmarks.folderMenu(n.id, Math.round(r.left), Math.round(r.bottom)); }
       else window.guppy.bookmarks.open(n.id);
     };
+    b.draggable = true;
+    b.ondragstart = (e) => {
+      entry = n.id;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData(ENTRY_MIME, n.id);
+      b.classList.add('dragging');
+    };
+    b.ondragend = () => { entry = null; b.classList.remove('dragging'); clearDrop(); };
     b.oncontextmenu = (e) => { e.preventDefault(); window.guppy.bookmarks.itemMenu(n.id, Math.round(e.clientX), Math.round(e.clientY)); };
     items.append(b);
   }

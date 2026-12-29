@@ -6,6 +6,7 @@ Version française de [CHANGELOG.md](CHANGELOG.md) : même structure, même cont
 
 ### Ajouté
 
+- Barre de favoris : glissez une entrée pour la déplacer, ou déposez-la sur un dossier pour l’y ranger.
 - Onglets : glissez-en un hors de la barre et la nouvelle fenêtre suit la souris ; lâchez-la sur la barre d’onglets d’une autre fenêtre pour l’y ranger.
 - Page d’accueil : un bouton « Modifier » pour choisir, ajouter, renommer, retirer et réordonner les huit raccourcis sans toucher aux favoris.
 - Thèmes : image de fond et couleur principale pour la fenêtre et les pages guppy://, quatre thèmes fournis, les vôtres, et des fichiers `.guppytheme` pour les partager.

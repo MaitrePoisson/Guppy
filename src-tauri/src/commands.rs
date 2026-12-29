@@ -610,6 +610,11 @@ pub async fn bookmarks_overflow_menu(app: AppHandle, window: Window, ids: Vec<St
 }
 
 #[tauri::command]
+pub fn bookmarks_bar_move(state: State<AppState>, id: String, parent_id: Option<String>, index: Option<i64>) -> Result<bool, String> {
+    state.bookmarks.move_item(&id, parent_id.as_deref(), index)
+}
+
+#[tauri::command]
 pub fn bookmarks_tree(state: State<AppState>) -> Vec<Value> {
     let mut tree = state.bookmarks.tree();
     state.favicons.decorate(&mut tree);

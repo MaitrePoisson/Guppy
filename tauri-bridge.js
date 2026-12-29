@@ -79,6 +79,7 @@
           'i18n.get': ['i18n_get', 'lang'],
           'bookmarks.list': ['bookmarks_list'],
           'bookmarks.toggle': ['bookmarks_toggle'],
+          'bookmarks.move': ['bookmarks_bar_move', 'id', 'parentId?', 'index?'],
           'bookmarks.barItems': ['bookmarks_tree'],
           'bookmarks.open': ['bookmarks_open', 'id'],
           'bookmarks.folderMenu': ['bookmarks_folder_menu', 'id', 'x', 'y'],

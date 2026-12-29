@@ -131,6 +131,17 @@
         "nullable": []
       },
       {
+        "path": "bookmarks.move",
+        "params": [
+          "id",
+          "parentId",
+          "index"
+        ],
+        "channel": "bookmarks:barMove",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
         "path": "bookmarks.barItems",
         "params": [],
         "channel": "bookmarks:tree",

@@ -72,6 +72,7 @@ downloads_show_in_folder page
 downloads_remove page
 downloads_clear_finished page
 bookmarks_toggle ui
+bookmarks_bar_move ui
 bookmarks_open ui
 bookmarks_folder_menu ui
 bookmarks_item_menu ui

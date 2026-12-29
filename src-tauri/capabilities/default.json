@@ -90,6 +90,7 @@
     "allow-bookmarks-export",
     "allow-nav-open-url",
     "allow-bookmarks-toggle",
+    "allow-bookmarks-bar-move",
     "allow-bookmarks-open",
     "allow-bookmarks-folder-menu",
     "allow-bookmarks-item-menu",
