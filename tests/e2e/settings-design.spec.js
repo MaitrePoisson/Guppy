@@ -36,6 +36,7 @@ const ON_PAGE = {
 };
 const ELSEWHERE = {
   bookmarksBar: 'the menu and Ctrl+Shift+B',
+  bookmarksBarChosen: 'derived: set when the user shows or hides the bar',
   themeChosen: 'derived from the theme choice',
   readerFontSize: 'the reading view panel',
   readerContrast: 'the reading view panel',
