@@ -20,13 +20,13 @@ Guppy is a small desktop web browser for Windows: tabs, a smart address bar (URL
 
 ## Features
 
-- **Tabs** — open, close and switch with the mouse or the keyboard, reopen the last closed tab. Reorder by dragging, or with `Ctrl+Shift+PageUp` / `Ctrl+Shift+PageDown` (see [Tabs and windows](#tabs-and-windows)).
+- **Tabs** — open, close and switch with the mouse or the keyboard, reopen the last closed tab. Drag to reorder, or to pull a tab out into its own window (see [Tabs and windows](#tabs-and-windows)).
 - **Private browsing** — `Ctrl+Shift+N` opens a private window that keeps no history, cookies, site data or download list, and erases them when it closes (see [Private browsing](#private-browsing)).
 - **Window** — no native title bar: the tab bar reaches the top edge and holds minimize, maximize/restore and close at its right end (its empty zone moves the window); the ⋮ menu is the app's own card, in four groups with icons, and the home page leaves the address field empty.
-- **Windows** — `Ctrl+N` opens another window; move a tab between windows by dragging it or from its context menu, with the page kept as it is.
-- **Omnibox** — one field for addresses and searches: `example.com` opens `https://example.com`, `localhost:3000` opens over `http`, anything else is a web search (DuckDuckGo by default; Google, Bing, Brave, Qwant, Ecosia or Startpage on request).
-- **Bookmarks** — star a page or press `Ctrl+D`; folders, renaming and reordering on `guppy://bookmarks`; a bar under the address bar with `Ctrl+Shift+B`; import and export (see [Bookmarks](#bookmarks)).
-- **Import** — bring the bookmarks and the history of Chrome or Edge in one click, from the settings or the first-launch setup; passwords and cookies are not read.
+- **Windows** — `Ctrl+N` opens another window; a tab moves between windows by dragging it or from its context menu, with the page kept as it is.
+- **Omnibox** — one field for addresses and searches, with suggestions from the bookmarks and the history: `example.com` opens `https://example.com`, `localhost:3000` opens over `http`, anything else is a web search (DuckDuckGo by default; Google, Bing, Brave, Qwant, Ecosia or Startpage on request).
+- **Bookmarks** — star a page or press `Ctrl+D`; a bar with site logos, folders, drag and drop and renaming in place; a manager on `guppy://bookmarks`; import and export (see [Bookmarks](#bookmarks)).
+- **Import** — bring the bookmarks (folders, names and logos) and the history of Chrome or Edge in one click, from the settings or the first-launch setup; passwords and cookies are not read.
 - **Tab sound** — a speaker marks the tab that plays sound; click it or use the tab menu to mute it.
 - **Downloads** — `guppy://downloads` (`Ctrl+J`): progress, pause / resume, cancel, open the file or its folder (see [Downloads](#downloads)).
 - **HTTP authentication** — a modal sign-in dialog for sites and proxies that ask for a login; nothing is written to disk (see [HTTP authentication](#http-authentication)).
@@ -35,8 +35,9 @@ Guppy is a small desktop web browser for Windows: tabs, a smart address bar (URL
 - **Ad and tracker blocking** — requests to advertising and tracking hosts are cancelled before they leave the browser; a counter in the address bar shows how many were blocked on the page (see [Ad and tracker blocking](#ad-and-tracker-blocking)).
 - **Site permissions** — camera, microphone, location and notifications are allowed, blocked or asked for each site, from a lock in the address bar and from the settings (see [Site permissions](#site-permissions)).
 - **History** — pages grouped by day, with a filter, per-entry deletion and "clear all".
-- **Home dashboard** — the home page shows three cards: the trackers blocked (this session and in total, with an estimate of the bandwidth saved), the memory of the tabs of the window (heaviest first, with the shared browser processes in the total) with a *Sleep all tabs* button, and a notes pad that is saved by itself. Everything stays on the computer, in plain files of the profile folder: the page makes no network request (see [docs/DASHBOARD.md](docs/DASHBOARD.md)).
-- **Settings** — language, theme, search engine, home page, tab restoration and automatic updates (`guppy://settings`).
+- **Home page** — a clock, the search field and eight shortcuts you can edit; the blocker figures, the memory of the tabs and a notes pad open from buttons at the bottom. Everything stays on the computer (see [Home page](#home-page)).
+- **Settings** — language, light or dark, search engine, default browser, home page, tab restoration, clearing of browsing data, update history and automatic updates (`guppy://settings`).
+- **Themes** — a background image and a main color for the window and the `guppy://` pages: four built-in themes, your own, and files to share them (see [Themes](#themes)).
 - **Command palette** — `Ctrl+K` opens a search over the open tabs, bookmarks and history, with four quick actions (new private window, sleep tabs, switch theme, clear cache), all from the keyboard (see [docs/PALETTE.md](docs/PALETTE.md)). `Ctrl+K` is intercepted before web pages, so sites with their own `Ctrl+K` never see it.
 - **Split view** — `Ctrl+Shift+S` shows two tabs side by side in the window, with a draggable divider and a strip showing the active pane; closing the view closes no tab (see [docs/SPLIT.md](docs/SPLIT.md)). Not saved in the session.
 - **Reader view** — `Ctrl+Alt+R` (or the book button of the toolbar, the ⋮ menu, the palette) turns an article into a single readable column without clutter, with text size from 14 to 28 px and a high-contrast choice kept between sessions; the extraction is heuristic, nothing is read aloud and nothing is saved (see [docs/READER.md](docs/READER.md)).
@@ -55,16 +56,12 @@ Guppy is a small desktop web browser for Windows: tabs, a smart address bar (URL
 
 | | |
 |---|---|
-| ![Guppy: tabs, address bar and the home page](docs/screenshots/home.png) | ![Guppy: the bookmarks manager](docs/screenshots/bookmarks.png) |
-| Tabs, address bar and home page | Bookmarks manager (`guppy://bookmarks`) |
+| ![Guppy: the home page with the bookmarks bar](docs/screenshots/home.png) | ![Guppy: the home page with the Dusk theme](docs/screenshots/home-theme.png) |
+| Home page and bookmarks bar | The same with the *Dusk* theme |
+| ![Guppy: the themes page](docs/screenshots/themes.png) | ![Guppy: the bookmarks manager](docs/screenshots/bookmarks.png) |
+| Themes (`guppy://themes`) | Bookmarks manager (`guppy://bookmarks`) |
 | ![Guppy: the history page](docs/screenshots/history.png) | ![Guppy: the settings page](docs/screenshots/settings.png) |
 | History, grouped by day | Settings (`guppy://settings`) |
-
-Before and after the Lagon redesign (every capture of version 1.15.2 beside the same surface today, light then dark; the sets are in `docs/screenshots/before/` and `docs/screenshots/after/`):
-
-![Before and after, light theme](docs/screenshots/before-after-light.png)
-
-![Before and after, dark theme](docs/screenshots/before-after-dark.png)
 
 The pictures come from the real application (`node tools/capture-readme.js`); the look is described in [docs/THEME.md](docs/THEME.md).
 
@@ -82,7 +79,7 @@ Both files are attached to the [GitHub releases](https://github.com/MaitrePoisso
 - **Where**: `dist-tauri/GuppySetup.exe` after a build, copied to `deliverable/GuppySetup.exe` by `npm run deliver` (about 4 MiB, 64-bit Windows). The WebView2 bootstrapper is embedded: on a PC without the runtime it is downloaded once.
 - **What the wizard does** (French interface): welcome page, folder choice, progress, finish page. It creates a Desktop and a Start Menu shortcut named "Guppy" and an entry in "Apps & features".
 - **Per-user, no administrator rights**: installs to `%LOCALAPPDATA%\Guppy` by default and writes only to the current user's registry hive.
-- **Update**: run the newer `GuppySetup.exe` over the existing version, or let Guppy update itself. **Uninstall**: "Apps & features" → Guppy → Uninstall, or `uninstall.exe` in the install folder. In both cases the data in `%APPDATA%\org.guppy.browser` (bookmarks, history, settings) is kept.
+- **Update**: run the newer `GuppySetup.exe` over the existing version, or let Guppy update itself. **Uninstall**: "Apps & features" → Guppy → Uninstall, or `uninstall.exe` in the install folder. The data in `%APPDATA%\org.guppy.browser` (bookmarks, history, settings) is kept, unless you tick **Delete the application data** in the uninstaller.
 - **Replacing 1.2.0**: the installer takes the folder of an existing Electron install, runs its uninstaller (keeping `%APPDATA%\Guppy`) and leaves one folder and one "Guppy" entry.
 - **One instance**: starting Guppy again brings the running window back instead of opening a second process.
 - **Silent install** (tests): `GuppySetup.exe /S /D=C:\path\Guppy`; call it from a program or `cmd`, not from Git Bash, which turns `/S` into a path.
@@ -178,7 +175,19 @@ The notes come from the matching `## [X.Y.Z]` section of `CHANGELOG.md` (English
 | Guppy Inspector (network, console, budget) | `F12` |
 | Native Developer Tools | `Ctrl+Shift+I` |
 
-Internal pages: `guppy://home`, `guppy://bookmarks`, `guppy://history`, `guppy://downloads`, `guppy://settings` and `guppy://welcome` (language choice).
+Internal pages: `guppy://home`, `guppy://themes`, `guppy://bookmarks`, `guppy://history`, `guppy://downloads`, `guppy://settings` and `guppy://welcome` (language choice).
+
+### Home page
+
+- **What it shows**: the time and date, the search field and a row of eight sites, taken from your bookmarks.
+- **Shortcuts**: the pencil at the bottom right adds, renames, changes, removes and reorders them without touching the bookmarks; **Automatic** goes back to the bookmarks.
+- **Buttons at the bottom**: *Blocker* (trackers blocked, this session and in total), *Memory* (the tabs of the window, with *Sleep all tabs*) and *Notes* (saved by itself). The page makes no network request (see [docs/DASHBOARD.md](docs/DASHBOARD.md)).
+
+### Themes
+
+- **Where**: `guppy://themes`, from the button at the bottom right of the home page or from the settings; light or dark is chosen on the same page.
+- **What a theme holds**: a name, a main color, a background image (PNG, JPEG or WebP) and how much the image is veiled. It applies to the window and to the `guppy://` pages, never to web pages.
+- **Sharing**: **Export** writes a `.guppytheme` file that anyone can import. A theme carries colors and a picture only, no code.
 
 ### Harpon (capture and pinned clips)
 
@@ -204,8 +213,8 @@ Guppy speaks English and French. Every text of the interface (window, menus, con
 
 ### Bookmarks
 
-- **Where**: star a page or press `Ctrl+D` to add it at the end of the root; `guppy://bookmarks` is the manager (folders up to 5 levels deep, rename in place, move up / down or "Move to…", drag and drop, delete — a non-empty folder asks for confirmation). Up to 5000 items.
-- **Bookmarks bar**: `Ctrl+Shift+B` (or ⋮ menu) shows or hides it; the choice is the `bookmarksBar` setting (hidden by default). Click opens the page, a folder opens a menu, right-click offers new tab / rename / delete, and what does not fit goes behind the overflow button at the right end of the bar.
+- **Where**: star a page or press `Ctrl+D` to add it at the end of the root; `guppy://bookmarks` is the manager (folders on the side up to 5 levels deep, rename in place, move up / down or "Move to…", drag and drop, delete — a non-empty folder asks for confirmation). Up to 5000 items.
+- **Bookmarks bar**: it appears with the first bookmark; `Ctrl+Shift+B` (or the ⋮ menu) hides or shows it for good. Click opens the page, a folder opens a menu, right-click (on the bar or in a folder) offers new tab / rename in place / delete, dragging reorders the entries or files them into a folder, and what does not fit goes behind the overflow button.
 - **Format on disk**: `bookmarks.json` in the data folder holds a flat list of `{id, type, title, url, parentId, addedAt}` items (`type` is `bookmark` or `folder`). A file written by an earlier version (a plain list of bookmarks) is read as root bookmarks and rewritten in the new format at the next change, with nothing lost.
 - **Import** (`guppy://bookmarks` → *Import bookmarks…*): a Netscape bookmarks HTML file, as exported by Chrome, Edge, Firefox and others. The folder tree is kept, folders with the same name are merged, a bookmark whose address already exists in the same folder is skipped, and only valid `http(s)` addresses are kept. The result is shown as `3 added, 0 duplicates skipped`. A file that is not a bookmarks file (JSON, binary, empty, a web page, over 5 MiB) shows a clear message and changes nothing.
 - **Export** (*Export bookmarks…*): writes the whole tree to a Netscape HTML file (UTF-8) that the same browsers can import. Guppy opens the file dialogs itself; the page never sees a path.
@@ -227,10 +236,10 @@ When a site (Basic or Digest) or a proxy asks for a login, Guppy shows a modal d
 
 ### Tabs and windows
 
-- **Reorder**: drag a tab (it dims, a bar shows where it lands, `Esc` cancels) or press `Ctrl+Shift+PageUp` / `Ctrl+Shift+PageDown` for the active tab.
+- **Reorder**: drag a tab along the bar, or press `Ctrl+Shift+PageUp` / `Ctrl+Shift+PageDown` for the active tab.
 - **New window**: `Ctrl+N`. Each window has its own tabs, find bar and bookmarks bar; settings, language, bookmarks and downloads are shared and update everywhere at once.
-- **Move a tab to another window**: drag it out of the tab bar into empty space (a new window opens under the pointer) or onto another window's tab bar (an insertion bar shows the spot), or right-click it → *Move to new window* / *Move to window ›* (also with the `Menu` key or `Shift+F10`). The page is not reloaded: a video keeps playing and a form keeps its text.
-- **Limits**: the saved session is the one of the **last window closed** (other windows' tabs are not restored); a window with a single tab dropped in empty space stays where it is; pressing `Esc` to cancel a drag while the pointer is away from the tab bar may still open a window (the page does not receive keys during a system drag).
+- **Move a tab to another window**: pull it out of the tab bar and the new window follows the mouse; drop it on the tab bar of another window to move it there. Or right-click it → *Move to new window* / *Move to window ›* (also with the `Menu` key or `Shift+F10`). The page is not reloaded: a video keeps playing and a form keeps its text.
+- **Limits**: the saved session is the one of the **last window closed** (other windows’ tabs are not restored); a window with a single tab stays where it is when the tab is dropped in empty space.
 
 ### Private browsing
 
@@ -257,7 +266,7 @@ Guppy filters the network requests of every page with its own Rust module (`src-
 - **Your own rules**: **Block domain** / **Allow** in the Guppy Inspector adds a domain (and its subdomains) to your rules, applied before the lists: an allowed domain beats a list line, a blocked one counts as a blocked request. They do nothing while blocking is off, and the page you navigate to still always loads.
 - **The lists** (`src-tauri/filters/`): `guppy-filters.txt` (390 rules, EasyList syntax: `||host^`, `|` and `*` patterns, `$third-party`, `$domain=`, resource types, `@@` exceptions) and `hosts.txt` (107 hosts, hosts-file format) were written for Guppy; no rule comes from another list (see [docs/CREDITS.md](docs/CREDITS.md)). They are embedded in the application. Comments and unsupported lines are skipped without error.
 - **Speed**: rules are kept in a compact index (hash tables keyed on the host, then on pattern tokens). Measured on 60 000 synthetic rules in a debug build: 7.6 µs per URL check on average (20 000 checks in 152 ms) and an index of 5.0 MB (`cargo test adblock -- --nocapture`); the embedded lists are far smaller.
-- **Totals on the home page**: the *Blocker* card shows the count since launch (*This session*) and since the first launch (*Total*, kept in `blockstats.json`). The bandwidth is an estimate, not a measure: a blocked request is counted for a fixed size by type (document or frame 50 KB, script or font 30 KB, image 40 KB, style sheet 20 KB, media 200 KB, XHR 5 KB, other 10 KB), because a blocked request is never downloaded and its real size is unknown.
+- **Totals on the home page**: the *Blocker* panel shows the count since launch (*This session*) and since the first launch (*Total*, kept in `blockstats.json`). The bandwidth is an estimate, not a measure: a blocked request is counted for a fixed size by type (document or frame 50 KB, script or font 30 KB, image 40 KB, style sheet 20 KB, media 200 KB, XHR 5 KB, other 10 KB), because a blocked request is never downloaded and its real size is unknown.
 
 Limits, said plainly:
 
@@ -332,7 +341,7 @@ src-tauri/     Rust back end (Tauri 2, WebView2)
   capabilities/  what each webview may call · commands.txt (the list of commands, checked by cargo test)
   nsis/        installer hooks (replacing an Electron install)
 index.html  renderer.js  styles.css  tauri-bridge.js   # the interface (tab bar, toolbar) and its bridge to the Rust commands
-src/internal/  guppy:// pages (home, bookmarks, history, downloads, settings, error, welcome)
+src/internal/  guppy:// pages (themes, home, bookmarks, history, downloads, settings, error, welcome)
 src/devtools/  Guppy Inspector panel (network, console, budget) · src/find/ find bar overlay · src/split/ split view divider · src/reader/ reader view extractor · src/palette/ command palette overlay · src/auth/ HTTP sign-in dialog
 src/theme/     tokens.css (colors, type, space, motion) · components.css (buttons, fields, cards...): see docs/THEME.md
 src/i18n/      i18n.js (languages, translator) · locales/en.json, fr.json (all texts)

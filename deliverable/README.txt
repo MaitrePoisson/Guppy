@@ -5,7 +5,7 @@ Windows (64-bit) - installer (recommended)
   2. Choose the folder (default: %LOCALAPPDATA%\Guppy), click Install, keep "Run Guppy" ticked.
   3. Shortcuts named "Guppy" are created on the Desktop and in the Start Menu.
   Update: Guppy updates itself; an installed 1.2.0 is replaced in place by this installer, which keeps your data.
-  Uninstall: Settings > Apps > Installed apps > Guppy > Uninstall. Your data is kept.
+  Uninstall: Settings > Apps > Installed apps > Guppy > Uninstall. Your data is kept, unless you tick "Delete the application data".
   Windows SmartScreen may show a warning while the installer is not digitally signed ("More info" > "Run anyway"); see docs/SIGNING.md.
 
 Windows (64-bit) - no installation

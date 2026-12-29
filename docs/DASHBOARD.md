@@ -1,6 +1,6 @@
 # Dashboard
 
-The home page holds three cards: *Blocker*, *Memory* and *Notes*. This document explains the memory method, the commands behind the cards and what they promise about privacy.
+The home page holds three panels, *Blocker*, *Memory* and *Notes*, opened from the buttons at its bottom; they are called cards below. This document explains the memory method, the commands behind the cards and what they promise about privacy.
 
 ## Memory method
 

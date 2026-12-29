@@ -36,14 +36,14 @@
 1. At launch: a light window with one tab on the home page (search field, bookmarks) and an empty address field (see 110).
 2. Type `example.com` → opens `https://example.com`; type `goldfish` → web search on DuckDuckGo; `localhost:3000` → `http`.
 3. Open 3 tabs and switch between them with the mouse and with `Ctrl+Tab`; close the last one → a new tab appears.
-3b. Drag a tab left or right: it dims, a bar shows where it will land, `Esc` cancels; `Ctrl+Shift+PageUp/PageDown` does the same from the keyboard.
+3b. Drag a tab left or right along the bar: it moves to where you release it; `Ctrl+Shift+PageUp/PageDown` does the same from the keyboard.
 3c. Right-click a tab (or focus its close button and press `Menu` / `Shift+F10`): "Move to new window" and "Move to window ›" move the tab, page intact (play a video or type in a form first: nothing reloads); moving the only tab of a window closes that window.
-3d. Drag a tab with the mouse (a real OS drag; the automated tests only play synthetic events): (a) pull it down out of the tab bar into empty desktop space: a new window opens under the pointer with the tab, page intact; (b) drag a tab of window A onto the bar of window B: an insertion bar shows where it lands, the tab joins B at that spot and becomes active; (c) release a tab back on its own bar: it is only reordered; (d) a window with a single tab released in the void does nothing; (e) known limit: pressing Esc to cancel while the pointer is away from the bar may still open a window (the page does not receive the key during an OS drag); Esc over the bar cancels.
+3d. Drag a tab with the mouse (the automated tests only play synthetic events): (a) pull it down out of the tab bar: it becomes a window that follows the mouse, page intact; (b) drop it on the tab bar of another window: the tab joins it at that spot and becomes active; (c) release a tab on its own bar: it is only reordered; (d) a window with a single tab released in the void does nothing.
 4. ◀ ▶ ⟳: browse two pages, go back, forward, reload.
 5. Star (or `Ctrl+D`): add a bookmark, find it on `guppy://bookmarks` and on the home page; remove it.
 6. `Ctrl+H`: history grouped by day, filter, delete one entry, "clear all".
 7. Settings (⋮ menu): change the search engine and the home page, turn off tab restoration.
-7b. `Ctrl+Shift+B`: the bookmarks bar appears under the address bar; click an item, open a folder, right-click an item (new tab, rename, delete), shrink the window (the more button); relaunch: the bar is still shown.
+7b. Bookmarks bar: it shows with the first bookmark, `Ctrl+Shift+B` hides it; click an item, open a folder and a sub-folder, right-click an item on the bar and in a folder (new tab, rename in place, delete), drag an item before another and onto a folder, shrink the window (the more button); relaunch: the order and the state of the bar are kept.
 8. Quit and relaunch: bookmarks, history, settings and open tabs are restored.
 9. Enter an unreachable address (`http://localhost:9`, `no-such-domain.invalid`) → an error page with a retry button; Back returns to the previous page; nothing is added to history.
 10. Right-click: on a link (open in new tab, copy address), on text (copy), in the address bar (cut/paste), on the page (back, reload, inspect).
@@ -83,9 +83,14 @@
 38. Limits (expected): a few ads still show (short hand-written lists, no element hiding); a WebSocket to a listed host is not blocked; an iframe with `referrerpolicy="no-referrer"` is not blocked.
 39. Automated: `cargo test --manifest-path src-tauri/Cargo.toml adblock -- --nocapture` (parsing, matching, 60 000 rules: time and size are printed) and `node --test tests/e2e/adblock.spec.js` (24 end-to-end tests).
 
+## Themes and shortcuts
+
+- `guppy://themes`: apply each built-in theme in light and dark; create one with an image, edit it, export it, delete it, import the file back. The window and the `guppy://` pages follow at once.
+- Home page: the pencil adds, renames, changes the address of, removes and drags the shortcuts; **Automatic** goes back to the bookmarks.
+
 ## Home dashboard
 
-1. Open a new tab: the home page shows *Blocker*, *Memory* and *Notes* cards under the favorites. Before the first values arrive the numbers read a dash.
+1. Open a new tab: the home page shows the clock, the search field and up to eight sites; *Blocker*, *Memory* and *Notes* open from the buttons at the bottom. Before the first values arrive the numbers read a dash.
 2. Blocker: open a page that loads advertising or tracking resources (as in the blocking checks above), then go back to the home tab: *Trackers blocked* grows by itself within a few seconds, without reloading the home page. *This session* and *Total* are two buttons, the chosen one is highlighted. Quit and relaunch: *Total* keeps its value, *This session* starts again at 0. The bandwidth is marked `≈`: it is an estimate by type of resource, not a measure.
 3. Memory: the total and one row per tab, heaviest first, with a bar; the active tab is in bold. Open a heavy page (video, large web app): its row grows. A `≈` before the total means some tabs share a renderer or an address (approximate split).
 4. *Sleep all tabs*: every tab except the active one goes to sleep ("N tabs asleep"), their rows read *asleep* and the total goes down. Pressing it again says there is no tab to put to sleep. Tabs that are loading or downloading are spared.

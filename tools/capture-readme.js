@@ -57,14 +57,20 @@ async function main() {
     for (let i = 0; i < 100 && (await act())?.title !== 'Home'; i++) await sleep(100);
     await open('guppy://bookmarks', 'Bookmarks');
     await open('guppy://history', 'History');
+    await open('guppy://themes', 'Themes');
     await open('guppy://settings', 'Settings');
     await shoot('settings', 'guppy.localhost/settings');
     const tabs = await g.ui.evaluate(() => window.guppy.tabs.list());
     const by = (title) => tabs.find((t) => t.title === title).id;
-    for (const [name, title, part] of [['bookmarks', 'Bookmarks', 'bookmarks'], ['history', 'History', 'history'], ['home', 'Home', 'home']]) {
+    for (const [name, title, part] of [['bookmarks', 'Bookmarks', 'bookmarks'], ['history', 'History', 'history'], ['themes', 'Themes', 'themes'], ['home', 'Home', 'home']]) {
       await g.ui.evaluate((id) => window.guppy.tabs.activate(id), by(title));
       await shoot(name, 'guppy.localhost/' + part);
     }
+    await g.ui.evaluate((id) => window.guppy.tabs.activate(id), by('Themes'));
+    await (await g.page('guppy.localhost/themes')).click('[data-id="builtin-dusk"] [data-act="use"]');
+    await g.ui.evaluate((id) => window.guppy.tabs.activate(id), by('Home'));
+    await sleep(600);
+    await shoot('home-theme', 'guppy.localhost/home');
   } finally {
     await g.close();
     fs.rmSync(dir, { recursive: true, force: true });
