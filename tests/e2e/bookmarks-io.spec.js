@@ -69,7 +69,9 @@ test('bookmarks import/export: Chrome fixture, duplicates, invalid files, cancel
       ['Bookmarks bar', [['Alpha & Omega', 'https://alpha.test/'], ['News', [['Caf\u00e9 du jour \u2013 \u{1f41f}', 'https://news.test/?a=1&b=2']]]]],
       ['Other bookmarks', [['Plain', 'http://plain.test/path']]],
     ]);
-    await until(() => p.inPage('document.querySelectorAll("#list [role=treeitem]").length === 6'), 'page shows the tree');
+    const top = (await p.shape()).length;
+    await until(async () => (await p.inPage('document.querySelectorAll("#list .bm").length')) === top, 'page shows the top level');
+    assert.ok(await p.inPage('document.querySelectorAll("#folders [role=treeitem]").length > 1'), 'the folders are listed on the side');
     await g.ui.evaluate(() => window.guppy.settings.set({ bookmarksBar: true }));
     await until(() => g.ui.evaluate(() => document.querySelectorAll('#bm-items .bm').length === 2), 'bar shows imported items');
     await g.ui.evaluate(() => window.guppy.settings.set({ bookmarksBar: false }));

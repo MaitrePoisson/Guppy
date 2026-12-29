@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Maître Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
 const list = document.getElementById('list');
+const side = document.getElementById('folders');
+const heading = document.getElementById('folder-title');
 const empty = document.getElementById('empty');
 const filter = document.getElementById('filter');
 const errorBox = document.getElementById('error');
@@ -12,6 +14,7 @@ const collapsed = new Set();
 let edit = null;
 let drag = null;
 let refocus = null;
+let current = null;
 
 const walk = (nodes, fn, parent = null) => nodes.forEach((n) => { fn(n, parent); if (n.children) walk(n.children, fn, n); });
 const find = (id) => { let hit; walk(roots, (n, parent) => { if (n.id === id) hit = { node: n, parent }; }); return hit; };
@@ -43,6 +46,8 @@ function button(n, act, glyph, key, onclick, cls = 'btn-icon btn-sm act') {
 
 function startEdit(n, mode) { edit = { id: n.id, mode }; refocus = { id: n.id, act: mode }; render(); }
 
+const siteName = (url) => { try { return new URL(url).hostname.replace(/^www\./, '') || url; } catch { return url; } };
+
 function titleCell(n) {
   if (edit?.id === n.id && edit.mode === 'rename') {
     const input = document.createElement('input');
@@ -66,21 +71,41 @@ function titleCell(n) {
     queueMicrotask(() => { input.focus(); input.select(); });
     return input;
   }
-  const box = document.createElement(n.type === 'folder' ? 'span' : 'a');
+  const folder = n.type === 'folder';
+  const box = document.createElement(folder ? 'button' : 'a');
   box.className = 'open';
+  const label = !folder && n.title === n.url ? siteName(n.url) : n.title;
   const name = document.createElement('span');
-  name.textContent = n.title;
-  box.append(name);
-  if (n.type === 'bookmark') {
+  name.className = 'name';
+  name.textContent = label;
+  const detail = document.createElement('small');
+  box.append(logo(n, label), name, detail);
+  if (folder) {
+    box.type = 'button';
+    box.dataset.act = 'enter';
+    detail.textContent = String(total(n));
+    box.addEventListener('click', () => enter(n.id));
+  } else {
     box.href = n.url;
     box.title = n.url;
-    const u = document.createElement('small');
-    u.textContent = n.url;
-    box.append(u);
+    detail.textContent = siteName(n.url);
     box.addEventListener('click', (e) => { e.preventDefault(); window.guppyInternal.openUrl(n.url); });
   }
   return box;
 }
+
+function logo(n, label) {
+  const mark = document.createElement('span');
+  mark.className = 'logo';
+  mark.setAttribute('aria-hidden', 'true');
+  if (n.type === 'folder') mark.innerHTML = icon('folder', 18);
+  else if (n.icon) mark.append(Object.assign(document.createElement('img'), { src: n.icon, alt: '' }));
+  else mark.textContent = label.match(/[\p{L}\p{N}]/u)?.[0].toUpperCase() ?? '*';
+  return mark;
+}
+
+const total = (n) => { let c = 0; walk(n.children ?? [], (x) => { if (x.type === 'bookmark') c++; }); return c; };
+function enter(id) { current = id; edit = null; filter.value = ''; render(); }
 
 function moveSelect(n) {
   const sel = document.createElement('select');
@@ -138,45 +163,81 @@ function actions(n, flat) {
   return box;
 }
 
-function node(n, level, flat) {
+function draggableRow(n, row) {
+  row.draggable = !edit;
+  row.addEventListener('dragstart', (e) => { if (edit) return e.preventDefault(); drag = n.id; row.classList.add('dragging'); if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', n.id); } });
+  row.addEventListener('dragend', () => { drag = null; row.classList.remove('dragging'); clearMarks(); });
+}
+
+function dropTarget(row, at) {
+  row.addEventListener('dragover', (e) => { const d = at(e); if (d) { e.preventDefault(); mark(row, d.where); } else clearMarks(); });
+  row.addEventListener('drop', (e) => { const d = at(e); clearMarks(); if (d) { e.preventDefault(); const id = drag; drag = null; move(id, d.parentId, d.index); } });
+}
+
+function node(n, flat) {
   const li = document.createElement('li');
-  li.setAttribute('role', flat ? 'listitem' : 'treeitem');
   li.dataset.id = n.id;
   const row = document.createElement('div');
-  row.className = 'bm tn list-row';
-  row.style.paddingLeft = `${6 + (level - 1) * 20}px`;
-  const folder = n.type === 'folder';
+  row.className = 'bm tn';
   if (!flat) {
-    li.setAttribute('aria-level', level);
-    if (folder) li.setAttribute('aria-expanded', String(!collapsed.has(n.id)));
-    const t1 = document.createElement('button');
-    t1.type = 'button';
-    t1.className = 'btn-icon btn-sm twisty';
-    t1.dataset.act = 'toggle';
-    if (folder) {
-      t1.innerHTML = icon(collapsed.has(n.id) ? 'right' : 'down', 14);
-      t1.title = t1.ariaLabel = `${t(collapsed.has(n.id) ? 'bookmarks.expand' : 'bookmarks.collapse')}: ${n.title}`;
-      t1.addEventListener('click', () => { collapsed.has(n.id) ? collapsed.delete(n.id) : collapsed.add(n.id); refocus = { id: n.id, act: 'toggle' }; render(); });
-    } else { t1.disabled = true; t1.classList.add('blank'); t1.setAttribute('aria-hidden', 'true'); }
-    row.append(t1);
-    row.draggable = !edit;
-    row.addEventListener('dragstart', (e) => { if (edit) return e.preventDefault(); drag = n.id; row.classList.add('dragging'); if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', n.id); } });
-    row.addEventListener('dragend', () => { drag = null; clearMarks(); });
-    row.addEventListener('dragover', (e) => { const d = dropAt(n, row, e); if (d) { e.preventDefault(); mark(row, d.where); } else clearMarks(); });
-    row.addEventListener('drop', (e) => { const d = dropAt(n, row, e); clearMarks(); if (d) { e.preventDefault(); const id = drag; drag = null; move(id, d.parentId, d.index); } });
+    draggableRow(n, row);
+    dropTarget(row, (e) => dropAt(n, row, e));
   }
-  if (folder) { const ic = document.createElement('span'); ic.className = 'ico'; ic.setAttribute('aria-hidden', 'true'); ic.innerHTML = icon('folder', 16); row.append(ic); }
   row.append(titleCell(n), actions(n, flat));
   li.append(row);
-  if (folder && !flat) {
-    const group = document.createElement('ul');
-    group.className = 'bm-list';
-    group.setAttribute('role', 'group');
-    group.hidden = collapsed.has(n.id);
-    group.append(...n.children.map((c) => node(c, level + 1, false)));
-    li.append(group);
-  }
   return li;
+}
+
+function folderEntry(n, level) {
+  const li = document.createElement('li');
+  li.setAttribute('role', 'treeitem');
+  li.setAttribute('aria-level', level);
+  const id = n?.id ?? null;
+  li.dataset.folder = id ?? '';
+  li.setAttribute('aria-selected', String(current === id));
+  const row = document.createElement('div');
+  row.className = 'folder';
+  row.classList.add(`level-${Math.min(level, 5)}`);
+  const inside = (n ? n.children : roots).filter((c) => c.type === 'folder');
+  const twisty = document.createElement('button');
+  twisty.type = 'button';
+  twisty.className = 'btn-icon btn-sm twisty';
+  twisty.dataset.act = 'toggle';
+  if (n && inside.length) {
+    const closed = collapsed.has(n.id);
+    li.setAttribute('aria-expanded', String(!closed));
+    twisty.innerHTML = icon(closed ? 'right' : 'down', 14);
+    twisty.title = twisty.ariaLabel = `${t(closed ? 'bookmarks.expand' : 'bookmarks.collapse')}: ${n.title}`;
+    twisty.addEventListener('click', () => { closed ? collapsed.delete(n.id) : collapsed.add(n.id); refocus = { folder: n.id, act: 'toggle' }; render(); });
+  } else { twisty.disabled = true; twisty.classList.add('blank'); twisty.setAttribute('aria-hidden', 'true'); }
+  const choose = document.createElement('button');
+  choose.type = 'button';
+  choose.className = 'choose';
+  choose.dataset.act = 'choose';
+  const name = Object.assign(document.createElement('span'), { className: 'name', textContent: n ? n.title : t('page.bookmarks.title') });
+  const count = Object.assign(document.createElement('small'), { textContent: String(total(n ?? { children: roots })) });
+  const mark_ = document.createElement('span');
+  mark_.className = 'ico';
+  mark_.innerHTML = icon(n ? 'folder' : 'star', 16);
+  choose.append(mark_, name, count);
+  choose.addEventListener('click', () => { refocus = { folder: id ?? '', act: 'choose' }; enter(id); });
+  row.append(twisty, choose);
+  if (n) draggableRow(n, row);
+  dropTarget(row, () => dropInto(n));
+  li.append(row);
+  return li;
+}
+
+function folderEntries(nodes, level) {
+  return nodes.filter((n) => n.type === 'folder').flatMap((n) => [folderEntry(n, level), ...(collapsed.has(n.id) ? [] : folderEntries(n.children, level + 1))]);
+}
+
+function dropInto(target) {
+  if (!drag || drag === target?.id) return null;
+  const dragged = find(drag)?.node;
+  if (!dragged || (target && isInside(dragged, target.id))) return null;
+  const inside = (target?.children ?? roots).filter((s) => s.id !== drag);
+  return { where: 'into', parentId: target?.id ?? null, index: inside.length };
 }
 
 function dropAt(n, row, e) {
@@ -195,27 +256,31 @@ function dropAt(n, row, e) {
   return { where, parentId, index };
 }
 const mark = (row, where) => { clearMarks(); row.classList.add('drop-' + where); };
-const clearMarks = () => list.querySelectorAll('.drop-before, .drop-after, .drop-into').forEach((r) => r.classList.remove('drop-before', 'drop-after', 'drop-into'));
+const clearMarks = () => document.querySelectorAll('.drop-before, .drop-after, .drop-into').forEach((r) => r.classList.remove('drop-before', 'drop-after', 'drop-into'));
 
 function render() {
   const f = document.activeElement;
-  if (!refocus && list.contains(f) && f.dataset.act) refocus = { id: f.closest('li').dataset.id, act: f.dataset.act };
+  if (!refocus && f?.dataset.act) {
+    if (list.contains(f)) refocus = { id: f.closest('li').dataset.id, act: f.dataset.act };
+    else if (side.contains(f)) refocus = { folder: f.closest('li').dataset.folder, act: f.dataset.act };
+  }
+  if (current && find(current)?.node.type !== 'folder') current = null;
   const q = filter.value.trim().toLowerCase();
   let items;
   if (q) {
     items = [];
     walk(roots, (n) => { if (n.type === 'bookmark' && (n.title.toLowerCase().includes(q) || n.url.toLowerCase().includes(q))) items.push(n); });
-    list.setAttribute('role', 'list');
-    list.replaceChildren(...items.map((n) => node(n, 1, true)));
-  } else {
-    items = roots;
-    list.setAttribute('role', 'tree');
-    list.replaceChildren(...roots.map((n) => node(n, 1, false)));
-  }
+  } else items = current ? find(current).node.children : roots;
+  heading.textContent = current ? find(current).node.title : t('page.bookmarks.title');
+  heading.hidden = Boolean(q) || !current;
+  list.replaceChildren(...items.map((n) => node(n, Boolean(q))));
+  list.hidden = !items.length;
+  side.replaceChildren(folderEntry(null, 1), ...folderEntries(roots, 2));
   empty.textContent = q ? t('bookmarks.noResults') : t('bookmarks.empty');
   empty.hidden = items.length > 0;
   if (refocus) {
-    list.querySelector(`[data-id="${refocus.id}"] [data-act="${refocus.act}"]:not(:disabled)`)?.focus();
+    const scope = refocus.folder === undefined ? list.querySelector(`[data-id="${refocus.id}"]`) : side.querySelector(`[data-folder="${refocus.folder}"]`);
+    scope?.querySelector(`[data-act="${refocus.act}"]:not(:disabled)`)?.focus();
     refocus = null;
   }
 }
@@ -229,7 +294,7 @@ document.getElementById('new-folder').addEventListener('click', async () => {
   errorBox.textContent = '';
   filter.value = '';
   try {
-    const f = await api.addFolder(t('bookmarks.newFolderName'), null);
+    const f = await api.addFolder(t('bookmarks.newFolderName'), current);
     edit = { id: f.id, mode: 'rename' };
     roots = await api.tree();
     render();
