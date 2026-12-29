@@ -20,6 +20,10 @@ function portableZip(zip) {
     fs.copyFileSync(binary, path.join(stage, 'Guppy.exe'));
     signFile(path.join(stage, 'Guppy.exe'));
     fs.copyFileSync(path.join(__dirname, 'portable-readme.txt'), path.join(stage, 'README.txt'));
+    for (const file of ['LICENSE', 'LICENSE.fr', 'docs/CREDITS.md']) fs.copyFileSync(path.join(root, file), path.join(stage, path.basename(file)));
+    const fonts = path.join(root, 'src', 'theme', 'fonts');
+    fs.mkdirSync(path.join(stage, 'licenses'));
+    for (const file of fs.readdirSync(fonts).filter((name) => name.startsWith('LICENSE-'))) fs.copyFileSync(path.join(fonts, file), path.join(stage, 'licenses', file));
     fs.rmSync(zip, { force: true });
     execFileSync('powershell', ['-NoProfile', '-Command', `Compress-Archive -Path '${stage}\\*' -DestinationPath '${zip}' -CompressionLevel Optimal`], { stdio: 'inherit' });
   } finally {

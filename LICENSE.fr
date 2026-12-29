@@ -11,9 +11,10 @@ Vous pouvez
 - Modifier le code source librement.
 - Copier et redistribuer le Logiciel, modifié ou non, à des fins non commerciales.
 - Utiliser le Logiciel pour un usage personnel, éducatif, de recherche et pour vos projets personnels.
+- Naviguer sur le web avec le Logiciel, y compris au travail, dans toute entreprise ou organisation et en étant rémunéré pour ce travail. Ce n’est pas un usage commercial au sens de la présente licence.
 
 Vous ne pouvez pas
-- Utiliser le Logiciel, ou une partie du Logiciel, à des fins commerciales (le vendre, l'intégrer à un produit ou service payant, ou l'utiliser pour gagner de l'argent) sans l'autorisation écrite préalable du Titulaire.
+- Utiliser le Logiciel, ou une partie du Logiciel, à des fins commerciales (le vendre, l'intégrer à un produit ou service payant, ou gagner de l’argent avec le Logiciel lui-même) sans l'autorisation écrite préalable du Titulaire.
 - Retirer, masquer ou modifier le nom du Titulaire ni aucune mention de copyright, y compris l'en-tête en haut de chaque fichier source.
 - Présenter le Logiciel, ou une version modifiée, comme votre propre œuvre.
 - Présenter le Logiciel comme open source.
