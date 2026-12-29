@@ -117,16 +117,23 @@ test('load failures show the guppy://error page with the code and keep the addre
   }
 });
 
-const dnd = (win) => ({
-  start: (i) => win.evaluate((n) => { window.__dt = new DataTransfer(); let eff = 'none'; Object.defineProperty(window.__dt, 'dropEffect', { get: () => eff, set: (v) => { eff = v; } }); document.querySelectorAll('#tabs .tab')[n].dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: window.__dt })); }, i),
-  over: (i, side) => win.evaluate(([n, s]) => {
-    const r = document.querySelectorAll('#tabs .tab')[n].getBoundingClientRect();
-    document.getElementById('tabs').dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: window.__dt, clientX: r.left + r.width * (s ? 0.75 : 0.25), clientY: r.top + 5 }));
-    return window.__dt.dropEffect;
-  }, [i, side]),
-  drop: () => win.evaluate(() => document.getElementById('tabs').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: window.__dt }))),
-  end: () => win.evaluate(() => document.querySelector('#tabs .tab').dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: window.__dt }))),
-});
+const dnd = (win) => {
+  const fire = (type, x, y) => win.evaluate(([type, x, y]) => window.__dragged.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerId: 1, clientX: x, clientY: y })), [type, x, y]);
+  return {
+    start: (i) => win.evaluate((n) => {
+      window.__dragged = document.querySelectorAll('#tabs .tab')[n];
+      const r = window.__dragged.getBoundingClientRect();
+      const send = (type, dx) => window.__dragged.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerId: 1, clientX: r.left + r.width / 2 + dx, clientY: r.top + 5 }));
+      send('pointerdown', 0);
+      send('pointermove', 10);
+    }, i),
+    over: async (i, side) => {
+      const r = await win.evaluate((n) => { const b = document.querySelectorAll('#tabs .tab')[n].getBoundingClientRect(); return { left: b.left, top: b.top, width: b.width }; }, i);
+      await fire('pointermove', r.left + r.width * (side ? 0.75 : 0.25), r.top + 5);
+    },
+    drop: () => fire('pointerup', 0, 0),
+  };
+};
 
 test('Tab bar: drag and drop reordering (feedback, drop, Escape, deferred render, shortcut, session, 30 tabs)', { timeout: 240000 }, async () => {
   const { server, base } = await serve();
@@ -148,13 +155,12 @@ test('Tab bar: drag and drop reordering (feedback, drop, Escape, deferred render
     await win.evaluate((u) => window.guppy.tabs.create(u), pages[2]);
     await until(async () => (await tab.count()) === 3 && (await list()).every((t) => t.url && !t.loading), '3 loaded tabs');
     assert.deepEqual(await order(), pages);
-    assert.equal(await win.locator('#tabs .tab[draggable="true"]').count(), 3);
     const activeBefore = (await list()).find((t) => t.active).id;
     const viewsBefore = await webviews();
 
     await d.start(0);
     await until(async () => tab.nth(0).evaluate((e) => e.classList.contains('dragging')), 'dragged tab dimmed');
-    assert.equal(await d.over(2, 1), 'move');
+    await d.over(2, 1);
     assert.equal(await tab.nth(2).evaluate((e) => e.classList.contains('drop-after')), true, 'bar after the last tab');
     assert.equal(await win.locator('#tabs .drop-before, #tabs .drop-after').count(), 1);
     await g.screenshot('tauri-m119-tab-drag');
@@ -169,7 +175,6 @@ test('Tab bar: drag and drop reordering (feedback, drop, Escape, deferred render
     await until(async () => JSON.stringify(await order()) === JSON.stringify([pages[1], pages[2], pages[0], pages[0]]), 'order after the drop');
     await until(async () => (await tab.count()) === 4, 'bar replayed after the drop');
     assert.equal(await win.locator('#tabs .dragging, #tabs .drop-before, #tabs .drop-after').count(), 0, 'feedback cleared');
-    await d.end();
     assert.notEqual((await list()).find((t) => t.active).id, activeBefore);
     const viewsAfter = await webviews();
     assert.ok(viewsBefore.split(',').every((label) => viewsAfter.split(',').includes(label)), 'same webviews (nothing recreated)');
@@ -183,7 +188,6 @@ test('Tab bar: drag and drop reordering (feedback, drop, Escape, deferred render
     await d.drop();
     await sleep(300);
     assert.deepEqual(await order(), before, 'Escape: order unchanged');
-    await d.end();
 
     await d.start(1);
     await d.over(1, 1);

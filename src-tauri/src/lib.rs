@@ -46,6 +46,7 @@ mod state;
 mod storage;
 mod theme;
 mod tabs;
+mod tear;
 mod updater;
 mod url;
 mod webview2;
@@ -226,6 +227,7 @@ pub fn run() {
         commands::tabs_move,
         commands::tabs_detach,
         commands::tabs_adopt,
+        commands::tabs_tear,
         commands::tabs_reopen,
         commands::nav_go,
         commands::nav_action,
@@ -400,6 +402,7 @@ pub fn run() {
         commands::tabs_move,
         commands::tabs_detach,
         commands::tabs_adopt,
+        commands::tabs_tear,
         commands::tabs_reopen,
         commands::nav_go,
         commands::nav_action,

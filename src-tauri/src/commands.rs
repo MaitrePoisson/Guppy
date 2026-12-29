@@ -700,6 +700,16 @@ pub async fn tabs_adopt(app: AppHandle, webview: Webview, source_window_id: u64,
 }
 
 #[tauri::command]
+pub async fn tabs_tear(app: AppHandle, webview: Webview, id: u64, x: f64, y: f64) -> Result<(), String> {
+    let from = caller_window(&app.state::<AppState>(), &webview)?;
+    own_tab(&app, from, id)?;
+    if !whole_pixel(x) || !whole_pixel(y) {
+        return Err("invalid arguments".into());
+    }
+    crate::tear::tear(&app, from, id, (x, y))
+}
+
+#[tauri::command]
 pub async fn tabs_move(app: AppHandle, webview: Webview, id: u64, index: i64) -> Result<(), String> {
     let window = caller_window(&app.state::<AppState>(), &webview)?;
     tabs::move_to(&app, window, id, index)

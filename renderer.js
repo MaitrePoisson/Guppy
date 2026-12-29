@@ -68,26 +68,20 @@ const labelClose = (b) => { b.title = b.ariaLabel = tr('tabs.close', 'Close tab'
 function makeTab(id) {
   const el = document.createElement('div');
   el.className = 'tab';
-  el.draggable = true;
   el.dataset.id = id;
   el.innerHTML = '<span class="spinner"></span><img class="favicon" alt=""><span class="title"></span><button class="audio btn-icon btn-sm" hidden></button><button class="close btn-icon btn-sm"></button>';
   el.querySelector('.close').innerHTML = CLOSE_SVG;
   labelClose(el.querySelector('.close'));
   el.querySelector('.favicon').onerror = (e) => { e.target.hidden = true; };
   el.addEventListener('click', () => window.guppy.tabs.activate(id));
-  el.addEventListener('dragstart', (e) => {
-    drag = { id, cancelled: false };
-    e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData(TAB_MIME, JSON.stringify({ windowId, tabId: id }));
-    setTimeout(() => drag?.id === id && el.classList.add('dragging'), 0);
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('button')) return;
+    pressed = { id, x: e.clientX, y: e.clientY, offset: e.clientX - el.getBoundingClientRect().left };
+    try { el.setPointerCapture(e.pointerId); } catch {}
   });
-  el.addEventListener('dragend', (e) => {
-    const r = tabbar.getBoundingClientRect();
-    const away = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-    const leave = drag && !drag.cancelled && e.dataTransfer?.dropEffect === 'none' && away && els.size > 1;
-    endDrag();
-    if (leave) window.guppy.tabs.detach(id, Math.round(e.screenX), Math.round(e.screenY)).catch(() => {});
-  });
+  el.addEventListener('pointermove', (e) => { if (pressed?.id === id) pullTab(el, e); });
+  el.addEventListener('pointerup', () => dropTab());
+  el.addEventListener('pointercancel', () => { pressed = null; endDrag(); });
   el.addEventListener('contextmenu', (e) => { e.preventDefault(); window.guppy.tabs.menu(id, Math.round(e.clientX), Math.round(e.clientY)); });
   el.addEventListener('keydown', (e) => {
     if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return;
@@ -102,10 +96,9 @@ function makeTab(id) {
   return el;
 }
 
-const TAB_MIME = 'application/x-guppy-tab';
-let windowId = null;
-window.guppy.windowId().then((id) => { windowId = id; });
+const TEAR = 24;
 let drag = null;
+let pressed = null;
 let dropSlot = null;
 let pending = null;
 
@@ -128,39 +121,52 @@ function endDrag() {
   if (pending) { const l = pending; pending = null; onTabs(l); }
 }
 
-const isTabDrag = (e) => e.dataTransfer?.types.includes(TAB_MIME);
-const isOutside = (e) => !isTabDrag(e) && ['Files', 'text/uri-list'].some((type) => e.dataTransfer?.types.includes(type));
+const isOutside = (e) => ['Files', 'text/uri-list'].some((type) => e.dataTransfer?.types.includes(type));
 for (const type of ['dragover', 'drop']) window.addEventListener(type, (e) => {
   if (!isOutside(e)) return;
   e.preventDefault();
   e.dataTransfer.dropEffect = 'none';
 });
-tabbar.addEventListener('dragover', (e) => {
-  if (drag ? drag.cancelled : !isTabDrag(e)) return;
-  e.preventDefault();
-  e.dataTransfer.dropEffect = 'move';
+
+function slotAt(x) {
   const kids = [...tabsEl.children];
-  const i = kids.findIndex((k) => { const r = k.getBoundingClientRect(); return e.clientX < r.left + r.width / 2; });
-  showSlot(i < 0 ? kids.length : i);
-});
-tabbar.addEventListener('dragleave', (e) => { if (!tabbar.contains(e.relatedTarget)) clearSlot(); });
-tabbar.addEventListener('drop', (e) => {
-  if (drag ? drag.cancelled : !isTabDrag(e)) return;
-  e.preventDefault();
-  const slot = dropSlot;
-  if (drag) {
-    const { id } = drag;
-    const from = [...tabsEl.children].findIndex((k) => Number(k.dataset.id) === id);
-    endDrag();
-    if (slot !== null && from >= 0) window.guppy.tabs.move(id, slot > from ? slot - 1 : slot);
-    return;
+  const i = kids.findIndex((k) => { const r = k.getBoundingClientRect(); return x < r.left + r.width / 2; });
+  return i < 0 ? kids.length : i;
+}
+
+function pullTab(el, e) {
+  const { id } = pressed;
+  if (!drag) {
+    if (Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) < 6) return;
+    drag = { id };
+    el.classList.add('dragging');
   }
+  const r = tabbar.getBoundingClientRect();
+  const away = e.clientY < r.top - TEAR || e.clientY > r.bottom + TEAR || e.clientX < r.left - TEAR || e.clientX > r.right + TEAR;
+  if (!away) return showSlot(slotAt(e.clientX));
+  const grab = Math.round(Math.max(0, pressed.offset) + 6);
+  pressed = null;
+  try { el.releasePointerCapture(e.pointerId); } catch {}
+  endDrag();
+  window.guppy.tabs.tear(id, grab, 18).catch(() => {});
+}
+
+function dropTab() {
+  pressed = null;
+  if (!drag) return;
+  const { id } = drag;
+  const slot = dropSlot;
+  const from = [...tabsEl.children].findIndex((k) => Number(k.dataset.id) === id);
+  endDrag();
+  if (slot !== null && from >= 0) window.guppy.tabs.move(id, slot > from ? slot - 1 : slot);
+}
+
+window.guppy.tabs.onHover((x) => (x === null ? clearSlot() : showSlot(slotAt(x))));
+window.guppy.tabs.onDrop(({ windowId, tabId, x }) => {
   clearSlot();
-  let p;
-  try { p = JSON.parse(e.dataTransfer.getData(TAB_MIME)); } catch { return; }
-  if (Number.isInteger(p?.windowId) && Number.isInteger(p?.tabId) && p.windowId !== windowId) window.guppy.tabs.adopt(p.windowId, p.tabId, slot ?? els.size).catch(() => {});
+  window.guppy.tabs.adopt(windowId, tabId, slotAt(x)).catch(() => {});
 });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drag) { drag.cancelled = true; endDrag(); } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drag) { pressed = null; endDrag(); } });
 
 function syncAudio(button, t) {
   button.hidden = !t.audible && !t.muted;

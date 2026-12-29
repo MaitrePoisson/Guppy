@@ -454,6 +454,35 @@
         "nullable": []
       },
       {
+        "path": "tabs.tear",
+        "params": [
+          "id",
+          "x",
+          "y"
+        ],
+        "channel": "tabs:tear",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "tabs.onHover",
+        "params": [
+          "cb"
+        ],
+        "channel": "tabs:hover",
+        "kind": "on",
+        "nullable": []
+      },
+      {
+        "path": "tabs.onDrop",
+        "params": [
+          "cb"
+        ],
+        "channel": "tabs:drop",
+        "kind": "on",
+        "nullable": []
+      },
+      {
         "path": "split.state",
         "params": [],
         "channel": "split:state",

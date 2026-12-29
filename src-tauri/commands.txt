@@ -83,6 +83,7 @@ tabs_activate ui
 tabs_move ui
 tabs_detach ui
 tabs_adopt ui
+tabs_tear ui
 tabs_reopen ui
 nav_go ui
 nav_action ui
