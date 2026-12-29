@@ -1,15 +1,26 @@
 /* Copyright (c) 2026 Maître Poisson. */
 /* All rights reserved except under the conditions of the LICENSE file. */
-.search { display: block; }
+main { max-width: 900px; display: flex; flex-direction: column; align-items: center; padding-top: 9vh; padding-bottom: calc(var(--gp-space-7) * 3); }
+.clock { text-align: center; margin-bottom: var(--gp-space-5); }
+.clock h1 { margin: 0; min-height: 1.1em; font-family: var(--gp-font-display); font-size: calc(var(--gp-text-2xl) * 3); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.clock p { margin: 0; min-height: 1.4em; font-size: var(--gp-text-lg); }
+.clock p::first-letter { text-transform: uppercase; }
+.search { display: block; width: 100%; max-width: 620px; }
 .search .field { width: 100%; }
-.favorites { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: var(--gp-space-3); margin-top: var(--gp-space-6); min-height: 96px; }
-.favorites .empty { grid-column: 1 / -1; text-align: center; font-size: var(--gp-text-sm); }
-.fav { border: 1.5px solid var(--gp-ink); border-radius: var(--gp-radius-fin); box-shadow: var(--gp-shadow-sticker); flex-direction: column; justify-content: center; gap: var(--gp-space-2); padding: var(--gp-space-3) var(--gp-space-2); font-size: var(--gp-text-xs); cursor: pointer; }
-.fav .ico { width: 36px; height: 36px; border-radius: var(--gp-radius-pill); background: var(--gp-raised); display: grid; place-items: center; color: var(--gp-accent); font-weight: var(--gp-weight-strong); font-size: var(--gp-text-lg); }
+.favorites { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--gp-space-1); margin-top: var(--gp-space-6); max-width: 100%; padding: var(--gp-space-3); border: 1px solid var(--gp-border); border-radius: var(--gp-radius-fin); background: color-mix(in srgb, var(--gp-surface) 84%, transparent); }
+.favorites .empty { margin: 0; padding: var(--gp-space-2) var(--gp-space-4); font-size: var(--gp-text-sm); }
+.fav { flex-direction: column; justify-content: center; gap: var(--gp-space-2); width: 84px; padding: var(--gp-space-2) var(--gp-space-1); border: 0; border-radius: var(--gp-radius-md); font-size: var(--gp-text-xs); cursor: pointer; }
+.fav .ico { width: 46px; height: 46px; border-radius: var(--gp-radius-md); background: var(--gp-raised); display: grid; place-items: center; color: var(--gp-accent); font-weight: var(--gp-weight-strong); font-size: var(--gp-text-lg); }
 .fav .t { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--gp-space-4); margin-top: var(--gp-space-6); }
+.tray { position: fixed; left: 0; right: 0; bottom: var(--gp-space-4); display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: var(--gp-space-3); padding: 0 var(--gp-space-4); pointer-events: none; }
+.chips { grid-column: 2; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--gp-space-2); }
+.chip { pointer-events: auto; display: inline-flex; align-items: center; gap: var(--gp-space-2); min-height: var(--gp-control-md); padding: 0 var(--gp-space-4); border: 1px solid var(--gp-border-strong); border-radius: var(--gp-radius-pill); background: var(--gp-surface); color: var(--gp-text); font: inherit; font-size: var(--gp-text-sm); text-decoration: none; cursor: pointer; }
+.chip:hover { border-color: var(--gp-accent); color: var(--gp-accent); }
+.chip b { font-variant-numeric: tabular-nums; }
+.themes-link { grid-column: 3; justify-self: end; }
+.panel { position: fixed; inset: auto; left: 0; right: 0; bottom: calc(var(--gp-control-md) + var(--gp-space-6)); box-sizing: border-box; width: min(440px, calc(100vw - var(--gp-space-6))); max-height: calc(100vh - var(--gp-control-md) - var(--gp-space-7) * 2); margin: 0 auto; overflow: auto; color: var(--gp-text); border-color: var(--gp-ink); }
+@media (max-width: 720px) { .tray { grid-template-columns: 1fr; justify-items: center; } .chips, .themes-link { grid-column: 1; justify-self: center; } }
 .cards .card-title { font-family: var(--gp-font-display); }
-.cards .notes { grid-column: 1 / -1; }
 .scope { display: flex; gap: var(--gp-space-2); margin-bottom: var(--gp-space-3); }
 .scope .btn[aria-pressed="true"] { background: var(--gp-selected); color: var(--gp-accent); border-color: var(--gp-accent); }
 .stats { margin: 0; display: grid; gap: var(--gp-space-3); }
@@ -31,4 +42,4 @@
 .status { font-size: var(--gp-text-xs); }
 .notes textarea { border-radius: var(--gp-radius-md); width: 100%; box-sizing: border-box; height: auto; min-height: 112px; padding: var(--gp-space-3); resize: vertical; font: inherit; line-height: var(--gp-leading); }
 .notes .status { display: block; min-height: 1.4em; margin-top: var(--gp-space-1); }
-.fav .ico img { width: 20px; height: 20px; }
+.fav .ico img { width: 24px; height: 24px; }

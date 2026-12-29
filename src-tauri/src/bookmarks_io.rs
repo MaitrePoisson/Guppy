@@ -457,19 +457,27 @@ fn scripted(kind: &str) -> Option<PathBuf> {
     answers[kind].as_str().map(PathBuf::from)
 }
 
-fn choose(app: &AppHandle, window: u64, lang: &str, save: bool) -> Option<PathBuf> {
+pub fn pick(app: &AppHandle, window: u64, lang: &str, title: &str, filter: &str, extension: &str, save_as: Option<&str>) -> Option<PathBuf> {
     #[cfg(feature = "e2e")]
     if std::env::var_os("GUPPY_E2E_DIALOG_FILE").is_some() {
-        return scripted(if save { "save" } else { "open" });
+        return scripted(if save_as.is_some() { "save" } else { "open" });
     }
-    let title = i18n::translate(lang, if save { "bookmarks.export" } else { "bookmarks.import" }, &[]);
-    let filter = i18n::translate(lang, "bookmarks.fileFilter", &[]);
-    let mut dialog = app.dialog().file().set_title(title).add_filter(filter, &["html", "htm"]);
+    let title = i18n::translate(lang, title, &[]);
+    let filter = i18n::translate(lang, filter, &[]);
+    let extensions: &[&str] = if extension == "html" { &["html", "htm"] } else { std::slice::from_ref(&extension) };
+    let mut dialog = app.dialog().file().set_title(title).add_filter(filter, extensions);
     if let Some(window) = tauri::Manager::get_window(app, &crate::labels::win(window)) {
         dialog = dialog.set_parent(&window);
     }
-    let picked = if save { dialog.set_file_name("bookmarks.html").blocking_save_file() } else { dialog.blocking_pick_file() };
+    let picked = match save_as {
+        Some(name) => dialog.set_file_name(name).blocking_save_file(),
+        None => dialog.blocking_pick_file(),
+    };
     picked.and_then(|p| p.into_path().ok())
+}
+
+fn choose(app: &AppHandle, window: u64, lang: &str, save: bool) -> Option<PathBuf> {
+    pick(app, window, lang, if save { "bookmarks.export" } else { "bookmarks.import" }, "bookmarks.fileFilter", "html", save.then_some("bookmarks.html"))
 }
 
 pub fn import(app: &AppHandle, window: u64, bookmarks: &Bookmarks, lang: &str) -> Value {

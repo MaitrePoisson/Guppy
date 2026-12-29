@@ -908,6 +908,56 @@
         "nullable": []
       },
       {
+        "path": "skins.list",
+        "params": [],
+        "channel": "skins:list",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "skins.save",
+        "params": [
+          "theme"
+        ],
+        "channel": "skins:save",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "skins.apply",
+        "params": [
+          "id"
+        ],
+        "channel": "skins:apply",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "skins.remove",
+        "params": [
+          "id"
+        ],
+        "channel": "skins:remove",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "skins.import",
+        "params": [],
+        "channel": "skins:import",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
+        "path": "skins.export",
+        "params": [
+          "id"
+        ],
+        "channel": "skins:export",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
         "path": "browsers.list",
         "params": [],
         "channel": "browsers:list",

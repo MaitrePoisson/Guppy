@@ -202,3 +202,16 @@ test('bridge clip: the panel commands, the language and the items (list, copy, r
     { command: 'clip_panel_close', payload: {} },
   ]);
 });
+
+test('bridge: a shared theme only ever yields colors and a picture', () => {
+  const { skinCss } = require('../../tauri-bridge.js');
+  const skin = { mode: 'dark', accent: '#ffffff', veil: 500, image: 'data:image/png;base64,iVBOR' };
+  assert.equal(skinCss(null, 'internal', '/home'), '');
+  assert.equal(skinCss({ ...skin, accent: 'red;}body{display:none' }, 'internal', '/home'), '');
+  assert.ok(!skinCss({ ...skin, image: 'data:image/png;base64,A")}body{x:url("' }, 'internal', '/home').includes('url('));
+  assert.ok(skinCss(skin, 'ui', '/index.html').includes('--gp-sun:rgba(255,255,255,1)'));
+  assert.ok(skinCss(skin, 'internal', '/home').includes('var(--gp-bg) 95%'));
+  assert.ok(skinCss(skin, 'ui', '/index.html').includes('#tabbar,#toolbar'));
+  assert.ok(!skinCss(skin, 'internal', '/reader').includes('url('));
+  assert.ok(!skinCss(skin, 'find', '/find.html').includes('url('));
+});

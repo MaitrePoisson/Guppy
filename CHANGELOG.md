@@ -6,12 +6,15 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ### Added
 
+- Themes: a background image and a main color for the window and the guppy:// pages, four built-in themes, your own, and `.guppytheme` files to share them.
 - Import from Chrome or Edge in one click (the bookmarks of the chosen profile and the history of this computer), from the settings and the first-launch setup.
 - Bookmarks: site logos in the bar, on the bookmarks page and on the home page, imported from Chrome and Edge and picked up while browsing; the home page shows the folders.
 - Tabs: a speaker shows which tab plays sound; click it, or use the tab menu, to mute it.
 
 ### Changed
 
+- Home page: a clock, the search, a row of eight sites, and the blocker, memory and notes behind buttons at the bottom, with a shortcut to the themes.
+- The bookmarks bar shows by itself as soon as there is a bookmark, unless you hid it.
 - Bookmarks page: folders on the side and a compact list, with the actions on the row you point at.
 
 ### Fixed

@@ -1,5 +1,12 @@
 settings_get page
 theme_get any
+skin_get any
+skins_list page
+skins_save page
+skins_apply page
+skins_remove page
+skins_import page
+skins_export page
 settings_set page
 adblock_state page
 dashboard_blocker page

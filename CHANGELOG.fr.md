@@ -6,12 +6,15 @@ Version française de [CHANGELOG.md](CHANGELOG.md) : même structure, même cont
 
 ### Ajouté
 
+- Thèmes : image de fond et couleur principale pour la fenêtre et les pages guppy://, quatre thèmes fournis, les vôtres, et des fichiers `.guppytheme` pour les partager.
 - Import depuis Chrome ou Edge en un clic (favoris du profil choisi et historique de cet ordinateur), dans les paramètres et au premier démarrage.
 - Favoris : logos des sites dans la barre, la page des favoris et l’accueil, repris de Chrome et d’Edge puis mis à jour en naviguant ; l’accueil affiche les dossiers.
 - Onglets : un haut-parleur montre l’onglet qui fait du bruit ; un clic, ou le menu de l’onglet, coupe son son.
 
 ### Modifié
 
+- Page d’accueil : une horloge, la recherche, une rangée de huit sites, et le bloqueur, la mémoire et les notes derrière des boutons en bas, avec un raccourci vers les thèmes.
+- La barre de favoris s’affiche d’elle-même dès qu’il y a un favori, sauf si vous l’avez masquée.
 - Page des favoris : dossiers sur le côté et liste compacte, avec les actions sur la ligne survolée.
 
 ### Corrigé

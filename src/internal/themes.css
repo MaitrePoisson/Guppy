@@ -1,0 +1,22 @@
+/* Copyright (c) 2026 Maître Poisson. */
+/* All rights reserved except under the conditions of the LICENSE file. */
+main { max-width: 1000px; }
+.skin-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gp-space-3); }
+.skin-head h1 { flex: 1; }
+.editor { display: flex; flex-direction: column; gap: var(--gp-space-3); margin-bottom: var(--gp-space-5); }
+.editor[hidden] { display: none; }
+.line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gp-space-3); margin: 0; padding: 0; border: 0; }
+.line legend { float: left; padding: 0; }
+.line .field { flex: 0 1 280px; }
+.pick { position: relative; overflow: hidden; cursor: pointer; }
+.pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.pick:focus-within { outline: var(--gp-focus-width) solid var(--gp-accent); }
+.skins { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--gp-space-4); margin: 0; padding: 0; list-style: none; }
+.skin { display: flex; flex-direction: column; overflow: hidden; border: 1.5px solid var(--gp-ink); border-radius: var(--gp-radius-fin); background: var(--gp-surface); box-shadow: var(--gp-shadow-sticker); }
+.skin[aria-current="true"] { border-color: var(--gp-accent); border-width: 3px; }
+.shot { display: block; width: 100%; height: 130px; object-fit: cover; background: var(--gp-raised); }
+.skin-info { display: flex; align-items: center; justify-content: space-between; gap: var(--gp-space-2); padding: var(--gp-space-3) var(--gp-space-4) var(--gp-space-2); }
+.skin-info b { display: flex; align-items: center; gap: var(--gp-space-2); min-width: 0; }
+.skin-info b span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dot { flex: none; width: 14px; height: 14px; }
+.skin-acts { display: flex; flex-wrap: wrap; gap: var(--gp-space-1); padding: 0 var(--gp-space-3) var(--gp-space-3); }

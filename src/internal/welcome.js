@@ -37,6 +37,7 @@ async function finish() {
   if (!stored) return;
   const patch = { language: chosen('lang'), searchEngine: chosen('engine') };
   for (const id of SWITCHES) patch[id] = document.getElementById(id).checked;
+  if (patch.bookmarksBar === stored.bookmarksBar) delete patch.bookmarksBar;
   if (chosen('theme') !== stored.theme) patch.theme = chosen('theme');
   const { homepage } = await api.settings.set(patch);
   await api.openUrl(homepage);

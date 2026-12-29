@@ -36,6 +36,92 @@ pub fn theme_get(state: State<AppState>) -> String {
 }
 
 #[tauri::command]
+pub fn skin_get(state: State<AppState>) -> Option<crate::skins::Skin> {
+    state.skins.active()
+}
+
+fn themes_page(webview: &Webview) -> Result<(), String> {
+    match webview.url() {
+        Ok(url) if url.path() == "/themes" => Ok(()),
+        _ => Err("only the themes page may change themes".into()),
+    }
+}
+
+fn skin_changed(app: &AppHandle) -> Result<(), String> {
+    let skin = app.state::<AppState>().skins.active();
+    if let Some(skin) = &skin {
+        apply_settings(app, &serde_json::json!({"theme": skin.mode}))?;
+    }
+    app.emit("skin:changed", &skin).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn skins_list(app: AppHandle, webview: Webview) -> Result<Value, String> {
+    themes_page(&webview)?;
+    Ok(app.state::<AppState>().skins.list())
+}
+
+#[tauri::command]
+pub async fn skins_save(app: AppHandle, webview: Webview, theme: crate::skins::Skin) -> Result<String, String> {
+    themes_page(&webview)?;
+    let saved = app.state::<AppState>().skins.save(theme).ok_or("this theme cannot be saved")?;
+    app.state::<AppState>().skins.apply(Some(&saved.id)).ok_or("unknown theme")?;
+    skin_changed(&app)?;
+    Ok(saved.id)
+}
+
+#[tauri::command]
+pub async fn skins_apply(app: AppHandle, webview: Webview, id: Option<String>) -> Result<(), String> {
+    themes_page(&webview)?;
+    app.state::<AppState>().skins.apply(id.as_deref()).ok_or("unknown theme")?;
+    skin_changed(&app)
+}
+
+#[tauri::command]
+pub async fn skins_remove(app: AppHandle, webview: Webview, id: String) -> Result<(), String> {
+    themes_page(&webview)?;
+    if !app.state::<AppState>().skins.remove(&id) {
+        return Err("unknown theme".into());
+    }
+    skin_changed(&app)
+}
+
+#[tauri::command]
+pub async fn skins_import(app: AppHandle, webview: Webview) -> Result<Value, String> {
+    themes_page(&webview)?;
+    let state = app.state::<AppState>();
+    let window = caller_window(&state, &webview)?;
+    Ok(match bookmarks_io::pick(&app, window, state.language(), "themes.import", "themes.fileFilter", "guppytheme", None) {
+        Some(path) => state.skins.import_file(&path),
+        None => serde_json::json!({"status": "canceled"}),
+    })
+}
+
+#[tauri::command]
+pub async fn skins_export(app: AppHandle, webview: Webview, id: String) -> Result<Value, String> {
+    themes_page(&webview)?;
+    let state = app.state::<AppState>();
+    let window = caller_window(&state, &webview)?;
+    let name: String = state.skins.find(&id).ok_or("unknown theme")?.name.chars().filter(|c| c.is_alphanumeric() || " -_".contains(*c)).collect();
+    let file = format!("{}.guppytheme", if name.trim().is_empty() { "theme" } else { name.trim() });
+    Ok(match bookmarks_io::pick(&app, window, state.language(), "themes.export", "themes.fileFilter", "guppytheme", Some(&file)) {
+        Some(path) => state.skins.export_file(&id, &path),
+        None => serde_json::json!({"status": "canceled"}),
+    })
+}
+
+pub fn reveal_bookmarks_bar(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    if state.bookmarks.tree().is_empty() {
+        return;
+    }
+    let Some(settings) = state.settings.reveal_bookmarks_bar() else { return };
+    tabs::sync_all(app);
+    let _ = app.emit("settings:changed", &settings);
+    let _ = app.emit("ui:bookmarksBar", true);
+}
+
+#[tauri::command]
 pub fn settings_set(app: AppHandle, patch: Value) -> Result<Settings, String> {
     apply_settings(&app, &patch)
 }

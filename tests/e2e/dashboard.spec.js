@@ -166,11 +166,14 @@ test('home: three blocks with real values, the blocker follows live, the total a
     const [total, session] = await style();
     assert.deepEqual([total[0], session[0]], ['true', 'false']);
     assert.notEqual(total[1], session[1], 'the chosen period looks chosen');
+    await home.evaluate(() => document.getElementById('panel-blocker').showPopover());
     await home.click('#scope-session');
     assert.equal(await text('#blk-count'), '4');
     assert.deepEqual((await style()).map((x) => x[0]), ['false', 'true']);
+    await home.evaluate(() => document.getElementById('panel-blocker').showPopover());
     await home.click('#scope-total');
 
+    await home.evaluate(() => document.getElementById('panel-notes').showPopover());
     await home.fill('#note', 'Buy fish food, caf\u00e9 \u2615');
     await until(async () => (await text('#note-state')) === 'Saved', 'note saved');
     assert.deepEqual((await home.evaluate(() => window.guppyInternal.dashboard.blocker())).total.blocked, 4);
@@ -181,6 +184,7 @@ test('home: three blocks with real values, the blocker follows live, the total a
     g = await launchApp({ language: 'en', userDataDir: dir, env: RULES });
     const again = await openHome(g, () => g.ui.evaluate(() => window.guppy.tabs.list()));
     await until(async () => (await again.text('#blk-count')) === '4', 'the total survived the restart');
+    await again.home.evaluate(() => document.getElementById('panel-blocker').showPopover());
     await again.home.click('#scope-session');
     assert.equal(await again.text('#blk-count'), '0', 'a new session starts at zero');
     const tabsAgain = () => g.ui.evaluate(() => window.guppy.tabs.list());
@@ -188,6 +192,7 @@ test('home: three blocks with real values, the blocker follows live, the total a
     await until(async () => (await tabsAgain()).find((t) => t.title === 'Shop' && !t.loading), 'shop loaded again');
     await g.ui.evaluate((id) => window.guppy.tabs.activate(id), again.homeId);
     await until(async () => (await again.text('#blk-count')) === '2', 'the session counts the new blocks');
+    await again.home.evaluate(() => document.getElementById('panel-blocker').showPopover());
     await again.home.click('#scope-total');
     await until(async () => (await again.text('#blk-count')) === '6', 'the total grows from the saved 4 to 6');
     await until(() => again.home.evaluate(() => document.getElementById('note').value === 'Buy fish food, caf\u00e9 \u2615'), 'the note was found again');
@@ -217,6 +222,7 @@ test('home: "Sleep all tabs" sleeps the background tabs, keeps the active one an
     }, 'three rows with a size', 30000);
     await g.screenshot('m337-home-memory-before', home);
 
+    await home.evaluate(() => document.getElementById('panel-memory').showPopover());
     await home.click('#sleep-all');
     await until(async () => (await text('#sleep-status')) === '2 tabs asleep', 'two tabs put to sleep');
     const after = await tabs();
@@ -253,8 +259,11 @@ test('home: nothing leaves the machine, web pages cannot reach the dashboard or 
     await home.reload();
     await home.waitForFunction(() => window.guppyInternal && window.guppyInternal.notes);
     await until(async () => parseSize(await text('#mem-total')) > 0, 'memory total shown');
+    await home.evaluate(() => document.getElementById('panel-notes').showPopover());
     await home.fill('#note', 'private');
+    await home.evaluate(() => document.getElementById('panel-blocker').showPopover());
     await home.click('#scope-session');
+    await home.evaluate(() => document.getElementById('panel-memory').showPopover());
     await home.click('#sleep-all');
     const polls = () => requests.filter((u) => /ipc\.localhost\/dashboard_blocker/.test(u)).length;
     await until(async () => polls() >= 2, 'the page refreshed itself more than once', 12000);

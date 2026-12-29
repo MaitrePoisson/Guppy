@@ -15,21 +15,16 @@
 </head>
 <body>
   <main>
-    <div class="brand">
-      <svg class="guppy" viewBox="0 0 256 256" width="112" height="112" aria-hidden="true">
-        <linearGradient id="gup-grad" x1="0" y1="0" x2="1" y2="1"><stop class="gup-stop-1" offset="0"/><stop class="gup-stop-2" offset=".5"/><stop class="gup-stop-3" offset="1"/></linearGradient>
-        <rect x="8" y="8" width="240" height="240" rx="58" fill="url(#gup-grad)"/>
-        <path class="gup-fish" d="M34 128C62 82 112 80 146 124C162 100 188 72 218 70C206 104 206 152 218 186C188 184 162 156 146 132C112 176 62 174 34 128Z"/>
-        <circle cx="76" cy="118" r="11" class="gup-eye"/>
-      </svg>
-      <h1 class="wordmark">Guppy</h1>
+    <div class="clock">
+      <h1 id="clock"></h1>
+      <p id="today"></p>
     </div>
     <form class="search" id="search">
       <input id="q" class="field" type="text" autofocus autocomplete="off" spellcheck="false" data-i18n-placeholder="omnibox.placeholder" data-i18n-aria-label="omnibox.placeholder" placeholder="Search or enter an address" aria-label="Search or enter an address">
     </form>
     <section class="favorites" id="favorites" data-i18n-aria-label="menu.bookmarks" aria-label="Bookmarks"><p class="empty muted" data-i18n="home.empty">No bookmarks yet.</p></section>
-    <section class="cards" id="cards">
-      <article class="card" aria-labelledby="blk-title">
+    <div class="cards" id="cards">
+      <article class="card panel" id="panel-blocker" popover aria-labelledby="blk-title">
         <h2 class="card-title" id="blk-title" data-i18n="home.blocker.title">Blocker</h2>
         <div class="scope" role="group" data-i18n-aria-label="home.blocker.scope" aria-label="Counter period">
           <button type="button" class="btn btn-sm" id="scope-total" aria-pressed="true" data-i18n="home.blocker.total">Total</button>
@@ -40,7 +35,7 @@
           <div><dt data-i18n="home.blocker.bandwidth">Bandwidth saved (estimate)</dt><dd id="blk-bytes">&mdash;</dd></div>
         </dl>
       </article>
-      <article class="card" aria-labelledby="mem-title">
+      <article class="card panel" id="panel-memory" popover aria-labelledby="mem-title">
         <h2 class="card-title" id="mem-title" data-i18n="home.memory.title">Memory</h2>
         <p class="stat"><span id="mem-total">&mdash;</span> <span class="muted" data-i18n="home.memory.total">Total memory</span></p>
         <ul class="mem-list" id="mem-list"></ul>
@@ -49,12 +44,20 @@
           <span class="muted status" id="sleep-status" role="status"></span>
         </div>
       </article>
-      <article class="card notes" aria-labelledby="note-title">
+      <article class="card panel notes" id="panel-notes" popover aria-labelledby="note-title">
         <h2 class="card-title" id="note-title" data-i18n="home.notes.title">Notes</h2>
         <textarea id="note" class="field" rows="5" disabled maxlength="20000" spellcheck="false" data-i18n-placeholder="home.notes.placeholder" data-i18n-aria-label="home.notes.title" placeholder="Jot something down. It stays on this computer." aria-label="Notes"></textarea>
         <span class="muted status" id="note-state" role="status"></span>
       </article>
-    </section>
+    </div>
+    <nav class="tray">
+      <div class="chips">
+        <button type="button" class="chip" popovertarget="panel-blocker"><span data-i18n="home.blocker.title">Blocker</span> <b id="chip-blocker"></b></button>
+        <button type="button" class="chip" popovertarget="panel-memory"><span data-i18n="home.memory.title">Memory</span> <b id="chip-memory"></b></button>
+        <button type="button" class="chip" popovertarget="panel-notes"><span data-i18n="home.notes.title">Notes</span></button>
+      </div>
+      <a class="chip themes-link" href="themes" data-i18n="page.themes.title">Themes</a>
+    </nav>
   </main>
   <script src="i18n.js"></script>
   <script src="home.js"></script>

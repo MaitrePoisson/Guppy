@@ -38,6 +38,7 @@ mod reader;
 mod security;
 mod settings;
 mod shortcuts;
+mod skins;
 mod split;
 mod sqlite;
 mod state;
@@ -106,10 +107,12 @@ pub fn run() {
         app.state::<state::AppState>().bookmarks.on_change(move || {
             let _ = changed.emit("bookmarks:changed", ());
             tabs::emit_update_all(&changed);
+            commands::reveal_bookmarks_bar(&changed);
         });
         private::sweep(app.handle());
         let first = app.state::<state::AppState>().windows().all()[0].id;
         windows::open(app.handle(), first, None)?;
+        commands::reveal_bookmarks_bar(app.handle());
         #[cfg(feature = "e2e")]
         e2e::setup(app)?;
         let handle = app.handle().clone();
@@ -148,6 +151,13 @@ pub fn run() {
     let builder = builder.invoke_handler(security::guard(tauri::generate_handler![
         commands::settings_get,
         commands::theme_get,
+        commands::skin_get,
+        commands::skins_list,
+        commands::skins_save,
+        commands::skins_apply,
+        commands::skins_remove,
+        commands::skins_import,
+        commands::skins_export,
         commands::settings_set,
         commands::adblock_state,
         commands::dashboard_blocker,
@@ -313,6 +323,13 @@ pub fn run() {
     let builder = builder.invoke_handler(security::guard(tauri::generate_handler![
         commands::settings_get,
         commands::theme_get,
+        commands::skin_get,
+        commands::skins_list,
+        commands::skins_save,
+        commands::skins_apply,
+        commands::skins_remove,
+        commands::skins_import,
+        commands::skins_export,
         commands::settings_set,
         commands::adblock_state,
         commands::dashboard_blocker,

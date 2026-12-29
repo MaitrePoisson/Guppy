@@ -6,44 +6,47 @@ document.getElementById('search').addEventListener('submit', (e) => {
   if (q) window.guppyInternal.openUrl(q);
 });
 
+const DOCK = 8;
 const favs = document.getElementById('favorites');
 const siteName = (url) => { try { return new URL(url).hostname.replace(/^www\./, '') || url; } catch { return url; } };
-const glyph = (name) => `<svg width="20" height="20" aria-hidden="true"><use href="icons.svg#i-${name}"/></svg>`;
+const star = '<svg width="20" height="20" aria-hidden="true"><use href="icons.svg#i-star"/></svg>';
 
-function tile(label, picture, open) {
+function tile(n) {
+  const label = n.title === n.url ? siteName(n.url) : n.title;
   const a = document.createElement('a');
   a.className = 'list-row fav';
-  a.href = '#';
+  a.href = n.url;
+  a.title = n.url;
   const ico = document.createElement('div');
   ico.className = 'ico';
-  if (picture.src) ico.append(Object.assign(document.createElement('img'), { src: picture.src, alt: '' }));
-  else if (picture.svg) ico.innerHTML = glyph(picture.svg);
-  else ico.textContent = picture.letter;
+  const letter = label.match(/[\p{L}\p{N}]/u)?.[0].toUpperCase();
+  if (n.icon) ico.append(Object.assign(document.createElement('img'), { src: n.icon, alt: '' }));
+  else if (letter) ico.textContent = letter;
+  else ico.innerHTML = star;
   const name = document.createElement('div');
   name.className = 't';
   name.textContent = label;
   a.append(ico, name);
-  a.addEventListener('click', (e) => { e.preventDefault(); open(); });
+  a.addEventListener('click', (e) => { e.preventDefault(); window.guppyInternal.openUrl(n.url); });
   return a;
 }
 
-function showFavorites(nodes, parents = []) {
-  const tiles = nodes.map((n) => {
-    if (n.type === 'folder') return tile(n.title, { svg: 'folder' }, () => showFavorites(n.children, [...parents, nodes]));
-    const label = n.title === n.url ? siteName(n.url) : n.title;
-    const letter = label.match(/[\p{L}\p{N}]/u)?.[0].toUpperCase();
-    const a = tile(label, n.icon ? { src: n.icon } : letter ? { letter } : { svg: 'star' }, () => window.guppyInternal.openUrl(n.url));
-    a.href = n.url;
-    a.title = n.url;
-    return a;
-  });
-  if (parents.length) tiles.unshift(tile(window.t('toolbar.back'), { svg: 'back' }, () => showFavorites(parents.at(-1), parents.slice(0, -1))));
-  favs.replaceChildren(...tiles);
-}
+const bookmarksOf = (nodes) => [...nodes.filter((n) => n.type !== 'folder'), ...nodes.filter((n) => n.type === 'folder').flatMap((n) => bookmarksOf(n.children))];
 
 window.guppyInternal.bookmarks.tree().then((nodes) => {
-  if (nodes.length) showFavorites(nodes);
+  const found = bookmarksOf(nodes).slice(0, DOCK);
+  if (found.length) favs.replaceChildren(...found.map(tile));
 });
+
+function tick() {
+  const now = new Date();
+  const locale = document.documentElement.lang || undefined;
+  document.getElementById('clock').textContent = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(now);
+  document.getElementById('today').textContent = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long' }).format(now);
+}
+tick();
+setInterval(tick, 1000);
+window.i18nReady.then(() => { tick(); window.onLanguage(tick); });
 
 const api = window.guppyInternal;
 const $ = (id) => document.getElementById(id);
@@ -63,6 +66,7 @@ function showBlocker() {
   if (!blocker) return;
   const part = blocker[scope];
   $('blk-count').textContent = num(part.blocked);
+  $('chip-blocker').textContent = num(blocker.total.blocked);
   $('blk-bytes').textContent = `≈ ${size(part.savedBytes, true)}`;
   for (const id of ['total', 'session']) $(`scope-${id}`).setAttribute('aria-pressed', String(scope === id));
 }
@@ -72,6 +76,7 @@ let memory = null;
 function showMemory() {
   if (!memory) return;
   $('mem-total').textContent = `${memory.approximate ? '≈ ' : ''}${size(memory.total)}`;
+  $('chip-memory').textContent = size(memory.total);
   const top = Math.max(1, ...memory.tabs.map((x) => x.bytes));
   const rows = memory.tabs.map((x) => {
     const li = document.createElement('li');

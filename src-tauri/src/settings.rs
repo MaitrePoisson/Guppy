@@ -22,6 +22,8 @@ pub struct Settings {
     pub homepage: String,
     pub restore_tabs: bool,
     pub bookmarks_bar: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub bookmarks_bar_chosen: bool,
     pub auto_update: bool,
     pub language: Option<String>,
     pub theme: String,
@@ -40,6 +42,7 @@ impl Default for Settings {
             homepage: HOME.into(),
             restore_tabs: true,
             bookmarks_bar: false,
+            bookmarks_bar_chosen: false,
             auto_update: true,
             language: None,
             theme: THEMES[0].into(),
@@ -141,6 +144,7 @@ pub fn from_value(stored: &Value) -> Settings {
             apply(&mut out, key, v);
         }
     }
+    out.bookmarks_bar_chosen = stored.get("bookmarksBarChosen").and_then(Value::as_bool).unwrap_or(false);
     out.theme_chosen = stored.get("themeChosen").and_then(Value::as_bool).unwrap_or(false);
     if !out.theme_chosen {
         out.theme = THEMES[0].into();
@@ -173,6 +177,20 @@ impl SettingsStore {
         from_value(&self.store.read())
     }
 
+    pub fn reveal_bookmarks_bar(&self) -> Option<Settings> {
+        self.store
+            .update(|stored| {
+                let mut next = from_value(&stored);
+                if next.bookmarks_bar || next.bookmarks_bar_chosen {
+                    return (None, None);
+                }
+                next.bookmarks_bar = true;
+                (Some(serde_json::to_value(&next).unwrap_or_else(|_| json!({}))), Some(next))
+            })
+            .ok()
+            .flatten()
+    }
+
     pub fn set(&self, patch: &Value) -> Result<Settings, String> {
         let patch = validate(patch)?;
         self.store
@@ -182,6 +200,7 @@ impl SettingsStore {
                     apply(&mut next, key, v);
                 }
                 next.theme_chosen |= patch.contains_key("theme");
+                next.bookmarks_bar_chosen |= patch.contains_key("bookmarksBar");
                 let value = serde_json::to_value(&next).unwrap_or_else(|_| json!({}));
                 (Some(value), next)
             })
@@ -466,4 +485,13 @@ mod tests {
             assert!(s.get().adblock_enabled && s.get().adblock_allowlist.is_empty(), "{text:?}");
         }
     }
+    #[test]
+    fn the_bookmarks_bar_shows_by_itself_until_the_user_chooses() {
+        let (s, _) = make(Some(json!({"bookmarksBar": false})));
+        assert!(s.reveal_bookmarks_bar().unwrap().bookmarks_bar);
+        assert!(s.reveal_bookmarks_bar().is_none());
+        assert!(!s.set(&json!({"bookmarksBar": false})).unwrap().bookmarks_bar);
+        assert!(s.reveal_bookmarks_bar().is_none());
+    }
+
 }

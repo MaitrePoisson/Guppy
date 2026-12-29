@@ -51,6 +51,12 @@
     'browsers.import': ['browsers_import', 'browser'],
     'defaultBrowser.get': ['default_browser_get'],
     'defaultBrowser.choose': ['default_browser_choose'],
+    'skins.list': ['skins_list'],
+    'skins.save': ['skins_save', 'theme'],
+    'skins.apply': ['skins_apply', 'id?'],
+    'skins.remove': ['skins_remove', 'id'],
+    'skins.import': ['skins_import'],
+    'skins.export': ['skins_export', 'id'],
   };
 
   const CHANNELS = {
@@ -317,6 +323,47 @@
     return loc.protocol === 'guppy:' || /(^|\.)guppy\.localhost$/.test(loc.hostname) ? 'internal' : 'ui';
   };
 
+  const PAGE_BG = { light: [251, 246, 236], dark: [15, 27, 45] };
+  const rgbOf = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+  const luminance = (rgb) => rgb.map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const contrast = (a, b) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05);
+
+  const accentRule = (hex, mode) => {
+    const bg = PAGE_BG[mode];
+    const toward = mode === 'dark' ? 255 : 0;
+    let accent = rgbOf(hex);
+    for (let step = 0; step < 12 && contrast(accent, bg) < 4.5; step++) accent = accent.map((v) => Math.round(v + (toward - v) * 0.12));
+    const on = contrast(accent, [255, 255, 255]) >= contrast(accent, [20, 35, 58]) ? [255, 255, 255] : [20, 35, 58];
+    const color = (rgb, alpha = 1) => `rgba(${rgb.join(',')},${alpha})`;
+    const root = mode === 'dark' ? ':root:root:root[data-theme="dark"]' : ':root:root:root';
+    return `${root}{--gp-accent:${color(accent)};--gp-on-accent:${color(on)};--gp-split-active:${color(accent)};--gp-selected:${color(accent, 0.16)};--gp-sun:${color(accent)};--gp-on-sun:${color(on)}}`;
+  };
+
+  const skinCss = (skin, kind, path) => {
+    if (!skin || !/^#[0-9a-f]{6}$/i.test(skin.accent)) return '';
+    const veiled = (percent) => `color-mix(in srgb, var(--gp-bg) ${percent}%, transparent)`;
+    let css = accentRule(skin.accent, 'light') + accentRule(skin.accent, 'dark');
+    if (!/^data:image\/[a-z+]+;base64,[A-Za-z0-9+/=]+$/.test(skin.image ?? '')) return css;
+    const veil = veiled(Math.min(95, Math.max(20, Number(skin.veil) || 60)));
+    const image = `linear-gradient(${veil},${veil}),url("${skin.image}")`;
+    if (kind === 'ui') css += `#tabbar,#toolbar{background-image:${image};background-size:cover;background-position:center;background-attachment:fixed}.tab:not(.active){background-color:${veiled(82)}}`;
+    else if (kind === 'internal' && !path.startsWith('/reader')) css += `body{background-image:${image};background-size:cover;background-position:center;background-attachment:fixed}`;
+    if (kind === 'internal' && !/^\/(reader|home)/.test(path)) css += `main{background:${veiled(92)};border-radius:var(--gp-radius-md);padding-top:var(--gp-space-6);margin-top:var(--gp-space-6);margin-bottom:var(--gp-space-6)}`;
+    return css;
+  };
+
+  const painter = (target, kind, path) => {
+    let sheet = null;
+    return (skin) => {
+      if (!target.CSSStyleSheet || !target.document?.adoptedStyleSheets) return;
+      if (!sheet) {
+        sheet = new target.CSSStyleSheet();
+        target.document.adoptedStyleSheets = [...target.document.adoptedStyleSheets, sheet];
+      }
+      sheet.replaceSync(skinCss(skin, kind, path));
+    };
+  };
+
   const install = (target, loc) => {
     const kind = pick(loc);
     for (const [name, surface] of Object.entries(CHANNELS[kind])) target[name] = buildApi(target, surface);
@@ -330,10 +377,15 @@
       const set = (theme) => { html.dataset.theme = theme; };
       invoke(target, 'theme_get', [], []).then(set, () => {});
       try { listen(target, 'theme:changed', true, set).ready.catch(() => {}); } catch {}
+      const paint = painter(target, kind, loc.pathname || '');
+      const refresh = () => invoke(target, 'skin_get', [], []).then(paint, () => {});
+      refresh();
+      try { listen(target, 'skin:changed', true, paint).ready.catch(() => {}); } catch {}
+      if (kind === 'internal') target.guppySkin = { preview: paint, restore: () => { refresh(); invoke(target, 'theme_get', [], []).then(set, () => {}); } };
     }
     return kind;
   };
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { CHANNELS, pick, install };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { CHANNELS, pick, install, skinCss };
   else install(root, root.location);
 })(typeof window !== 'undefined' ? window : globalThis);
