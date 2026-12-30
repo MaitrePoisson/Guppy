@@ -25,6 +25,8 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 - Windows: dragging tabs and bookmarks with the mouse works.
 - First launch: importing a bookmarks file is no longer refused as an invalid file.
+- Zoom: Ctrl + wheel could do nothing on a page that had just opened.
+- Themes: a change made while a page was opening could be missed by that page.
 
 ## [1.20.0] - 2026-12-28
 

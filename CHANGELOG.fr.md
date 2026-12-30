@@ -25,6 +25,8 @@ Version française de [CHANGELOG.md](CHANGELOG.md) : même structure, même cont
 
 - Windows : le glisser-déposer des onglets et des favoris à la souris fonctionne.
 - Premier démarrage : l’import d’un fichier de favoris n’est plus refusé comme fichier non valide.
+- Zoom : Ctrl + molette pouvait ne rien faire sur une page qui venait de s’ouvrir.
+- Thèmes : un changement fait pendant l’ouverture d’une page pouvait être ignoré par cette page.
 
 ## [1.20.0] - 2026-12-28
 
