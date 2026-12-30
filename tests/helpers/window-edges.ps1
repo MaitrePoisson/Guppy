@@ -18,6 +18,8 @@ public class E {
  [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(PT p);
  [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, IntPtr l);
  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+ [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
+ [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
  [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
  [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out RECT r, int n);
  public static IntPtr Find(uint pid) { IntPtr r = IntPtr.Zero; EnumWindows((h, x) => { uint p; GetWindowThreadProcessId(h, out p); if (p == pid && IsWindowVisible(h)) { var s = new StringBuilder(256); GetWindowText(h, s, 256); if (s.ToString().EndsWith("Guppy")) r = h; } return true; }, IntPtr.Zero); return r; }
@@ -32,6 +34,7 @@ public class E {
 [E]::SetProcessDPIAware() | Out-Null
 $h = [E]::Find($ProcessId)
 if ($h -eq [IntPtr]::Zero) { Write-Output '{"error":"NOWINDOW"}'; exit 1 }
+if (-not [E]::IsZoomed($h)) { [E]::SetWindowPos($h, [IntPtr]::Zero, 40, 40, 0, 0, 0x15) | Out-Null }
 $v = New-Object E+RECT
 [E]::DwmGetWindowAttribute($h, 9, [ref]$v, 16) | Out-Null
 $w = New-Object E+RECT; [E]::GetWindowRect($h, [ref]$w) | Out-Null

@@ -36,7 +36,7 @@ test('the borderless window resizes by every edge and corner, the top one from t
     for (const inside of [-6, -2, 0]) {
       const probe = edges(g, inside);
       const names = inside === 0 ? Object.keys(HT) : ['left', 'right', 'bottom', 'bottomLeft', 'bottomRight'];
-      assert.deepEqual(codes(probe, names), Object.fromEntries(names.map((n) => [n, HT[n]])), `${inside} px from the edge: the system gives the resize cursor on every side`);
+      assert.deepEqual(codes(probe, names), Object.fromEntries(names.map((n) => [n, HT[n]])), `${inside} px from the edge: the system gives the resize cursor on every side ${JSON.stringify(probe)}`);
       assert.equal(probe.hits.center.code, 1, 'the middle of the window is client area');
     }
     const { style } = edges(g, 0);

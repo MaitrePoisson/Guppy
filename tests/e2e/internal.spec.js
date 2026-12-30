@@ -37,10 +37,14 @@ test('internal guppy:// pages: home, limited API, served files, validated openUr
     };
     const inPage = async (part, code) => {
       await g.page(part);
-      const found = g.pages().filter((p) => p.url().includes(part));
-      const shown = [];
-      for (const p of found) if (await p.evaluate('document.visibilityState === "visible"').catch(() => false)) shown.push(p);
-      return (shown.at(-1) || found.at(-1)).evaluate(code);
+      const target = await until(async () => {
+        const found = g.pages().filter((p) => p.url().includes(part));
+        const current = [];
+        for (const p of found) if (await p.evaluate('window.__previous !== true && document.readyState === "complete"').catch(() => false)) current.push(p);
+        const usable = current.length || (await act()).url === 'guppy://home' ? current : found;
+        return usable.length === 1 && usable[0];
+      }, `a single current page ${part}`);
+      return target.evaluate(code);
     };
 
     await until(async () => (await act())?.title === 'Home', 'home loaded');
@@ -65,6 +69,8 @@ test('internal guppy:// pages: home, limited API, served files, validated openUr
 
     await g.ui.evaluate((id) => window.guppy.tabs.action(id, 'home'), (await act()).id);
     await until(async () => (await act()).url === 'guppy://home', 'home button -> home');
+    await until(async () => (await act()).title === 'Home', 'home page loaded');
+    await inPage('guppy.localhost/home', 'window.__previous = true');
     await g.ui.evaluate(() => window.guppy.tabs.create());
     await until(async () => { const t = await act(); return t.url === 'guppy://home' && t.title === 'Home'; }, 'new tab = home');
 

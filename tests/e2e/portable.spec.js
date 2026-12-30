@@ -28,7 +28,7 @@ test('the portable zip holds a production Guppy.exe that runs from any folder', 
   const dir = path.join(tmp, 'Guppy');
   const unzip = spawnSync('powershell', ['-NoProfile', '-Command', `Expand-Archive -LiteralPath '${ZIP}' -DestinationPath '${dir}'`], { encoding: 'utf8' });
   assert.equal(unzip.status, 0, unzip.stderr);
-  assert.deepEqual(fs.readdirSync(dir).sort(), ['Guppy.exe', 'README.txt']);
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['CREDITS.md', 'Guppy.exe', 'LICENSE', 'LICENSE.fr', 'README.txt', 'licenses']);
   assert.ok(fs.statSync(path.join(dir, 'Guppy.exe')).size < 40 * 1048576, 'Guppy.exe is the Tauri binary');
   assert.match(fs.readFileSync(path.join(dir, 'README.txt'), 'utf8'), /WebView2/);
 
