@@ -381,13 +381,14 @@
     const html = target.document?.documentElement;
     if (html) {
       const set = (theme) => { html.dataset.theme = theme; };
-      invoke(target, 'theme_get', [], []).then(set, () => {});
-      try { listen(target, 'theme:changed', true, set).ready.catch(() => {}); } catch {}
+      const fetchTheme = () => invoke(target, 'theme_get', [], []).then(set, () => {});
+      fetchTheme();
+      try { listen(target, 'theme:changed', true, set).ready.then(fetchTheme, () => {}); } catch {}
       const paint = painter(target, kind, loc.pathname || '');
       const refresh = () => invoke(target, 'skin_get', [], []).then(paint, () => {});
       refresh();
-      try { listen(target, 'skin:changed', true, paint).ready.catch(() => {}); } catch {}
-      if (kind === 'internal') target.guppySkin = { preview: paint, restore: () => { refresh(); invoke(target, 'theme_get', [], []).then(set, () => {}); } };
+      try { listen(target, 'skin:changed', true, paint).ready.then(refresh, () => {}); } catch {}
+      if (kind === 'internal') target.guppySkin = { preview: paint, restore: () => { refresh(); fetchTheme(); } };
     }
     return kind;
   };
