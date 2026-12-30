@@ -4,6 +4,8 @@ Version française de [CHANGELOG.md](CHANGELOG.md) : même structure, même cont
 
 ## [Unreleased]
 
+## [1.21.0] - 2026-12-30
+
 ### Ajouté
 
 - Barre de favoris : glissez une entrée pour la déplacer, ou déposez-la sur un dossier pour l’y ranger.

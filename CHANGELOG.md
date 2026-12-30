@@ -4,6 +4,8 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.21.0] - 2026-12-30
+
 ### Added
 
 - Bookmarks bar: drag an entry to reorder it, or drop it on a folder to file it.
