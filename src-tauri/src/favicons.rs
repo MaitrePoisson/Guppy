@@ -54,6 +54,10 @@ impl Favicons {
             .unwrap_or(0)
     }
 
+    pub fn of(&self, url: &str) -> Option<String> {
+        self.all().get(url).and_then(Value::as_str).map(String::from)
+    }
+
     pub fn decorate(&self, nodes: &mut [Value]) {
         decorate(&self.all(), nodes);
     }

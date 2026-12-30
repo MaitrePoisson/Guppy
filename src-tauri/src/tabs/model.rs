@@ -244,7 +244,7 @@ impl TabList {
     pub fn snapshot(&self) -> Value {
         let kept: Vec<&Tab> = self.tabs.iter().filter(|t| restorable(&t.url)).collect();
         let active = kept.iter().position(|t| self.active == Some(t.id)).map_or(-1, |i| i as i64);
-        json!({ "urls": kept.iter().map(|t| t.url.as_str()).collect::<Vec<_>>(), "active": active })
+        json!({ "urls": kept.iter().map(|t| t.url.as_str()).collect::<Vec<_>>(), "titles": kept.iter().map(|t| t.title.as_deref().unwrap_or_default()).collect::<Vec<_>>(), "active": active })
     }
 
     fn index_of(&self, id: u64) -> Result<usize, String> {
@@ -404,7 +404,7 @@ mod tests {
         list.add("guppy://downloads");
         list.add("");
         list.activate(b).unwrap();
-        assert_eq!(list.snapshot(), json!({ "urls": ["https://a.example/", "guppy://settings"], "active": 1 }));
+        assert_eq!(list.snapshot(), json!({ "urls": ["https://a.example/", "guppy://settings"], "titles": ["", ""], "active": 1 }));
         list.activate(list.ids()[1]).unwrap();
         assert_eq!(list.snapshot()["active"], -1);
     }

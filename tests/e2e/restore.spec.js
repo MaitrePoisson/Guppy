@@ -87,3 +87,59 @@ test('tab restoration over four launches: order, active tab, no duplicates, opti
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a restored session only loads the tab on screen and wakes the others on demand', { timeout: 240000 }, async () => {
+  const hits = [];
+  const server = http.createServer((request, response) => {
+    const name = request.url.slice(1);
+    if (name !== 'favicon.ico') hits.push(name);
+    response.setHeader('content-type', 'text/html');
+    response.end(`<title>Page ${name}</title><h1>${name}</h1>`);
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  server.unref();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-restore-asleep-'));
+  const open = async () => {
+    const g = await launchApp({ userDataDir: dir, language: 'en' });
+    const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
+    return { g, tabs };
+  };
+  const summary = async (a) => (await a.tabs()).map((t) => [t.title, t.discarded, t.active]);
+
+  let a = await open();
+  try {
+    await until(async () => (await a.tabs()).length === 1, 'home');
+    await a.g.ui.evaluate(([id, u]) => window.guppy.tabs.navigate(id, u), [(await a.tabs())[0].id, `${base}/a`]);
+    for (const name of ['b', 'c']) await a.g.ui.evaluate((u) => window.guppy.tabs.create(u), `${base}/${name}`);
+    await until(async () => (await a.tabs()).map((t) => t.title).join() === 'Page a,Page b,Page c' && (await a.tabs()).every((t) => !t.loading), 'three pages');
+    await a.g.ui.evaluate((id) => window.guppy.tabs.activate(id), (await a.tabs())[1].id);
+    await until(async () => (await a.tabs())[1].active, 'b active');
+  } finally {
+    await a.g.close();
+  }
+
+  hits.length = 0;
+  a = await open();
+  try {
+    await until(async () => (await a.tabs()).length === 3 && !(await a.tabs())[1].loading, 'restored');
+    await sleep(1500);
+    assert.deepEqual(await summary(a), [['Page a', true, false], ['Page b', false, true], ['Page c', true, false]]);
+    assert.deepEqual(hits, ['b']);
+    await a.g.ui.evaluate((id) => window.guppy.tabs.activate(id), (await a.tabs())[2].id);
+    await until(async () => hits.includes('c') && !(await a.tabs())[2].discarded && !(await a.tabs())[2].loading, 'c wakes up');
+    assert.deepEqual(hits, ['b', 'c']);
+  } finally {
+    await a.g.close();
+  }
+
+  a = await open();
+  try {
+    await until(async () => (await a.tabs()).length === 3, 'restored again');
+    assert.deepEqual((await summary(a)).map(([title]) => title), ['Page a', 'Page b', 'Page c'], 'a tab never woken keeps its title');
+  } finally {
+    await a.g.close();
+    server.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

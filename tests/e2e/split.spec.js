@@ -473,7 +473,9 @@ test('find and palette cover the whole page area and follow the active pane, pri
     assert.deepEqual(left.webviews.map((w) => w.label).filter((l) => /^(tab|split|find|palette)-/.test(l) && !/-1$/.test(l) && !l.startsWith(`tab-${t.a.id}`) && !l.startsWith(`tab-${t.b.id}`)), [], 'no orphan webview after closing windows with a view');
 
     await sleep(1500);
-    const session = JSON.stringify(JSON.parse(fs.readFileSync(path.join(t.dir, 'session.json'), 'utf8')));
+    const { titles, ...saved } = JSON.parse(fs.readFileSync(path.join(t.dir, 'session.json'), 'utf8'));
+    assert.equal(titles.length, saved.urls.length);
+    const session = JSON.stringify(saved);
     assert.ok(!/split|ratio|pane/i.test(session), `the session holds no trace of the view (${session})`);
   } finally {
     await t.stop();

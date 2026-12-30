@@ -7,6 +7,7 @@ Version française de [CHANGELOG.md](CHANGELOG.md) : même structure, même cont
 ### Modifié
 
 - L’historique est gardé en mémoire : ouvrir une page et taper dans la barre d’adresse demandent bien moins de travail.
+- Les onglets restaurés se chargent quand vous les ouvrez : seul l’onglet affiché se charge au démarrage.
 
 ## [1.21.0] - 2026-12-30
 

@@ -150,9 +150,10 @@ test('a reopened tab, a tab restored by the session and a woken tab show the lev
     g = await launchApp({ language: 'en', userDataDir: dir });
     t = api(g);
     await until(async () => { const tabs = await t.list(); return tabs.length === 3 && tabs.every((x) => !x.loading && x.title?.startsWith('Page ')); }, 'three tabs restored by the session');
-    await expect('alpha', 1.3, 'session restore');
-    await expect('gamma', 1.3, 'session restore');
-    await expect('beta', 0.8, 'session restore');
+    for (const [name, url, want] of [['alpha', site('alpha'), 1.3], ['gamma', site('gamma'), 1.3], ['beta', other('beta'), 0.8]]) {
+      await t.activate((await t.list()).find((x) => x.url === url).id);
+      await expect(name, want, 'session restore');
+    }
     await g.close();
   } finally {
     await g.close().catch(() => {});
