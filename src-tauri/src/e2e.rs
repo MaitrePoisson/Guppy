@@ -12,7 +12,7 @@ use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEINPUT, MOUSE_EVENT_FLAGS, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_CONTROL, VK_F5, VK_MENU, VK_SHIFT,
 };
-use windows::Win32::UI::WindowsAndMessaging::{ChildWindowFromPointEx, SetCursorPos, SetForegroundWindow, CWP_SKIPINVISIBLE};
+use windows::Win32::UI::WindowsAndMessaging::{ChildWindowFromPointEx, GetForegroundWindow, GetWindowThreadProcessId, SetCursorPos, SetForegroundWindow, CWP_SKIPINVISIBLE};
 
 static LOG: Mutex<Vec<Value>> = Mutex::new(Vec::new());
 
@@ -82,7 +82,11 @@ fn frame(app: &AppHandle, label: Option<&str>) -> Result<tauri::Window, String> 
 pub async fn test_foreground(app: AppHandle, label: Option<String>) -> Result<bool, String> {
     let window = frame(&app, label.as_deref())?;
     let hwnd = HWND(window.hwnd().map_err(|e| e.to_string())?.0);
-    send(&[key_input(VK_MENU, false), key_input(VK_MENU, true)])?;
+    let mut front = 0;
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut front)) };
+    if front != std::process::id() {
+        send(&[key_input(VK_MENU, false), key_input(VK_MENU, true)])?;
+    }
     Ok(unsafe { SetForegroundWindow(hwnd) }.as_bool())
 }
 

@@ -390,6 +390,7 @@ scenario('PAL scenario 10: with the palette open, moving the focus to the other 
     const ui2 = await until(() => t.uiPage(2), 'window 2 interface');
     await t.ready(ui2);
     await t.open(1);
+    await t.invoke('test_foreground', { label: 'win-2' });
     await t.invoke('test_focus', { label: 'ui-2' });
     await t.closed(1);
     await sleep(800);
