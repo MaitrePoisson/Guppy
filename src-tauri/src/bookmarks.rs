@@ -199,24 +199,31 @@ type Listener = Box<dyn Fn() + Send + Sync>;
 
 pub struct Bookmarks {
     store: JsonStore,
+    cache: Mutex<Option<Vec<Item>>>,
     listeners: Mutex<Vec<Listener>>,
 }
 
 impl Bookmarks {
     pub fn new(store: JsonStore) -> Self {
-        Self { store, listeners: Mutex::new(Vec::new()) }
+        Self { store, cache: Mutex::default(), listeners: Mutex::new(Vec::new()) }
     }
 
     pub fn on_change(&self, listener: impl Fn() + Send + Sync + 'static) {
         self.listeners.lock().unwrap_or_else(|e| e.into_inner()).push(Box::new(listener));
     }
 
+    fn cached<R>(&self, read: impl FnOnce(&[Item]) -> R) -> R {
+        let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+        read(cache.get_or_insert_with(|| load(&self.store.read())))
+    }
+
     fn items(&self) -> Vec<Item> {
-        load(&self.store.read())
+        self.cached(<[Item]>::to_vec)
     }
 
     fn mutate<R>(&self, change: impl FnOnce(&mut Vec<Item>) -> Result<(bool, R), String>) -> Result<R, String> {
-        let outcome = self
+        let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+        let written = self
             .store
             .update(|raw| {
                 let mut items = load(&raw);
@@ -225,8 +232,10 @@ impl Bookmarks {
                     Ok((false, r)) => (None, Ok((false, r))),
                     Err(e) => (None, Err(e)),
                 }
-            })
-            .map_err(|e| format!("write failed: {e}"))??;
+            });
+        *cache = None;
+        drop(cache);
+        let outcome = written.map_err(|e| format!("write failed: {e}"))??;
         if outcome.0 {
             for f in self.listeners.lock().unwrap_or_else(|e| e.into_inner()).iter() {
                 f();
@@ -254,7 +263,7 @@ impl Bookmarks {
     }
 
     pub fn has(&self, url: &str) -> bool {
-        self.items().iter().any(|b| b.kind == Kind::Bookmark && b.url.as_deref() == Some(url))
+        self.cached(|items| items.iter().any(|b| b.kind == Kind::Bookmark && b.url.as_deref() == Some(url)))
     }
 
     pub fn toggle(&self, url: &str, title: Option<&str>) -> Result<bool, String> {
@@ -460,8 +469,9 @@ mod tests {
             assert!(!is_bookmarkable(u));
         }
         assert!(is_bookmarkable("HTTPS://A.TEST/"));
+        let reopen = || Bookmarks::new(JsonStore::new(&file, json!([])));
         fs::write(&file, "{ not json").unwrap();
-        assert!(bm.list().is_empty());
+        assert!(reopen().list().is_empty());
         let raw = json!([
             {"id": "ok", "title": "t", "url": "https://ok.test/"},
             {"id": 1, "url": "https://x/"},
@@ -470,6 +480,7 @@ mod tests {
             null
         ]);
         fs::write(&file, raw.to_string()).unwrap();
+        let bm = reopen();
         assert_eq!(bm.list().iter().map(|b| b.id.as_str()).collect::<Vec<_>>(), ["ok"]);
         assert_eq!(bm.tree().iter().map(|b| b["id"].as_str().unwrap()).collect::<Vec<_>>(), ["ok"]);
     }

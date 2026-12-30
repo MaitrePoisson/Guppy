@@ -8,6 +8,7 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 - History is kept in memory: opening a page and typing in the address bar do much less work.
 - Restored tabs load when you open them: only the tab on screen loads at startup.
+- Bookmarks and settings are kept in memory, so the tab bar no longer reads them from disk for every tab.
 
 ## [1.21.0] - 2026-12-30
 

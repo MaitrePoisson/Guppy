@@ -3,6 +3,7 @@
 use crate::storage::JsonStore;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
+use std::sync::{Mutex, MutexGuard};
 
 pub const ENGINES: [&str; 7] = ["duckduckgo", "google", "bing", "brave", "qwant", "ecosia", "startpage"];
 pub const LANGUAGES: [&str; 2] = ["en", "fr"];
@@ -166,19 +167,26 @@ pub fn validate(patch: &Value) -> Result<&Map<String, Value>, String> {
 
 pub struct SettingsStore {
     store: JsonStore,
+    cache: Mutex<Option<Settings>>,
 }
 
 impl SettingsStore {
     pub fn new(store: JsonStore) -> Self {
-        Self { store }
+        Self { store, cache: Mutex::default() }
     }
 
     pub fn get(&self) -> Settings {
-        from_value(&self.store.read())
+        self.cache().get_or_insert_with(|| from_value(&self.store.read())).clone()
+    }
+
+    fn cache(&self) -> MutexGuard<'_, Option<Settings>> {
+        self.cache.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     pub fn reveal_bookmarks_bar(&self) -> Option<Settings> {
-        self.store
+        let mut cache = self.cache();
+        let revealed = self
+            .store
             .update(|stored| {
                 let mut next = from_value(&stored);
                 if next.bookmarks_bar || next.bookmarks_bar_chosen {
@@ -188,12 +196,16 @@ impl SettingsStore {
                 (Some(serde_json::to_value(&next).unwrap_or_else(|_| json!({}))), Some(next))
             })
             .ok()
-            .flatten()
+            .flatten();
+        *cache = None;
+        revealed
     }
 
     pub fn set(&self, patch: &Value) -> Result<Settings, String> {
         let patch = validate(patch)?;
-        self.store
+        let mut cache = self.cache();
+        let saved = self
+            .store
             .update(|stored| {
                 let mut next = from_value(&stored);
                 for (key, v) in patch {
@@ -204,7 +216,9 @@ impl SettingsStore {
                 let value = serde_json::to_value(&next).unwrap_or_else(|_| json!({}));
                 (Some(value), next)
             })
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string());
+        *cache = None;
+        saved
     }
 }
 
