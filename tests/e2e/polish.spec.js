@@ -47,7 +47,9 @@ test('polish: error page, clean history, F5, Ctrl+Shift+T, user agent, guppy:// 
     await until(async () => errorPages().length === 1, 'error page');
     assert.equal((await active()).url, bad);
     assert.equal((await active()).title, bad);
+    await sleep(1500);
     const history = JSON.parse(fs.readFileSync(path.join(dir, 'history.json'), 'utf8'));
+    assert.ok(history.some((h) => h.url.endsWith('/a')), 'the visited page is in the history');
     assert.ok(!history.some((h) => h.url.includes(':1/')), 'the failure does not enter history');
 
     assert.equal(await invoke('test_shortcut', { chord: 'f5' }), true);
