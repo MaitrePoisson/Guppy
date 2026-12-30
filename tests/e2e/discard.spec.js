@@ -148,3 +148,30 @@ test('memory: five loaded tabs, then asleep (processes and memory of the WebView
     await g.close();
   }
 });
+
+test('over the memory limit the other tabs sleep, except the sites kept awake from the tab menu', { timeout: 180000 }, async () => {
+  const port = await serve();
+  const g = await launchApp({ language: 'en', env: { GUPPY_MEMORY_LIMIT_MB: '1', GUPPY_MEMORY_GRACE_MS: '4000' } });
+  try {
+    const tabs = () => g.ui.evaluate(() => window.guppy.tabs.list());
+    const invoke = (command, args = {}) => g.ui.evaluate(({ c, a }) => window.__TAURI__.core.invoke(c, a), { c: command, a: args });
+    const kept = `http://localhost:${port}/kept`;
+    await until(async () => (await tabs()).find((t) => t.active)?.title === 'Home', 'home');
+    await g.ui.evaluate(([id, u]) => window.guppy.tabs.navigate(id, u), [(await tabs())[0].id, kept]);
+    await until(async () => (await tabs())[0].title === 'Page kept', 'kept page');
+    const id = (await tabs())[0].id;
+    await g.ui.evaluate((i) => window.guppy.tabs.menu(i, 40, 20), id);
+    await until(async () => (await invoke('test_context_menu'))?.entries, 'tab menu');
+    await invoke('test_context_pick', { id: 'tab.keepAwake' });
+    await until(async () => (await g.ui.evaluate(() => window.guppy.settings.get())).neverSleep?.join() === 'localhost', 'site kept');
+    for (const name of ['b', 'c', 'd']) {
+      await g.ui.evaluate((u) => window.guppy.tabs.create(u), `http://127.0.0.1:${port}/${name}`);
+      await until(async () => (await tabs()).some((t) => t.title === `Page ${name}`), `page ${name}`);
+    }
+    await until(async () => (await tabs()).filter((t) => t.discarded).length === 2, 'two tabs asleep', 40000);
+    await sleep(6000);
+    assert.deepEqual((await tabs()).map((t) => [t.title, t.discarded]), [['Page kept', false], ['Page b', true], ['Page c', true], ['Page d', false]]);
+  } finally {
+    await g.close();
+  }
+});

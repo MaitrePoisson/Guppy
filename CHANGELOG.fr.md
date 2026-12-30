@@ -9,6 +9,7 @@ Version française de [CHANGELOG.md](CHANGELOG.md) : même structure, même cont
 - L’historique est gardé en mémoire : ouvrir une page et taper dans la barre d’adresse demandent bien moins de travail.
 - Les onglets restaurés se chargent quand vous les ouvrez : seul l’onglet affiché se charge au démarrage.
 - Les favoris et les paramètres sont gardés en mémoire : la barre d’onglets ne les relit plus sur le disque pour chaque onglet.
+- Une limite de mémoire (2 Go par défaut) met en veille les onglets les plus anciens, et un site peut rester éveillé depuis le menu de l’onglet.
 
 ## [1.21.0] - 2026-12-30
 

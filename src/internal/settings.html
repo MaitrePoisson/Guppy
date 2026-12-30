@@ -160,6 +160,14 @@
             <h3 class="card-title" data-i18n="settings.discard.title">Inactive tabs</h3>
             <p class="muted" data-i18n="settings.discard.hint">Free the memory of tabs you have not used for a while. They stay in the bar and reload when you open them.</p>
             <label class="opt check-row setting"><span class="setting-text"><span data-i18n="settings.discard.label">Put inactive tabs to sleep after (minutes, 0 = never)</span></span> <input class="field" type="number" id="discard" min="0" max="1440" step="1" data-i18n-aria-label="settings.discard.label" aria-label="Minutes"></label>
+            <label class="opt check-row setting"><span class="setting-text"><span data-i18n="settings.discard.memory">Also put the oldest tabs to sleep when Guppy uses more than</span></span> <select class="field" id="memory-limit" data-i18n-aria-label="settings.discard.memory" aria-label="Memory limit"><option value="0" data-i18n="settings.discard.noLimit">No limit</option><option value="1024" data-i18n="settings.discard.limit1">1 GB</option><option value="2048" data-i18n="settings.discard.limit2">2 GB</option><option value="4096" data-i18n="settings.discard.limit4">4 GB</option></select></label>
+            <h4 data-i18n="settings.discard.keptTitle">Sites never put to sleep (subdomains included)</h4>
+            <ul class="allow-list" id="kept-list"></ul>
+            <p class="muted" id="kept-empty" data-i18n="settings.discard.keptEmpty">No site. You can also right-click a tab.</p>
+            <form class="row" id="kept-form">
+              <input class="field" id="kept-host" type="text" autocomplete="off" spellcheck="false" data-i18n-aria-label="settings.adblock.add" aria-label="Add a site" data-i18n-placeholder="settings.adblock.placeholder" placeholder="example.org">
+              <button type="submit" class="btn-primary" data-i18n="settings.adblock.add">Add a site</button>
+            </form>
           </section>
           <section class="card wide">
             <details id="history">

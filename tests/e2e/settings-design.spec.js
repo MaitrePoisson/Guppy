@@ -31,6 +31,8 @@ const ON_PAGE = {
   language: '#language',
   theme: 'input[name=theme]',
   discardAfterMinutes: '#discard',
+  memoryLimitMb: '#memory-limit',
+  neverSleep: '#kept-list',
   adblockEnabled: '#adblockEnabled',
   adblockAllowlist: '#allow-host',
 };
@@ -48,7 +50,7 @@ const rustFields = () => {
   return [...body.matchAll(/pub (\w+):/g)].map((m) => m[1].replace(/_(\w)/g, (_, c) => c.toUpperCase()));
 };
 
-const SAVED = { searchEngine: 'google', homepage: 'https://example.test/start', restoreTabs: false, autoUpdate: false, discardAfterMinutes: 7, adblockEnabled: false, adblockAllowlist: ['news.example.org', 'tracker.test'], theme: 'light', themeChosen: true };
+const SAVED = { searchEngine: 'google', homepage: 'https://example.test/start', restoreTabs: false, autoUpdate: false, discardAfterMinutes: 7, memoryLimitMb: 1024, neverSleep: ['music.example.org'], adblockEnabled: false, adblockAllowlist: ['news.example.org', 'tracker.test'], theme: 'light', themeChosen: true };
 
 const seed = (settings) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-settings-design-'));
@@ -88,11 +90,13 @@ test('settings design: every stored setting has a labelled control and keeps its
       restore: document.getElementById('restore').checked,
       auto: document.getElementById('autoUpdate').checked,
       discard: document.getElementById('discard').value,
+      limit: document.getElementById('memory-limit').value,
+      kept: [...document.querySelectorAll('#kept-list li span')].map((s) => s.textContent),
       adblock: document.getElementById('adblockEnabled').checked,
       allow: [...document.querySelectorAll('#allow-list li span')].map((s) => s.textContent),
       theme: document.querySelector('input[name=theme]:checked').value,
       language: document.getElementById('language').value,
-    })), { engine: 'google', homepage: SAVED.homepage, restore: false, auto: false, discard: '7', adblock: false, allow: SAVED.adblockAllowlist, theme: 'light', language: 'en' });
+    })), { engine: 'google', homepage: SAVED.homepage, restore: false, auto: false, discard: '7', limit: '1024', kept: SAVED.neverSleep, adblock: false, allow: SAVED.adblockAllowlist, theme: 'light', language: 'en' });
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')), { ...SAVED, language: 'en' }, 'opening the page writes nothing');
   } finally {
     await g.close();

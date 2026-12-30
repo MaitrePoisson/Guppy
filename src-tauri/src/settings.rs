@@ -10,6 +10,8 @@ pub const LANGUAGES: [&str; 2] = ["en", "fr"];
 pub const THEMES: [&str; 2] = ["light", "dark"];
 pub const HOME: &str = "guppy://home";
 pub const MAX_DISCARD_MINUTES: i64 = 1440;
+pub const MEMORY_LIMITS_MB: [i64; 4] = [0, 1024, 2048, 4096];
+const DEFAULT_MEMORY_LIMIT_MB: i64 = 2048;
 pub const DEFAULT_DISCARD_MINUTES: i64 = 30;
 pub const MAX_ALLOWLIST: usize = 200;
 pub const CONTRASTS: [&str; 2] = ["normal", "high"];
@@ -30,6 +32,8 @@ pub struct Settings {
     pub theme: String,
     pub theme_chosen: bool,
     pub discard_after_minutes: i64,
+    pub memory_limit_mb: i64,
+    pub never_sleep: Vec<String>,
     pub adblock_enabled: bool,
     pub adblock_allowlist: Vec<String>,
     pub reader_font_size: u8,
@@ -49,6 +53,8 @@ impl Default for Settings {
             theme: THEMES[0].into(),
             theme_chosen: false,
             discard_after_minutes: DEFAULT_DISCARD_MINUTES,
+            memory_limit_mb: DEFAULT_MEMORY_LIMIT_MB,
+            never_sleep: Vec::new(),
             adblock_enabled: true,
             adblock_allowlist: Vec::new(),
             reader_font_size: DEFAULT_READER_SIZE,
@@ -97,6 +103,8 @@ fn valid(key: &str, v: &Value) -> Option<bool> {
         "language" => v.is_null() || v.as_str().is_some_and(|s| LANGUAGES.contains(&s)),
         "theme" => v.as_str().is_some_and(|s| THEMES.contains(&s)),
         "discardAfterMinutes" => whole_minutes(v).is_some(),
+        "memoryLimitMb" => v.as_i64().is_some_and(|n| MEMORY_LIMITS_MB.contains(&n)),
+        "neverSleep" => normalize_hosts(v).is_some(),
         "adblockEnabled" => v.is_boolean(),
         "adblockAllowlist" => normalize_hosts(v).is_some(),
         "readerFontSize" => reader_size(v).is_some(),
@@ -115,6 +123,8 @@ fn apply(settings: &mut Settings, key: &str, v: &Value) {
         "language" => settings.language = v.as_str().map(String::from),
         "theme" => settings.theme = v.as_str().unwrap_or_default().into(),
         "discardAfterMinutes" => settings.discard_after_minutes = whole_minutes(v).unwrap_or_default(),
+        "memoryLimitMb" => settings.memory_limit_mb = v.as_i64().unwrap_or_default(),
+        "neverSleep" => settings.never_sleep = normalize_hosts(v).unwrap_or_default(),
         "adblockEnabled" => settings.adblock_enabled = v.as_bool().unwrap_or_default(),
         "adblockAllowlist" => settings.adblock_allowlist = normalize_hosts(v).unwrap_or_default(),
         "readerFontSize" => settings.reader_font_size = reader_size(v).unwrap_or(DEFAULT_READER_SIZE),
@@ -123,7 +133,7 @@ fn apply(settings: &mut Settings, key: &str, v: &Value) {
     }
 }
 
-const KEYS: [&str; 12] = [
+const KEYS: [&str; 14] = [
     "searchEngine",
     "homepage",
     "restoreTabs",
@@ -132,6 +142,8 @@ const KEYS: [&str; 12] = [
     "language",
     "theme",
     "discardAfterMinutes",
+    "memoryLimitMb",
+    "neverSleep",
     "adblockEnabled",
     "adblockAllowlist",
     "readerFontSize",
@@ -418,7 +430,7 @@ mod tests {
         let v = serde_json::to_value(base()).unwrap();
         assert_eq!(
             v,
-            json!({"searchEngine": "duckduckgo", "homepage": "guppy://home", "restoreTabs": true, "bookmarksBar": false, "autoUpdate": true, "language": null, "theme": "light", "themeChosen": false, "discardAfterMinutes": 30, "adblockEnabled": true, "adblockAllowlist": [], "readerFontSize": 18, "readerContrast": "normal"})
+            json!({"searchEngine": "duckduckgo", "homepage": "guppy://home", "restoreTabs": true, "bookmarksBar": false, "autoUpdate": true, "language": null, "theme": "light", "themeChosen": false, "discardAfterMinutes": 30, "memoryLimitMb": 2048, "neverSleep": [], "adblockEnabled": true, "adblockAllowlist": [], "readerFontSize": 18, "readerContrast": "normal"})
         );
     }
 

@@ -11,6 +11,10 @@ const updateStatus = document.getElementById('update-status');
 const BUSY = ['checking', 'available', 'downloading', 'ready', 'installing', 'disabled'];
 let update = { status: 'idle' };
 const discard = document.getElementById('discard');
+const memoryLimit = document.getElementById('memory-limit');
+const keptList = document.getElementById('kept-list');
+const keptEmpty = document.getElementById('kept-empty');
+const keptHost = document.getElementById('kept-host');
 const language = document.getElementById('language');
 const adblockOn = document.getElementById('adblockEnabled');
 const allowList = document.getElementById('allow-list');
@@ -49,16 +53,8 @@ function showTotal() {
 const drops = [...document.querySelectorAll('.seg')].map((seg) => window.liquid(seg, () => seg.querySelector('.check:checked')?.closest('.seg-opt')));
 const placeDrops = () => drops.forEach((place) => place());
 
-function render(s) {
-  for (const r of document.querySelectorAll('input[name=engine]')) r.checked = r.value === s.searchEngine;
-  for (const r of document.querySelectorAll('input[name=theme]')) r.checked = r.value === s.theme;
-  home.value = s.homepage;
-  restore.checked = s.restoreTabs;
-  autoUpdate.checked = s.autoUpdate;
-  discard.value = s.discardAfterMinutes;
-  adblockOn.checked = s.adblockEnabled;
-  placeDrops();
-  allowList.replaceChildren(...s.adblockAllowlist.map((host) => {
+function renderHosts(list, empty, hosts, key) {
+  list.replaceChildren(...hosts.map((host) => {
     const li = document.createElement('li');
     li.className = 'list-row';
     const name = document.createElement('span');
@@ -69,11 +65,25 @@ function render(s) {
     remove.dataset.i18n = 'settings.adblock.remove';
     remove.textContent = t('settings.adblock.remove');
     remove.setAttribute('aria-label', t('settings.adblock.removeHost', { host }));
-    remove.addEventListener('click', () => save({ adblockAllowlist: s.adblockAllowlist.filter((h) => h !== host) }));
+    remove.addEventListener('click', () => save({ [key]: hosts.filter((h) => h !== host) }));
     li.append(name, remove);
     return li;
   }));
-  allowEmpty.hidden = s.adblockAllowlist.length > 0;
+  empty.hidden = hosts.length > 0;
+}
+
+function render(s) {
+  for (const r of document.querySelectorAll('input[name=engine]')) r.checked = r.value === s.searchEngine;
+  for (const r of document.querySelectorAll('input[name=theme]')) r.checked = r.value === s.theme;
+  home.value = s.homepage;
+  restore.checked = s.restoreTabs;
+  autoUpdate.checked = s.autoUpdate;
+  discard.value = s.discardAfterMinutes;
+  adblockOn.checked = s.adblockEnabled;
+  placeDrops();
+  memoryLimit.value = String(s.memoryLimitMb);
+  renderHosts(allowList, allowEmpty, s.adblockAllowlist, 'adblockAllowlist');
+  renderHosts(keptList, keptEmpty, s.neverSleep, 'neverSleep');
   window.guppyInternal.adblock.state().then((a) => { total = a.blocked_total; showTotal(); }, () => {});
 }
 
@@ -210,6 +220,14 @@ document.getElementById('allow-form').addEventListener('submit', async (e) => {
   if (await save({ adblockAllowlist: [...list, host] }, 'settings.adblock.invalid')) allowHost.value = '';
 });
 discard.addEventListener('change', () => save({ discardAfterMinutes: discard.valueAsNumber }));
+memoryLimit.addEventListener('change', () => save({ memoryLimitMb: Number(memoryLimit.value) }));
+document.getElementById('kept-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const host = keptHost.value.trim();
+  if (!host) return;
+  const list = (await api.get()).neverSleep;
+  if (await save({ neverSleep: [...list, host] }, 'settings.adblock.invalid')) keptHost.value = '';
+});
 language.addEventListener('change', () => save({ language: language.value }));
 const cats = [...document.querySelectorAll('.cats a')];
 const placeCat = window.liquid(document.querySelector('.cats'), () => document.querySelector('.cats a[aria-current]'));
