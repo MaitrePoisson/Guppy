@@ -4,6 +4,8 @@ Version française de [CHANGELOG.md](CHANGELOG.md) : même structure, même cont
 
 ## [Unreleased]
 
+## [1.22.0] - 2026-12-30
+
 ### Modifié
 
 - L’historique est gardé en mémoire : ouvrir une page et taper dans la barre d’adresse demandent bien moins de travail.
