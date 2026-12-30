@@ -470,6 +470,7 @@ pub fn run() {
                 windows::quit(app);
             }
             if matches!(event, RunEvent::Exit) {
+                app.state::<state::AppState>().history.flush();
                 private::cleanup_blocking(app);
             }
         });

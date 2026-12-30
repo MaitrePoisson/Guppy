@@ -4,6 +4,10 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Changed
+
+- History is kept in memory: opening a page and typing in the address bar do much less work.
+
 ## [1.21.0] - 2026-12-30
 
 ### Added

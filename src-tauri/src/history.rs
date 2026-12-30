@@ -5,12 +5,15 @@ use crate::storage::JsonStore;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashSet;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::thread;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub const MAX_ENTRIES: usize = 5000;
 const MAX_URL_LEN: usize = 2048;
 const MAX_TITLE_LEN: usize = 200;
 const MAX_DATE_MS: f64 = 8.64e15;
+const SAVE_DELAY: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -65,117 +68,162 @@ fn to_value(entries: &[Entry]) -> Value {
     serde_json::to_value(entries).unwrap_or_else(|_| Value::Array(Vec::new()))
 }
 
-pub struct History {
+#[derive(Default)]
+struct Cache {
+    items: Option<Vec<Entry>>,
+    unsaved: bool,
+    scheduled: bool,
+}
+
+struct Shared {
     store: JsonStore,
+    cache: Mutex<Cache>,
+}
+
+impl Shared {
+    fn cache(&self) -> MutexGuard<'_, Cache> {
+        self.cache.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn items<'a>(&self, cache: &'a mut Cache) -> &'a mut Vec<Entry> {
+        cache.items.get_or_insert_with(|| parse_all(&self.store.read()))
+    }
+
+    fn save(&self, cache: &mut Cache) -> bool {
+        let Some(items) = &cache.items else { return true };
+        let saved = self.store.write(&to_value(items)).is_ok();
+        cache.unsaved = !saved;
+        saved
+    }
+
+    fn flush(&self) {
+        let mut cache = self.cache();
+        cache.scheduled = false;
+        if cache.unsaved {
+            self.save(&mut cache);
+        }
+    }
+}
+
+pub struct History {
+    shared: Arc<Shared>,
 }
 
 impl History {
     pub fn new(store: JsonStore) -> Self {
-        Self { store }
+        Self { shared: Arc::new(Shared { store, cache: Mutex::default() }) }
+    }
+
+    pub fn flush(&self) {
+        self.shared.flush();
+    }
+
+    fn save_later(&self, cache: &mut Cache) {
+        cache.unsaved = true;
+        if !cache.scheduled {
+            cache.scheduled = true;
+            let shared = self.shared.clone();
+            thread::spawn(move || {
+                thread::sleep(SAVE_DELAY);
+                shared.flush();
+            });
+        }
     }
 
     pub fn list(&self, query: Option<&str>) -> Vec<Entry> {
-        let items = parse_all(&self.store.read());
         let q = query.map(|q| q.trim().to_lowercase()).unwrap_or_default();
+        let mut cache = self.shared.cache();
+        let items = self.shared.items(&mut cache);
         if q.is_empty() {
-            return items;
+            return items.clone();
         }
         items
-            .into_iter()
+            .iter()
             .filter(|h| h.title.to_lowercase().contains(&q) || h.url.to_lowercase().contains(&q))
+            .cloned()
             .collect()
     }
 
     pub fn get(&self, id: &str) -> Option<Entry> {
-        self.list(None).into_iter().find(|h| h.id == id)
+        let mut cache = self.shared.cache();
+        self.shared.items(&mut cache).iter().find(|h| h.id == id).cloned()
     }
 
     pub fn record(&self, url: &str, title: Option<&str>, now: i64) -> bool {
         if !is_recordable(url) {
             return false;
         }
-        self.store
-            .update(|raw| {
-                let mut items = parse_all(&raw);
-                if items.first().is_some_and(|h| h.url == url) {
-                    return (None, false);
-                }
-                items.insert(
-                    0,
-                    Entry {
-                        id: uuid::Uuid::new_v4().to_string(),
-                        title: clean(title, url),
-                        url: url.into(),
-                        visited_at: now,
-                    },
-                );
-                items.truncate(MAX_ENTRIES);
-                (Some(to_value(&items)), true)
-            })
-            .unwrap_or(false)
+        let mut cache = self.shared.cache();
+        let items = self.shared.items(&mut cache);
+        if items.first().is_some_and(|h| h.url == url) {
+            return false;
+        }
+        items.insert(
+            0,
+            Entry {
+                id: uuid::Uuid::new_v4().to_string(),
+                title: clean(title, url),
+                url: url.into(),
+                visited_at: now,
+            },
+        );
+        items.truncate(MAX_ENTRIES);
+        self.save_later(&mut cache);
+        true
     }
 
     pub fn import(&self, visits: Vec<Visit>) -> usize {
-        self.store
-            .update(|raw| {
-                let mut items = parse_all(&raw);
-                let mut known: HashSet<String> = items.iter().map(|h| h.url.clone()).collect();
-                let mut fresh = HashSet::new();
-                for visit in visits.iter().filter(|v| is_recordable(&v.url)) {
-                    if known.insert(visit.url.clone()) {
-                        let id = uuid::Uuid::new_v4().to_string();
-                        fresh.insert(id.clone());
-                        items.push(Entry { id, title: clean(Some(&visit.title), &visit.url), url: visit.url.clone(), visited_at: visit.visited_at });
-                    }
-                }
-                items.sort_by_key(|h| std::cmp::Reverse(h.visited_at));
-                items.truncate(MAX_ENTRIES);
-                let added = items.iter().filter(|h| fresh.contains(&h.id)).count();
-                ((added > 0).then(|| to_value(&items)), added)
-            })
-            .unwrap_or(0)
+        let mut cache = self.shared.cache();
+        let items = self.shared.items(&mut cache);
+        let mut known: HashSet<String> = items.iter().map(|h| h.url.clone()).collect();
+        let mut fresh = HashSet::new();
+        for visit in visits.iter().filter(|v| is_recordable(&v.url)) {
+            if known.insert(visit.url.clone()) {
+                let id = uuid::Uuid::new_v4().to_string();
+                fresh.insert(id.clone());
+                items.push(Entry { id, title: clean(Some(&visit.title), &visit.url), url: visit.url.clone(), visited_at: visit.visited_at });
+            }
+        }
+        items.sort_by_key(|h| std::cmp::Reverse(h.visited_at));
+        items.truncate(MAX_ENTRIES);
+        let added = items.iter().filter(|h| fresh.contains(&h.id)).count();
+        if added > 0 && !self.shared.save(&mut cache) {
+            return 0;
+        }
+        added
     }
 
     pub fn set_title(&self, url: &str, title: Option<&str>) -> bool {
-        self.store
-            .update(|raw| {
-                let mut items = parse_all(&raw);
-                let next = clean(title, url);
-                match items.iter_mut().find(|h| h.url == url) {
-                    Some(h) if h.title != next => {
-                        h.title = next;
-                        (Some(to_value(&items)), true)
-                    }
-                    _ => (None, false),
-                }
-            })
-            .unwrap_or(false)
+        let mut cache = self.shared.cache();
+        let next = clean(title, url);
+        match self.shared.items(&mut cache).iter_mut().find(|h| h.url == url) {
+            Some(h) if h.title != next => h.title = next,
+            _ => return false,
+        }
+        self.save_later(&mut cache);
+        true
     }
 
     pub fn remove(&self, id: &str) -> bool {
-        self.store
-            .update(|raw| {
-                let items = parse_all(&raw);
-                let next: Vec<Entry> = items.iter().filter(|h| h.id != id).cloned().collect();
-                let removed = next.len() != items.len();
-                (removed.then(|| to_value(&next)), removed)
-            })
-            .unwrap_or(false)
+        self.drop_where(|h| h.id == id)
     }
 
     pub fn clear_since(&self, from: i64) -> bool {
-        self.store
-            .update(|raw| {
-                let items = parse_all(&raw);
-                let next: Vec<Entry> = items.iter().filter(|h| h.visited_at < from).cloned().collect();
-                let removed = next.len() != items.len();
-                (removed.then(|| to_value(&next)), removed)
-            })
-            .unwrap_or(false)
+        self.drop_where(|h| h.visited_at >= from)
+    }
+
+    fn drop_where(&self, gone: impl Fn(&Entry) -> bool) -> bool {
+        let mut cache = self.shared.cache();
+        let items = self.shared.items(&mut cache);
+        let before = items.len();
+        items.retain(|h| !gone(h));
+        items.len() != before && self.shared.save(&mut cache)
     }
 
     pub fn clear(&self) -> bool {
-        self.store.write(&Value::Array(Vec::new())).is_ok()
+        let mut cache = self.shared.cache();
+        cache.items = Some(Vec::new());
+        self.shared.save(&mut cache)
     }
 }
 
@@ -200,6 +248,32 @@ mod tests {
     fn make() -> (History, PathBuf) {
         let file = tmp().join("history.json");
         (History::new(JsonStore::new(&file, json!([]))), file)
+    }
+
+    fn reopen(file: &std::path::Path) -> History {
+        History::new(JsonStore::new(file, json!([])))
+    }
+
+    #[test]
+    fn visits_reach_the_disk_on_flush_and_removals_at_once() {
+        let (h, file) = make();
+        h.record("https://a.test/", Some("A"), 1);
+        h.set_title("https://a.test/", Some("Title"));
+        h.flush();
+        assert_eq!(reopen(&file).list(None)[0].title, "Title");
+        h.record("https://b.test/", Some("B"), 2);
+        assert!(h.clear_since(2));
+        assert_eq!(urls(&reopen(&file)), ["https://a.test/"]);
+        assert!(h.clear());
+        assert!(reopen(&file).list(None).is_empty());
+    }
+
+    #[test]
+    fn a_visit_is_saved_by_itself_after_a_moment() {
+        let (h, file) = make();
+        h.record("https://a.test/", Some("A"), 1);
+        std::thread::sleep(SAVE_DELAY * 3);
+        assert_eq!(urls(&reopen(&file)), ["https://a.test/"]);
     }
 
     fn urls(h: &History) -> Vec<String> {
@@ -278,6 +352,7 @@ mod tests {
             .map(|i| json!({"id": format!("i{i}"), "title": "t", "url": format!("https://x.test/{i}"), "visitedAt": i}))
             .collect();
         fs::write(&file, Value::Array(full).to_string()).unwrap();
+        let h = reopen(&file);
         h.record("https://new.test/", Some("N"), 9999);
         let items = urls(&h);
         assert_eq!(items.len(), MAX_ENTRIES);
@@ -303,7 +378,7 @@ mod tests {
         assert_eq!(ids, ["b"]);
         for text in ["{not json", "null", "{\"a\":1}"] {
             fs::write(&file, text).unwrap();
-            assert!(h.list(None).is_empty(), "{text}");
+            assert!(reopen(&file).list(None).is_empty(), "{text}");
         }
     }
 
