@@ -99,6 +99,12 @@ pub fn query(app: &AppHandle, window: u64, text: &str, x: f64, y: f64, width: f6
     }
     let builder = theme::style(app, WebviewBuilder::new(&label, WebviewUrl::App(PAGE.into()))).transparent(true).background_color(CLEAR).focused(false);
     frame.add_child(builder, position, bounds).map_err(|e| e.to_string())?;
+    if !app.state::<AppState>().suggest.lock().contains_key(&window) {
+        if let Some(webview) = app.get_webview(&label) {
+            let _ = webview.close();
+        }
+        return Ok(rows);
+    }
     if let Some(webview) = app.get_webview(&label) {
         webview2::lock_down(&webview, None);
         let _ = webview2::raise(&webview);

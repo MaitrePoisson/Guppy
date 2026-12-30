@@ -118,6 +118,12 @@ pub fn open(app: &AppHandle, window: u64) -> Result<(), String> {
         state.panel.set_open(window, false);
         return Err(error.to_string());
     }
+    if !state.panel.is_open(window) {
+        if let Some(webview) = app.get_webview(&label) {
+            let _ = webview.close();
+        }
+        return Ok(());
+    }
     if let Some(webview) = app.get_webview(&label) {
         webview2::lock_down(&webview, None);
         shortcuts::watch(app, &webview);

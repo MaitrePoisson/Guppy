@@ -6,7 +6,7 @@ Version française de [CHANGELOG.md](CHANGELOG.md) : même structure, même cont
 
 ### Corrigé
 
-- Une palette de commandes fermée pendant son ouverture ne reste plus bloquée à l’écran.
+- La palette de commandes, la recherche dans la page, le presse-papiers ou les suggestions, fermés pendant leur ouverture, ne restent plus bloqués à l’écran.
 
 ## [1.22.0] - 2026-12-30
 

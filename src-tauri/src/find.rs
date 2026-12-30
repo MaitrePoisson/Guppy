@@ -141,6 +141,12 @@ pub fn open(app: &AppHandle, window: u64) -> Result<(), String> {
         state.find.write(window, |inner| inner.open = false);
         return Err(error.to_string());
     }
+    if !state.find.is_open(window) {
+        if let Some(webview) = app.get_webview(&label) {
+            let _ = webview.close();
+        }
+        return Ok(());
+    }
     layout(app, window);
     if let Some(webview) = app.get_webview(&label) {
         webview2::lock_down(&webview, None);

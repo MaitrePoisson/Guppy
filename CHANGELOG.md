@@ -6,7 +6,7 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ### Fixed
 
-- A command palette dismissed while it was still opening no longer stays stuck on screen.
+- A command palette, find bar, clipboard panel or address suggestions dismissed while still opening no longer stay stuck on screen.
 
 ## [1.22.0] - 2026-12-30
 
