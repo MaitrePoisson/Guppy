@@ -71,6 +71,7 @@ main > h1 { width: fit-content; margin-inline: auto; text-align: center; font-fa
 .row { display: flex; flex-wrap: wrap; gap: var(--gp-space-3); }
 .row .field { flex: 1 1 200px; min-width: 0; }
 .row .btn, .row .btn-primary, .row .btn-secondary { flex: none; }
+#import-browsers .btn-secondary { flex: 0 1 auto; min-width: 0; max-width: 100%; height: auto; min-height: var(--gp-control-md); padding-block: var(--gp-space-1); line-height: 1.3; white-space: normal; overflow-wrap: anywhere; }
 .row-status { align-items: center; padding-top: var(--gp-space-3); border-top: 1px solid var(--gp-border); }
 .allow-list { list-style: none; margin: 0 0 var(--gp-space-2); padding: 0; display: flex; flex-direction: column; gap: var(--gp-space-2); }
 .allow-list li { justify-content: space-between; gap: var(--gp-space-3); background: var(--gp-bg); font-size: var(--gp-text-md); }

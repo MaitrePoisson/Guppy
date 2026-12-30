@@ -7,7 +7,7 @@ main { max-width: 900px; display: flex; flex-direction: column; align-items: cen
 .clock p::first-letter { text-transform: uppercase; }
 .search { display: block; width: 100%; max-width: 620px; }
 .search .field { width: 100%; }
-.favorites { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--gp-space-1); margin-top: var(--gp-space-2); max-width: 100%; padding: var(--gp-space-3); border: 1px solid var(--gp-border); border-radius: var(--gp-radius-fin); background: color-mix(in srgb, var(--gp-surface) 84%, transparent); }
+.favorites { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--gp-space-1); margin-top: var(--gp-space-2); max-width: 100%; padding: var(--gp-space-3); border: 1px solid var(--gp-border); border-radius: var(--gp-radius-fin); background: var(--gp-surface); }
 .favorites .empty { margin: 0; padding: var(--gp-space-2) var(--gp-space-4); font-size: var(--gp-text-sm); }
 .fav { flex-direction: column; justify-content: center; gap: var(--gp-space-2); width: 84px; padding: var(--gp-space-2) var(--gp-space-1); border: 0; border-radius: var(--gp-radius-md); font-size: var(--gp-text-xs); cursor: pointer; }
 .fav .ico { width: 46px; height: 46px; border-radius: var(--gp-radius-md); background: var(--gp-raised); display: grid; place-items: center; color: var(--gp-accent); font-weight: var(--gp-weight-strong); font-size: var(--gp-text-lg); }
@@ -22,6 +22,7 @@ main { max-width: 900px; display: flex; flex-direction: column; align-items: cen
 .dock-tools .chip[hidden] { display: none; }
 .dock-tools .chip[aria-pressed="true"] { background: var(--gp-accent); color: var(--gp-on-accent); border-color: var(--gp-accent); }
 .favorites.editing .fav[data-index] { position: relative; cursor: grab; touch-action: none; user-select: none; }
+@media (forced-colors: active) { :where(.favorites .fav) { outline: 1px solid ButtonText; } }
 .favorites .fav.dragging { opacity: 0.4; cursor: grabbing; }
 .favorites .fav.drop { outline: 2px dashed var(--gp-accent); }
 .fav-remove, .fav-change { position: absolute; top: 0; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 1px solid var(--gp-ink); border-radius: var(--gp-radius-pill); background: var(--gp-surface); color: var(--gp-text); font: inherit; line-height: 1; cursor: pointer; }
