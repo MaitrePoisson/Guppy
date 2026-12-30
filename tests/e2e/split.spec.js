@@ -174,6 +174,7 @@ test('the divider bar: cursor and highlight, real drag in real time, 200 px mini
     await bar.mouse.move(3, 100);
 
     const osDrag = await t.invoke('test_drag', { from: [geo.x + 3, geo.y + 200], to: [geo.x + 3, geo.y + 200], steps: 1 }).then(() => true, () => false);
+    await sleep(1000);
     const drag = async (dx, steps = 12) => {
       if (osDrag) return t.invoke('test_drag', { from: [geo.x + 3, geo.y + 200], to: [geo.x + 3 + dx, geo.y + 200], steps });
       const start = geo.x + 3;

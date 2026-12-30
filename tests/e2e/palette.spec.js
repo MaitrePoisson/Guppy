@@ -186,7 +186,7 @@ async function clickOutside(t, where) {
   const tab = await t.webview('tab-' + t.id);
   const box = (selector) => t.g.ui.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, selector);
   const [x, y] = where === 'page' ? [4, (tab.y + tab.height) / scale - 20] : await box(where === 'tab bar' ? '.tab' : '#omnibox');
-  const label = where === 'page' ? 'tab-' + t.id : 'ui-1';
+  const label = where === 'address bar' ? 'ui-1' : 'tab-' + t.id;
   const clicked = await t.invoke('test_click', { x, y }).then(() => true, () => false);
   if (!clicked) await t.invoke('test_focus', { label });
   return { label, clicked };

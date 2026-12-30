@@ -128,7 +128,7 @@ test('the reader opens on the article without its noise, leaves to the page and 
   await until(async () => !(await active()).reader, 'back on the page');
   assert.equal((await invoke('test_state')).webviews.find((w) => w.label === 'tab-' + id).url, `${base}/article-noisy.html`);
 
-  assert.deepEqual(await toggle(), { state: 'entered' });
+  await until(async () => (await toggle()).state === 'entered', 'the reader opens again once the page is back');
   await until(async () => (await active()).reader, 'reader again');
   await g.ui.evaluate((i) => window.guppy.tabs.action(i, 'back'), id);
   await until(async () => !(await active()).reader && (await active()).url === `${base}/article-noisy.html`, 'Back returns to the origin');

@@ -79,8 +79,12 @@ test('Bookmarks bar: Ctrl+Shift+B, layout, click, folder menu, context menu, ove
     await api(`await b.move((await b.list())[0].id, "${folder.id}", 0)`);
     await go(`${base}/b`, 'Page b');
 
+    await until(barShown, 'bar revealed by the first bookmark');
+    await shortcut('ctrl+shift+b');
+    await until(async () => !(await barShown()), 'bar hidden');
     await shortcut('ctrl+shift+b');
     await until(barShown, 'bar shown');
+    await until(() => g.ui.evaluate(() => document.getElementById('bookmarks-bar').getBoundingClientRect().height > 0), 'bar laid out');
     assert.deepEqual(await g.ui.evaluate(() => { const b = document.getElementById('bookmarks-bar'); const r = b.getBoundingClientRect(); return [b.getAttribute('role'), r.height, r.top]; }), ['toolbar', 32, 80]);
     await invoke('test_update_event', { name: 'error', arg: { message: 'network down' } });
     await until(() => g.ui.evaluate(() => !document.getElementById('update').hidden), 'update error shown');

@@ -111,7 +111,7 @@ const LIB = '(' + function () {
   const visible = (el) => {
     const s = getComputedStyle(el);
     const r = el.getBoundingClientRect();
-    return s.display !== 'none' && s.visibility === 'visible' && r.width > 0 && r.height > 0 && Number(s.opacity) > 0 && !el.closest('.sr-only,[hidden],[inert]');
+    return s.display !== 'none' && s.visibility === 'visible' && r.width > 0 && r.height > 0 && Number(s.opacity) > 0 && !el.closest('.sr-only,[hidden],[inert]') && !chainOf(el).some((e) => Number(getComputedStyle(e).opacity) === 0);
   };
   const one = (el) => (el.id ? '#' + el.id : el.tagName.toLowerCase() + (typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/)[0] : ''));
   const name = (el) => (el.parentElement && el.parentElement !== document.body ? one(el.parentElement) + ' > ' : '') + one(el);

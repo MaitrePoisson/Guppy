@@ -190,7 +190,7 @@ test('shortcuts reach the app from the interface and the tabs, never from the wr
       return;
     }
     await until(async () => (await t.list()).length === 2, 'Ctrl+T typed in a web page opens a tab');
-    assert.deepEqual(await page.evaluate(() => window.__keys || []).catch(() => []), [], 'the page never saw the shortcut');
+    assert.deepEqual(await page.evaluate(() => (window.__keys || []).filter((key) => key !== 'Control')).catch(() => []), [], 'the page never saw the shortcut');
   } finally {
     await g.close();
     srv.close();

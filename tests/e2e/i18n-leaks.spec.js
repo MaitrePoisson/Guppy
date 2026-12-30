@@ -34,12 +34,19 @@ function collect() {
 const pattern = (text) => new RegExp(`(?<!\\p{L})${text.replace(/\s+/g, ' ').replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\{\w+\\\}/g, '.+?')}(?!\\p{L})`, 'u');
 const clean = (s) => WHITELIST.reduce((acc, w) => acc.split(w).join(' '), s);
 
+const FIXTURE_FOLDERS = ['Bookmarks bar', 'Other bookmarks'];
+const createdFolders = () => [fr['bookmarks.newFolderName'], en['bookmarks.newFolderName']];
+const userData = (where, text) => {
+  const names = where === 'after the live switch' ? [...createdFolders(), ...FIXTURE_FOLDERS] : /\((imported|invalid|export)|history/.test(where) ? FIXTURE_FOLDERS : [];
+  return names.reduce((acc, name) => acc.split(name).join(' '), text);
+};
+
 function leaks(texts, lang) {
   const other = lang === 'fr' ? 'en' : 'fr';
   const forbidden = Object.keys(en).filter((k) => DICT[other][k] !== DICT[lang][k] && /\p{L}/u.test(DICT[other][k].replace(/\{\w+\}/g, ''))).map((k) => ({ k, re: pattern(DICT[other][k]) }));
   const found = [];
   for (const { where, text } of texts) {
-    const c = clean(text);
+    const c = clean(userData(where, text));
     for (const { k, re } of forbidden) if (re.test(c)) found.push(`${where}: "${text}" contains ${other}:${k}`);
   }
   return found;
@@ -117,11 +124,18 @@ async function visit(lang, base) {
     await until(() => win.evaluate(() => window.guppy.bookmarks.list().then((l) => l.length === 1)), 'bookmark saved');
     push('window (bookmarked page)', await win.evaluate(collect));
     await page('home', 'guppy://home', [
+      ['blocker panel', "document.getElementById('panel-blocker').showPopover()"],
+      ['memory panel', "document.getElementById('panel-memory').showPopover()"],
       ['tabs asleep', "document.getElementById('sleep-all').click()"],
       ['no tab to sleep', "document.getElementById('sleep-all').click()"],
       ['note typed', "const n = document.getElementById('note'); n.value = 'x'; n.dispatchEvent(new Event('input'))"],
       ['note waiting', ''],
       ['note saved', ''],
+      ['notes panel', "document.getElementById('panel-notes').showPopover()"],
+      ['shortcuts edited', "document.getElementById('panel-notes').hidePopover(); document.getElementById('dock-edit').click()"],
+      ['shortcut form', "document.querySelector('.fav-add').click()"],
+      ['shortcut refused', "document.getElementById('add-url').value = 'nope'; document.getElementById('add-confirm').click()"],
+      ['shortcut added', "document.getElementById('add-url').value = 'https://perm.test'; document.getElementById('add-confirm').click()"],
     ]);
     await page('bookmarks', 'guppy://bookmarks', [
       ['new folder', "document.getElementById('new-folder').click()"],

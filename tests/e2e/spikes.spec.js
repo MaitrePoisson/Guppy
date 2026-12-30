@@ -71,6 +71,9 @@ for (const mode of ['visible', 'hidden']) {
       await t.invoke('test_watch', { id, what: 'accelerators' });
       const way = new Set();
       for (const chord of ['ctrl+t', 'f5', 'ctrl+shift+t']) {
+        await g.ui.evaluate((tab) => window.guppy.tabs.activate(tab), id);
+        await t.invoke('test_focus', { label: `tab-${id}` });
+        await until(() => t.invoke('test_has_focus', { label: `tab-${id}` }), `focus back before ${chord}`);
         way.add(await press(t, page, chord));
         await sleep(300);
       }
