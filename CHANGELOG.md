@@ -11,6 +11,10 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 - Bookmarks and settings are kept in memory, so the tab bar no longer reads them from disk for every tab.
 - A memory limit (2 GB by default) puts the oldest tabs to sleep, and a site can be kept awake from the tab menu.
 
+### Fixed
+
+- A page opened right after a download is no longer replaced by an error page.
+
 ## [1.21.0] - 2026-12-30
 
 ### Added

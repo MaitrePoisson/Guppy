@@ -117,6 +117,10 @@ pub fn take_stopped(app: &AppHandle, id: u64, blocked: bool) -> Option<String> {
     failed
 }
 
+pub fn is_latest_navigation(app: &AppHandle, id: u64, nav: u64) -> bool {
+    app.state::<AppState>().windows().tab(id).is_some_and(|tab| tab.nav_id == nav)
+}
+
 pub fn supersede(app: &AppHandle, id: u64) {
     app.state::<AppState>().windows().update_tab(id, |tab| {
         if tab.loading {

@@ -152,6 +152,9 @@ pub fn attach(webview: &Webview, app: AppHandle, id: u64) {
                         let handle = handle.clone();
                         std::thread::spawn(move || {
                             std::thread::sleep(std::time::Duration::from_millis(300));
+                            if !tabs::is_latest_navigation(&handle, id, nav) {
+                                return;
+                            }
                             if !take_download_nav(id) {
                                 tabs::load_failed(&handle, id, reported.as_deref().unwrap_or(code));
                             } else if let Some(url) = shown {

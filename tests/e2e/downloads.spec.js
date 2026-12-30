@@ -131,6 +131,36 @@ test('a link opened in a new tab that turns out to be a download leaves no empty
   }
 });
 
+test('a page opened right after a download is not shown the failure of that download', { timeout: 180000 }, async () => {
+  const srv = await startSlowServer({ size: 64 * 1024, chunks: 4, interval: 50 });
+  const web = http.createServer((request, response) => {
+    response.setHeader('content-type', 'text/html');
+    response.end(`<title>Word ${request.url.slice(1)}</title><p>text</p>`);
+  });
+  await new Promise((resolve) => web.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${web.address().port}`;
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-dl-'));
+  const g = await launchRaw({ language: 'en', env: { GUPPY_DOWNLOADS_DIR: folder } });
+  const t = setup(g);
+  try {
+    await until(async () => (await t.tabs()).find((x) => x.active)?.title === 'Home', 'home');
+    const [tab] = await t.tabs();
+    const shown = async () => (await t.tabs())[0];
+    for (let n = 1; n <= 8; n++) {
+      await g.evaluate(`window.guppy.tabs.navigate(${tab.id}, ${JSON.stringify(`${srv.url}/fast.txt`)}).then(() => new Promise((done) => { const wait = async () => ((await window.__TAURI__.core.invoke('test_downloads')).filter((d) => d.state === 'completed').length >= ${n} ? done() : setTimeout(wait, 5)); wait(); })).then(() => window.guppy.tabs.navigate(${tab.id}, ${JSON.stringify(`${base}/p${n}`)}))`);
+      await sleep(800);
+      await until(async () => !(await shown()).loading, `page ${n} settled`);
+      assert.deepEqual([(await shown()).title, (await shown()).error], [`Word p${n}`, false], `page ${n}`);
+    }
+  } finally {
+    await g.close();
+    srv.close();
+    web.closeAllConnections();
+    web.close();
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
+});
+
 test('a tab that is downloading is not put to sleep, and an interrupted run is restored as interrupted', { timeout: 240000 }, async () => {
   const srv = await startSlowServer({ size: 1024 * 1024, chunks: 20, interval: 400 });
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'guppy-dl-'));

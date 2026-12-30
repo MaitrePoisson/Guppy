@@ -11,6 +11,10 @@ Version française de [CHANGELOG.md](CHANGELOG.md) : même structure, même cont
 - Les favoris et les paramètres sont gardés en mémoire : la barre d’onglets ne les relit plus sur le disque pour chaque onglet.
 - Une limite de mémoire (2 Go par défaut) met en veille les onglets les plus anciens, et un site peut rester éveillé depuis le menu de l’onglet.
 
+### Corrigé
+
+- Une page ouverte juste après un téléchargement n’est plus remplacée par une page d’erreur.
+
 ## [1.21.0] - 2026-12-30
 
 ### Ajouté
