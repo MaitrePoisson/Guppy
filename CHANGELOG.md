@@ -4,6 +4,10 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Fixed
+
+- A command palette dismissed while it was still opening no longer stays stuck on screen.
+
 ## [1.22.0] - 2026-12-30
 
 ### Changed

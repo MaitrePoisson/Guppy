@@ -517,7 +517,7 @@ test('Enter on a result activates the tab or opens the address in the active tab
       await showing(page, (v) => !titles(v, 'Actions').length && titles(v, group).length > 0 && titles(v, group).every((x) => x.toLowerCase().includes(text.split(' ').pop())), `${group} for ${text}`);
       return page;
     };
-    const closed = () => until(async () => t.overlays().length === 0, 'palette closed');
+    const closed = async () => { await until(async () => t.overlays().length === 0, 'palette closed'); await sleep(400); };
     await t.g.ui.evaluate((u) => window.guppy.tabs.create(u), `${t.url}zebra-two`);
     await until(async () => (await tabs()).some((x) => x.title === 'Zebra two' && !x.loading), 'tab two');
     await t.g.ui.evaluate((u) => window.guppy.tabs.create(u), `${t.url}zebra-three`);
@@ -780,6 +780,28 @@ test('clearing the cache asks to confirm, Escape cancels without closing, and on
     assert.deepEqual(await probe(3), wiped(3), 'the private cache is gone, its cookie and storage kept');
     assert.deepEqual(await probe(1), present(1, 1), 'the normal profile is untouched');
     assert.equal(t.hits.length, served + 1, 'only the seed fetch reached the server, never a probe');
+  } finally {
+    await t.stop();
+  }
+});
+
+test('a tab change while the palette is still opening never leaves a palette that cannot be closed', { timeout: 240000 }, async () => {
+  const t = await start();
+  try {
+    await t.g.ui.evaluate(() => window.guppy.tabs.create());
+    await until(async () => (await t.g.ui.evaluate(() => window.guppy.tabs.list())).length === 2, 'second tab');
+    const ids = (await t.g.ui.evaluate(() => window.guppy.tabs.list())).map((tab) => tab.id);
+    for (let n = 0; n < 12; n++) {
+      await t.g.ui.evaluate(async ([id, delay]) => {
+        const opening = window.__TAURI__.core.invoke('test_shortcut', { chord: 'ctrl+k' });
+        await new Promise((done) => setTimeout(done, delay));
+        await window.guppy.tabs.activate(id);
+        await opening;
+      }, [ids[n % 2], n * 3]);
+      await sleep(600);
+      await t.g.ui.evaluate((id) => window.guppy.tabs.activate(id), ids[(n + 1) % 2]);
+      await until(async () => t.overlays().length === 0, `no palette left after round ${n}`, 5000);
+    }
   } finally {
     await t.stop();
   }

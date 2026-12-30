@@ -399,6 +399,10 @@ impl Palette {
         fresh
     }
 
+    fn is_current(&self, window: u64, epoch: u64) -> bool {
+        self.lock().get(&window).is_some_and(|i| i.open && i.epoch == epoch)
+    }
+
     fn end(&self, window: u64) -> Option<bool> {
         self.lock().get_mut(&window).filter(|i| i.open).map(|i| {
             i.open = false;
@@ -433,17 +437,24 @@ pub fn open(app: &AppHandle, window: u64) -> Result<(), String> {
         }
         return app.emit_to(label, "palette:focus", ()).map_err(|e| e.to_string());
     }
+    let epoch = state.palette.epoch(window);
     let builder = theme::style(app, WebviewBuilder::new(&label, WebviewUrl::App(PAGE.into())));
     if let Err(error) = frame.add_child(builder, LogicalPosition::new(0.0, 0.0), LogicalSize::new(WIDTH, HEIGHT)) {
         state.palette.end(window);
         return Err(error.to_string());
+    }
+    if !state.palette.is_current(window, epoch) {
+        if let Some(overlay) = app.get_webview(&label) {
+            let _ = overlay.close();
+        }
+        return Ok(());
     }
     layout(app, window);
     if let Some(webview) = app.get_webview(&label) {
         webview2::lock_down(&webview, None);
         shortcuts::watch(app, &webview);
         crate::context_menu::watch(app, &webview);
-        let (sink, epoch) = (app.clone(), state.palette.epoch(window));
+        let sink = app.clone();
         webview2::watch_lost_focus(&webview, move || lost_focus(&sink, window, epoch));
         let _ = webview2::raise(&webview);
         let _ = webview.set_focus();
@@ -522,6 +533,18 @@ mod tests {
 
     fn ids(g: &Group) -> Vec<&str> {
         g.items.iter().map(|i| i.id.as_str()).collect()
+    }
+
+    #[test]
+    fn a_palette_dismissed_while_it_opens_is_no_longer_current() {
+        let palette = Palette::default();
+        assert!(palette.begin(1, false));
+        let epoch = palette.epoch(1);
+        assert!(palette.is_current(1, epoch));
+        palette.end(1);
+        assert!(!palette.is_current(1, epoch));
+        assert!(palette.begin(1, false));
+        assert!(!palette.is_current(1, epoch));
     }
 
     #[test]
