@@ -4,6 +4,8 @@ Version française de [CHANGELOG.md](CHANGELOG.md) : même structure, même cont
 
 ## [Unreleased]
 
+## [1.22.1] - 2026-12-30
+
 ### Corrigé
 
 - La palette de commandes, la recherche dans la page, le presse-papiers ou les suggestions, fermés pendant leur ouverture, ne restent plus bloqués à l’écran.

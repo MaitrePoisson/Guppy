@@ -4,6 +4,8 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.22.1] - 2026-12-30
+
 ### Fixed
 
 - A command palette, find bar, clipboard panel or address suggestions dismissed while still opening no longer stay stuck on screen.
