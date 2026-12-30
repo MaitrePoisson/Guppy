@@ -97,6 +97,8 @@ function makeTab(id) {
 }
 
 const TEAR = 24;
+const EDGE = 32;
+const EDGE_STEP = 12;
 let drag = null;
 let pressed = null;
 let dropSlot = null;
@@ -134,6 +136,13 @@ function slotAt(x) {
   return i < 0 ? kids.length : i;
 }
 
+function scrollDrag() {
+  if (!drag?.edge) return;
+  tabsEl.scrollLeft += drag.edge;
+  showSlot(slotAt(drag.x));
+  requestAnimationFrame(scrollDrag);
+}
+
 function pullTab(el, e) {
   const { id } = pressed;
   if (!drag) {
@@ -143,7 +152,14 @@ function pullTab(el, e) {
   }
   const r = tabbar.getBoundingClientRect();
   const away = e.clientY < r.top - TEAR || e.clientY > r.bottom + TEAR || e.clientX < r.left - TEAR || e.clientX > r.right + TEAR;
-  if (!away) return showSlot(slotAt(e.clientX));
+  if (!away) {
+    const view = tabsEl.getBoundingClientRect();
+    const scrolling = drag.edge;
+    drag.x = e.clientX;
+    drag.edge = e.clientX < view.left + EDGE ? -EDGE_STEP : e.clientX > view.right - EDGE ? EDGE_STEP : 0;
+    if (drag.edge && !scrolling) requestAnimationFrame(scrollDrag);
+    return showSlot(slotAt(e.clientX));
+  }
   const grab = Math.round(Math.max(0, pressed.offset) + 6);
   pressed = null;
   try { el.releasePointerCapture(e.pointerId); } catch {}

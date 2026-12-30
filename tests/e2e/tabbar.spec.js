@@ -56,7 +56,7 @@ test('tab state: title, favicon, loading, history flags, localized names', { tim
   try {
     await until(async () => (await t.list()).length === 1, 'initial tab');
     const home = await until(async () => { const tab = (await t.list())[0]; return tab.loading ? null : tab; }, 'home loaded');
-    assert.deepEqual(Object.keys(home).sort(), ['active', 'blocked', 'bookmarked', 'canGoBack', 'canGoForward', 'discarded', 'error', 'favicon', 'id', 'inSplit', 'loading', 'reader', 'title', 'url'].sort());
+    assert.deepEqual(Object.keys(home).sort(), ['active', 'audible', 'blocked', 'bookmarked', 'canGoBack', 'canGoForward', 'discarded', 'error', 'favicon', 'id', 'inSplit', 'loading', 'muted', 'reader', 'title', 'url'].sort());
     assert.equal(home.url, 'guppy://home');
     assert.equal(home.discarded, false);
     assert.equal(home.favicon, null);
@@ -130,6 +130,10 @@ const dnd = (win) => {
     over: async (i, side) => {
       const r = await win.evaluate((n) => { const b = document.querySelectorAll('#tabs .tab')[n].getBoundingClientRect(); return { left: b.left, top: b.top, width: b.width }; }, i);
       await fire('pointermove', r.left + r.width * (side ? 0.75 : 0.25), r.top + 5);
+    },
+    edge: async () => {
+      const r = await win.evaluate(() => { const b = document.getElementById('tabs').getBoundingClientRect(); return { right: b.right, top: b.top }; });
+      await fire('pointermove', r.right - 4, r.top + 5);
     },
     drop: () => fire('pointerup', 0, 0),
   };
@@ -250,7 +254,10 @@ test('Tab bar: drag and drop reordering (feedback, drop, Escape, deferred render
     await g.screenshot('theme-window', win2);
     const dd = dnd(win2);
     const l0 = (await win2.evaluate(() => window.guppy.tabs.list())).map((t) => t.id);
+    await win2.evaluate(() => { document.getElementById('tabs').scrollLeft = 0; });
     await dd.start(0);
+    await dd.edge();
+    await until(() => win2.evaluate(() => { const s = document.getElementById('tabs'); return s.scrollLeft + s.clientWidth >= s.scrollWidth - 1; }), 'the bar scrolls under a dragged tab');
     await dd.over(n - 1, 1);
     await dd.drop();
     await until(async () => { const l = await win2.evaluate(() => window.guppy.tabs.list()); return l.at(-1).id === l0[0]; }, 'drag works with many tabs');
