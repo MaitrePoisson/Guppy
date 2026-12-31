@@ -10,6 +10,14 @@ const { pathToFileURL } = require('url');
 const { launchApp, ROOT } = require('../helpers/launch');
 
 const fx = (name) => pathToFileURL(path.join(ROOT, 'tests', 'fixtures', name)).href;
+async function closedPort() {
+  const server = require('net').createServer();
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  await new Promise((resolve) => server.close(resolve));
+  return port;
+}
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function until(fn, label, ms = 15000) {
@@ -88,7 +96,7 @@ test('navigation from the address bar: scheme-less input, back, forward, reload,
     await g.ui.click('#reload');
     await at(`${base}/ok`, 'OK 2');
 
-    const dead = `http://127.0.0.1:${srv.port + 1}/gone`;
+    const dead = `http://127.0.0.1:${await closedPort()}/gone`;
     await goto(dead);
     await until(async () => (await t.active()).title === dead && !(await t.active()).loading, 'error page for a closed port');
     assert.equal((await t.active()).url, dead);

@@ -8,6 +8,14 @@ const os = require('os');
 const path = require('path');
 const { launchApp } = require('../helpers/launch');
 
+async function closedPort() {
+  const server = require('net').createServer();
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  await new Promise((resolve) => server.close(resolve));
+  return port;
+}
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function until(fn, label, ms = 15000) {
@@ -78,7 +86,7 @@ test('HTTP error statuses show the site page, never a connection error', { timeo
     await t.invoke('nav_go', { id: (await t.active()).id, input: 'guppy://HISTORY' });
     await until(async () => { const tab = await t.active(); return tab.url === 'guppy://history' && !tab.loading; }, 'host of a guppy:// address is case-insensitive');
     assert.equal(await reason(g), null);
-    const dead = `http://127.0.0.1:${srv.port + 1}/gone`;
+    const dead = `http://127.0.0.1:${await closedPort()}/gone`;
     await t.invoke('nav_go', { id: (await t.active()).id, input: dead });
     await until(async () => (await reason(g)) && /ERR_CONNECTION_REFUSED/.test(await reason(g)), 'refused port keeps its code');
   } finally {

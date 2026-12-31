@@ -16,7 +16,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 let built = false;
 function ensureBuilt() {
-  if (built) return;
+  if (built || process.env.GUPPY_E2E_PREBUILT === '1') return;
   buildUi();
   let result;
   for (let attempt = 0; attempt < 3; attempt++) {

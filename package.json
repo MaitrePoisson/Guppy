@@ -10,7 +10,7 @@
     "installer:signed": "node tools/build-tauri-installer.js --strict",
     "deliver": "npm run installer && node tools/make-deliverable.js",
     "test": "node --test \"tests/unit/*.test.js\"",
-    "test:e2e": "node --test --test-concurrency=1 \"tests/e2e/*.spec.js\"",
+    "test:e2e": "node tools/run-e2e.js",
     "release:bump": "node tools/bump-version.js",
     "release:publish": "node tools/publish-release.js",
     "test:update": "node tools/test-update.js",
