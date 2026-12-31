@@ -29,6 +29,7 @@ pub struct Tab {
     pub blocked: u64,
     pub muted: bool,
     pub audible: bool,
+    pub pinned: bool,
     pub fresh: bool,
     pub inactive_since: Option<Instant>,
 }
@@ -55,6 +56,7 @@ impl Tab {
             blocked: 0,
             muted: false,
             audible: false,
+            pinned: false,
             fresh: true,
             inactive_since: None,
         }
@@ -103,15 +105,37 @@ impl TabList {
         tab.inactive_since = None;
         self.active = Some(tab.id);
         self.split = None;
-        let at = index.map_or(self.tabs.len(), |i| i.min(self.tabs.len()));
+        let at = self.within_group(tab.pinned, index.unwrap_or(self.tabs.len()));
         self.tabs.insert(at, tab);
         Ok(())
     }
 
     pub fn reorder(&mut self, id: u64, index: usize) -> Result<(), String> {
         let tab = self.tabs.remove(self.index_of(id)?);
-        self.tabs.insert(index.min(self.tabs.len()), tab);
+        let at = self.within_group(tab.pinned, index);
+        self.tabs.insert(at, tab);
         Ok(())
+    }
+
+    pub fn set_pinned(&mut self, id: u64, pinned: bool) -> Result<(), String> {
+        let mut tab = self.tabs.remove(self.index_of(id)?);
+        tab.pinned = pinned;
+        let at = self.pinned_count();
+        self.tabs.insert(at, tab);
+        Ok(())
+    }
+
+    fn pinned_count(&self) -> usize {
+        self.tabs.iter().filter(|t| t.pinned).count()
+    }
+
+    fn within_group(&self, pinned: bool, index: usize) -> usize {
+        let border = self.pinned_count();
+        if pinned {
+            index.min(border)
+        } else {
+            index.clamp(border, self.tabs.len())
+        }
     }
 
     pub fn remove(&mut self, id: u64) -> Result<Removal, String> {
@@ -242,9 +266,13 @@ impl TabList {
     }
 
     pub fn snapshot(&self) -> Value {
-        let kept: Vec<&Tab> = self.tabs.iter().filter(|t| restorable(&t.url)).collect();
+        let kept: Vec<&Tab> = self.tabs.iter().filter(|t| restorable(&t.url) || (t.pinned && !t.url.is_empty())).collect();
         let active = kept.iter().position(|t| self.active == Some(t.id)).map_or(-1, |i| i as i64);
-        json!({ "urls": kept.iter().map(|t| t.url.as_str()).collect::<Vec<_>>(), "titles": kept.iter().map(|t| t.title.as_deref().unwrap_or_default()).collect::<Vec<_>>(), "active": active })
+        let mut data = json!({ "urls": kept.iter().map(|t| t.url.as_str()).collect::<Vec<_>>(), "titles": kept.iter().map(|t| t.title.as_deref().unwrap_or_default()).collect::<Vec<_>>(), "active": active });
+        if kept.iter().any(|t| t.pinned) {
+            data["pinned"] = kept.iter().map(|t| t.pinned).collect();
+        }
+        data
     }
 
     fn index_of(&self, id: u64) -> Result<usize, String> {
@@ -263,6 +291,25 @@ mod tests {
             list.update(id, |tab| tab.loading = false);
         }
         list
+    }
+
+    #[test]
+    fn pinned_tabs_stay_in_front_however_they_are_moved() {
+        let mut list = list(4);
+        list.set_pinned(3, true).unwrap();
+        list.set_pinned(2, true).unwrap();
+        assert_eq!(list.ids(), vec![3, 2, 1, 4]);
+        list.reorder(3, 99).unwrap();
+        assert_eq!(list.ids(), vec![2, 3, 1, 4]);
+        list.reorder(4, 0).unwrap();
+        assert_eq!(list.ids(), vec![2, 3, 4, 1]);
+        assert_eq!(list.snapshot()["pinned"], json!([true, true]));
+        let (tab, _) = list.detach(3).unwrap();
+        list.adopt(tab, Some(99)).unwrap();
+        assert_eq!(list.ids(), vec![2, 3, 4, 1]);
+        list.set_pinned(2, false).unwrap();
+        assert_eq!(list.ids(), vec![3, 2, 4, 1]);
+        assert!(list.set_pinned(9, true).is_err());
     }
 
     #[test]

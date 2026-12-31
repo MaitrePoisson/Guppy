@@ -69,7 +69,7 @@ function makeTab(id) {
   const el = document.createElement('div');
   el.className = 'tab';
   el.dataset.id = id;
-  el.innerHTML = '<span class="spinner"></span><img class="favicon" alt=""><span class="title"></span><button class="audio btn-icon btn-sm" hidden></button><button class="close btn-icon btn-sm"></button>';
+  el.innerHTML = '<span class="spinner"></span><img class="favicon" alt=""><span class="letter" aria-hidden="true"></span><span class="title"></span><button class="audio btn-icon btn-sm" hidden></button><button class="close btn-icon btn-sm"></button>';
   el.querySelector('.close').innerHTML = CLOSE_SVG;
   labelClose(el.querySelector('.close'));
   el.querySelector('.favicon').onerror = (e) => { e.target.hidden = true; };
@@ -90,7 +90,7 @@ function makeTab(id) {
     window.guppy.tabs.menu(id, Math.round(r.left), Math.round(r.bottom));
   });
   el.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); });
-  el.addEventListener('auxclick', (e) => { if (e.button === 1) window.guppy.tabs.close(id); });
+  el.addEventListener('auxclick', (e) => { if (e.button === 1 && !el.classList.contains('pinned')) window.guppy.tabs.close(id); });
   el.querySelector('.close').addEventListener('click', (e) => { e.stopPropagation(); window.guppy.tabs.close(id); });
   el.querySelector('.audio').addEventListener('click', (e) => { e.stopPropagation(); window.guppy.tabs.action(id, 'mute'); });
   return el;
@@ -203,6 +203,8 @@ function render(list) {
     if (t.active) el.scrollIntoView({ inline: 'nearest' });
     el.classList.toggle('loading', t.loading);
     el.classList.toggle('discarded', !!t.discarded);
+    el.classList.toggle('pinned', !!t.pinned);
+    el.querySelector('.letter').textContent = [...t.title][0] || '';
     el.title = t.title;
     el.querySelector('.title').textContent = t.title;
     const img = el.querySelector('.favicon');

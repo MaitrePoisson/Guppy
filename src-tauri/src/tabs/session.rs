@@ -14,9 +14,10 @@ pub(super) fn restorable(url: &str) -> bool {
     !url.is_empty() && !["guppy://home", WELCOME, "guppy://downloads"].contains(&url)
 }
 
-pub(super) fn saved_session(saved: &Value) -> (Vec<(String, String)>, Option<usize>) {
+pub(super) fn saved_session(saved: &Value) -> (Vec<(String, String, bool)>, Option<usize>) {
     let titles = saved.get("titles").and_then(Value::as_array);
-    let tabs: Vec<(String, String)> = saved
+    let pinned = saved.get("pinned").and_then(Value::as_array);
+    let tabs: Vec<(String, String, bool)> = saved
         .get("urls")
         .and_then(Value::as_array)
         .map(|list| {
@@ -27,7 +28,8 @@ pub(super) fn saved_session(saved: &Value) -> (Vec<(String, String)>, Option<usi
                 .take(50)
                 .map(|(i, url)| {
                     let title = titles.and_then(|t| t.get(i)).and_then(Value::as_str).unwrap_or_default();
-                    (url.to_string(), title.chars().take(MAX_TITLE).collect())
+                    let kept = pinned.and_then(|p| p.get(i)).and_then(Value::as_bool).unwrap_or_default();
+                    (url.to_string(), title.chars().take(MAX_TITLE).collect(), kept)
                 })
                 .collect()
         })
@@ -69,13 +71,17 @@ pub fn open_session(app: &AppHandle) {
     let window = state.windows().current();
     let shown = active.unwrap_or(saved.len().saturating_sub(1));
     let (mut wanted, mut last) = (None, None);
-    for (i, (url, title)) in saved.into_iter().enumerate() {
-        if i == shown {
+    for (i, (url, title, pinned)) in saved.into_iter().enumerate() {
+        let added = if i == shown {
             wanted = create(app, window, Some(url)).ok();
-            last = wanted.or(last);
+            wanted
         } else {
-            last = add_asleep(app, window, &url, title).or(last);
+            add_asleep(app, window, &url, title)
+        };
+        if let Some(id) = added.filter(|_| pinned) {
+            state.windows().update_tab(id, |tab| tab.pinned = true);
         }
+        last = added.or(last);
     }
     let opened = wanted.or(last);
     if let Some(id) = opened {
@@ -112,13 +118,15 @@ mod tests {
         let long = format!("https://x.example/{}", "a".repeat(2048));
         let saved = json!({ "urls": ["https://a.example", 4, "javascript:alert(1)", "ftp://x", long, "GUPPY://settings", "file:///c:/x"], "active": 2 });
         let (tabs, active) = saved_session(&saved);
-        assert_eq!(tabs.iter().map(|(url, _)| url.as_str()).collect::<Vec<_>>(), ["https://a.example", "GUPPY://settings", "file:///c:/x"]);
+        assert_eq!(tabs.iter().map(|(url, ..)| url.as_str()).collect::<Vec<_>>(), ["https://a.example", "GUPPY://settings", "file:///c:/x"]);
         assert_eq!(active, Some(2));
         assert_eq!(saved_session(&json!({ "urls": ["https://a.example"], "active": 5 })).1, None);
         assert_eq!(saved_session(&json!({ "urls": ["https://a.example"], "active": -1 })).1, None);
         assert_eq!(saved_session(&json!({})), (Vec::new(), None));
         let titled = json!({ "urls": ["javascript:1", "https://a.example", "https://b.example"], "titles": ["x", "A", 4] });
-        assert_eq!(saved_session(&titled).0, [("https://a.example".to_string(), "A".to_string()), ("https://b.example".to_string(), String::new())]);
+        assert_eq!(saved_session(&titled).0, [("https://a.example".to_string(), "A".to_string(), false), ("https://b.example".to_string(), String::new(), false)]);
+        let held = json!({ "urls": ["javascript:1", "https://a.example", "https://b.example"], "pinned": [false, true, "yes"] });
+        assert_eq!(saved_session(&held).0.iter().map(|t| t.2).collect::<Vec<_>>(), [true, false]);
         let many: Vec<String> = (0..80).map(|i| format!("https://a.example/{i}")).collect();
         assert_eq!(saved_session(&json!({ "urls": many })).0.len(), 50);
     }

@@ -441,6 +441,8 @@
   "import.ok": "Ajoutés : {bookmarks} favoris et {history} entrées d’historique.",
   "import.partial": "Ajoutés : {bookmarks} favoris et {history} entrées d’historique. Fermez {name} et réessayez pour le reste.",
   "import.error": "Impossible de lire les données de {name}. Fermez-le et réessayez.",
+  "tabs.pin": "Épingler l’onglet",
+  "tabs.unpin": "Désépingler l’onglet",
   "tabs.mute": "Couper le son de l’onglet",
   "tabs.unmute": "Rétablir le son de l’onglet",
   "tabs.keepAwake": "Ne jamais mettre ce site en veille",

@@ -29,8 +29,8 @@ pub fn close(app: &AppHandle, id: u64) -> Result<(), String> {
 
 pub fn close_others(app: &AppHandle, keep: u64) -> Result<(), String> {
     let window = window_of_tab(app, keep)?;
-    let ids = app.state::<AppState>().windows().ids(window);
-    for id in ids.into_iter().filter(|id| *id != keep) {
+    let ids: Vec<u64> = app.state::<AppState>().windows().get(window).map(|w| w.tabs.tabs().iter().filter(|t| !t.pinned && t.id != keep).map(|t| t.id).collect()).unwrap_or_default();
+    for id in ids {
         close(app, id)?;
     }
     activate(app, keep)

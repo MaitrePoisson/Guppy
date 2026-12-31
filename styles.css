@@ -71,6 +71,9 @@ html[data-private="true"] #tabbar { background: var(--gp-private-bg) var(--gp-sc
 .tab .audio[hidden] { display: none; }
 .tab .close { visibility: hidden; }
 .tab:hover .close, .tab.active .close, .tab .close:focus-visible { visibility: visible; }
+.tab.pinned { flex: 0 0 auto; min-width: 40px; justify-content: center; }
+.tab.pinned .title, .tab.pinned .close, .tab .letter { display: none; }
+.tab.pinned:not(.loading) .favicon[hidden] ~ .letter { display: block; width: 16px; text-align: center; font-weight: var(--gp-weight-strong); }
 #newtab { width: 26px; height: 26px; margin-bottom: 3px; flex: none; color: var(--gp-text-2); }
 #newtab:hover { color: var(--gp-accent); }
 #toolbar { height: 44px; border-bottom: 1.5px solid var(--gp-ink); display: flex; align-items: center; gap: var(--gp-space-1); padding: 0 var(--gp-space-2); }

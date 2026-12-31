@@ -441,6 +441,8 @@
   "import.ok": "Added: {bookmarks} bookmarks and {history} history entries.",
   "import.partial": "Added: {bookmarks} bookmarks and {history} history entries. Close {name} and try again for the rest.",
   "import.error": "Nothing could be read from {name}. Close it and try again.",
+  "tabs.pin": "Pin tab",
+  "tabs.unpin": "Unpin tab",
   "tabs.mute": "Mute tab",
   "tabs.unmute": "Unmute tab",
   "tabs.keepAwake": "Never put this site to sleep",

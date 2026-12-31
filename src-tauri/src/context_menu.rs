@@ -57,6 +57,7 @@ const IDS: &[&str] = &[
     "tab.closeOthers",
     "tab.reopen",
     "tab.duplicate",
+    "tab.pin",
     "tab.split",
     "tab.unsplit",
     "tab.mute",
@@ -133,19 +134,20 @@ pub fn entries(lang: &str, page: Option<Page>, target: &Target) -> Vec<Entry> {
 
 const MOVE_TO_WINDOW: &str = "tab.moveToWindow:";
 
-pub fn tab_entries(lang: &str, tab_count: usize, can_reopen: bool, in_split: bool, muted: bool, keep_awake: Option<bool>, others: &[(u64, String)]) -> Vec<Entry> {
+pub fn tab_entries(lang: &str, tab_count: usize, can_reopen: bool, in_split: bool, muted: bool, pinned: bool, keep_awake: Option<bool>, others: &[(u64, String)]) -> Vec<Entry> {
     let mut entries = vec![
         item(lang, "tab.close", "menu.closeTab", true),
         item(lang, "tab.closeOthers", "tabs.closeOthers", tab_count > 1),
         item(lang, "tab.reopen", "menu.reopen", can_reopen),
         item(lang, "tab.duplicate", "tabs.duplicate", true),
+        item(lang, "tab.pin", if pinned { "tabs.unpin" } else { "tabs.pin" }, true),
         item(lang, "tab.mute", if muted { "tabs.unmute" } else { "tabs.mute" }, true),
         if in_split { item(lang, "tab.unsplit", "tabs.splitClose", true) } else { item(lang, "tab.split", "tabs.splitOpen", true) },
         Entry::Separator,
         item(lang, "tab.moveToNewWindow", "tabs.moveToNewWindow", true),
     ];
     if let Some(kept) = keep_awake {
-        entries.insert(5, Entry::Item { id: "tab.keepAwake".into(), label: i18n::translate(lang, "tabs.keepAwake", &[]), accel: None, enabled: true, checked: Some(kept), icon: None });
+        entries.insert(6, Entry::Item { id: "tab.keepAwake".into(), label: i18n::translate(lang, "tabs.keepAwake", &[]), accel: None, enabled: true, checked: Some(kept), icon: None });
     }
     if !others.is_empty() {
         let items = others.iter().map(|(id, title)| Entry::Item { id: format!("{MOVE_TO_WINDOW}{id}"), label: bar_label(title), accel: None, enabled: true, checked: None, icon: None });
@@ -405,7 +407,7 @@ pub fn popup_tab(app: &AppHandle, window: Window, id: u64, x: f64, y: f64) -> Re
     let state = app.state::<AppState>();
     let language = state.language();
     let kept = state.settings.get().never_sleep;
-    let (count, can_reopen, in_split, muted, keep_awake, others) = {
+    let (count, can_reopen, in_split, muted, pinned, keep_awake, others) = {
         let windows = state.windows();
         let owner = windows.owner_of_tab(id).ok_or_else(|| format!("Unknown tab: {id}"))?;
         let list = &windows.get(owner).ok_or("no such window")?.tabs;
@@ -413,9 +415,9 @@ pub fn popup_tab(app: &AppHandle, window: Window, id: u64, x: f64, y: f64) -> Re
             let tab = w.tabs.active().and_then(|a| w.tabs.get(a));
             (w.id, tab.map_or_else(|| "Guppy".to_string(), |t| tabs::display_title(&t.url, &tabs::shown_url(&t.url), t.title.as_deref(), language)))
         };
-        (list.tabs().len(), list.can_reopen(), list.split().is_some_and(|s| s.has(id)), list.get(id).is_some_and(|t| t.muted), list.get(id).filter(|t| !windows.is_private(owner) && crate::discard::site(&t.url).is_some()).map(|t| crate::discard::kept_awake(&kept, &t.url)), windows.all().iter().filter(|w| windows.movable(owner, w.id)).map(named).collect::<Vec<_>>())
+        (list.tabs().len(), list.can_reopen(), list.split().is_some_and(|s| s.has(id)), list.get(id).is_some_and(|t| t.muted), list.get(id).is_some_and(|t| t.pinned), list.get(id).filter(|t| !windows.is_private(owner) && crate::discard::site(&t.url).is_some()).map(|t| crate::discard::kept_awake(&kept, &t.url)), windows.all().iter().filter(|w| windows.movable(owner, w.id)).map(named).collect::<Vec<_>>())
     };
-    popup_at(app, window, x, y, tab_entries(language, count, can_reopen, in_split, muted, keep_awake, &others), Some(id))
+    popup_at(app, window, x, y, tab_entries(language, count, can_reopen, in_split, muted, pinned, keep_awake, &others), Some(id))
 }
 
 pub fn popup_adblock(app: &AppHandle, window: Window, id: u64, x: f64, y: f64) -> Result<(), String> {
@@ -538,6 +540,7 @@ fn run(app: &AppHandle, id: &str, pending: &Pending) -> Result<(), String> {
             tabs::split_open(app, window, Some(tab).filter(|t| active != Some(*t)))
         }
         "tab.unsplit" => tabs::split_close(app, window),
+        "tab.pin" => tabs::toggle_pin(app, window, tab),
         "tab.mute" => nav::action(app, tab, "mute"),
         "tab.keepAwake" => {
             let state = app.state::<AppState>();
@@ -669,20 +672,20 @@ mod tests {
 
     #[test]
     fn tab_menu_states_and_languages() {
-        assert_eq!(ids(&tab_entries("en", 1, false, false, false, None, &[])), ["tab.close", "tab.closeOthers!", "tab.reopen!", "tab.duplicate", "tab.mute", "tab.split", "-", "tab.moveToNewWindow"]);
-        assert_eq!(ids(&tab_entries("en", 2, false, true, false, None, &[]))[5], "tab.unsplit");
+        assert_eq!(ids(&tab_entries("en", 1, false, false, false, false, None, &[])), ["tab.close", "tab.closeOthers!", "tab.reopen!", "tab.duplicate", "tab.pin", "tab.mute", "tab.split", "-", "tab.moveToNewWindow"]);
+        assert_eq!(ids(&tab_entries("en", 2, false, true, false, false, None, &[]))[6], "tab.unsplit");
         let others = [(2, "Page b & c".to_string()), (5, "x".repeat(80))];
-        let with_others = tab_entries("en", 3, true, false, false, None, &others);
-        assert_eq!(ids(&with_others), ["tab.close", "tab.closeOthers", "tab.reopen", "tab.duplicate", "tab.mute", "tab.split", "-", "tab.moveToNewWindow", "submenu"]);
+        let with_others = tab_entries("en", 3, true, false, false, false, None, &others);
+        assert_eq!(ids(&with_others), ["tab.close", "tab.closeOthers", "tab.reopen", "tab.duplicate", "tab.pin", "tab.mute", "tab.split", "-", "tab.moveToNewWindow", "submenu"]);
         let Some(Entry::Submenu { label, items }) = with_others.last() else { panic!("a submenu") };
         assert_eq!(label, "Move to window");
         assert_eq!(ids(items), ["tab.moveToWindow:2", "tab.moveToWindow:5"]);
         assert!(matches!(&items[0], Entry::Item { label, .. } if label == "Page b && c"));
         assert!(matches!(&items[1], Entry::Item { label, .. } if label.chars().count() == MAX_LABEL));
-        assert_eq!(ids(&tab_entries("en", 2, false, false, false, Some(true), &[]))[5], "tab.keepAwake");
-        assert!(matches!(tab_entries("fr", 3, true, false, false, None, &others).last(), Some(Entry::Submenu { label, .. }) if label != "Move to window"));
+        assert_eq!(ids(&tab_entries("en", 2, false, false, false, false, Some(true), &[]))[6], "tab.keepAwake");
+        assert!(matches!(tab_entries("fr", 3, true, false, false, false, None, &others).last(), Some(Entry::Submenu { label, .. }) if label != "Move to window"));
         let labels = |lang| {
-            tab_entries(lang, 2, true, false, false, None, &[]).into_iter().chain(entries(lang, Some(PAGE), &Target { link: Some("https://a.org".into()), image: Some("https://a.org/i".into()), selection: true, editable: true })).filter_map(|e| match e {
+            tab_entries(lang, 2, true, false, false, false, None, &[]).into_iter().chain(entries(lang, Some(PAGE), &Target { link: Some("https://a.org".into()), image: Some("https://a.org/i".into()), selection: true, editable: true })).filter_map(|e| match e {
                 Entry::Item { label, .. } => Some(label),
                 _ => None,
             }).collect::<Vec<_>>()
@@ -787,7 +790,7 @@ mod tests {
     #[test]
     fn every_entry_id_is_handled() {
         let target = |editable| Target { link: Some("https://a.org".into()), image: Some("https://a.org/i".into()), selection: true, editable };
-        let all = tab_entries("en", 2, true, false, false, None, &[]).into_iter().chain(entries("en", Some(WEB), &target(true))).chain(entries("en", Some(WEB), &target(false)));
+        let all = tab_entries("en", 2, true, false, false, false, None, &[]).into_iter().chain(entries("en", Some(WEB), &target(true))).chain(entries("en", Some(WEB), &target(false)));
         for entry in all {
             let flat = match entry {
                 Entry::Submenu { items, .. } => items,

@@ -20,7 +20,11 @@ pub(super) fn nth_id(ids: &[u64], n: usize) -> Option<u64> {
 }
 
 pub fn close_active(app: &AppHandle, window: u64) -> Result<(), String> {
-    let active = app.state::<AppState>().windows().active(window);
+    let active = {
+        let state = app.state::<AppState>();
+        let windows = state.windows();
+        windows.active(window).filter(|id| !windows.tab(*id).is_some_and(|t| t.pinned))
+    };
     active.map_or(Ok(()), |id| close(app, id))
 }
 
@@ -56,6 +60,17 @@ pub fn move_to(app: &AppHandle, window: u64, id: u64, index: i64) -> Result<(), 
         let mut windows = state.windows();
         let list = windows.list(window).ok_or("no such window")?;
         list.reorder(id, index.max(0) as usize)?;
+    }
+    emit_update(app, window);
+    Ok(())
+}
+
+pub fn toggle_pin(app: &AppHandle, window: u64, id: u64) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    {
+        let mut windows = state.windows();
+        let pinned = windows.tab(id).ok_or("unknown tab")?.pinned;
+        windows.list(window).ok_or("no such window")?.set_pinned(id, !pinned)?;
     }
     emit_update(app, window);
     Ok(())

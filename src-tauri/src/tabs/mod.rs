@@ -26,4 +26,4 @@ pub use model::{Tab, TabList};
 pub use session::{open_session, save_session, window_closed};
 pub use split_view::{pane_focused, split_close, split_drag, split_info, split_open, split_reset, split_toggle};
 pub use status::{apply_zoom, crashed, is_latest_navigation, is_superseded, load_failed, mark_stopped, reconcile, reopen, states, supersede, take_stopped, trust, untrust, update, visited, window_for, window_of_tab};
-pub use switch::{close_active, cycle, cycled, move_to, nth, open_internal, shift, toggle_bookmark};
+pub use switch::{close_active, cycle, cycled, move_to, nth, open_internal, shift, toggle_bookmark, toggle_pin};

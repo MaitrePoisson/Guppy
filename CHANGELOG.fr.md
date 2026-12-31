@@ -4,6 +4,10 @@ Version française de [CHANGELOG.md](CHANGELOG.md) : même structure, même cont
 
 ## [Unreleased]
 
+### Ajouté
+
+- Les onglets peuvent être épinglés par clic droit : réduits à leur icône à gauche, ils ignorent Ctrl+W, le clic milieu et « Fermer les autres », et reviennent au redémarrage.
+
 ## [1.22.1] - 2026-12-30
 
 ### Corrigé
