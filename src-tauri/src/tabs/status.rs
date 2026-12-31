@@ -33,6 +33,7 @@ pub fn states(state: &AppState, window: u64) -> Vec<Value> {
                 "muted": tab.muted,
                 "audible": tab.audible,
                 "pinned": tab.pinned,
+                "pip": tab.pip,
                 "inSplit": split.is_some_and(|s| s.has(tab.id)),
                 "reader": crate::reader::is_reader(&tab.url),
                 "error": is_error_page(&tab.url),

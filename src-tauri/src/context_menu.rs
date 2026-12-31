@@ -61,6 +61,7 @@ const IDS: &[&str] = &[
     "tab.split",
     "tab.unsplit",
     "tab.mute",
+    "tab.pip",
     "tab.keepAwake",
     "tab.moveToNewWindow",
     "clip.copySelection",
@@ -154,6 +155,12 @@ pub fn tab_entries(lang: &str, tab_count: usize, can_reopen: bool, in_split: boo
         entries.push(Entry::Submenu { label: i18n::translate(lang, "tabs.moveToWindow", &[]), items: items.collect() });
     }
     entries
+}
+
+fn add_float(lang: &str, entries: &mut Vec<Entry>, floating: bool) {
+    let mute = entries.iter().position(|e| matches!(e, Entry::Item { id, .. } if id == "tab.mute"));
+    let at = mute.map_or(entries.len(), |i| i + 1);
+    entries.insert(at, item(lang, "tab.pip", if floating { "toolbar.pipExit" } else { "toolbar.pip" }, true));
 }
 
 const ADBLOCK_TOGGLE: &str = "adblock:toggle:";
@@ -417,7 +424,12 @@ pub fn popup_tab(app: &AppHandle, window: Window, id: u64, x: f64, y: f64) -> Re
         };
         (list.tabs().len(), list.can_reopen(), list.split().is_some_and(|s| s.has(id)), list.get(id).is_some_and(|t| t.muted), list.get(id).is_some_and(|t| t.pinned), list.get(id).filter(|t| !windows.is_private(owner) && crate::discard::site(&t.url).is_some()).map(|t| crate::discard::kept_awake(&kept, &t.url)), windows.all().iter().filter(|w| windows.movable(owner, w.id)).map(named).collect::<Vec<_>>())
     };
-    popup_at(app, window, x, y, tab_entries(language, count, can_reopen, in_split, muted, pinned, keep_awake, &others), Some(id))
+    let mut entries = tab_entries(language, count, can_reopen, in_split, muted, pinned, keep_awake, &others);
+    let float = app.state::<AppState>().windows().tab(id).filter(|t| t.audible || t.pip).map(|t| t.pip);
+    if let Some(floating) = float {
+        add_float(language, &mut entries, floating);
+    }
+    popup_at(app, window, x, y, entries, Some(id))
 }
 
 pub fn popup_adblock(app: &AppHandle, window: Window, id: u64, x: f64, y: f64) -> Result<(), String> {
@@ -542,6 +554,7 @@ fn run(app: &AppHandle, id: &str, pending: &Pending) -> Result<(), String> {
         "tab.unsplit" => tabs::split_close(app, window),
         "tab.pin" => tabs::toggle_pin(app, window, tab),
         "tab.mute" => nav::action(app, tab, "mute"),
+        "tab.pip" => nav::action(app, tab, "pip"),
         "tab.keepAwake" => {
             let state = app.state::<AppState>();
             let url = state.windows().tab(tab).map(|t| t.url.clone()).ok_or("unknown tab")?;
@@ -668,6 +681,13 @@ mod tests {
         let target = Target::from_request(&request(Some("https://a.org"), Some("https://a.org/i.png"), false, true), false);
         assert_eq!(ids(&entries("en", None, &target)), ["act.cut!", "act.copy!", "act.paste", "act.selectAll"]);
         assert!(entries("en", None, &Target::from_request(&request(None, None, false, false), false)).is_empty());
+    }
+
+    #[test]
+    fn the_floating_video_entry_follows_the_sound_entry() {
+        let mut entries = tab_entries("en", 1, false, false, false, false, None, &[]);
+        add_float("en", &mut entries, false);
+        assert_eq!(ids(&entries)[5..7], ["tab.mute", "tab.pip"]);
     }
 
     #[test]

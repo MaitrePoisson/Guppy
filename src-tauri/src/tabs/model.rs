@@ -30,6 +30,7 @@ pub struct Tab {
     pub muted: bool,
     pub audible: bool,
     pub pinned: bool,
+    pub pip: bool,
     pub fresh: bool,
     pub inactive_since: Option<Instant>,
 }
@@ -57,6 +58,7 @@ impl Tab {
             muted: false,
             audible: false,
             pinned: false,
+            pip: false,
             fresh: true,
             inactive_since: None,
         }
@@ -225,7 +227,7 @@ impl TabList {
         self.tabs
             .iter()
             .filter(|t| self.active != Some(t.id) && !self.split.is_some_and(|s| s.has(t.id)))
-            .filter(|t| !t.discarded && !t.loading && !t.downloading && (t.muted || !t.audible))
+            .filter(|t| !t.discarded && !t.loading && !t.downloading && !t.pip && (t.muted || !t.audible))
             .filter(|t| t.inactive_since.is_some_and(idle))
             .map(|t| t.id)
             .collect()
@@ -338,6 +340,17 @@ mod tests {
         list.activate(5).unwrap();
         assert_eq!(list.get(4).unwrap().inactive_since.is_some(), true);
         assert_eq!(list.get(5).unwrap().inactive_since, None);
+    }
+
+    #[test]
+    fn a_tab_with_a_floating_video_is_never_put_to_sleep() {
+        let mut list = list(3);
+        let later = Instant::now() + Duration::from_secs(3600);
+        for id in [1, 2] {
+            list.update(id, |t| t.loading = false);
+        }
+        list.update(1, |t| t.pip = true);
+        assert_eq!(list.sleepers(later, Duration::from_secs(60)), vec![2]);
     }
 
     #[test]

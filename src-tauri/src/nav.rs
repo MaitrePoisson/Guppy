@@ -55,6 +55,9 @@ pub fn open_from_page(app: &AppHandle, id: u64, input: &str) -> Result<(), Strin
 pub fn action(app: &AppHandle, id: u64, name: &str) -> Result<(), String> {
     let state = app.state::<AppState>();
     let tab = state.windows().tab(id).cloned().ok_or_else(|| format!("Unknown tab: {id}"))?;
+    if name == "pip" {
+        return crate::pip::toggle(app, id);
+    }
     if name == "mute" {
         let muted = !tab.muted;
         crate::tabs::update(app, id, |tab| tab.muted = muted);

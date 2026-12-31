@@ -58,6 +58,7 @@ pub const TABLE: &[(&str, Action)] = &[
     ("f5", Action::Nav("reload")),
     ("ctrl+shift+r", Action::Nav("reloadHard")),
     ("ctrl+f5", Action::Nav("reloadHard")),
+    ("alt+p", Action::Nav("pip")),
     ("alt+left", Action::Nav("back")),
     ("alt+right", Action::Nav("forward")),
     ("ctrl+d", Action::Bookmark),

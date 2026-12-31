@@ -32,6 +32,7 @@ mod suggest;
 mod data;
 mod default_browser;
 mod permissions;
+mod pip;
 mod private;
 mod prompt;
 mod protocol;

@@ -33,6 +33,7 @@ pub enum Toast {
     Cut,
     Empty,
     Failed,
+    NoVideo,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]

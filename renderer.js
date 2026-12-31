@@ -252,6 +252,22 @@ function syncReader() {
   button.title = `${button.ariaLabel} (Ctrl+Alt+R)`;
 }
 
+function syncPip() {
+  const button = $('pip'), on = !!active?.pip;
+  button.hidden = !on && !active?.audible;
+  button.ariaPressed = String(on);
+  button.ariaLabel = on ? tr('toolbar.pipExit', 'Close floating video') : tr('toolbar.pip', 'Floating video');
+  button.title = `${button.ariaLabel} (Alt+P)`;
+}
+
+function syncPip() {
+  const button = $('pip'), on = !!active?.pip;
+  button.hidden = !on && !active?.audible;
+  button.ariaPressed = String(on);
+  button.ariaLabel = on ? tr('toolbar.pipExit', 'Close floating video') : tr('toolbar.pip', 'Floating video');
+  button.title = `${button.ariaLabel} (Alt+P)`;
+}
+
 function syncBadge() {
   const url = active?.url || '', n = active?.blocked || 0;
   badge.hidden = !/^https?:/i.test(url);
@@ -307,6 +323,7 @@ const onTabs = (list) => {
   syncToolbar();
   syncStar();
   syncReader();
+  syncPip();
   syncBadge();
   syncLock();
   if (active?.id !== prev?.id || active?.url !== prev?.url) refreshAdblock();
@@ -323,6 +340,7 @@ $('reader').onclick = async () => {
   clearTimeout(readerTimer);
   readerTimer = setTimeout(() => { readerLive.textContent = ''; }, 4000);
 };
+$('pip').onclick = () => active && window.guppy.tabs.action(active.id, 'pip');
 $('reload').onclick = () => active && window.guppy.tabs.action(active.id, active.loading ? 'stop' : 'reload');
 $('menu').onclick = () => {
   const r = $('menu').getBoundingClientRect();
@@ -532,6 +550,7 @@ function applyLanguage({ lang, messages }) {
   syncToolbar();
   syncStar();
   syncReader();
+  syncPip();
   syncBadge();
   syncLock();
   syncUpdate();

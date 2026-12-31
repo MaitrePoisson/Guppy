@@ -4,6 +4,10 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+
+- A video can float in its own window, above everything else: button in the address bar when the tab plays sound, "Floating video" in the tab menu, or Alt+P.
+
 ## [1.23.0] - 2026-12-31
 
 ### Added
