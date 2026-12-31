@@ -101,6 +101,8 @@ Space, shape, depth and motion:
 | `--gp-split-idle` | Strip segment of the other pane (split view) |
 | `--gp-clip-toast-bg` | Background of the Harpon confirmation toast |
 | `--gp-clip-toast-text` | Text of the Harpon confirmation toast |
+| `--gp-qr-paper` | Background of the page QR code, white in every theme so phones can read it |
+| `--gp-qr-ink` | Squares of the page QR code |
 | `--gp-clip-bg` | Background of the floating Harpon panel |
 | `--gp-clip-text` | Text of the floating Harpon panel |
 | `--gp-clip-border` | Border of the floating Harpon panel |

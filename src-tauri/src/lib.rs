@@ -37,6 +37,7 @@ mod pip;
 mod private;
 mod prompt;
 mod protocol;
+mod qr;
 mod reader;
 mod security;
 mod settings;

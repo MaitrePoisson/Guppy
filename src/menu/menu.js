@@ -2,7 +2,7 @@
 // All rights reserved except under the conditions of the LICENSE file.
 const menu = window.guppyMenu;
 const list = document.getElementById('menu');
-const SYMBOL = { 'new-tab': 'plus', window: 'window', private: 'private', split: 'split', reader: 'reading', clips: 'clips', 'bookmarks-bar': 'bookmarksbar', bookmarks: 'star', history: 'history', downloads: 'download', settings: 'settings', about: 'about', 'zoom-in': 'zoomin', 'zoom-out': 'zoomout', 'zoom-reset': 'zoomreset', fullscreen: 'fullscreen', devtools: 'devtools', inspector: 'inspector' };
+const SYMBOL = { 'new-tab': 'plus', window: 'window', private: 'private', split: 'split', reader: 'reading', clips: 'clips', qr: 'qr', 'bookmarks-bar': 'bookmarksbar', bookmarks: 'star', history: 'history', downloads: 'download', settings: 'settings', about: 'about', 'zoom-in': 'zoomin', 'zoom-out': 'zoomout', 'zoom-reset': 'zoomreset', fullscreen: 'fullscreen', devtools: 'devtools', inspector: 'inspector' };
 const SVG = 'http://www.w3.org/2000/svg';
 
 const icon = (symbol) => {
@@ -130,7 +130,29 @@ const draw = () => {
 
 const step = (to) => { trail.push(to); draw(); };
 
+const qrCard = ({ title, url, size, path }) => {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('class', 'code');
+  svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
+  svg.setAttribute('shape-rendering', 'crispEdges');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', title);
+  const squares = document.createElementNS(SVG, 'path');
+  squares.setAttribute('d', path);
+  svg.append(squares);
+  const address = el('div', 'address', url);
+  address.title = url;
+  list.replaceChildren(el('div', 'heading', title), svg, address);
+  list.focus();
+};
+
 const render = (content) => {
+  if (content.kind === 'qr') {
+    document.documentElement.dataset.kind = 'qr';
+    shown = null;
+    qrCard(content);
+    return;
+  }
   const bookmarks = content.kind === 'bookmarks';
   document.documentElement.dataset.kind = bookmarks ? 'bookmarks' : 'app';
   if (bookmarks) {

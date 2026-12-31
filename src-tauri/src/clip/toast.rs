@@ -27,6 +27,7 @@ pub fn fragment(toast: Toast) -> &'static str {
         Toast::Empty => "empty",
         Toast::Failed => "failed",
         Toast::NoVideo => "novideo",
+        Toast::NoQr => "noqr",
     }
 }
 
@@ -38,6 +39,7 @@ pub fn key(toast: Toast) -> &'static str {
         Toast::Empty => "clip.toast.empty",
         Toast::Failed => "clip.toast.failed",
         Toast::NoVideo => "clip.toast.novideo",
+        Toast::NoQr => "clip.toast.noqr",
     }
 }
 

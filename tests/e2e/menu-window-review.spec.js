@@ -184,7 +184,7 @@ test('menu: every entry by a real click, closes after each, no orphan overlay', 
     await click('newWindow');
     s.ok(await waitState(async () => !!(await uiPage(g, 3))), 'normal window opens');
     const menu = await openMenu(g, g.ui, 1);
-    s.ok(await menu.evaluate(() => document.querySelectorAll('[role^=menuitem]').length) === 18, 'still 18 rows');
+    s.ok(await menu.evaluate(() => document.querySelectorAll('[role^=menuitem]').length) === 19, 'still 19 rows');
     await invokeIn(g.ui, 'test_menu_close');
   } finally {
     await g.close();

@@ -13,7 +13,8 @@ use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, Web
 
 const PAGE: &str = "src/menu/menu.html";
 pub const WIDTH: f64 = 288.0;
-pub const HEIGHT: f64 = 550.0;
+pub const HEIGHT: f64 = 582.0;
+const CARD_HEIGHT: f64 = 360.0;
 const GAP: f64 = 4.0;
 const ROW: f64 = 32.0;
 const PADDING: f64 = 16.0;
@@ -130,6 +131,18 @@ pub fn bar_area(window_width: f64, window_height: f64, left: f64, bottom: f64, r
     Area { x, y, width, height: (rows as f64 * ROW + PADDING).min((window_height - y).max(0.0)) }
 }
 
+pub fn card_area(window_width: f64, window_height: f64, top: f64) -> Area {
+    let area = menu_area(window_width, window_height, window_width - GAP, top);
+    Area { height: CARD_HEIGHT.min(area.height), ..area }
+}
+
+pub fn open_card(app: &AppHandle, window: u64, content: Value) -> Result<(), String> {
+    let (width, height) = window_size(app, window)?;
+    let top = crate::tabs::areas_full(app, window).map_or(0.0, |(ui, _)| ui.height);
+    app.state::<AppState>().app_menu.bar().insert(window, content);
+    show(app, window, card_area(width, height, top))
+}
+
 pub fn open(app: &AppHandle, window: u64, right: f64, bottom: f64) -> Result<(), String> {
     if !valid(right, bottom) {
         return Err("invalid coordinates".into());
@@ -241,6 +254,9 @@ pub fn run(app: &AppHandle, window: u64, id: &str, title: Option<&str>) -> Resul
     if !shortcuts::is_menu_item(id) {
         return Err("unknown entry".into());
     }
+    if id == "qr" {
+        return crate::qr::show(app, window);
+    }
     dismiss(app, window, false);
     shortcuts::on_menu(app, Some(window), id);
     Ok(())
@@ -288,6 +304,13 @@ mod tests {
         let a = bar_area(1280.0, 800.0, 100.0, 120.0, 5);
         assert_eq!((a.x, a.y, a.width, a.height), (100.0, 120.0 + GAP, WIDTH, 5.0 * ROW + PADDING));
         assert!(inside(bar_area(1280.0, 800.0, 1270.0, 120.0, 100), 1280.0, 800.0));
+    }
+
+    #[test]
+    fn the_card_sits_at_the_top_right_of_the_page() {
+        let a = card_area(1280.0, 800.0, 80.0);
+        assert_eq!((a.x + a.width, a.y, a.height), (1280.0 - GAP, 80.0 + GAP, CARD_HEIGHT));
+        assert!(inside(card_area(200.0, 200.0, 80.0), 200.0, 200.0));
     }
 
     #[test]

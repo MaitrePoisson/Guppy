@@ -32,7 +32,7 @@ test('the about page shows the version, the creator, every shortcut, the guide a
     assert.equal(await page.locator('.about-keys').count(), 4);
     assert.equal(await page.locator('.about-keys tbody tr').count(), 33);
     assert.equal(await page.locator('.about-keys tr', { hasText: 'Floating video' }).locator('kbd').textContent(), 'Alt+P');
-    assert.equal(await page.locator('.about-card').count(), 12);
+    assert.equal(await page.locator('.about-card').count(), 13);
     assert.ok(await page.locator('.about-release').count() > 40);
     assert.equal(await page.locator('.about-release[open]').count(), 1);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'nothing overflows sideways');

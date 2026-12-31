@@ -6,6 +6,7 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ### Added
 
+- Page QR code: show the current address as a code to scan with your phone, from the menu or the command palette.
 - An "About Guppy" page (guppy://about), in the menu and the command palette: version and creator, every keyboard shortcut, a short guide and the release notes.
 - Selected text can be searched from the right-click menu: "Search with" your search engine opens the results in a new tab.
 - A video can float in its own window, above everything else: button in the address bar when the tab plays sound, "Floating video" in the tab menu, or Alt+P.

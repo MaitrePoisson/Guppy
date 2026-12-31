@@ -160,7 +160,7 @@ pub async fn test_raise(app: AppHandle, label: String) -> Result<Option<bool>, S
 #[tauri::command]
 pub async fn test_clip_toast(app: AppHandle, window: u64, kind: String) -> Result<(), String> {
     use crate::clip::Toast;
-    let toast = [Toast::Copied, Toast::Pinned, Toast::Cut, Toast::Empty, Toast::Failed, Toast::NoVideo].into_iter().find(|t| crate::clip::toast::fragment(*t) == kind).ok_or("unknown toast")?;
+    let toast = [Toast::Copied, Toast::Pinned, Toast::Cut, Toast::Empty, Toast::Failed, Toast::NoVideo, Toast::NoQr].into_iter().find(|t| crate::clip::toast::fragment(*t) == kind).ok_or("unknown toast")?;
     crate::clip::toast::show(&app, window, toast)
 }
 
@@ -301,7 +301,7 @@ pub fn test_menu(app: AppHandle) -> Value {
 }
 
 #[tauri::command]
-pub fn test_menu_pick(app: AppHandle, id: String, window: Option<u64>) -> bool {
+pub async fn test_menu_pick(app: AppHandle, id: String, window: Option<u64>) -> bool {
     crate::app_menu::run(&app, window.unwrap_or_else(|| tabs::window_for(&app, None)), &id, None).is_ok()
 }
 

@@ -78,6 +78,8 @@
   --gp-split-active: #08605a;
   --gp-split-idle: #6d6a5f;
   --gp-clip-toast-bg: #14233a;
+  --gp-qr-paper: #ffffff;
+  --gp-qr-ink: #000000;
   --gp-clip-toast-text: #f3ecdc;
   --gp-clip-bg: #fffaf0;
   --gp-clip-text: #14233a;
@@ -127,6 +129,8 @@
   --gp-split-active: #5ee0cf;
   --gp-split-idle: #7385a0;
   --gp-clip-toast-bg: #f3ecdc;
+  --gp-qr-paper: #ffffff;
+  --gp-qr-ink: #000000;
   --gp-clip-toast-text: #14233a;
   --gp-clip-bg: #14233a;
   --gp-clip-text: #f3ecdc;

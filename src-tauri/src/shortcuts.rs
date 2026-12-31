@@ -28,6 +28,7 @@ pub enum Action {
     SplitToggle,
     Reader,
     Clips,
+    Qr,
     Inspector,
 }
 
@@ -117,6 +118,7 @@ async fn run(app: &AppHandle, window: u64, action: Action) -> Result<(), String>
         Action::Reader => crate::reader::toggle(app, window).await.map(|_| ()),
         Action::Clips => crate::clip::panel::toggle(app, window),
         Action::Inspector => crate::devtools::toggle(app, window),
+        Action::Qr => crate::qr::show(app, window),
         Action::Nav(name) => nav::on_active(app, window, name),
         Action::Bookmark => tabs::toggle_bookmark(&app.state::<AppState>(), window).map(|_| ()),
         Action::Zoom(dir) => nav::zoom(app, window, dir).map(|_| ()),
@@ -154,6 +156,7 @@ const ITEMS: &[(&str, &str, Option<&str>, &str, Action)] = &[
     ("splitView", "menu.splitView", Some("Ctrl+Shift+S"), "split", Action::SplitToggle),
     ("reader", "menu.reader", Some("Ctrl+Alt+R"), "reader", Action::Reader),
     ("clips", "menu.clips", Some("Ctrl+Shift+H"), "clips", Action::Clips),
+    ("qr", "menu.qr", None, "qr", Action::Qr),
     ("bookmarksBar", "menu.bookmarksBarShow", Some("Ctrl+Shift+B"), "bookmarks-bar", Action::ToggleBookmarksBar),
     ("bookmarks", "menu.bookmarks", Some("Ctrl+Shift+O"), "bookmarks", Action::OpenInternal("bookmarks")),
     ("history", "menu.history", Some("Ctrl+H"), "history", Action::OpenInternal("history")),
@@ -185,6 +188,7 @@ pub fn menu_entries(lang: &str, bar: bool) -> Vec<Entry> {
         one("splitView"),
         one("reader"),
         one("clips"),
+        one("qr"),
         one("bookmarksBar"),
         zoom,
         one("fullscreen"),
@@ -330,12 +334,12 @@ mod tests {
         let mut expected: Vec<_> = ITEMS.iter().map(|i| i.0.to_string()).collect();
         expected.sort();
         assert_eq!(sorted, expected);
-        assert_eq!(all.len(), 18);
+        assert_eq!(all.len(), 19);
         let groups: Vec<Vec<String>> = entries.split(|e| *e == Entry::Separator).map(ids).collect();
         assert_eq!(groups.len(), 4);
         assert!(groups.iter().all(|g| !g.is_empty()), "an empty group");
         assert_eq!(groups[0], ["newTab", "newWindow", "newPrivateWindow"]);
-        assert_eq!(groups[1], ["splitView", "reader", "clips", "bookmarksBar", "zoomOut", "zoomReset", "zoomIn", "fullscreen"]);
+        assert_eq!(groups[1], ["splitView", "reader", "clips", "qr", "bookmarksBar", "zoomOut", "zoomReset", "zoomIn", "fullscreen"]);
         assert_eq!(groups[2], ["bookmarks", "history", "downloads"]);
         assert_eq!(groups[3], ["inspector", "devtools", "about", "settings"]);
         assert!(matches!(entries.last(), Some(Entry::Item { id, .. }) if id == "settings"));
@@ -354,7 +358,7 @@ mod tests {
         icons(&entries, &mut names);
         names.sort();
         names.dedup();
-        assert_eq!(names.len(), 18, "an icon is shared");
+        assert_eq!(names.len(), 19, "an icon is shared");
     }
 
     #[test]
