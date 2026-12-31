@@ -20,6 +20,7 @@ pub struct Target {
     pub link: Option<String>,
     pub image: Option<String>,
     pub selection: bool,
+    pub search: Option<String>,
     pub editable: bool,
 }
 
@@ -44,6 +45,7 @@ static LAST: Mutex<Value> = Mutex::new(Value::Null);
 const IDS: &[&str] = &[
     "ctx.openLink",
     "ctx.copyLink",
+    "ctx.search",
     "ctx.copyImage",
     "act.cut",
     "act.copy",
@@ -77,12 +79,20 @@ fn web_address(address: Option<String>) -> Option<String> {
     })
 }
 
+const MAX_SEARCH: usize = 500;
+
+fn wanted(selected: &str) -> Option<String> {
+    let text: String = selected.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(MAX_SEARCH).collect();
+    Some(text).filter(|t| !t.is_empty())
+}
+
 impl Target {
     pub fn from_request(request: &MenuRequest, page: bool) -> Self {
         Target {
             link: web_address(request.link.clone()).filter(|_| page),
             image: web_address(request.image.clone()).filter(|_| page),
             selection: request.selection,
+            search: request.text.as_deref().filter(|_| page && !request.editable).and_then(wanted),
             editable: request.editable,
         }
     }
@@ -161,6 +171,13 @@ fn add_float(lang: &str, entries: &mut Vec<Entry>, floating: bool) {
     let mute = entries.iter().position(|e| matches!(e, Entry::Item { id, .. } if id == "tab.mute"));
     let at = mute.map_or(entries.len(), |i| i + 1);
     entries.insert(at, item(lang, "tab.pip", if floating { "toolbar.pipExit" } else { "toolbar.pip" }, true));
+}
+
+fn add_search(lang: &str, entries: &mut Vec<Entry>, engine: &str) {
+    let copy = entries.iter().position(|e| matches!(e, Entry::Item { id, .. } if id == "act.copy"));
+    let at = copy.map_or(0, |i| i + 1);
+    let label = i18n::translate(lang, "ctx.search", &[("engine", crate::url::engine_name(engine))]);
+    entries.insert(at, Entry::Item { id: "ctx.search".into(), label, accel: None, enabled: true, checked: None, icon: None });
 }
 
 const ADBLOCK_TOGGLE: &str = "adblock:toggle:";
@@ -313,7 +330,10 @@ fn show_page(app: &AppHandle, webview: &Webview, request: &MenuRequest) -> Resul
         windows.tab(id).map(|t| Page { can_back: t.can_go_back, can_forward: t.can_go_forward, web: clip::capturable(&t.url, t.discarded, t.loading) })
     });
     let target = Target::from_request(request, page.is_some());
-    let entries = entries(state.language(), page, &target);
+    let mut entries = entries(state.language(), page, &target);
+    if target.search.is_some() {
+        add_search(state.language(), &mut entries, &state.settings.get().search_engine);
+    }
     if entries.is_empty() {
         return Ok(());
     }
@@ -535,6 +555,11 @@ fn run(app: &AppHandle, id: &str, pending: &Pending) -> Result<(), String> {
     match id {
         "ctx.openLink" => tabs::create(app, window, target.link.clone()).map(|_| ()),
         "ctx.copyLink" => copy_text(app, window, target.link.as_deref()),
+        "ctx.search" => {
+            let text = target.search.as_deref().ok_or("nothing to search")?;
+            let engine = app.state::<AppState>().settings.get().search_engine;
+            tabs::create(app, window, Some(crate::url::search_url(text, &engine))).map(|_| ())
+        }
         "ctx.copyImage" => copy_text(app, window, target.image.as_deref()),
         "act.cut" => edit("Cut"),
         "act.copy" => edit("Copy"),
@@ -644,6 +669,16 @@ mod tests {
     }
 
     #[test]
+    fn only_selected_page_text_can_be_searched() {
+        let asked = |text: &str, editable, page| Target::from_request(&MenuRequest { text: Some(text.into()), selection: true, editable, ..Default::default() }, page).search;
+        assert_eq!(asked("  two\n words ", false, true).as_deref(), Some("two words"));
+        assert_eq!(asked("secret", true, true), None);
+        assert_eq!(asked("interface", false, false), None);
+        assert_eq!(asked(" \n ", false, true), None);
+        assert_eq!(asked(&"x".repeat(900), false, true).map(|t| t.len()), Some(MAX_SEARCH));
+    }
+
+    #[test]
     fn selection_offers_copy_and_inputs_offer_editing() {
         let selected = Target::from_request(&request(None, None, true, false), true);
         assert_eq!(ids(&entries("en", Some(PAGE), &selected))[..2], ["act.copy", "-"]);
@@ -705,7 +740,7 @@ mod tests {
         assert_eq!(ids(&tab_entries("en", 2, false, false, false, false, Some(true), &[]))[6], "tab.keepAwake");
         assert!(matches!(tab_entries("fr", 3, true, false, false, false, None, &others).last(), Some(Entry::Submenu { label, .. }) if label != "Move to window"));
         let labels = |lang| {
-            tab_entries(lang, 2, true, false, false, false, None, &[]).into_iter().chain(entries(lang, Some(PAGE), &Target { link: Some("https://a.org".into()), image: Some("https://a.org/i".into()), selection: true, editable: true })).filter_map(|e| match e {
+            tab_entries(lang, 2, true, false, false, false, None, &[]).into_iter().chain(entries(lang, Some(PAGE), &Target { link: Some("https://a.org".into()), image: Some("https://a.org/i".into()), selection: true, search: None, editable: true })).filter_map(|e| match e {
                 Entry::Item { label, .. } => Some(label),
                 _ => None,
             }).collect::<Vec<_>>()
@@ -809,7 +844,7 @@ mod tests {
 
     #[test]
     fn every_entry_id_is_handled() {
-        let target = |editable| Target { link: Some("https://a.org".into()), image: Some("https://a.org/i".into()), selection: true, editable };
+        let target = |editable| Target { link: Some("https://a.org".into()), image: Some("https://a.org/i".into()), selection: true, search: None, editable };
         let all = tab_entries("en", 2, true, false, false, false, None, &[]).into_iter().chain(entries("en", Some(WEB), &target(true))).chain(entries("en", Some(WEB), &target(false)));
         for entry in all {
             let flat = match entry {

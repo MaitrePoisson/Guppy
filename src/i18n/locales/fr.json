@@ -97,6 +97,7 @@
   "palette.keywords.inspector": "inspecter inspecteur inspect réseau console budget requêtes outils développement debug f12",
   "find.count": "{n} sur {total}",
   "ctx.openLink": "Ouvrir le lien dans un nouvel onglet",
+  "ctx.search": "Rechercher avec {engine}",
   "ctx.copyLink": "Copier l'adresse du lien",
   "ctx.copyImage": "Copier l'adresse de l'image",
   "ctx.inspect": "Inspecter",

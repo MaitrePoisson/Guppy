@@ -97,6 +97,7 @@
   "palette.keywords.inspector": "inspect inspector network console budget requests devtools developer debug f12",
   "find.count": "{n} of {total}",
   "ctx.openLink": "Open Link in New Tab",
+  "ctx.search": "Search with {engine}",
   "ctx.copyLink": "Copy Link Address",
   "ctx.copyImage": "Copy Image Address",
   "ctx.inspect": "Inspect",

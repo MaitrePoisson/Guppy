@@ -41,6 +41,18 @@ pub fn search_url(text: &str, engine: &str) -> String {
     format!("{base}{}", encode_component(text))
 }
 
+pub fn engine_name(engine: &str) -> &'static str {
+    match engine {
+        "google" => "Google",
+        "bing" => "Bing",
+        "brave" => "Brave Search",
+        "qwant" => "Qwant",
+        "ecosia" => "Ecosia",
+        "startpage" => "Startpage",
+        _ => "DuckDuckGo",
+    }
+}
+
 fn is_label(label: &str) -> bool {
     let chars: Vec<char> = label.chars().collect();
     let edge = |c: &char| c.is_alphabetic() || c.is_ascii_digit();

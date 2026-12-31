@@ -6,6 +6,7 @@ Version française de [CHANGELOG.md](CHANGELOG.md) : même structure, même cont
 
 ### Ajouté
 
+- Le texte surligné se cherche depuis le clic droit : « Rechercher avec » votre moteur ouvre les résultats dans un nouvel onglet.
 - Une vidéo peut flotter dans sa propre fenêtre, au premier plan : bouton dans la barre d’adresse quand l’onglet a du son, « Vidéo flottante » dans le menu de l’onglet, ou Alt+P.
 
 ## [1.23.0] - 2026-12-31

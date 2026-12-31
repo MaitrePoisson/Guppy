@@ -341,6 +341,9 @@ test('I18n: the page and tab context menus show no text of the other language, a
         };
         const web = () => g.pages().filter((p) => p.url().startsWith('http://127.0.0.1')).at(-1);
         await read('link menu', web(), '#l');
+        await web().evaluate(() => getSelection().selectAllChildren(document.getElementById('l')));
+        await read('selection menu', web(), '#l');
+        await web().evaluate(() => getSelection().removeAllRanges());
         await read('image menu', web(), '#i');
         await web().locator('#f').click();
         await web().evaluate(() => document.getElementById('f').select());

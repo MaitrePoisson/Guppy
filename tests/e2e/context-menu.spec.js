@@ -91,10 +91,20 @@ test('right click in a page: back/forward/reload with their states, link, image,
 
     await t.tab().evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.getElementById('t')); getSelection().removeAllRanges(); getSelection().addRange(r); });
     m = await t.rightClick(t.tab(), '#t');
-    assert.deepEqual(ids(m.entries).slice(0, 4), ['act.copy', '-', 'Harpon[clip.copySelection,clip.copyPage,clip.pinSelection,clip.pinPage]', '-'], 'a selection offers copy and the Harpon sub-menu');
+    assert.deepEqual(ids(m.entries).slice(0, 5), ['act.copy', 'ctx.search', '-', 'Harpon[clip.copySelection,clip.copyPage,clip.pinSelection,clip.pinPage]', '-'], 'a selection offers copy and the Harpon sub-menu');
     assert.equal(m.selection, true);
     await t.invoke('test_context_pick', { id: 'act.copy' });
     await until(async () => clipboard() === 'some selectable text', 'selection copied by the page command');
+
+    m = await t.rightClick(t.tab(), '#t');
+    assert.equal(m.entries.find((e) => e.id === 'ctx.search').label, 'Search with DuckDuckGo');
+    const before = (await t.tabs()).length;
+    await t.invoke('test_context_pick', { id: 'ctx.search' });
+    await until(async () => { const l = await t.tabs(); return l.length === before + 1 && l.at(-1).active && l.at(-1).url.startsWith('https://duckduckgo.com/?q=some%20selectable%20text'); }, 'the selection is searched in a new tab');
+    await t.g.ui.evaluate((id) => window.guppy.tabs.close(id), (await t.tabs()).at(-1).id);
+    await until(async () => (await t.tabs()).length === before, 'back to the page');
+    await t.g.ui.evaluate((id) => window.guppy.tabs.activate(id), t.id);
+    await until(async () => (await t.act()).id === t.id, 'the page is in front again');
 
     await t.tab().evaluate(() => { getSelection().removeAllRanges(); document.getElementById('f').focus(); document.getElementById('f').select(); });
     m = await t.rightClick(t.tab(), '#f');

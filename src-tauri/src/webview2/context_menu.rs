@@ -13,6 +13,7 @@ pub struct MenuRequest {
     pub link: Option<String>,
     pub editable: bool,
     pub selection: bool,
+    pub text: Option<String>,
     pub x: i32,
     pub y: i32,
 }
@@ -41,6 +42,7 @@ where
                     link: flag(&|v| target.HasLinkUri(v)).then(|| text(|v| target.LinkUri(v))).flatten(),
                     editable: flag(&|v| target.IsEditable(v)),
                     selection: flag(&|v| target.HasSelection(v)),
+                    text: flag(&|v| target.HasSelection(v)).then(|| text(|v| target.SelectionText(v))).flatten(),
                     x: at.x,
                     y: at.y,
                 });
