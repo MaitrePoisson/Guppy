@@ -72,6 +72,7 @@
     "allow-default-browser-get",
     "allow-default-browser-choose",
     "allow-history-open",
+    "allow-about-info",
     "allow-downloads-list",
     "allow-downloads-pause",
     "allow-downloads-resume",

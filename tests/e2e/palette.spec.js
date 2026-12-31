@@ -319,7 +319,7 @@ test('the palette lists tabs, bookmarks, history and actions in groups, filters 
     assert.deepEqual(all.groups[0].items, [['Palette', t.url]]);
     assert.deepEqual(titles(all, 'Bookmarks').sort(), ['Cafe favoris', 'Guppy site'], 'folders are not listed');
     assert.equal(titles(all, 'History').length, 6, 'six at most');
-    assert.deepEqual(all.groups[3].items.map((i) => i[0]), ['New private window', 'Put background tabs to sleep', 'Switch to dark theme', 'Clear the cache', 'Reader view', 'Show pinned clips', 'Inspect with Guppy']);
+    assert.deepEqual(all.groups[3].items.map((i) => i[0]), ['New private window', 'Put background tabs to sleep', 'Switch to dark theme', 'Clear the cache', 'Reader view', 'Show pinned clips', 'Inspect with Guppy', 'About Guppy and its shortcuts']);
     assert.deepEqual([all.role, all.expanded, all.controls, all.listRole, all.emptyRole, all.empty], ['combobox', 'true', 'list', 'listbox', 'status', '']);
     assert.equal(all.selected, 0, 'the first result is selected');
     assert.equal(all.selectedCount, 1);
@@ -393,7 +393,7 @@ test('the palette speaks French: group titles, actions found by their French wor
     const all = await showing(page, (v) => v.groups.length === 4, 'four groups');
     assert.deepEqual(all.groups.map((g) => g.label), ['Onglets', 'Favoris', 'Historique', 'Actions']);
     assert.equal(await page.evaluate(() => document.documentElement.lang), 'fr');
-    assert.deepEqual(all.groups[3].items.map((i) => i[0]), ['Nouvelle fen\u00eatre priv\u00e9e', 'Mettre l\u0065s onglets en arri\u00e8re-plan en veille', 'Passer au th\u00e8me sombre', 'Vider le cache', 'Mode lecture', 'Afficher l\u0065s extraits \u00e9pingl\u00e9s', 'Inspecter av\u0065c Guppy']);
+    assert.deepEqual(all.groups[3].items.map((i) => i[0]), ['Nouvelle fen\u00eatre priv\u00e9e', 'Mettre l\u0065s onglets en arri\u00e8re-plan en veille', 'Passer au th\u00e8me sombre', 'Vider le cache', 'Mode lecture', 'Afficher l\u0065s extraits \u00e9pingl\u00e9s', 'Inspecter av\u0065c Guppy', '\u00c0 propos de Guppy et s\u0065s raccourcis']);
     for (const text of ['fenetre privee', 'incognito', 'NAVIGATION PRIV\u00c9E']) {
       await type(page, text);
       const found = await showing(page, (v) => titles(v, 'Actions').length > 0, `action for ${text}`);

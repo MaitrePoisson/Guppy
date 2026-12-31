@@ -31,6 +31,7 @@ pub const ACTIONS: &[(&str, &str, &[&str])] = &[
     ("reader", "palette.action.reader", &["palette.keywords.reader"]),
     ("clip", "palette.action.clip", &["palette.keywords.clip"]),
     ("inspector", "palette.action.inspector", &["palette.keywords.inspector"]),
+    ("about", "palette.action.about", &["palette.keywords.about"]),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -339,6 +340,10 @@ pub async fn run(app: &AppHandle, window: u64, kind: Kind, id: &str, new_tab: bo
                 "inspector" => {
                     close(app, window);
                     crate::devtools::toggle(app, window).map(|_| None)
+                }
+                "about" => {
+                    close(app, window);
+                    tabs::open_internal(app, window, "about").map(|_| None)
                 }
                 "sleep-tabs" => Ok(Some(json!(discard::sweep_window(app, window)))),
                 "toggle-theme" => {
@@ -679,7 +684,7 @@ mod tests {
     #[test]
     fn actions_catalogue_has_the_seven_fixed_ids() {
         let found: Vec<&str> = ACTIONS.iter().map(|a| a.0).collect();
-        assert_eq!(found, ["new-private-window", "sleep-tabs", "toggle-theme", "clear-cache", "reader", "clip", "inspector"]);
+        assert_eq!(found, ["new-private-window", "sleep-tabs", "toggle-theme", "clear-cache", "reader", "clip", "inspector", "about"]);
         assert!(confirmed("reader", false).is_ok());
         assert!(ACTIONS.iter().all(|a| a.1.starts_with("palette.action.") && !a.2.is_empty()));
     }

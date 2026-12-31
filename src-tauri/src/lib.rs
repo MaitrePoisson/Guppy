@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Maitre Poisson.
 // All rights reserved except under the conditions of the LICENSE file.
 #[allow(dead_code)]
+mod about;
 mod adblock;
 mod auth;
 mod bookmarks;
@@ -246,6 +247,7 @@ pub fn run() {
         commands::frame_state,
         commands::private_state,
         commands::nav_open_url,
+        commands::about_info,
         commands::downloads_list,
         commands::downloads_pause,
         commands::downloads_resume,
@@ -422,6 +424,7 @@ pub fn run() {
         commands::frame_state,
         commands::private_state,
         commands::nav_open_url,
+        commands::about_info,
         commands::downloads_list,
         commands::downloads_pause,
         commands::downloads_resume,

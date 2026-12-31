@@ -13,7 +13,7 @@ use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, Web
 
 const PAGE: &str = "src/menu/menu.html";
 pub const WIDTH: f64 = 288.0;
-pub const HEIGHT: f64 = 518.0;
+pub const HEIGHT: f64 = 550.0;
 const GAP: f64 = 4.0;
 const ROW: f64 = 32.0;
 const PADDING: f64 = 16.0;

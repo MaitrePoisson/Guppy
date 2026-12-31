@@ -6,6 +6,7 @@ Version française de [CHANGELOG.md](CHANGELOG.md) : même structure, même cont
 
 ### Ajouté
 
+- Une page « À propos de Guppy » (guppy://about), dans le menu et la palette : version et créateur, tous les raccourcis clavier, un petit guide et les notes de version.
 - Le texte surligné se cherche depuis le clic droit : « Rechercher avec » votre moteur ouvre les résultats dans un nouvel onglet.
 - Une vidéo peut flotter dans sa propre fenêtre, au premier plan : bouton dans la barre d’adresse quand l’onglet a du son, « Vidéo flottante » dans le menu de l’onglet, ou Alt+P.
 

@@ -159,6 +159,7 @@ const ITEMS: &[(&str, &str, Option<&str>, &str, Action)] = &[
     ("history", "menu.history", Some("Ctrl+H"), "history", Action::OpenInternal("history")),
     ("downloads", "menu.downloads", Some("Ctrl+J"), "downloads", Action::OpenInternal("downloads")),
     ("settings", "menu.settings", None, "settings", Action::OpenInternal("settings")),
+    ("about", "menu.about", None, "about", Action::OpenInternal("about")),
     ("zoomIn", "menu.zoomIn", Some("Ctrl+="), "zoom-in", Action::Zoom(1)),
     ("zoomOut", "menu.zoomOut", Some("Ctrl+-"), "zoom-out", Action::Zoom(-1)),
     ("zoomReset", "menu.zoomReset", Some("Ctrl+0"), "zoom-reset", Action::Zoom(0)),
@@ -194,6 +195,7 @@ pub fn menu_entries(lang: &str, bar: bool) -> Vec<Entry> {
         Entry::Separator,
         one("inspector"),
         one("devtools"),
+        one("about"),
         one("settings"),
     ]
 }
@@ -328,14 +330,14 @@ mod tests {
         let mut expected: Vec<_> = ITEMS.iter().map(|i| i.0.to_string()).collect();
         expected.sort();
         assert_eq!(sorted, expected);
-        assert_eq!(all.len(), 17);
+        assert_eq!(all.len(), 18);
         let groups: Vec<Vec<String>> = entries.split(|e| *e == Entry::Separator).map(ids).collect();
         assert_eq!(groups.len(), 4);
         assert!(groups.iter().all(|g| !g.is_empty()), "an empty group");
         assert_eq!(groups[0], ["newTab", "newWindow", "newPrivateWindow"]);
         assert_eq!(groups[1], ["splitView", "reader", "clips", "bookmarksBar", "zoomOut", "zoomReset", "zoomIn", "fullscreen"]);
         assert_eq!(groups[2], ["bookmarks", "history", "downloads"]);
-        assert_eq!(groups[3], ["inspector", "devtools", "settings"]);
+        assert_eq!(groups[3], ["inspector", "devtools", "about", "settings"]);
         assert!(matches!(entries.last(), Some(Entry::Item { id, .. }) if id == "settings"));
         let zooms: Vec<_> = entries.iter().filter(|e| matches!(e, Entry::Submenu { .. })).collect();
         assert_eq!(zooms.len(), 1, "the zoom row is the only submenu");
@@ -352,7 +354,7 @@ mod tests {
         icons(&entries, &mut names);
         names.sort();
         names.dedup();
-        assert_eq!(names.len(), 17, "an icon is shared");
+        assert_eq!(names.len(), 18, "an icon is shared");
     }
 
     #[test]

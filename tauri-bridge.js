@@ -32,6 +32,7 @@
     'history.remove': ['history_remove', 'id'],
     'history.clear': ['history_clear'],
     'history.open': ['history_open', 'id'],
+    'about.info': ['about_info'],
     'downloads.list': ['downloads_list'],
     'downloads.pause': ['downloads_pause', 'id'],
     'downloads.resume': ['downloads_resume', 'id'],

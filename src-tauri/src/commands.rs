@@ -509,6 +509,11 @@ pub async fn history_open(app: AppHandle, state: State<'_, AppState>, webview: W
 }
 
 #[tauri::command]
+pub fn about_info(state: State<AppState>) -> Value {
+    crate::about::info(state.language())
+}
+
+#[tauri::command]
 pub fn downloads_list(state: State<AppState>, webview: Webview) -> Vec<downloads::View> {
     if from_private_tab(&state, &webview) {
         return Vec::new();

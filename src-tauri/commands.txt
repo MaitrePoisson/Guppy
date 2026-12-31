@@ -63,6 +63,7 @@ bookmarks_remove page
 bookmarks_import page
 bookmarks_export page
 nav_open_url page
+about_info page
 downloads_list page
 downloads_pause page
 downloads_resume page

@@ -57,6 +57,7 @@
     "allow-bookmarks-remove",
     "allow-bookmarks-import",
     "allow-bookmarks-export",
+    "allow-about-info",
     "allow-downloads-list",
     "allow-downloads-pause",
     "allow-downloads-resume",

@@ -818,6 +818,13 @@
         "nullable": []
       },
       {
+        "path": "about.info",
+        "params": [],
+        "channel": "internal:about:info",
+        "kind": "invoke",
+        "nullable": []
+      },
+      {
         "path": "downloads.list",
         "params": [],
         "channel": "internal:downloads:list",

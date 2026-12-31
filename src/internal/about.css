@@ -1,0 +1,19 @@
+/* Copyright (c) 2026 Maitre Poisson. */
+/* All rights reserved except under the conditions of the LICENSE file. */
+h2 { margin: var(--gp-space-7) 0 var(--gp-space-4); font-family: var(--gp-font-display); font-size: var(--gp-text-lg); font-weight: var(--gp-weight-strong); }
+h3 { margin: 0 0 var(--gp-space-1); font-size: var(--gp-text-md); font-weight: var(--gp-weight-strong); }
+.about-facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--gp-space-2) var(--gp-space-5); margin: 0; }
+.about-facts dt { color: var(--gp-text-2); }
+.about-facts dd { margin: 0; overflow-wrap: anywhere; }
+.about-keys { width: 100%; margin-bottom: var(--gp-space-5); border-collapse: collapse; }
+.about-keys caption { padding-bottom: var(--gp-space-2); text-align: start; color: var(--gp-text-2); font-weight: var(--gp-weight-strong); }
+.about-keys th { text-align: start; font-weight: inherit; }
+.about-keys th, .about-keys td { padding: var(--gp-space-2) 0; border-bottom: 1px solid var(--gp-border); }
+.about-keys td { text-align: end; }
+kbd { display: inline-block; margin-inline-start: var(--gp-space-2); padding: 0 var(--gp-space-2); border: 1px solid var(--gp-border); border-radius: var(--gp-radius-md); background: var(--gp-surface); font-family: inherit; font-size: var(--gp-text-xs); }
+.about-guide { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: var(--gp-space-4); }
+.about-card { padding: var(--gp-space-4); border: 1px solid var(--gp-border); border-radius: var(--gp-radius-fin); background: var(--gp-surface); }
+.about-card p { margin: 0; color: var(--gp-text-2); }
+.about-release { border-bottom: 1px solid var(--gp-border); padding: var(--gp-space-2) 0; }
+.about-release summary { cursor: pointer; font-weight: var(--gp-weight-strong); }
+.about-release h3 { margin-top: var(--gp-space-3); color: var(--gp-text-2); }

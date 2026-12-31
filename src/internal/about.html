@@ -1,0 +1,64 @@
+<!doctype html>
+<!-- Copyright (c) 2026 Maitre Poisson. -->
+<!-- All rights reserved except under the conditions of the LICENSE file. -->
+<html lang="en" class="i18n-pending">
+<head>
+  <meta charset="utf-8">
+  <title data-i18n="page.about.title">About Guppy</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; font-src 'self'; script-src 'self'; img-src 'self' data:">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="fonts.css">
+  <link rel="stylesheet" href="components.css">
+  <link rel="stylesheet" href="motion.css">
+  <link rel="stylesheet" href="internal.css">
+  <link rel="stylesheet" href="about.css">
+</head>
+<body>
+  <main>
+    <header class="brand">
+      <svg class="guppy" viewBox="0 0 256 256" width="112" height="112" aria-hidden="true">
+        <linearGradient id="gup-grad" x1="0" y1="0" x2="1" y2="1"><stop class="gup-stop-1" offset="0"/><stop class="gup-stop-2" offset=".5"/><stop class="gup-stop-3" offset="1"/></linearGradient>
+        <rect x="8" y="8" width="240" height="240" rx="58" fill="url(#gup-grad)"/>
+        <path class="gup-fish" d="M34 128C62 82 112 80 146 124C162 100 188 72 218 70C206 104 206 152 218 186C188 184 162 156 146 132C112 176 62 174 34 128Z"/>
+        <circle cx="76" cy="118" r="11" class="gup-eye"/>
+      </svg>
+      <h1 class="wordmark">Guppy</h1>
+      <p class="muted" data-i18n="about.tagline">A web browser for Windows.</p>
+    </header>
+    <dl class="about-facts">
+      <dt data-i18n="about.version">Version</dt><dd id="version"></dd>
+      <dt data-i18n="about.creator">Created by</dt><dd>Maitre Poisson</dd>
+      <dt data-i18n="about.created">Started on</dt><dd id="created"></dd>
+      <dt data-i18n="about.source">Source code</dt><dd><a href="https://github.com/MaitrePoisson/Guppy">github.com/MaitrePoisson/Guppy</a></dd>
+      <dt data-i18n="about.license">License</dt><dd><a id="license" href="https://github.com/MaitrePoisson/Guppy/blob/main/LICENSE" data-i18n="about.licenseText">All rights reserved, see the LICENSE file</a></dd>
+    </dl>
+    <section>
+      <h2 data-i18n="about.shortcuts">Keyboard shortcuts</h2>
+      <div id="shortcuts"></div>
+    </section>
+    <section>
+      <h2 data-i18n="about.guide">Guide</h2>
+      <div class="about-guide">
+        <div class="about-card"><h3 data-i18n="about.guide.pinned.title">Pinned tabs</h3><p data-i18n="about.guide.pinned.text">Right-click a tab to pin it. It shrinks to its icon on the left and comes back after a restart.</p></div>
+        <div class="about-card"><h3 data-i18n="about.guide.split.title">Split view</h3><p data-i18n="about.guide.split.text">Ctrl+Shift+S shows two tabs side by side. Drag the bar in the middle to share the space.</p></div>
+        <div class="about-card"><h3 data-i18n="about.guide.reader.title">Reader view</h3><p data-i18n="about.guide.reader.text">Ctrl+Alt+R keeps only the text of an article, with your own font size and contrast.</p></div>
+        <div class="about-card"><h3 data-i18n="about.guide.clips.title">Harpon</h3><p data-i18n="about.guide.clips.text">Right-click a selection or a page to copy it as Markdown or pin it. Ctrl+Shift+H opens what you kept.</p></div>
+        <div class="about-card"><h3 data-i18n="about.guide.pip.title">Floating video</h3><p data-i18n="about.guide.pip.text">Alt+P puts the video of a page in a small window that stays above the others.</p></div>
+        <div class="about-card"><h3 data-i18n="about.guide.search.title">Search a selection</h3><p data-i18n="about.guide.search.text">Highlight some text, right-click, then search it with your search engine.</p></div>
+        <div class="about-card"><h3 data-i18n="about.guide.palette.title">Command palette</h3><p data-i18n="about.guide.palette.text">Ctrl+K finds open tabs, bookmarks, history and actions from one field.</p></div>
+        <div class="about-card"><h3 data-i18n="about.guide.adblock.title">Ad blocker</h3><p data-i18n="about.guide.adblock.text">Ads and trackers are blocked. The shield counter next to the address turns it off for a site.</p></div>
+        <div class="about-card"><h3 data-i18n="about.guide.private.title">Private browsing</h3><p data-i18n="about.guide.private.text">Ctrl+Shift+N opens a window that keeps no history.</p></div>
+        <div class="about-card"><h3 data-i18n="about.guide.memory.title">Sleeping tabs</h3><p data-i18n="about.guide.memory.text">Tabs left aside are put to sleep to save memory. A tab’s right-click menu can keep its site awake.</p></div>
+        <div class="about-card"><h3 data-i18n="about.guide.themes.title">Themes</h3><p data-i18n="about.guide.themes.text">The settings offer light and dark themes and your own backgrounds.</p></div>
+        <div class="about-card"><h3 data-i18n="about.guide.update.title">Updates</h3><p data-i18n="about.guide.update.text">When a new version exists, a button appears in the toolbar. Nothing is downloaded before you click it.</p></div>
+      </div>
+    </section>
+    <section>
+      <h2 data-i18n="about.news">What’s new</h2>
+      <div id="releases"></div>
+    </section>
+  </main>
+  <script src="i18n.js"></script>
+  <script src="about.js"></script>
+</body>
+</html>
