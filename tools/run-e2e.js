@@ -10,7 +10,7 @@ const DIR = path.join(__dirname, '..', 'tests', 'e2e');
 const LOGS = process.env.E2E_LOGS || path.join(os.tmpdir(), 'guppy-e2e');
 const WORKERS = Number(process.env.E2E_WORKERS) || 4;
 const SHARED = /\.ps1|powershell|SendInput|SetCursorPos|clipboard|act\.copy|ctx\.copy|clip\.copy/i;
-const ALONE = ['clip-toast.spec.js', 'devtools-ui.spec.js', 'nav-errors.spec.js', 'navigation.spec.js', 'reader-review.spec.js', 'settings.spec.js', 'spikes.spec.js', 'split.spec.js'];
+const ALONE = ['clip-toast.spec.js', 'devtools-ui.spec.js', 'nav-errors.spec.js', 'navigation.spec.js', 'reader-review.spec.js', 'settings.spec.js', 'spikes.spec.js', 'split.spec.js', 'theme-review.spec.js'];
 
 const needsTheDesktop = (file) => ALONE.includes(file) || SHARED.test(fs.readFileSync(path.join(DIR, file), 'utf8'));
 
