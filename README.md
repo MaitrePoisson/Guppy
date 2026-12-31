@@ -21,6 +21,7 @@ Guppy is a small desktop web browser for Windows: tabs, a smart address bar (URL
 ## Features
 
 - **Tabs** — open, close and switch with the mouse or the keyboard, reopen the last closed tab. Drag to reorder, or to pull a tab out into its own window (see [Tabs and windows](#tabs-and-windows)).
+- **Pinned tabs** — right-click a tab to pin it: it shrinks to its icon on the left and comes back after a restart.
 - **Private browsing** — `Ctrl+Shift+N` opens a private window that keeps no history, cookies, site data or download list, and erases them when it closes (see [Private browsing](#private-browsing)).
 - **Window** — no native title bar: the tab bar reaches the top edge and holds minimize, maximize/restore and close at its right end (its empty zone moves the window); the ⋮ menu is the app's own card, in four groups with icons, and the home page leaves the address field empty.
 - **Windows** — `Ctrl+N` opens another window; a tab moves between windows by dragging it or from its context menu, with the page kept as it is.
@@ -28,6 +29,10 @@ Guppy is a small desktop web browser for Windows: tabs, a smart address bar (URL
 - **Bookmarks** — star a page or press `Ctrl+D`; a bar with site logos, folders, drag and drop and renaming in place; a manager on `guppy://bookmarks`; import and export (see [Bookmarks](#bookmarks)).
 - **Import** — bring the bookmarks (folders, names and logos) and the history of Chrome or Edge in one click, from the settings or the first-launch setup; passwords and cookies are not read.
 - **Tab sound** — a speaker marks the tab that plays sound; click it or use the tab menu to mute it.
+- **Floating video** — `Alt+P`, the button of the toolbar or the tab menu puts the video of a page in a small window that stays above the others.
+- **Search a selection** — highlight text, right-click, and search it with your search engine.
+- **Page QR code** — the ⋮ menu (**Page QR code**) or the palette shows the address of a web page as a code to scan with your phone; it is drawn on your computer, nothing is sent.
+- **About page** — `guppy://about` gathers the version, every keyboard shortcut, a short guide and the release notes.
 - **Downloads** — `guppy://downloads` (`Ctrl+J`): progress, pause / resume, cancel, open the file or its folder (see [Downloads](#downloads)).
 - **HTTP authentication** — a modal sign-in dialog for sites and proxies that ask for a login; nothing is written to disk (see [HTTP authentication](#http-authentication)).
 - **Updates and signing** — updates from the latest GitHub release, checked by SHA-256, and Authenticode-signed Windows builds (see [Updates and signing](#updates-and-signing)).
@@ -38,7 +43,7 @@ Guppy is a small desktop web browser for Windows: tabs, a smart address bar (URL
 - **Home page** — a clock, the search field and eight shortcuts you can edit; the blocker figures, the memory of the tabs and a notes pad open from buttons at the bottom. Everything stays on the computer (see [Home page](#home-page)).
 - **Settings** — language, light or dark, search engine, default browser, home page, tab restoration, clearing of browsing data, update history and automatic updates (`guppy://settings`).
 - **Themes** — a background image and a main color for the window and the `guppy://` pages: four built-in themes, your own, and files to share them (see [Themes](#themes)).
-- **Command palette** — `Ctrl+K` opens a search over the open tabs, bookmarks and history, with four quick actions (new private window, sleep tabs, switch theme, clear cache), all from the keyboard (see [docs/PALETTE.md](docs/PALETTE.md)). `Ctrl+K` is intercepted before web pages, so sites with their own `Ctrl+K` never see it.
+- **Command palette** — `Ctrl+K` opens a search over the open tabs, bookmarks and history, with quick actions (new private window, sleep tabs, switch theme, clear cache, reader view, pinned clips, inspector, page QR code, About), all from the keyboard (see [docs/PALETTE.md](docs/PALETTE.md)). `Ctrl+K` is intercepted before web pages, so sites with their own `Ctrl+K` never see it.
 - **Split view** — `Ctrl+Shift+S` shows two tabs side by side in the window, with a draggable divider and a strip showing the active pane; closing the view closes no tab (see [docs/SPLIT.md](docs/SPLIT.md)). Not saved in the session.
 - **Reader view** — `Ctrl+Alt+R` (or the book button of the toolbar, the ⋮ menu, the palette) turns an article into a single readable column without clutter, with text size from 14 to 28 px and a high-contrast choice kept between sessions; the extraction is heuristic, nothing is read aloud and nothing is saved (see [docs/READER.md](docs/READER.md)).
 - **Harpon (web clipper)** — right-click a page or a selection, **Harpon**, to copy it as clean Markdown (headings, lists, links, tables and code kept, menus and advertising dropped) or to pin it in a small floating panel that stays above the tabs (`Ctrl+Shift+H`); everything stays on the computer (see [docs/HARPON.md](docs/HARPON.md)).
@@ -170,12 +175,13 @@ The notes come from the matching `## [X.Y.Z]` section of `CHANGELOG.md` (English
 | Reader view (article without clutter) | `Ctrl+Alt+R`, the book button of the toolbar, the ⋮ menu or the palette |
 | Pinned clips panel (Harpon) | `Ctrl+Shift+H`, the ⋮ menu (**Pinned clips**) or the palette (**Show pinned clips**); **Close panel** or the same shortcut closes it |
 | Split view (two tabs side by side) | `Ctrl+Shift+S` (also in the ⋮ menu and the tab menu) |
+| Floating video | `Alt+P` |
 | Find in page | `Ctrl+F` (`Enter` / `Shift+Enter` next / previous, `Esc` closes) |
 | Downloads | `Ctrl+J` |
 | Guppy Inspector (network, console, budget) | `F12` |
 | Native Developer Tools | `Ctrl+Shift+I` |
 
-Internal pages: `guppy://home`, `guppy://themes`, `guppy://bookmarks`, `guppy://history`, `guppy://downloads`, `guppy://settings` and `guppy://welcome` (language choice).
+Internal pages: `guppy://home`, `guppy://themes`, `guppy://bookmarks`, `guppy://history`, `guppy://downloads`, `guppy://settings`, `guppy://about` and `guppy://welcome` (language choice).
 
 ### Home page
 
@@ -341,7 +347,7 @@ src-tauri/     Rust back end (Tauri 2, WebView2)
   capabilities/  what each webview may call · commands.txt (the list of commands, checked by cargo test)
   nsis/        installer hooks (replacing an Electron install)
 index.html  renderer.js  styles.css  tauri-bridge.js   # the interface (tab bar, toolbar) and its bridge to the Rust commands
-src/internal/  guppy:// pages (themes, home, bookmarks, history, downloads, settings, error, welcome)
+src/internal/  guppy:// pages (themes, home, bookmarks, history, downloads, settings, about, error, welcome)
 src/devtools/  Guppy Inspector panel (network, console, budget) · src/find/ find bar overlay · src/split/ split view divider · src/reader/ reader view extractor · src/palette/ command palette overlay · src/auth/ HTTP sign-in dialog
 src/theme/     tokens.css (colors, type, space, motion) · components.css (buttons, fields, cards...): see docs/THEME.md
 src/i18n/      i18n.js (languages, translator) · locales/en.json, fr.json (all texts)

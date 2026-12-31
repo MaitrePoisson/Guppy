@@ -6,6 +6,7 @@ const { execFileSync } = require('node:child_process');
 
 const ALLOWED = new Set([
   'CHANGELOG.md',
+  'CHANGELOG.fr.md',
   'README.md',
   'TEST_GUIDE.md',
   'CONTRIBUTING.md',
