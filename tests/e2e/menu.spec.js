@@ -51,7 +51,7 @@ const lum = ([r, g, b]) => [r, g, b].map((v) => { v /= 255; return v <= 0.03928 
 const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((u, v) => v - u); return (x + 0.05) / (y + 0.05); };
 const over = (top, base) => { const [r, g, b, a = 1] = top; return [r * a + base[0] * (1 - a), g * a + base[1] * (1 - a), b * a + base[2] * (1 - a)]; };
 
-const ORDER = ['newTab', 'newWindow', 'newPrivateWindow', 'splitView', 'reader', 'clips', 'bookmarksBar', 'zoom', 'fullscreen', 'bookmarks', 'history', 'downloads', 'inspector', 'devtools', 'about', 'settings'];
+const ORDER = ['newTab', 'newWindow', 'newPrivateWindow', 'splitView', 'reader', 'clips', 'qr', 'bookmarksBar', 'zoom', 'fullscreen', 'bookmarks', 'history', 'downloads', 'inspector', 'devtools', 'about', 'settings'];
 
 const open = async (g, ui, windowId) => {
   await sleep(500);
@@ -230,8 +230,7 @@ for (const scenario of [
       assert.ok(ratio(parse(m.zoomText), bg) >= 4.5, `Zoom label contrast ${ratio(parse(m.zoomText), bg)}`);
       assert.ok(ratio(over(parse(m.accel), bg), bg) >= 4.5, `shortcut contrast ${ratio(over(parse(m.accel), bg), bg)}`);
       assert.deepEqual(m.clipped, [], 'nothing clipped');
-      await menu.evaluate(() => document.querySelector('[data-id=history]').focus());
-      const focus = await menu.evaluate(() => { const row = document.querySelector('[data-id=history]'); return { bg: getComputedStyle(row).backgroundColor, text: getComputedStyle(row.querySelector('.label')).color, accel: getComputedStyle(row.querySelector('.accel')).color }; });
+      const focus = await menu.evaluate(() => { const row = document.querySelector('[data-id=history]'); row.focus(); return { bg: getComputedStyle(row).backgroundColor, text: getComputedStyle(row.querySelector('.label')).color, accel: getComputedStyle(row.querySelector('.accel')).color }; });
       const sel = over(parse(focus.bg), bg);
       assert.ok(ratio(parse(focus.text), sel) >= 4.5, `focused label contrast ${ratio(parse(focus.text), sel)}`);
       assert.ok(ratio(over(parse(focus.accel), sel), sel) >= 3, `focused shortcut contrast ${ratio(over(parse(focus.accel), sel), sel)}`);
