@@ -4,6 +4,8 @@ All notable changes to Guppy are documented here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.23.0] - 2026-12-31
+
 ### Added
 
 - Tabs can be pinned from their right-click menu: they shrink to their icon on the left, ignore Ctrl+W, middle click and "Close other tabs", and come back after a restart.
